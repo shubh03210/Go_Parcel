@@ -5,10 +5,10 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Master PRD |
-| Version | 2.2 — **APPROVED** by the product owner on 26 November 2026; decisions PD-01..PD-49 folded into the body |
+| Version | **2.3 — APPROVED** by the product owner on 27 November 2026; decisions PD-01..PD-56 folded into the body |
 | Date | 26 November 2026 |
 | Product owner | Shubham |
-| Supersedes | GoParcel PRD v2.1 (archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.1.md`) and PRD v1.0 (Draft, preserved unchanged). |
+| Supersedes | GoParcel PRD v2.2 (archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.2.md`), v2.1 (`docs/archive/product/GOPARCEL_MASTER_PRD_v2.1.md`) and PRD v1.0 (Draft, preserved unchanged). |
 | Structure | Single self-contained document. The decision register, open questions, requirements traceability and audit are Appendices C, D, E and F. There are no companion files. |
 | Development status | **No development is authorised by this document.** Development starts only when the product owner says "START DEVELOPMENT". |
 
@@ -21,6 +21,8 @@
 | 2.0 draft (reviewed) | 22 Nov 2026 | Review fixes: recipient may be the sender (SHIP-001); traveler compensation on cash bookings credited only when the sender pays (BOOK-005); payouts include all ledger credits (PAY-006); pickup decline for mismatch defined (HAND-004); analytics events added (NFR-OBS-03); four config keys made explicit (Appendix A) |
 | 2.1 draft | 22 Nov 2026 | Product-owner decisions PD-01..PD-20 recorded after the architecture audit (Appendix C.7). D-15 and RV-01..RV-04 confirmed. OQ-02, 05, 06, 07, 08, 09, 11, 21 resolved (Appendix D). Config values updated (Appendix A). |
 | 2.2 final draft | 26 Nov 2026 | Product-owner and delegated decisions PD-21..PD-49 recorded (Appendix C.8). All of Appendix C (C.7 and C.8) folded into the body: city-level matching with route-distance pricing, traveler offers and two-sided match alerts, every scheduled stop usable, two-way handover codes with persisted offline queue and pending-sync rule, recipient OTP, outcome-by-fault table, payout legs and netting, emergency switches, sender-first principle. New config keys added; `CFG-MIN-HALT-MINUTES` removed. OQ-01, OQ-03, OQ-04, OQ-10 resolved. **Appendix C decisions are folded into the body; Appendix C is the decision record. If the body and Appendix C ever disagree, that is a defect: Appendix C wins and the body must be fixed.** |
+| **2.3** | 27 Nov 2026 | **Approved by the product owner.** |
+| 2.3 draft | 27 Nov 2026 | PD-50 (price sort), PD-51 (missed-delivery choice), PD-52 (traveler-caused miss), PD-53 (return arrangement), PD-54 (in-person declines immediate, BR-45), PD-55 (recipient claims appealed by sender), PD-56 (no hold on first payout account); Stage A note; suspended-account exceptions (§3.2); TRIP-006 cancel from PENDING_VERIFICATION. Raised by the App Flow review rounds. |
 
 ---
 
@@ -33,7 +35,7 @@ Every important statement carries one label.
 | Label | Meaning |
 |---|---|
 | **[CONFIRMED]** | Explicitly approved by the product owner (decision IDs D-xx, DEC-xxx, ARCH-xx, PC-xx) or carried forward from PRD v1.0 without conflict. |
-| **[PROVISIONAL]** | Recorded as a decision but explicitly marked provisional. None remain in v2.2 (DEC-052 and DEC-057 confirmed by PD-43). |
+| **[PROVISIONAL]** | Recorded as a decision but explicitly marked provisional. None remain in v2.3 (DEC-052 and DEC-057 confirmed by PD-43). |
 | **[RECOMMENDED]** | The author's professional recommendation. Not approved. |
 | **[PROPOSED]** | A suggested requirement or value awaiting approval. |
 | **[TBD]** | Missing information. Must be decided before the affected feature ships. |
@@ -66,7 +68,7 @@ Passing one stage never automatically authorises the next. The product owner app
 
 1. **PRD Appendix C** (decision register, including C.7 and C.8) — the record of decisions.
 2. **PRD body** (Sections 0–14 and Appendix A) — must agree with Appendix C.
-3. **`docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` (v1.0)** — how the product is built; must agree with the PRD.
+3. **`docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` (v1.1)** — how the product is built; must agree with the PRD.
 4. **Code** — must agree with both documents.
 
 Only documents in `docs/approved/` are used for implementation; drafts and archives are never built from (see `docs/README.md`). A disagreement between levels is a defect: the higher level wins and the lower one is fixed. Any change goes through a new PD in Appendix C and a change-log row in both this document and the architecture document.
@@ -287,7 +289,7 @@ stateDiagram-v2
 ```
 
 - **RESTRICTED:** can log in, view history, pay dues and contact support. Cannot publish, request or accept bookings. [RECOMMENDED]
-- **SUSPENDED:** can log in only to view status, appeal and pay dues. Any active custody obligation is handled by the custody-resolution process (DISP-005). [CONFIRMED, PRD v1.0 WF-1]
+- **SUSPENDED:** can log in only to view status, appeal and pay dues. Any active custody obligation is handled by the custody-resolution process (DISP-005). [CONFIRMED, PRD v1.0 WF-1] Exceptions, so that parcels and money already in motion can finish: delivery and return handovers and their photos (BR-41); for a parcel already in the user's custody, reporting loss or damage, reporting a traveler-caused miss and responding to a return plan (PD-52, PD-53); a missed-delivery choice for the user's own parcel (PD-51); adding a UPI or bank account to receive money owed (PD-07); and contacting support.
 - **Account status and KYC status are separate fields** [CONFIRMED, BR-01].
 
 ## 3.3 Personas
@@ -345,6 +347,11 @@ Legend: ✅ allowed · 🔒 own records only · 👁 view only (masked) · ⚠ a
 | Reopen custody of a DELIVERED delivery (PD-28) | — | — | — | — | ✋ | — | ✋ |
 | View evidence photos | 🔒 | 🔒 own handovers | 🔒 delivery photo | ⚠ investigation only | ⚠ | — | ⚠ |
 | Raise dispute / claim | 🔒 | 🔒 | 🔒 (via link) | ⚠ on behalf | ⚠ | — | — |
+| Missed-delivery choice (PD-51) | 🔒 | — | 🔒 (via link) | — | — | — | — |
+| Report a traveler-caused miss (PD-52) | — | 🔒 | — | — | — | — | — |
+| Set missed-handover fault to the traveler (PD-52) | — | — | — | — | ⚠ | — | ⚠ |
+| Start a return plan (PD-53) | — | — | — | — | ⚠ | — | ⚠ |
+| Accept / decline a return plan (PD-53) | — | 🔒 | — | — | — | — | — |
 | Decide dispute | — | — | — | — | ⚠ | — | ⚠ |
 | Decide appeal | — | — | — | — | — | — | ✋ (not the original decider) |
 | KYC approve / reject (manual) | — | — | — | — | ⚠ | — | ⚠ |
@@ -387,7 +394,7 @@ Each feature uses the same structure. Where a field does not apply it is omitted
 - **Dependencies**
 - **Acceptance criteria** (Given / When / Then)
 
-Phase values: **A** = staff alpha, **P** = controlled pilot (MVP), **2** / **3** = later phases.
+Phase values: **A** = staff alpha, **P** = controlled pilot (MVP), **2** / **3** = later phases. Every MVP feature also runs in Stage A in simulation, even when its header lists only **P** (§12.1).
 
 Module names follow the confirmed domain list (ARCH-10): Identity, Users, Travelers, KYC, Routes, Shipments, Booking, Matching, Pricing, Payments, Ledger, Tracking, Notifications, Courier, Disputes, Fraud, Operations, Admin. "Courier" is used here for **custody and handover** [RECOMMENDED; meaning to be confirmed, OQ-04].
 
@@ -599,7 +606,7 @@ Triggers: risk flag, document expiry where known, ops request. A phone change co
 ### KYC-004 — Payout beneficiary verification
 KYC / Payments · P · [CONFIRMED] PRD v1.0 FR-PAY-06
 
-Bank account (IFSC + number) or UPI ID. Verified through the payment provider's account-validation service (penny-drop or equivalent) [RECOMMENDED]. The account holder name must reasonably match the KYC legal name; mismatch → ops review. Changing the beneficiary requires an SMS OTP **and** a selfie re-match, and starts a payout hold `CFG-PAYOUT-HOLD-AFTER-BENEFICIARY-CHANGE` [CONFIRMED, PD-13].
+Bank account (IFSC + number) or UPI ID. Verified through the payment provider's account-validation service (penny-drop or equivalent) [RECOMMENDED]. The account holder name must reasonably match the KYC legal name; mismatch → ops review. Changing the beneficiary requires an SMS OTP **and** a selfie re-match, and starts a payout hold `CFG-PAYOUT-HOLD-AFTER-BENEFICIARY-CHANGE` [CONFIRMED, PD-13]. Adding a first account (none verified before) starts no hold [CONFIRMED, PD-56].
 
 - **Senders** add a validated UPI ID or bank account only when they need to receive a cash-booking refund or compensation; until they do, the claim waits as "awaiting account" [CONFIRMED, PD-07].
 - **PAN collection** and tax withholding on traveler payouts are decided by the CA under TDS rules; the product supports both through `CFG-TDS-ENABLED` (off until the CA advises) [TBD, CA].
@@ -649,7 +656,7 @@ Routes / Travelers · A, P · [CONFIRMED] D-06, D-06a, D-08, D-09, D-19
 **Business rules**
 - **Every stop where the vehicle is scheduled to stop** between origin and destination is a valid pickup or delivery stop, whatever the halt time [CONFIRMED, PD-24]. A station the train passes without stopping is never a stop. The halt time is stored and shown; a halt below `CFG-SHORT-HALT-WARN-MINUTES` is marked "short halt" (MATCH-001, BOOK-001).
 - The ticket name must match the KYC legal name where the ticket shows a name [CONFIRMED, policies §3].
-- One traveler cannot have two trips in PENDING_VERIFICATION, PUBLISHED or IN_PROGRESS whose scheduled times overlap.
+- One traveler cannot have two trips in PENDING_VERIFICATION, PUBLISHED, WITHDRAWN or IN_PROGRESS whose scheduled times overlap (`TRIP_OVERLAP`).
 
 **Failures:** ticket unreadable → manual review; departure too soon → `TRIP_TOO_SOON`; capacity above mode cap → field error.
 
@@ -692,7 +699,7 @@ Routes / Tracking · A, P · [CONFIRMED] policies §9 (delay row)
 ### TRIP-006 — Trip lifecycle and completion
 Routes · A, P · [CONFIRMED] PRD v1.0 FR-JRN-05/08, BR-11
 
-States: DRAFT → PENDING_VERIFICATION → PUBLISHED → IN_PROGRESS (first departure time passed) → COMPLETED; DRAFT/PUBLISHED → CANCELLED; PUBLISHED with no bookings past departure → EXPIRED; PUBLISHED → **WITHDRAWN** when the traveler is restricted, suspended or must re-verify KYC (AUTH-005) — no new requests or offers, live bookings continue under ops; WITHDRAWN → PUBLISHED on reinstatement before departure; WITHDRAWN → IN_PROGRESS / COMPLETED / EXPIRED by the same time rules [CONFIRMED, PD-26].
+States: DRAFT → PENDING_VERIFICATION → PUBLISHED → IN_PROGRESS (first departure time passed) → COMPLETED; DRAFT/PENDING_VERIFICATION/PUBLISHED → CANCELLED; PUBLISHED with no bookings past departure → EXPIRED; PUBLISHED → **WITHDRAWN** when the traveler is restricted, suspended or must re-verify KYC (AUTH-005) — no new requests or offers, live bookings continue under ops; WITHDRAWN → PUBLISHED on reinstatement before departure; WITHDRAWN → IN_PROGRESS / COMPLETED / EXPIRED by the same time rules [CONFIRMED, PD-26].
 
 - A trip is COMPLETED only when every linked delivery is terminal (DELIVERED, RETURNED, LOST, ABANDONED, CANCELLED).
 - A timer never marks a delivery complete. If a trip passes its final arrival time + `CFG-TRIP-OVERDUE-GRACE` with an undelivered parcel, the system escalates to ops; it does not complete anything [CONFIRMED, PRD v1.0 WF-4].
@@ -800,9 +807,9 @@ Results show: traveler first name + initial, KYC badge, rating, completed delive
 **Performance:** see NFR-PERF-02.
 
 ### MATCH-002 — Ranking
-Matching · A, P · [RECOMMENDED]; formula [TBD]
+Matching · A, P · ranking formula [RECOMMENDED]; sort options [CONFIRMED] PD-50
 
-Default order: earliest arrival within the window; ties broken by reliability score, then rating, then earliest published. Sender can sort by earliest arrival or traveler rating. No paid placement.
+Default order: earliest arrival within the window; ties broken by reliability score, then rating, then earliest published. The sender can re-sort by earliest arrival, Travel Partner rating or **price (lowest first)** [CONFIRMED, PD-50]; prices differ per trip because they follow the route distance (PD-37). No paid placement.
 
 ### MATCH-003 — No match
 Matching · A, P · [RECOMMENDED]
@@ -1079,7 +1086,7 @@ Payments · A (simulated), P · [CONFIRMED] D-11a
 - Collects only the delivery price, never the goods' value [CONFIRMED].
 - Available only to senders with no unpaid dues [PROPOSED].
 - Recipient page shows the amount due. At delivery, the traveler taps "Cash ₹X received" before entering the delivery code; ledger debit as above.
-- Recipient refuses to pay → parcel not handed over; delivery → EXCEPTION (recipient refusal); return flow (HAND-010); sender owes price + return cost as dues (PAY-010) and cannot book until paid [CONFIRMED, policies §6]. The traveler's earning for the outbound leg is credited when the sender pays those dues.
+- Recipient refuses to pay → parcel not handed over; delivery → EXCEPTION (recipient refusal); return flow (HAND-010); sender owes the price, plus the return-leg price when the parcel comes back on the traveler's own return trip (PD-53), as dues (PAY-010) and cannot book until paid [CONFIRMED, policies §6]. The traveler's earning for the outbound leg is credited when the sender pays those dues.
 
 ### PAY-005 — Refunds
 Payments · A, P · [CONFIRMED] PRD v1.0 FR-PAY-05; amounts per BOOK-005/006
@@ -1161,7 +1168,7 @@ Ledger · P (A sandbox) · [CONFIRMED] D-21
 - Every entry references its cause (booking, dispute, payout, adjustment) and actor.
 - "No wallet": users cannot hold or spend a positive stored balance [CONFIRMED, D-21; replaces PRD v1.0 non-goal wording]. Credits exist only until the next payout.
 - **Contingent credits** [CONFIRMED, BR-38, PD-06, PD-35]: a traveler credit funded by sender dues (compensation share on a cash booking, missed-handover fee share, COD outbound earning, return-leg earning) is recorded as contingent and becomes payable only when, and in proportion to, the sender paying the linked dues. If those dues are written off, the contingent credit lapses; a later payment revives it.
-- The double-entry design, chart of accounts and posting rules are defined in the architecture document (§8.4); they need CA review before the pilot.
+- The double-entry design, chart of accounts and posting rules are defined in the architecture document (§8.5); they need CA review before the pilot.
 
 **Acceptance criteria**
 - Given any ledger entry, when someone attempts an update or delete, then the operation is rejected at the database level.
@@ -1273,13 +1280,13 @@ Courier / Disputes · A, P · [CONFIRMED] PRD v1.0 §6.8 evidence handling
 Courier / Disputes · P · [CONFIRMED] D-15, PD-05, PD-43 (DEC-052 adopted as modelled)
 
 1. Departure happens with the parcel still with the traveler. Traveler taps "Recipient not here" (subject to the pending-sync rule, PD-27); delivery → EXCEPTION (missed delivery). Sender and recipient notified.
-2. Within `CFG-MISSED-CHOICE-WINDOW` (1 h) the recipient chooses:
+2. Within `CFG-MISSED-CHOICE-WINDOW` (1 h) the recipient or the sender chooses; the first valid choice wins and both are told [CONFIRMED, PD-51]:
    a. collect at a later stop on the route, if reachable; or
    b. collect at the traveler's final destination at a public point within `CFG-FINAL-DEST-COLLECTION-HOURS` (12 h; ops may extend case by case) [CONFIRMED, PD-05].
 3. Sender owes `CFG-MISSED-HANDOVER-FEE` as dues; the traveler receives `CFG-MISSED-FEE-TRAVELER-SHARE` of it when it is paid (BR-38).
 4. A successful later collection resumes the delivery EXCEPTION → IN_TRANSIT → DELIVERED [CONFIRMED, DEC-052 as adopted by PD-43].
 5. Not collected in time → return to sender (HAND-010); money per Appendix C.8.1 (sender or recipient fault).
-6. Traveler-caused miss (wrong seat, missed train, not at the point): no fee to sender, reliability mark, traveler arranges redelivery at own cost; repeated → suspension [CONFIRMED, policies §8].
+6. Traveler-caused miss (wrong seat, missed train, not at the point): no fee to sender, reliability mark, traveler arranges redelivery at own cost; repeated → suspension [CONFIRMED, policies §8]. It is recorded either by the traveler's own report ("I missed the handover") or by ops after reviewing a sender or recipient complaint; any missed-handover fee already recorded is reversed [CONFIRMED, PD-52].
 
 ### HAND-009 — Sender misses the pickup
 Courier / Booking · P · [CONFIRMED] policies §8
@@ -1289,7 +1296,7 @@ If the sender has not completed pickup when the vehicle departs the pickup stop,
 ### HAND-010 — Return to sender
 Courier · P · [CONFIRMED] policies §8, PD-33
 
-- On the traveler's own return trip if they have one, otherwise as a new booking. The return-leg price is a normal quote (PRICE-001) for the return route when the return starts (on the traveler's own return trip it uses that trip's route distance).
+- How the parcel comes back [CONFIRMED, PD-53]. Custody stays with the original traveler until RETURNED. When a return is needed (collection deadline passed, recipient refused, COD refused), the system raises an ops item; nothing moves automatically. Ops starts the return with one of: (a) **collection at destination** — the sender, in person, collects from the traveler at a public point at the traveler's final destination within `CFG-FINAL-DEST-COLLECTION-HOURS`, with no return-leg price (not offered when the traveler is at fault); or (b) **traveler's return trip** — ops attaches the traveler's own published trip back towards the sender's city; the traveler accepts or declines within `CFG-RETURN-PLAN-RESPONSE-HOURS`; on acceptance the return-leg price is a normal quote (PRICE-001) on that trip's route distance, recorded on the same booking (no price when the traveler is at fault). A decline or no answer goes back to ops. If neither option works, ops handles it as custody resolution (DISP-005). A hand-over to a different traveler, or collection by a person the sender names, is not offered in the pilot.
 - Who pays follows Appendix C.8.1: sender or recipient fault → the sender pays the return-leg price (as dues if not prepaid) and the traveler earns the return leg when paid; traveler fault → the traveler brings the parcel back at their own cost and the sender pays nothing.
 - Return delivery uses its own two-way handover codes (HAND-004); delivery → RETURNED on verification; booking → CLOSED_RETURNED.
 
@@ -1428,7 +1435,7 @@ Types: dispute hold (automatic), risk hold (FRAUD), reconciliation hold (PAY-008
 ### DISP-004 — Appeal
 Disputes · P · [CONFIRMED] DEC-057 as adopted by PD-43
 
-Either party may appeal once within `CFG-APPEAL-WINDOW-DAYS`; decided by a senior administrator who did not make the original decision; outcome final in-platform. A reversal never edits earlier records: it posts compensating ledger entries and creates new refunds, payable items or dues as needed (resolves PRD v1.0 UD-10). Account-suspension appeals follow the same path.
+The sender or the traveler may appeal once within `CFG-APPEAL-WINDOW-DAYS`; a claim raised by the recipient is appealed by the sender, and the recipient sees the outcome on the delivery page [CONFIRMED, PD-55]; decided by a senior administrator who did not make the original decision; outcome final in-platform. A reversal never edits earlier records: it posts compensating ledger entries and creates new refunds, payable items or dues as needed (resolves PRD v1.0 UD-10). Account-suspension appeals follow the same path.
 
 ### DISP-005 — Custody resolution
 Disputes / Operations · P · [CONFIRMED] PRD v1.0 WF-1, WF-10
@@ -1649,6 +1656,7 @@ Visual identity, illustration of seat/coach finding, Hindi copy, the in-page cam
 | BR-42 | Handover codes are never sent in WhatsApp, SMS or any other message; they are shown only in the app or on the recipient page after the recipient OTP. | [CONFIRMED] PD-12 |
 | BR-43 | Outcomes (lost, damaged, returned, abandoned) follow fault, as in Appendix C.8.1. | [CONFIRMED] PD-33 |
 | BR-44 | Emergency switches affect new actions only; existing bookings continue. | [CONFIRMED] PD-40 |
+| BR-45 | In-person declines at a handover (inspection refused, mismatch, cash not paid) are not reports: both people are present, so they apply immediately and are not held as pending sync. | [CONFIRMED] PD-54 |
 
 ## 6.2 Key workflows
 
@@ -1959,7 +1967,7 @@ Team: 1–2 engineers; the admin console is cut to essential queues and commands
 
 ## 12.1 Stage A — staff alpha (simulated)
 
-All MVP features with: KYC stub, manual ticket checks, sandbox payments, simulated cash, simulated handovers (guards prevent real use), WhatsApp/SMS in test mode. **Purpose:** prove state machines, concurrency, ledger and admin flows.
+All MVP features (including those whose header says only "P") with: KYC stub, manual ticket checks, sandbox payments, simulated cash, simulated handovers (guards prevent real use), WhatsApp/SMS in test mode. **Purpose:** prove state machines, concurrency, ledger and admin flows.
 
 ## 12.2 MVP — controlled pilot
 
@@ -2144,6 +2152,7 @@ All values are configuration (ADMIN-007). "PROPOSED" values need product-owner a
 | CFG-RECIPIENT-LINK-TTL | 7 days after terminal | PROPOSED |
 | CFG-MISSED-CHOICE-WINDOW | 1 h | PROPOSED (D-15) |
 | CFG-FINAL-DEST-COLLECTION-HOURS | 12 h | CONFIRMED (PD-05) |
+| CFG-RETURN-PLAN-RESPONSE-HOURS | 6 h (time the traveler has to accept a proposed return trip) | PROPOSED (PD-53) |
 | CFG-MISSED-HANDOVER-FEE | — | **TBD** |
 | CFG-MISSED-FEE-TRAVELER-SHARE | — | **TBD** |
 | CFG-ABANDON-DAYS | — | **TBD** (counsel) |
@@ -2301,7 +2310,7 @@ Approved by the product owner on 22 November 2026 ("accept all"), from the decis
 
 ## C.8 Decisions of 26 November 2026 (final architecture round)
 
-Recorded after the architecture review of 26 November 2026. **Source "PO"** = answered by the product owner. **Source "Delegated"** = decided by the architect under the product owner's explicit delegation of 26 November 2026 ("take all the decisions like an experienced architect"). The product owner may overturn any delegated decision only by recording a new PD. All decisions below are **Confirmed**.
+Recorded after the architecture review of 26 November 2026. **Source "PO"** = answered by the product owner. **Source "Delegated"** = decided by the architect / senior engineer under the product owner's explicit delegation of 26 November 2026 ("take all the decisions like an experienced architect"). The product owner may overturn any delegated decision only by recording a new PD. All decisions below are **Confirmed**.
 
 | ID | Source | Decision | Resolves | Sections affected |
 |---|---|---|---|---|
@@ -2334,6 +2343,13 @@ Recorded after the architecture review of 26 November 2026. **Source "PO"** = an
 | PD-47 | Delegated | Cash booking late cancellation, sender no-show or inspection refusal: the fee is F = P − P × `CFG-SENDER-LATE-REFUND-PCT` (the amount an online sender would lose), recorded as sender dues; the traveler's share F × `CFG-TRAVELER-COMP-SHARE` is contingent (BR-38). | Conflict review | BOOK-005 |
 | PD-48 | Delegated | A trip cancelled by ops: affected bookings become CANCELLED_BY_SYSTEM (`TRIP_CANCELLED`) with a full refund (online) or nothing owed (cash); a reliability mark only if ops records traveler fault. | Conflict review | TRIP-004 |
 | PD-49 | Delegated | Written-off sender dues stay recoverable: the daily run nets money GoParcel owes that person against them (PD-34), which also revives the lapsed traveler credits. | Conflict review | PAY-006, PAY-010 |
+| PD-50 | Delegated (product owner asked the engineer to decide, 26 Nov 2026) | Senders may sort match results by earliest arrival (default), Travel Partner rating or price, lowest first. Ranking ties and the default order are unchanged. | App Flow review | MATCH-002 |
+| PD-51 | Delegated | After a missed delivery (HAND-008), the recipient **or** the sender may choose the later stop or final-destination collection; the first valid choice wins and both are told. | App Flow recheck | HAND-008 |
+| PD-52 | Delegated | A traveler-caused missed handover is recorded by the traveler's own report or by ops after review; any missed-handover fee and its traveler credit are reversed, and the traveler gets a reliability mark. | Final verification | HAND-008 |
+| PD-53 | Delegated | Returns in the pilot: custody stays with the original traveler. A needed return raises an ops item. Ops starts it as either collection by the sender in person at the traveler's final destination (no return-leg price; not offered when the traveler is at fault) or the traveler's own return trip, accepted by the traveler within `CFG-RETURN-PLAN-RESPONSE-HOURS` and priced normally on the same booking (free when the traveler is at fault); otherwise custody resolution. No hand-over to a different traveler and no named collector in the pilot. Amends HAND-010 ("otherwise as a new booking"). | Final verification | HAND-010, PAY-004, C.8.1 |
+| PD-54 | Delegated | In-person declines at a handover (inspection refused, mismatch, cash not paid) apply immediately; the pending-sync rule (PD-27) covers only reports made when the parties may not have met. | Final verification | BOOK-005, HAND-004, BR-45 |
+| PD-55 | Delegated | A claim raised by the recipient is appealed by the sender; the recipient sees the decision on the delivery page. | Final verification | DISP-004 |
+| PD-56 | Delegated | The payout hold after a beneficiary change applies only when an existing verified account is replaced, not when the first account is added. | Final verification | KYC-004 |
 
 ### C.8.1 Outcome by fault (PD-33)
 
@@ -2350,7 +2366,7 @@ Recorded after the architecture review of 26 November 2026. **Source "PO"** = an
 | RETURNED | Traveler (traveler caused the miss) | Price back; no fees | No earning; brings the parcel back at own cost; reliability mark |
 | ABANDONED | Sender (not collected after return) | As RETURNED with sender fault; the parcel is handled under counsel-approved terms (HAND-011) | As RETURNED with sender fault |
 
-The return-leg price is a normal quote (PRICE-001) for the return route when the return starts: on the traveler's own return trip it uses that trip's route distance; otherwise it is a new booking.
+The return-leg price applies only when the parcel comes back on the traveler's own return trip: it is a normal quote (PRICE-001) on that trip's route distance. When the sender collects at the traveler's final destination there is no return-leg price (PD-53).
 
 ---
 
@@ -2386,7 +2402,7 @@ Priority: **P1** blocks the pilot or core build · **P2** needed before the affe
 
 # APPENDIX E — REQUIREMENTS TRACEABILITY
 
-Acceptance criteria live with each feature in Section 4. Journeys: S = sender (§5.2), T = traveler (§5.3), R = recipient (§5.4), O = admin/ops (§5.5). Phase: A = staff alpha, P = pilot/MVP, 2/3 = later.
+Acceptance criteria live with each feature in Section 4. Journeys: S = sender (§5.2), T = traveler (§5.3), R = recipient (§5.4), O = admin/ops (§5.5). Phase: A = staff alpha, P = pilot/MVP (every MVP feature also runs in Stage A in simulation, §12.1), 2/3 = later.
 
 ## E.1 Requirement → source → decision
 
@@ -2421,7 +2437,7 @@ Acceptance criteria live with each feature in Section 4. Journeys: S = sender (�
 | SHIP-005 | Expiry | — | — | S | A, P | Recommended |
 | SHIP-006 | Lifecycle | FR-SHP-08 | BR-04 | — | A, P | Recommended |
 | MATCH-001 | Find matches | FR-MCH-01..07 | D-09, PD-14, PD-18, PD-19, PD-24, PD-25, PD-37 | S | A, P | Confirmed |
-| MATCH-002 | Ranking | — | ARCH-12 | S | A, P | Recommended |
+| MATCH-002 | Ranking | — | ARCH-12, PD-50 | S | A, P | Confirmed (sort options PD-50) |
 | MATCH-003 | No match | — | — | S | A, P | Recommended |
 | MATCH-004 | Re-match | — | — | S | A, P | Recommended |
 | MATCH-005 | Match alerts (both directions) | — | PD-23 | S, T | A, P | Confirmed |
@@ -2567,6 +2583,13 @@ Every PRD v1.0 functional requirement is carried forward; none was removed.
 | PD-47 | BOOK-005 |
 | PD-48 | TRIP-004 |
 | PD-49 | PAY-006, PAY-010, LEDGER-001 |
+| PD-50 | MATCH-002 |
+| PD-51 | HAND-008 |
+| PD-52 | HAND-008 |
+| PD-53 | HAND-010, table C.8.1 |
+| PD-54 | BOOK-005, HAND-004, BR-45 |
+| PD-55 | DISP-004 |
+| PD-56 | KYC-004 |
 
 ---
 
@@ -2650,7 +2673,7 @@ Anything depending on F1–F9, ADRs and the full DEC register. If those document
 
 ## F.8 Overall assessment
 
-As of v2.2 the PRD is complete enough to **build** against: every design decision is recorded (PD-01..PD-49) and folded into the body. It is **not** ready for the controlled pilot until the items in F.6 are done. No development should begin until the product owner says "START DEVELOPMENT".
+As of v2.3 the PRD is complete enough to **build** against: every design decision is recorded (PD-01..PD-56) and folded into the body. It is **not** ready for the controlled pilot until the items in F.6 are done. No development should begin until the product owner says "START DEVELOPMENT".
 
 ## F.9 Review of 26 November 2026 (v2.2)
 
@@ -2678,5 +2701,5 @@ As of v2.2 the PRD is complete enough to **build** against: every design decisio
 
 ---
 
-**End of GoParcel Master PRD v2.2 (Final draft for build, 26 Nov 2026).** This is the single source of truth for product requirements. It defines what to build. It does not authorise development, legal clearance or launch.
+**End of GoParcel Master PRD v2.3 (Approved, 27 November 2026).** This is the single source of truth for product requirements. It defines what to build. It does not authorise development, legal clearance or launch.
 

@@ -3,11 +3,11 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.0 — APPROVED** by the product owner on 26 November 2026 |
+| Version | **1.1 — APPROVED** by the product owner on 27 November 2026 |
 | Date | 26 November 2026 |
 | Product owner | Shubham |
-| Inputs | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.2 (decisions PD-01..PD-49 in Appendix C); round-1 audit (AUD-001..049) and round-2 audit (AUD2-001..025) in `docs/archive/reviews/architecture-audits/` |
-| Previous versions | v0.1 and v0.2, archived unchanged in `docs/archive/architecture/` |
+| Inputs | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.3 (decisions PD-01..PD-56 in Appendix C); round-1 audit (AUD-001..049) and round-2 audit (AUD2-001..025) in `docs/archive/reviews/architecture-audits/`; App Flow reviews recorded in `docs/approved/ux/GOPARCEL_APP_FLOW.md` §14 |
+| Previous versions | v0.1, v0.2 and v1.0, archived unchanged in `docs/archive/architecture/` |
 | Development status | **No development is authorised by this document.** Development starts only when the product owner says "START DEVELOPMENT". The foundation spike (§14.1) may start once the product owner approves this version. |
 
 This document says **how** GoParcel is built. The PRD says **what** is built.
@@ -18,7 +18,7 @@ This document says **how** GoParcel is built. The PRD says **what** is built.
 
 ### 0.1 Precedence (no-conflict rule)
 
-1. **PRD Appendix C** (decision register, PD-01..PD-49 and earlier decisions)
+1. **PRD Appendix C** (decision register, PD-01..PD-56 and earlier decisions)
 2. **PRD body** (Sections 0–14, Appendix A)
 3. **This document**
 4. Module specifications written during the build (§19)
@@ -37,7 +37,7 @@ A lower item may add detail but may never contradict a higher one. If two of the
 
 There is no "PROPOSED" or "TBD design" left in this version. Anything not yet known is an [EXTERNAL] value behind a final structure.
 
-### 0.3 Changes from v0.2
+### 0.3 Changes from v0.2 (made in v1.0; v1.1 changes are listed in §20)
 
 | Finding / decision | Change | Section |
 |---|---|---|
@@ -120,6 +120,13 @@ Every PD is applied. This table says where.
 | PD-47 | Cash late-cancel fee = online retained amount | §8.8 |
 | PD-48 | Ops-cancelled trip: system cancellation, full refund, mark only on traveler fault | §7.1, §8.8 |
 | PD-49 | Written-off sender dues recoverable by netting | §8.7 |
+| PD-50 | Senders may sort matches by price | §8.3 |
+| PD-51 | Missed-delivery choice by recipient or sender; first valid choice wins | §8.8, §9.5 |
+| PD-52 | Traveler-caused miss: self-report or ops finding; fee reversed; mark | §8.8, §9.5, §13.4 |
+| PD-53 | Return arrangement: collection at destination or the traveler's own return trip on the same booking | §8.8, §9.5, §11.6 |
+| PD-54 | In-person declines apply immediately | §9.5 |
+| PD-55 | Recipient claims appealed by the sender | §9.5 |
+| PD-56 | No payout hold on a first payout account | §8.1 |
 
 ---
 
@@ -382,7 +389,7 @@ A booking has an `initiator`: `SENDER` (request) or `TRAVELER` (offer, PD-23).
 | REQUESTED / OFFERED | EXPIRED | `request_expires_at` passed |
 | REQUESTED | CANCELLED_BY_SENDER | sender withdraws the request |
 | OFFERED | CANCELLED_BY_TRAVELER (`OFFER_WITHDRAWN`) | traveler withdraws the offer (no reliability mark) |
-| REQUESTED / OFFERED | CANCELLED_BY_SYSTEM | another booking accepted; parcel withdrawn or expired; trip changed (PD-16) or cancelled; account restricted |
+| REQUESTED / OFFERED | CANCELLED_BY_SYSTEM | another booking accepted; parcel withdrawn, expired or cancelled (`PARCEL_CANCELLED`); trip changed (PD-16) or cancelled; account restricted |
 | REQUESTED (traveler accepts) / OFFERED (sender accepts) | ACCEPTED_AWAITING_PAYMENT (online) / CONFIRMED (cash) | accept transaction (§7.3) |
 | ACCEPTED_AWAITING_PAYMENT | CONFIRMED | on-time verified capture (§8.6) |
 | ACCEPTED_AWAITING_PAYMENT | PAYMENT_EXPIRED | due time passed with no capture (PD-31) |
@@ -396,7 +403,7 @@ A booking has an `initiator`: `SENDER` (request) or `TRAVELER` (offer, PD-23).
 | IN_FULFILMENT | COMPLETED | delivery DELIVERED, `dispute_window_ends_at` passed, no open dispute (online, cash and COD alike) |
 | IN_FULFILMENT | CLOSED_RETURNED / CLOSED_LOST / CLOSED_ABANDONED | delivery reaches RETURNED / LOST / ABANDONED and the outcome is decided (§8.8) |
 
-`cancel_reason` values: `SENDER_WITHDREW`, `LATE`, `EARLY`, `SENDER_NO_SHOW`, `INSPECTION_REFUSED`, `TRAVELER_CANCELLED`, `TRAVELER_NO_SHOW`, `OFFER_WITHDRAWN`, `TRIP_CANCELLED`, `TRIP_CHANGED`, `DELAY_OUTSIDE_WINDOW`, `ANOTHER_ACCEPTED`, `PARCEL_WITHDRAWN`, `PARCEL_EXPIRED`, `ACCOUNT_RESTRICTED`, `SUPPORT`, `MISMATCH`.
+`cancel_reason` values: `SENDER_WITHDREW`, `LATE`, `EARLY`, `SENDER_NO_SHOW`, `INSPECTION_REFUSED`, `TRAVELER_CANCELLED`, `TRAVELER_NO_SHOW`, `OFFER_WITHDRAWN`, `TRIP_CANCELLED`, `TRIP_CHANGED`, `DELAY_OUTSIDE_WINDOW`, `ANOTHER_ACCEPTED`, `PARCEL_WITHDRAWN`, `PARCEL_EXPIRED`, `PARCEL_CANCELLED`, `ACCOUNT_RESTRICTED`, `SUPPORT`, `MISMATCH`.
 
 #### Delivery (`cur_delivery`) — owner: custody (transitions are run by marketplace use cases)
 
@@ -415,6 +422,7 @@ A booking has an `initiator`: `SENDER` (request) or `TRAVELER` (offer, PD-23).
 | RETURN_IN_TRANSIT | RETURNED | return code verified |
 | RETURN_IN_TRANSIT | ABANDONED / LOST | sender never collects / lost on the way back |
 | DELIVERED | EXCEPTION (`CUSTODY_DISPUTED`) | ops command under an open dispute, reason + two-person approval (PD-28) |
+| EXCEPTION | EXCEPTION (cause corrected) | traveler self-report or ops command sets `TRAVELER_MISSED` (PD-52); ops corrects a return fault |
 
 Overdue is never a state change; it raises an alert and an ops item (HAND-013).
 
@@ -424,7 +432,7 @@ Overdue is never a state change; it raises an alert and an ops item (HAND-013).
 
 #### Trip (`rte_trip`) — owner: network (multi-aggregate transitions run by marketplace)
 
-`DRAFT → PENDING_VERIFICATION → PUBLISHED`; `PENDING_VERIFICATION → DRAFT` (ticket rejected); `PUBLISHED → WITHDRAWN` (traveler restricted or suspended: no new requests or offers, live bookings continue under ops); `WITHDRAWN → PUBLISHED` (reinstated before first departure); `PUBLISHED/WITHDRAWN → IN_PROGRESS` (first departure passed with at least one live booking); `PUBLISHED/WITHDRAWN → EXPIRED` (first departure passed with no live booking); `IN_PROGRESS → COMPLETED` (every linked delivery terminal; never by timer, BR-11); `DRAFT/PENDING_VERIFICATION/PUBLISHED → CANCELLED` (TRIP-004).
+`DRAFT → PENDING_VERIFICATION → PUBLISHED`; `PENDING_VERIFICATION → DRAFT` (ticket rejected); `PUBLISHED → WITHDRAWN` (traveler restricted or suspended: no new requests or offers, live bookings continue under ops); `WITHDRAWN → PUBLISHED` (reinstated before first departure); `PUBLISHED/WITHDRAWN → IN_PROGRESS` (first departure passed with at least one live booking or an accepted return leg, PD-53); `PUBLISHED/WITHDRAWN → EXPIRED` (first departure passed with neither); `IN_PROGRESS → COMPLETED` (every linked delivery terminal, including deliveries linked through `return_trip_id`; never by timer, BR-11); `DRAFT/PENDING_VERIFICATION/PUBLISHED → CANCELLED` (TRIP-004).
 
 #### Other state machines
 
@@ -486,6 +494,7 @@ Inserts of new rows are not locks, but a unique-index wait follows the same orde
 | Accept request / accept offer (BOOK-002) | users(share) → traveler_profile → shipment → bookings(of shipment) → trip(share) → trip_weight → trip_capacity → [cash: delivery insert, handover_code inserts] |
 | Reject / decline / withdraw request or offer | shipment → booking |
 | Withdraw parcel (SHIP-004), parcel expiry sweep | shipment → bookings |
+| Cancel parcel (SHIP-006; REQUESTED/OFFERED → CANCELLED_BY_SYSTEM `PARCEL_CANCELLED`) | shipment → bookings |
 | Payment captured (money then marketplace, two transactions) | money: payment_attempt → [ledger]. marketplace: shipment → booking → trip(share) → delivery insert → handover_code inserts → payment_attempt |
 | Payment-window expiry (§8.6) | shipment → booking → trip_weight → trip_capacity → payment_attempt |
 | Sender / traveler cancel before pickup, no-show (§8.8) | shipment → booking → pending_report → trip_weight → trip_capacity → delivery → payment_attempt → refund insert → payable_item insert → [ledger] |
@@ -497,7 +506,10 @@ Inserts of new rows are not locks, but a unique-index wait follows the same orde
 | Cancellation review decision / SLA auto-close | review(0) → shipment → booking → [ledger: E13] |
 | Delivery (HAND-006) | shipment → booking → delivery → handover_code → payable_item insert → hold insert (early delivery) → [ledger: E2 or E9] |
 | Missed delivery, choice, resume | shipment → booking → delivery → [ledger: E23] |
-| Return start / return verified | shipment → booking → delivery → handover_code → payable_item insert → [ledger: E25] |
+| Recipient refused, exception report | shipment → booking → delivery |
+| Address meeting propose / agree / decline / withdraw | booking |
+| Return plan start and acceptance (PD-53) / return verified | shipment → booking → return trip(share) → trip_weight → trip_capacity → delivery → handover_code → payable_item insert → [ledger: E25] |
+| Traveler-missed (self-report or ops, PD-52) | case(0, ops only) → shipment → booking → delivery → [ledger: E23 reversal] |
 | Outcome (LOST, RETURNED, ABANDONED, damage) | case(0) → shipment → booking → delivery → payment_attempt → refund insert → payable_item → hold → [ledger] |
 | Reopen custody (PD-28) | dispute(0) → approval(0) → shipment → booking → delivery |
 | Completion sweep | shipment → booking → payable_item → hold(read) → [ledger: E3] |
@@ -591,7 +603,8 @@ sequenceDiagram
 | `bkg_booking.dispute_window_ends_at` | marketplace | `marketplace.sweep-completion` (5 min) |
 | `bkg_pending_report.apply_at` (= sync deadline) | marketplace | `marketplace.sweep-pending-reports` (1 min) |
 | `bkg_cancellation_review.sla_ends_at` | marketplace | `marketplace.sweep-review-sla` (15 min) |
-| `cur_delivery.collection_deadline_at` | custody (read by marketplace) | `marketplace.sweep-missed-collection` (5 min) |
+| `cur_delivery.collection_deadline_at` | custody (read by marketplace) | `marketplace.sweep-missed-collection` (5 min) — raises a "return needed" ops item; does not start a return (PD-53) |
+| `bkg_booking.return_plan_response_due_at` | marketplace | `marketplace.sweep-return-plan` (5 min) — a proposed return trip not accepted in time goes back to ops |
 | `shp_shipment.expires_at` | shipments (read by marketplace) | `marketplace.sweep-shipment-expiry` (5 min) |
 | `rte_trip.first_departure_at`, `last_arrival_at` | network (read by marketplace) | `marketplace.sweep-trip-progress` (5 min) |
 | `cur_delivery.seat_reveal_at` | custody | `custody.sweep-reveal` (1 min) |
@@ -643,7 +656,7 @@ Rules:
     - **Account with KYC:** OTP plus selfie liveness re-matched against the stored KYC face reference. No match → no access; support case; ops may offer a fresh account.
     - **Account without KYC (PD-42):** OTP login allowed, but first the profile's personal fields, saved recipients and drafts are cleared. Such an account has never had payouts.
   - "I changed my number": SMS OTP to the new number + selfie re-match. On success the phone changes, all sessions are revoked, `phone_changed_at` is set. The successful selfie re-match counts as re-verification: KYC stays VERIFIED and no restriction cascade runs (PD-45).
-  - Payout-account change: SMS OTP **and** selfie re-match; sets `beneficiary_changed_at`.
+  - Payout-account change: SMS OTP **and** selfie re-match; sets `beneficiary_changed_at` only when an existing verified account is replaced (a first account starts no hold, PD-56).
   - The payout run refuses to pay a person while `now < phone_changed_at + CFG-PAYOUT-HOLD-AFTER-PHONE-CHANGE` or `beneficiary_changed_at + CFG-PAYOUT-HOLD-AFTER-BENEFICIARY-CHANGE` (money reads access).
 - **Restriction cascade (AUTH-005, KYC-003, PAY-009, PD-26; AUD2-006).** `access.restrict | suspend | requireReverify` locks the user `FOR UPDATE`, changes the account status (or the KYC status for re-verification, AUD2-023.5), and emits an event. One marketplace handler then, per affected aggregate in its own transaction:
   1. Each PUBLISHED trip of the user → WITHDRAWN (trip flow, §7.2), and its REQUESTED/OFFERED bookings → CANCELLED_BY_SYSTEM (`ACCOUNT_RESTRICTED`).
@@ -689,7 +702,7 @@ Rules:
   - traveler earning at this price ≥ `CFG-MIN-TRAVELER-EARNING`
 - **Short halt (PD-24).** If the halt at A or B is below `CFG-SHORT-HALT-WARN-MINUTES`, the result carries `short_halt = true`. The request (or the sender's acceptance of an offer) must include `short_halt_ack = true`, otherwise `SHORT_HALT_NOT_ACKNOWLEDGED`.
 - **Read views used (each owned by its module):** `rte_v_matchable_stop`, `trv_v_cash_eligibility`, `ldg_v_party_dues`, `idn_v_user_status`, `kyc_v_kyc_status`, `bkg_v_traveler_exposure`, `rep_v_reputation`.
-- **Ranking (MATCH-002):** earliest arrival, then reliability, then rating, then earliest published. Sender may sort by arrival, rating or price.
+- **Ranking (MATCH-002):** earliest arrival, then reliability, then rating, then earliest published. Sender may re-sort by arrival, rating or price, lowest first (PD-50); `GET /shipments/{id}/matches?sort=arrival|rating|price`.
 - **`assertStillMatches`:** the same rules run on locked rows at accept.
 - **Traveler view (MATCH-006).** `GET /trips/{id}/open-parcels`: the reverse query (OPEN parcels whose cities match a stop pair of this trip and that pass every filter above). Shown (the same facts a traveler sees on a request, BOOK-002): size, weight, category, contents description, fragile flag, cities, concrete stops on this trip, delivery window, declared-value band, payment method, sender first name + initial + KYC badge + rating, "You earn ₹X". Never: sender full name or phone, recipient data.
 - **Offers (BOOK-008, PD-23).** `POST /trips/{id}/offers {shipmentId, pickupStopId, deliveryStopId}` creates a booking with `initiator = TRAVELER`, state OFFERED and a persisted quote (§8.4). Limits: one live request or offer per (shipment, trip, pickup stop, delivery stop); at most `CFG-MAX-OPEN-OFFERS-PER-PARCEL` live offers per parcel (`OFFER_LIMIT_REACHED`), counted under the shipment lock. The sender accepts with the §7.3 transaction (actor = sender) or declines.
@@ -797,6 +810,8 @@ Counsel must approve the funds-flow model before Stage P (PD-36) [EXTERNAL].
 | E27 | Payment after write-off, A, reviving lapsed credits s | provider_merchant_balance A | bad_debt_recovery (A − s); traveler_earnings_payable s | Lapsed credits revived oldest first |
 | E28 | Online earning reversed (traveler fault after E2) | traveler_earnings_pending E; commission_revenue C; gst_payable G | refunds_in_transit P | Price back to the sender (PD-33); payable item → VOID |
 | E29 | Tax remitted | tds_payable or gst_payable | bank_operating | Finance command |
+| E23R | Missed-handover fee reversed after a traveler-caused finding (PD-52), per dues item: fee F, traveler share S; paid part A (unpaid U = F − A); funded share s_f, unfunded s_u (S = s_f + s_u) | missed_handover_fee_revenue (F − S); traveler_earnings_contingent s_u; traveler_earnings_payable s_f if the share is not yet paid out (its payable item → VOID) **or** traveler_dues_receivable s_f if it was paid out (recovered as traveler dues) | sender_dues_receivable U; refunds_in_transit A_link (the part paid by link, refunded on that payment, M8); sender_payable A_net (the part settled by payout netting, paid to the sender's account); A = A_link + A_net | Ops command or traveler self-report (PD-52) |
+| E25R | Return-leg E25 reversed (fault corrected to the traveler, or parcel lost on the return trip); also the outbound COD E25 when the final fault is the traveler's or no fault (C.8.1) | Exact reverse of the return-leg E25, using the same paid/unpaid split as E23R | — | Ops decision |
 
 **Allocation rule (one rule everywhere; AUD2-007).** Money received against a person's dues (link payment, payout netting, compensation netting) is applied to that person's dues items **oldest first**. A contingent credit is funded **in proportion** to how much of its own linked dues item has been paid (rounded down to the paisa, with the remainder on full payment).
 
@@ -900,9 +915,10 @@ All rows are marketplace use cases in canonical lock order. Amounts come from th
 | Material trip edit (PD-16) | REQUESTED, OFFERED | CANCELLED_BY_SYSTEM (`TRIP_CHANGED`) | — | none | — |
 | Support cancel (SUP-002) | AAP, CONFIRMED | CANCELLED_BY_SYSTEM (`SUPPORT`) | CANCELLED / OPEN / release | Full refund (no fault) | — |
 | Mismatch decline (RV-03, PD-30) | CONFIRMED | CANCELLED_AT_PICKUP | CANCELLED / OPEN / release | **Online: full refund at once (E10).** Cash: none. Review decides later: SENDER_FAULT → E13 with F = the late-cancel retained amount `P − P × CFG-SENDER-LATE-REFUND-PCT` and S = F × `CFG-TRAVELER-COMP-SHARE`; NO_FAULT → nothing more. Not decided by `sla_ends_at` → NO_FAULT, `auto_closed = true` | Per decision |
-| Recipient misses delivery (HAND-008, PD-05) | IN_FULFILMENT | stays | IN_TRANSIT → EXCEPTION; `collection_deadline_at` = choice window (`CFG-MISSED-CHOICE-WINDOW`) then 12 h (`CFG-FINAL-DEST-COLLECTION-HOURS`); delivery stop may move to a later stop or a final-destination point | Missed fee as sender dues (E23) | — (traveler-caused miss: no fee, traveler mark) |
+| Recipient misses delivery (HAND-008, PD-05) | IN_FULFILMENT | stays | IN_TRANSIT → EXCEPTION; `collection_deadline_at` = choice window (`CFG-MISSED-CHOICE-WINDOW`) then 12 h (`CFG-FINAL-DEST-COLLECTION-HOURS`); delivery stop may move to a later stop or a final-destination point; the choice is made by the recipient or the sender, first valid choice wins (PD-51) | Missed fee as sender dues (E23) | — (traveler-caused miss: no fee, traveler mark) |
 | Collected later | IN_FULFILMENT | stays | EXCEPTION → IN_TRANSIT → DELIVERED | Normal delivery postings | — |
-| Not collected by deadline; recipient refused; COD refused | IN_FULFILMENT | stays | EXCEPTION → RETURN_IN_TRANSIT (new return code pair) | COD refused: E25 for the outbound price. Return-leg price: E25 for the return traveler when the return booking is created | — |
+| Not collected by deadline; recipient refused; COD refused | IN_FULFILMENT | stays | EXCEPTION → RETURN_IN_TRANSIT (new return code pair). **Return plan (PD-53), started by ops:** `COLLECT_AT_DESTINATION` (the sender, in person, collects from the traveler at a public point at the traveler's final destination; no return-leg price) or `TRAVELER_RETURN_TRIP` (ops attaches the traveler's own published trip back; the traveler accepts; return trip capacity reserved; return-leg quote recorded on this booking). Neither possible → custody resolution. Custody stays with the original traveler. | COD refused: E25 for the outbound price. Return-leg price (sender/recipient fault, `TRAVELER_RETURN_TRIP` only): E25 posted **once**, when the traveler accepts the return plan; the outcome table below shows totals, never a second posting | — |
+| Traveler caused the miss (PD-52) | IN_FULFILMENT | stays | Cause set to `TRAVELER_MISSED` by the traveler's report or an ops command; delivery continues per HAND-008 (traveler redelivers at own cost) or returns with traveler fault | E23R (reverses the fee, refunding any part the sender already paid and recovering any traveler share already paid); if a return-leg E25 was posted, E25R | Traveler |
 | Returned | IN_FULFILMENT | CLOSED_RETURNED | RETURNED / CLOSED | Per outcome table below | Per fault |
 | Lost | IN_FULFILMENT | CLOSED_LOST | LOST / CLOSED | Per outcome table below | Traveler if at fault |
 | Abandoned (HAND-011) | IN_FULFILMENT | CLOSED_ABANDONED | ABANDONED / CLOSED | As RETURNED, sender fault; disposal per counsel-approved terms [EXTERNAL] | — |
@@ -918,11 +934,19 @@ All rows are marketplace use cases in canonical lock order. Amounts come from th
 | LOST/seized, sender fault | E2 (traveler earns) | nothing more (traveler kept the cash; E8 already posted) | E25 (outbound as sender dues) |
 | Damage, traveler fault | E28 (earning reversed, price back) + E17 | E20 + E17 | E20 (the COD cash the recipient paid is paid back to the sender; the traveler owes it, PD-46) + E17 |
 | Damage, sender fault or no fault | normal (E3) | normal | normal |
-| RETURNED, sender/recipient fault | E2 for outbound + E25 for return leg | E25 for return leg | E25 outbound + E25 return leg |
+| RETURNED, sender/recipient fault | E2 for outbound (+ return-leg E25 already posted at return-plan acceptance, only for `TRAVELER_RETURN_TRIP`) | (return-leg E25 already posted, only for `TRAVELER_RETURN_TRIP`) | E25 outbound (already posted at COD refusal) (+ return-leg E25 as for online) |
 | RETURNED, traveler fault | E10 full refund | E20 | nothing |
 | ABANDONED | As RETURNED, sender fault | | |
 
 The fault on LOST and damage is decided in a dispute (§8.11). The fault on RETURNED comes from the EXCEPTION cause (`RECIPIENT_MISSED`, `RECIPIENT_REFUSED` or `COD_REFUSED` = sender/recipient fault; `TRAVELER_MISSED` = traveler fault), and ops may correct it with a reason. Booking `dispute_window_ends_at` for a CLOSED_* booking = terminal time + `CFG-DISPUTE-WINDOW`; **traveler** earnings created by the outcome follow it. Amounts owed to the sender (compensation E17, cash price back E20) are ELIGIBLE as soon as the decision is final (PRD PAY-006, RV-04).
+
+**Return plan (PD-53).** Fields on `bkg_booking`: `return_plan` (`COLLECT_AT_DESTINATION` | `TRAVELER_RETURN_TRIP`), `return_plan_status` (`PROPOSED` | `ACTIVE` | `DECLINED` | `EXPIRED` | `DONE`), `return_point_id` and `return_window_starts_at/ends_at` (collection), `return_trip_id`, `return_pickup_stop_id`, `return_delivery_stop_id`, `return_quote_id`, `return_plan_response_due_at`.
+1. A needed return (collection deadline passed, recipient refused, COD refused) raises a "return needed" ops item; the delivery stays in EXCEPTION.
+2. `COLLECT_AT_DESTINATION` (not allowed when the traveler is at fault): ops picks a public point and window (≤ `CFG-FINAL-DEST-COLLECTION-HOURS`); the plan is ACTIVE at once; delivery → RETURN_IN_TRANSIT; RETURN-stage codes are created; the sender is notified. Only the sender, in person, collects (no named collector in the pilot).
+3. `TRAVELER_RETURN_TRIP`: ops attaches one of the traveler's PUBLISHED or IN_PROGRESS trips with a stop near the traveler's current location and a stop in the sender's city; plan PROPOSED with `return_plan_response_due_at = now + CFG-RETURN-PLAN-RESPONSE-HOURS`; the traveler is notified. **Accept** (`POST /deliveries/{id}/return-plan`) is allowed only while the return trip is PUBLISHED, IN_PROGRESS or WITHDRAWN (a restricted traveler must still bring the parcel back, BR-41) and its return pickup stop has not been departed, otherwise `RETURN_PLAN_EXPIRED`; it locks and reserves that trip's capacity, posts the return-leg E25 (sender/recipient fault only), plan ACTIVE, delivery → RETURN_IN_TRANSIT. **Decline** or timeout → DECLINED/EXPIRED and back to ops.
+4. Capacity reserved for a return leg is released when the delivery is RETURNED, LOST or ABANDONED, or when the plan is replaced.
+5. Not collected within the window, or nothing workable → custody resolution (DISP-005); ABANDONED rules apply after `CFG-ABANDON-DAYS`.
+6. `return_plan_status` → DONE when the delivery becomes RETURNED, LOST or ABANDONED.
 
 **CancellationReview** `(booking_id, raised_by, reason, evidence_ids, status OPEN|DECIDED, decision SENDER_FAULT|NO_FAULT, auto_closed, decided_by, decided_at, sla_ends_at)`. It appears in the ops queue. The booking stays CANCELLED_AT_PICKUP; the decision drives money only.
 
@@ -960,7 +984,7 @@ Codes are stored AES-GCM encrypted (for display) plus HMAC (for verification); n
 
 **Reopen custody (PD-28).** `trust.reopenCustody(disputeId)` (two-person) → `marketplace.reopenDelivery`: delivery DELIVERED → EXCEPTION (`CUSTODY_DISPUTED`), shipment CLOSED → IN_DELIVERY; the booking must still be IN_FULFILMENT (disputes are only possible inside the window). The parcel then follows the normal exception paths (resume, return, lost).
 
-**Seat reveal and approach (HAND-001/002).** `seat_reveal_at` = stop time − `CFG-SEAT-REVEAL-LEAD`. Coach and seat come from network `getSeatForCounterparty` (logged). Live location (D-14) is relayed to the counterparty only, **never stored**, and stops at handover.
+**Seat reveal and approach (HAND-001/002).** `seat_reveal_at` = stop time − `CFG-SEAT-REVEAL-LEAD`. Coach and seat come from network `getSeatForCounterparty` (logged). Live location (D-14) is relayed to the counterparty only, **never stored**, and stops at handover. **Relay mechanism (AD-30):** `PUT …/location` publishes the coordinates with Postgres `NOTIFY` on a per-delivery channel; every API instance holds one dedicated `LISTEN` connection and keeps only the latest position per delivery and party in memory for at most 2 minutes; `GET …/location` reads that memory. Nothing is written to any table, log or backup; a restarted instance simply waits for the next update (clients send every ~15 s). Accepted only during the final approach of a stage that is not yet verified, and from the Travel Partner only on bus and car trips (HAND-002). `pg_notify` payloads must never appear in statement logs (log level excludes statement text for this channel).
 
 **Overdue (HAND-013).** Alerts only.
 
@@ -1069,7 +1093,7 @@ All mutations require `Idempotency-Key`. "Own" = the use case checks ownership. 
 | POST /kyc/sessions; GET /kyc/status | user | KYC-001 | KYC_UNAVAILABLE |
 | POST /me/beneficiaries | user | KYC-004 (SMS OTP + selfie) | BENEFICIARY_INVALID |
 | POST /vehicles; POST /vehicles/{id}/documents | traveler | KYC-005 | VEHICLE_INSURANCE_EXPIRED |
-| POST /trips; PATCH /trips/{id}; POST /trips/{id}/publish \| /cancel \| /delay; POST /trips/{id}/ticket | traveler (own) | TRIP-001..005 | TICKET_REQUIRED, TRIP_TOO_SOON, ROUTE_NOT_SUPPORTED, TRIP_LOCKED |
+| POST /trips; PATCH /trips/{id}; POST /trips/{id}/publish \| /cancel \| /delay; POST /trips/{id}/ticket | traveler (own) | TRIP-001..005 | TICKET_REQUIRED, TRIP_TOO_SOON, ROUTE_NOT_SUPPORTED, TRIP_LOCKED, TRIP_OVERLAP, VEHICLE_INSURANCE_EXPIRED |
 | GET /trips/{id}/open-parcels; POST /trips/{id}/offers | traveler (own) | MATCH-006, BOOK-008 | OFFER_LIMIT_REACHED, NO_LONGER_MATCHES |
 | POST /shipments; PATCH /shipments/{id}; POST /shipments/{id}/publish \| /withdraw; GET /shipments/{id}/estimate | sender (own) | SHIP-001..004, PD-37 | DECLARED_VALUE_ABOVE_CAP, DUES_BLOCKED |
 | GET /shipments/{id}/matches | sender (own) | MATCH-001/002 | SERVICE_PAUSED |
@@ -1082,15 +1106,36 @@ All mutations require `Idempotency-Key`. "Own" = the use case checks ownership. 
 | POST /deliveries/{id}/cash-received | traveler (own) | PAY-003/004 | — |
 | POST /deliveries/{id}/pickup \| /deliver \| /return-handover (code, claimed_at) | traveler or counterparty (own) | HAND-004/006/010 | CODE_INVALID, CODE_LOCKED, PICKUP_BLOCKED_ACCOUNT |
 | POST /deliveries/{id}/handover-claim | party (own) | PD-27 | — |
-| POST /deliveries/{id}/decline-pickup \| /sender-no-show \| /recipient-missed \| /approach | traveler (own) | HAND-002/004/008/009 | 202 PENDING_SYNC |
-| POST /deliveries/{id}/missed-choice | recipient or sender | HAND-008 | — |
+| POST /deliveries/{id}/decline-pickup (reason `INSPECTION_REFUSED` \| `MISMATCH` \| `CASH_NOT_PAID`) | traveler (own) | HAND-004, PAY-003. Applies immediately (both people are present; no pending sync). `INSPECTION_REFUSED` and `CASH_NOT_PAID` end as sender cancellation (`cancel_reason` `INSPECTION_REFUSED` / `SENDER_NO_SHOW`); `MISMATCH` → CANCELLED_AT_PICKUP | — |
+| POST /deliveries/{id}/sender-no-show \| /recipient-missed | traveler (own) | HAND-008/009. Accepted only from the handover's scheduled time and held until the sync deadline (PD-27) | 202 PENDING_SYNC |
+| POST /deliveries/{id}/approach | traveler (own) | HAND-002 ("30 min away", "Arrived"; applies immediately) | — |
+| POST /deliveries/{id}/traveler-missed | traveler (own) | HAND-008 step 6, PD-52 (self-report of a traveler-caused miss; applies immediately) | — |
+| POST /deliveries/{id}/return-plan (accept \| decline) | traveler (own) | HAND-010, PD-53 (accept the return trip ops attached, before `return_plan_response_due_at`) | CAPACITY_UNAVAILABLE, RETURN_PLAN_EXPIRED |
+| POST /deliveries/{id}/missed-choice | sender (own) | HAND-008; first valid choice from sender or recipient wins (PD-51) | CHOICE_ALREADY_MADE |
 | POST /deliveries/{id}/codes/{stage}/regenerate | counterparty (own, OTP) | §8.9 | REGEN_LIMIT_REACHED |
 | POST /deliveries/{id}/evidence; POST …/evidence/{eid}/complete | party (own) | HAND-003 | CHECKSUM_MISMATCH |
-| POST /disputes; POST /disputes/{id}/appeal | party / recipient | DISP-001/004 | DISPUTE_WINDOW_CLOSED |
+| POST /disputes; POST /disputes/{id}/appeal | sender or traveler (own) | DISP-001/004. Recipients raise claims through `POST /recipient/{token}/report`; the sender appeals them (PD-55) | DISPUTE_WINDOW_CLOSED, APPEAL_NOT_ALLOWED |
 | POST /bookings/{id}/rating | party (own) | RATE-001 | RATING_WINDOW_CLOSED |
 | GET /me/earnings; GET /me/payouts; GET /me/dues; POST /me/dues/payment-link | user | PAY-006/009/010 | — |
-| GET/POST /recipient/{token}/otp; GET /recipient/{token}; GET /recipient/{token}/codes; POST /recipient/{token}/codes/regenerate; POST /recipient/{token}/deliver; POST /recipient/{token}/report | recipient | HAND-006, PD-12, §8.9 | REGEN_LIMIT_REACHED |
+| GET/POST /recipient/{token}/otp; GET /recipient/{token}; GET /recipient/{token}/codes; POST /recipient/{token}/codes/regenerate; POST /recipient/{token}/deliver; POST /recipient/{token}/report | recipient | HAND-006, PD-12, §8.9. `/report` with a claim type inside the DISP-001 windows (including a cash dispute within `CFG-CASH-DISPUTE-MINUTES`) creates a DISP-001 dispute with an automatic payout hold; otherwise it creates a support case | REGEN_LIMIT_REACHED |
 | POST /support/cases | user | SUP-001 | — |
+| GET /shipments; GET /shipments/{id}; GET /trips; GET /trips/{id}; GET /vehicles | owner | SHIP-*, TRIP-*, KYC-005 | — |
+| POST /shipments/{id}/cancel | sender (own) | SHIP-006 (DRAFT/OPEN → CANCELLED, no live booking) | CANCEL_NOT_ALLOWED |
+| PATCH /me/travel-settings | traveler | PD-19 (cash opt-in) | — |
+| POST /me/appeals | user | DISP-004 (appeal an account action) | APPEAL_NOT_ALLOWED |
+| GET /notifications; POST /notifications/read | user | NOTIF-001 (on-screen notifications) | — |
+| POST /deliveries/{id}/traveler-no-show | sender (own) | BOOK-006, HAND-004. Accepted only from the handover's scheduled time; held until the sync deadline (PD-27) | 202 PENDING_SYNC |
+| POST /deliveries/{id}/recipient-refused (reason RECIPIENT_REFUSED \| COD_REFUSED) | traveler (own) | HAND-010, PAY-004 (EXCEPTION → return) | — |
+| POST /deliveries/{id}/exception-report (LOSS_REPORTED \| DAMAGE_REPORTED) | traveler (own) | HAND-012 | — |
+| GET /deliveries/{id}/evidence | party (own) | HAND-007 (signed view URLs, ≤ 5 min) | — |
+| POST /deliveries/{id}/call; POST /recipient/{token}/call | party / recipient | NOTIF-003 (start a masked call; session window per §8.13) | CALLING_UNAVAILABLE |
+| GET/POST /deliveries/{id}/messages; GET/POST /recipient/{token}/messages | party / recipient | NOTIF-004 (fixed template messages only; no free text) | — |
+| PUT /deliveries/{id}/location; GET /deliveries/{id}/location; PUT/GET /recipient/{token}/location | party / recipient (delivery stage) | D-14, HAND-002 (final approach only; relayed through AD-30, never stored; stops at handover). **The Travel Partner shares location only on bus and car trips;** on train trips no location is taken from the Travel Partner's phone and running status is used instead (HAND-002) | LOCATION_NOT_ACTIVE |
+| POST /bookings/{id}/address-meeting (propose \| agree \| decline \| withdraw) | party (car bookings) | HAND-001 (both must agree); allowed only after CONFIRMED and before the stage's reveal time | ADDRESS_MEETING_CLOSED |
+| POST /recipient/{token}/missed-choice | recipient | HAND-008; first valid choice wins (PD-51) | CHOICE_ALREADY_MADE |
+| GET /disputes; GET /disputes/{id} | party | DISP-001/002 | — |
+| GET /support/cases; GET /support/cases/{id}; POST /support/cases/{id}/messages | user | SUP-001 | — |
+| GET /me/payouts/{id} | user | PAY-006 (statement with lines and legs) | — |
 | /admin/* (queues and commands, §13.4) | staff (role) | ADMIN-001..010 | FORBIDDEN, APPROVAL_REQUIRED |
 | POST /webhooks/{provider} | provider | PAY-002, NOTIF-002, KYC | 401 / 503 |
 
@@ -1222,7 +1267,7 @@ These reference a higher module, so they have no FK. Integrity is guaranteed by 
 
 | Table | Key fields beyond id / timestamps / version |
 |---|---|
-| `bkg_booking` | shipment_id, trip_id, initiator, pickup_stop_id, delivery_stop_id, quote_id, amounts (P, C, G, E), config_snapshot (jsonb), payment_method, short_halt_ack, status, cancel_reason, request_expires_at, payment_due_at, payment_due_extended, dispute_window_ends_at, open_dispute_count, ops_attention, delivery_id (FK), return_of_booking_id, sweep_claimed_by/until |
+| `bkg_booking` | shipment_id, trip_id, initiator, pickup_stop_id, delivery_stop_id, quote_id, amounts (P, C, G, E), config_snapshot (jsonb), payment_method, short_halt_ack, status, cancel_reason, request_expires_at, payment_due_at, payment_due_extended, dispute_window_ends_at, open_dispute_count, ops_attention, delivery_id (FK), return_plan, return_plan_status, return_point_id, return_window_starts_at/ends_at, return_trip_id, return_pickup_stop_id, return_delivery_stop_id, return_quote_id, return_plan_response_due_at (PD-53, §8.8), sweep_claimed_by/until |
 | `bkg_pending_report` | booking_id, stage, type, reporter, reported_at, apply_at, status |
 | `bkg_cancellation_review` | booking_id, raised_by, reason, evidence_ids, status, decision, auto_closed, sla_ends_at, decided_by, decided_at |
 | `pay_payment_attempt` | booking_id, provider_order_ref, provider_payment_id, amount, status, captured_at (provider time), expires_at |
@@ -1258,7 +1303,7 @@ These reference a higher module, so they have no FK. Integrity is guaranteed by 
 - Processes cache config ≤ 30 s, refreshed by `platform.config.changed`.
 - **Snapshots:** money-affecting values are copied onto the quote, the booking and the journals; a later config change never alters an existing booking.
 - **Stage P startup check:** the API and worker refuse to start if any required key is unset: `PRICE_TABLE`, `CFG-DISTANCE-BANDS`, `CFG-MIN-COMMISSION`, `CFG-SIZE-DIMENSIONS`, `CFG-MODE-WEIGHT-CAP`, `CFG-TRAVELER-CUSTODY-VALUE-CAP`, `CFG-SENDER-CANCEL-FEE`, `CFG-SENDER-LATE-REFUND-PCT`, `CFG-TRAVELER-COMP-SHARE`, `CFG-MISSED-HANDOVER-FEE`, `CFG-MISSED-FEE-TRAVELER-SHARE`, `CFG-ABANDON-DAYS`, `CFG-MIN-TRAVELER-EARNING`.
-- Keys introduced or confirmed by v1.0 (all in PRD Appendix A): `CFG-MATCH-ALERT-MAX-PER-DAY`, `CFG-MAX-OPEN-OFFERS-PER-PARCEL`, `CFG-OFFER-TTL`, `CFG-SHORT-HALT-WARN-MINUTES`, `CFG-SENDER-DUES-WRITEOFF-DAYS`, `CFG-WRITEOFF-AFTER-DAYS`, `CFG-PAY-EXPIRY-MAX-DEFER`, `CFG-CODE-REGEN-MAX`, `CFG-OPS-CODE-TTL-MINUTES`, `CFG-UNKNOWN-MONEY-ALERT-MINUTES`, `CFG-SETTLEMENT-TOLERANCE-DAYS`, `CFG-DELIVERY-EARLY-TOLERANCE`, `CFG-PAIR-CLAIM-WINDOW-DAYS`, `CFG-TDS-ENABLED`. **Removed:** `CFG-MIN-HALT-MINUTES` (PD-24), `CFG-DISTANCE-FACTOR` (PD-37).
+- Keys introduced or confirmed by v1.0/v1.1 (all in PRD Appendix A): `CFG-RETURN-PLAN-RESPONSE-HOURS` (v1.1), `CFG-MATCH-ALERT-MAX-PER-DAY`, `CFG-MAX-OPEN-OFFERS-PER-PARCEL`, `CFG-OFFER-TTL`, `CFG-SHORT-HALT-WARN-MINUTES`, `CFG-SENDER-DUES-WRITEOFF-DAYS`, `CFG-WRITEOFF-AFTER-DAYS`, `CFG-PAY-EXPIRY-MAX-DEFER`, `CFG-CODE-REGEN-MAX`, `CFG-OPS-CODE-TTL-MINUTES`, `CFG-UNKNOWN-MONEY-ALERT-MINUTES`, `CFG-SETTLEMENT-TOLERANCE-DAYS`, `CFG-DELIVERY-EARLY-TOLERANCE`, `CFG-PAIR-CLAIM-WINDOW-DAYS`, `CFG-TDS-ENABLED`. **Removed:** `CFG-MIN-HALT-MINUTES` (PD-24), `CFG-DISTANCE-FACTOR` (PD-37).
 
 ---
 
@@ -1297,6 +1342,11 @@ These reference a higher module, so they have no FK. Integrity is guaranteed by 
 | Support cases and controlled interventions (resend or rotate link, extend payment window, ops-issued code, regenerate codes) | — |
 | **Emergency switches** (§7.7) | — |
 | Pending approvals (two-person actions) | — |
+| Trips and parcels monitor (ADMIN-005); ops trip cancel (PD-48) | — |
+| Risk actions: dismiss, restrict, suspend, require re-KYC, hold payouts (FRAUD-002) | — |
+| Finance: refund outside the rules (✋ above `CFG-REFUND-2P-LIMIT`), ledger adjustment ✋ | — |
+| Delivery commands: early-delivery review decision, extend final-destination window (PD-05), start return with a return plan (PD-53), set missed-handover fault to the traveler (PD-52), correct return fault | — |
+| Staff accounts and role grants ✋ | — |
 
 ---
 
@@ -1306,7 +1356,7 @@ These reference a higher module, so they have no FK. Integrity is guaranteed by 
 
 It must prove or replace every [VERIFY]. **Exit criteria:**
 
-1. **Supabase connectivity from ECS in ap-south-1:** session-mode pooler (IPv4) or direct connection; Prisma behaviour through it; connection budget `api × pool + workers × (Prisma + pg-boss pools) + migrations ≤ limit` for the chosen compute size.
+1. **Supabase connectivity from ECS in ap-south-1:** session-mode pooler (IPv4) or direct connection; Prisma behaviour through it; connection budget `api × (pool + 1 LISTEN connection for AD-30) + workers × (Prisma + pg-boss pools) + migrations ≤ limit` for the chosen compute size.
 2. **pg-boss:** runs from the worker on a session connection; schema installed by the owner role in CD; worker starts with migration disabled; singleton keys; the lease claim of §7.6 under two workers.
 3. **Prisma (PD-38 decision rule).** All of these must pass:
    - (a) interactive transactions propagated through AsyncLocalStorage to typed raw-SQL lock functions
@@ -1424,9 +1474,9 @@ No dates; the timeline is not set.
 
 ---
 
-## 17. Architecture decision log (all ACCEPTED with v1.0)
+## 17. Architecture decision log (AD-01..AD-28 accepted with v1.0; AD-29..AD-30 added in v1.1)
 
-Confirmed decisions applied, not changed: ARCH-01..12, D-xx, DEC-051, DEC-052, DEC-057, PD-01..PD-49, BR-01..BR-44.
+Confirmed decisions applied, not changed: ARCH-01..12, D-xx, DEC-051, DEC-052, DEC-057, PD-01..PD-56, BR-01..BR-45.
 
 | ID | Decision |
 |---|---|
@@ -1458,6 +1508,8 @@ Confirmed decisions applied, not changed: ARCH-01..12, D-xx, DEC-051, DEC-052, D
 | AD-26 | Idempotency with savepoint and stored business errors (§7.4) |
 | AD-27 | Recipient token hashed + encrypted; link read contract; rotation command (§9.3) |
 | AD-28 | Prisma for schema and migrations, typed raw SQL for locks; Kysely fallback by spike rule (PD-38) |
+| AD-29 | Endpoint inventory §9.5 completed from the App Flow review (v1.1); new error codes `APPEAL_NOT_ALLOWED`, `CALLING_UNAVAILABLE`, `LOCATION_NOT_ACTIVE`, `CHOICE_ALREADY_MADE`, `ADDRESS_MEETING_CLOSED`, `TRIP_OVERLAP`, `RETURN_PLAN_EXPIRED`; `cancel_reason` `PARCEL_CANCELLED` |
+| AD-30 | Live-location relay by Postgres LISTEN/NOTIFY with a 2-minute in-memory cache per API instance; never persisted (§8.9) |
 
 There are no separate ADR files for v1.0. This table is the record. Later changes follow §19 and are added here.
 
@@ -1499,7 +1551,9 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | 0.1 | 22 Nov 2026 | First architecture draft |
 | 0.2 | 22 Nov 2026 | Round-1 audit fixes; PD-01..PD-20 applied |
 | **1.0** | **26 Nov 2026** | **Final for build.** Round-2 audit findings AUD2-001..023 closed; PD-21..PD-49 applied; nine-module structure; offers and alerts; route-distance pricing; per-leg payouts; complete posting rules; pending-sync handovers; emergency switches; AWS hosting fixed. Independent PRD–architecture conflict review: 16 items resolved (PD-45..PD-49) |
+| 1.1 draft | 26–27 Nov 2026 | §9.5 endpoint inventory completed (App Flow review and recheck); price sort (PD-50); missed-choice rule (PD-51); decline-pickup reasons; recipient report → dispute rule; recipient live location; live-location relay (AD-30); lock rows for new flows; Travel Partner location bus/car only; address-meeting decline and closing rule; LISTEN connection in the spike budget; PD-52 traveler-missed; PD-53 return plan on the same booking; PD-54 decline-pickup immediate; PD-55 dispute actors; PD-56 beneficiary hold; `/approach` separated from pending sync; `TRIP_OVERLAP`; return-plan specification and sweep; postings E23R and E25R; return-leg E25 posted once; return-plan accept guard; delivery cause-correction transition; admin console additions in §13.4; AD-29 |
+| **1.1** | 27 Nov 2026 | **Approved by the product owner** (together with PRD v2.3 and App Flow v1.0) |
 
 ---
 
-**End of GoParcel Architecture and Technical Design v1.0 (26 November 2026).**
+**End of GoParcel Architecture and Technical Design v1.1 (Approved, 27 November 2026).**

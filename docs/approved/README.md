@@ -4,8 +4,9 @@ These are the only documents used for implementation. The lifecycle is in [../RE
 
 | Document | File | Version | Approved by | Approved on | Previous version |
 |---|---|---|---|---|---|
-| Master PRD | [product/GOPARCEL_MASTER_PRD.md](product/GOPARCEL_MASTER_PRD.md) | 2.2 | Product owner | 26 Nov 2026 | v2.1 in `archive/product/` |
-| Architecture and Technical Design | [architecture/GOPARCEL_ARCHITECTURE.md](architecture/GOPARCEL_ARCHITECTURE.md) | 1.0 | Product owner | 26 Nov 2026 | v0.2 in `archive/architecture/` |
+| Master PRD | [product/GOPARCEL_MASTER_PRD.md](product/GOPARCEL_MASTER_PRD.md) | 2.3 | Product owner | 27 Nov 2026 | v2.2 in `archive/product/` |
+| Architecture and Technical Design | [architecture/GOPARCEL_ARCHITECTURE.md](architecture/GOPARCEL_ARCHITECTURE.md) | 1.1 | Product owner | 27 Nov 2026 | v1.0 in `archive/architecture/` |
 | Technical Requirements and Tech Stack | [technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS.md](technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS.md) | 1.0 | Product owner | 26 Nov 2026 | none (first version) |
+| App Flow | [ux/GOPARCEL_APP_FLOW.md](ux/GOPARCEL_APP_FLOW.md) | 1.0 | Product owner | 27 Nov 2026 | none (first version; drafts v0.1–v0.7) |
 
 Development status: **not started.** Development begins only when the product owner says "START DEVELOPMENT".
