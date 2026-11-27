@@ -43,5 +43,6 @@ This applies to every document type: PRD, architecture, technical decisions, UI/
 | `ux/` | UI/UX decisions, design system, screen specifications |
 | `workflows/` | Operational workflows and runbooks |
 | `modules/` | Per-module specifications (architecture §19) |
+| `planning/` | Implementation plan, release and stage plans |
 
 New areas may be added; record them in this table.
