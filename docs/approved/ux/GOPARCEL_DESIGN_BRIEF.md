@@ -3,10 +3,10 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel UI/UX Design Brief (brand, visual language, design tokens, components, screen guidance) |
-| Version | **1.0 — APPROVED** by the product owner on 27 November 2026 (from draft v0.2) |
-| Date | 27 November 2026 |
+| Version | **1.1 — APPROVED** by the product owner on 1 December 2026 (v1.0 archived unchanged at `docs/archive/ux/GOPARCEL_DESIGN_BRIEF_v1.0.md`) |
+| Date | 1 December 2026 |
 | Product owner | Shubham |
-| Builds on | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.3 · `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.1 · `docs/approved/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.0 · `docs/approved/ux/GOPARCEL_APP_FLOW.md` v1.0 |
+| Builds on | `GOPARCEL_MASTER_PRD.md` v2.4 · `GOPARCEL_ARCHITECTURE.md` v1.2 · `GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 · `GOPARCEL_APP_FLOW.md` v1.1 (approved together with this one, in `docs/approved/`) |
 | Visual reference | `github.com/shubh03210/Go-Parcel` — **UI layer only** (see §16) |
 | Logo | `assets/brand/goparcel-logo.png` (1920 × 1920 PNG, transparent background) |
 | Status | Approved. In force from `docs/approved/ux/` (see `docs/README.md`). |
@@ -79,7 +79,7 @@ The mark is an open parcel box (teal) wrapped by an upward orbit arrow (amber) w
 
 ### 3.3 Voice and tone
 
-- **Plain, warm, exact.** Short sentences, no jargon ("KYC" becomes "Verify your identity"; "dues" becomes "Amount you owe GoParcel").
+- **Plain, warm, exact.** Short sentences, no jargon ("KYC" becomes "Verify your identity"). "Dues" stays as the short label used in App Flow banners and buttons ("Pay dues"), and is explained once on `/money/dues` as "the amount you owe GoParcel". Final wording lives in the copy file (DD-6).
 - **Money and time are always concrete:** "₹164.60 reaches your bank by 29 Nov", "Pay within 14:32".
 - **Never blame;** explain what happened and the next step (App Flow §9 messages).
 - **Hindi copy is written, not machine-translated,** and reviewed by a native speaker (PRD §5.8).
@@ -146,8 +146,9 @@ Teal = act / GoParcel. Amber = attention or highlight (never "error"). Green = d
 
 | Item | Specification |
 |---|---|
-| Latin font | **Manrope** (from the reference), weights 400, 500, 600, 700, 800, loaded with `next/font` (self-hosted, `display: swap`) |
-| Devanagari font | **Noto Sans Devanagari** (or **Mukta**), weights 400, 600, 700 — Manrope has no Hindi glyphs; the pair is checked visually in the design pass |
+| Font files | **Variable fonts**: one Manrope variable file plus one Noto Sans Devanagari variable file, each subset to the scripts used — 2 families, 2 files (§14). Loaded with `next/font` (self-hosted, `display: swap`) |
+| Latin font | **Manrope** variable (from the reference); the scale uses weights 400, 500, 600, 700, 800 from the one file |
+| Devanagari font | **Noto Sans Devanagari** variable; the scale uses weights 400, 600, 700 from the one file — Manrope has no Hindi glyphs; the pair is checked visually in the design pass |
 | Numbers | Tabular figures for money, codes, counts and times (`font-variant-numeric: tabular-nums`) |
 | Money | `₹1,64,560.50` with Indian grouping (`en-IN`); whole rupees where the amount has no paise |
 | Dates and times | IST; "Fri, 29 Nov · 6:40 pm"; relative only for < 24 h ("in 2 h") |
@@ -237,13 +238,13 @@ All live in `packages/ui` (TRD §5) as owned Radix/shadcn-style components. Name
 | **OTP / code input** | Six boxes 44 × 52 (48 × 56 ≥ 640 px), radius 12, centred bold 18 px digits, auto-advance, paste fills all, `autocomplete="one-time-code"` | One accessible group label ("6-digit code"); used for login OTP and handover code entry |
 | **Handover code display** | White card, 40 px tabular digits split 3 + 3 ("482 · 913"), "Tap to show" mask until tapped, "Never share your code by phone" under it | Codes only after tap (PD-12); screen brightness hint on handover screens |
 | **Card** | Surface, radius 16, border, `sm` shadow, 16–20 px padding; `hover` variant for tappable cards | |
-| **Hero action card** | Teal gradient, white text, 48 px icon tile at 15 % white, title 18 px/800, one white button with teal text | Home "Send a parcel" / "Add a trip" |
+| **Hero action card** | Teal gradient, white text, 48 px icon tile at 15 % white, title 18 px/800, one white button with teal text | Home "Send a parcel" / "Create trip" (wording as App Flow) |
 | **Stat tile** | Small card, centred value 18 px/800, label 11 px `muted`; in a 3-column grid | Home summaries, money |
 | **Route card** | Origin city (18 px/800), connector line with arrow tile, destination city; pickup and delivery **stops** under each city in 12 px; mode icon; date/time | Matches, bookings, tracking (PD-14 concrete stops) |
 | **Match result card** | Route card content + Travel Partner row (avatar initial, first name + initial, `BadgeCheck`, rating ★ amber, completed count) + halt time per stop + **short-halt** badge + price (Amount style) + ETA | MATCH-001; same card for offers |
 | **Status badge** | Pill, 11 px/700 uppercase on light tone background (see §10.1) | Always shows the word |
 | **Step timeline** | Vertical steps; done = green filled circle with ✓ and green line; current = teal filled; upcoming = outlined grey; each step has label + time | Tracking (TRACK-001), onboarding checklist |
-| **Banner** | Full-width, radius 12, 12–16 px padding, icon left, text, optional action link right. Tones: info (`primary-light`), success, warning, error, **system** (dark, for SIMULATION) | App Flow §2.2 banners, PRD §5.7 states |
+| **Banner** | Full-width, radius 12, 12–16 px padding, icon left, text, optional action link right. Tones: info (`primary-light`), success, warning, error, **system** (dark, for SIMULATION) | App Flow §2.2 banners, PRD §5.7 states. Restriction variants in §10.2 |
 | **Dialog / bottom sheet** | Mobile: bottom sheet; ≥ 640 px: centred dialog max 448 px; title 18 px/800; body; primary + secondary buttons stacked on mobile | Every ▣ confirmation in the App Flow; destructive confirms use `danger` button and state the consequence and any fee |
 | **Empty state** | Dashed card, 56 px icon tile, title 16 px/700, one line of help, one action | PRD §5.7 empty states |
 | **Skeleton** | `border`-coloured blocks with a subtle shimmer, matching the final layout | Within 300 ms |
@@ -259,22 +260,36 @@ All live in `packages/ui` (TRD §5) as owned Radix/shadcn-style components. Name
 
 ### 10.1 Status badge tones
 
-| Tone | Booking states | Delivery states | Money states |
-|---|---|---|---|
-| **Neutral** (grey) | REQUESTED, OFFERED, EXPIRED, REJECTED, PAYMENT_EXPIRED | PENDING_PICKUP | PENDING_WINDOW |
-| **Attention** (amber) | ACCEPTED_AWAITING_PAYMENT | EXCEPTION, RETURN_IN_TRANSIT | ON_HOLD, UNKNOWN (staff only) |
-| **Active** (teal) | CONFIRMED, IN_FULFILMENT | IN_TRANSIT | ELIGIBLE, IN_PAYOUT |
-| **Success** (green) | COMPLETED | DELIVERED, RETURNED | PAID |
-| **Ended / problem** (red) | CANCELLED_*, CANCELLED_AT_PICKUP, CLOSED_LOST, CLOSED_ABANDONED | LOST, ABANDONED, CANCELLED | FAILED |
-| Neutral | CLOSED_RETURNED | — | VOID |
+| Tone | Booking states | Delivery states | Payable items (earnings, compensation, cash refunds) | Payout legs and refunds | Contingent credits |
+|---|---|---|---|---|---|
+| **Neutral** (grey) | REQUESTED, OFFERED, EXPIRED, REJECTED, PAYMENT_EXPIRED, CLOSED_RETURNED | PENDING_PICKUP, RETURNED | PENDING_WINDOW, VOID | Leg PLANNED · refund REQUESTED | LAPSED ("lapsed") |
+| **Attention** (amber) | ACCEPTED_AWAITING_PAYMENT | EXCEPTION, RETURN_IN_TRANSIT | ON_HOLD | UNKNOWN (staff only) | OPEN, PARTIALLY_FUNDED ("waiting for sender") |
+| **Active** (teal) | CONFIRMED, IN_FULFILMENT | IN_TRANSIT | ELIGIBLE, IN_PAYOUT | SUBMITTED | — |
+| **Success** (green) | COMPLETED | DELIVERED | PAID | Leg PAID, SETTLED_INTERNALLY · refund SUCCEEDED | FUNDED |
+| **Ended / problem** (red) | CANCELLED_*, CANCELLED_AT_PICKUP, CLOSED_LOST, CLOSED_ABANDONED | LOST, ABANDONED, CANCELLED | — | FAILED | — |
+
+Returned outcomes (booking CLOSED_RETURNED, delivery RETURNED) are both **Neutral**: the parcel is safely back, but it was not delivered. State names follow Architecture v1.2 §7.1.
 
 Users never see raw state names: each badge shows plain words from the copy file ("Waiting for payment", "On the way", "Delivered", "Refunded") in English or Hindi.
+
+### 10.2 Restriction and dues banner variants
+
+The text and when each banner shows come from App Flow §2.2; this table fixes only the look.
+
+| Variant | Example text | Tone | Icon (lucide) | Action link |
+|---|---|---|---|---|
+| Restricted — dues | "Clear your dues of ₹X to continue" | error (`danger-light`, `danger` text) | `Wallet` | "Pay dues" |
+| Restricted — reliability review | "Your Travel Partner account is under review" | warning (`warning-light`, `warning-text`) | `ShieldAlert` | "See why" |
+| Restricted — other reason | "Your account is restricted — contact support" | error | `ShieldAlert` | "See why" |
+| Dues, not restricted (cash paused or sender dues) | "Dues ₹X — cash bookings paused" | warning | `Wallet` | "Pay dues" |
+
+The amount uses tabular figures; the banner never shows the internal reason code.
 
 ---
 
 ## 11. Rough view of each screen
 
-Rough, low-fidelity layouts (mobile, 360 px wide) showing **where things sit and how they look** — not what buttons do. Button behaviour, destinations and journeys are in the App Flow only. Every App Flow page uses one of the templates below (§11.18 maps them). Legend: `[ Button ]` primary teal · `( Button )` secondary/outline · `▢` icon tile · `●` badge · `▓` image/photo · `═` sticky bar.
+Rough, low-fidelity layouts (mobile, 360 px wide) showing **where things sit and how they look** — not what buttons do. Button behaviour, destinations and journeys are in the App Flow only. Every App Flow page uses one of the templates below (§11.18 maps them). Legend: `[ Button ]` primary teal · `( Button )` secondary/outline · `▢` icon tile · `●` badge · `▓` image/photo · `═` sticky bar. Emoji in these mock-ups (🔔 🚆 🚌 📞 💬 🛡 ☁) are placeholders for `lucide-react` icons (`Bell`, `TrainFront`, `Bus`, `Phone`, `MessageCircle`, `ShieldCheck`, `CloudOff`); the interface itself uses no emoji (§8).
 
 ### 11.1 W1 — Entry (landing, login, OTP, recovery, re-consent, result pages)
 
@@ -312,10 +327,10 @@ OTP variant: H1 "Enter the code", six 44×52 boxes in a row, timer + "Resend" li
 │ │   Send ✓   │   Travel   │    │
 │ └────────────┴────────────┘    │
 │ ┌──────────────────────────┐   │  hero card (teal gradient)
-│ │ ▢  Send a parcel          │  │
-│ │    with a verified        │  │
+│ │ ▢  Your parcel, carried   │  │
+│ │    by a verified          │  │
 │ │    Travel Partner         │  │
-│ │    [ Get started → ]      │  │  white button
+│ │    [ Send a parcel → ]    │  │  white button
 │ └──────────────────────────┘   │
 │ ┌──────┐ ┌──────┐ ┌──────┐     │  stat tiles
 │ │  2   │ │  5   │ │  1   │     │
@@ -329,10 +344,10 @@ OTP variant: H1 "Enter the code", six 44×52 boxes in a row, timer + "Resend" li
 ├────────────────────────────────┤
 │ Home Parcels Trips Bookings More│ bottom nav
 └────────────────────────────────┘
-Travel tab: hero "Add a trip"; stats Earnings · Deliveries · Trips; "Upcoming trip" route card.
+Travel tab: hero "Create trip"; stats Earnings · Deliveries · Trips; "Upcoming trip" route card.
 ```
 
-### 11.3 W3 — List (parcels, trips, bookings, notifications, claims, support cases, payouts)
+### 11.3 W3 — List (parcels, trips, bookings, notifications, claims, support cases, vehicles)
 
 ```
 ┌────────────────────────────────┐
@@ -437,7 +452,7 @@ Open-parcels variant: same card, parcel facts instead of the trip, "You earn ₹
 └────────────────────────────────┘
 ```
 
-### 11.8 W8 — Payment and confirmation
+### 11.8 W8 — Payment and confirmation (booking payment, dues breakdown and payment)
 
 ```
 ┌────────────────────────────────┐
@@ -477,13 +492,12 @@ Seal step: booking code "GP-7K3Q9" shown huge above the viewfinder.
 
 ```
 ┌────────────────────────────────┐
-│ Pickup · Indore Jn             │  H2, dark on white
-│ Coach S4 · Seat 32             │  H1 large
-│ 🚆 On time · halt 5 min        │  strip (amber if short halt)
-│ (R) Rahul is ~400 m away  ↗Map │
-│ ┌────────────┬────────────┐    │
-│ │ Show code ✓│ Enter code │    │  segmented toggle
-│ └────────────┴────────────┘    │
+│ Pickup · Indore bus stand      │  H2, dark on white
+│ Bus · Seat 14                  │  H1 large
+│ 🚌 Arriving 06:40 · halt 10 min│  strip (amber if short halt)
+│ (R) Rahul is ~400 m away  ↗Map │  bus and car only
+│ [Show my code ✓] [Enter their  │  segmented toggle
+│  code instead]                 │  (labels as App Flow §5.4)
 │ ┌──────────────────────────┐   │
 │ │      4 8 2 · 9 1 3        │  │  40 px code (tap to reveal)
 │ │ Never share your code by  │  │
@@ -491,15 +505,18 @@ Seal step: booking code "GP-7K3Q9" shown huge above the viewfinder.
 │ └──────────────────────────┘   │
 │ ☁ Saved — will verify when     │  pending-sync chip (if offline)
 │   you're back online           │
-│ ( 📞 Call ) ( 💬 Message )      │
+│ ( 📞 Call ) ( 💬 Quick message )│
 │ ── Problems ──────────────     │  separated section
 │ ( Travel Partner didn't come ) │  outline, small
 ╞════════════════════════════════╡
 │ [  Handed over — waiting… ]    │  52 px when shown
 └────────────────────────────────┘
+Train variant: "Coach S4 · Seat 32" and the strip "🚆 On time · halt 5 min" (running status);
+no distance line — the Travel Partner's location is shown on bus and car trips only.
+Car variant: meeting point in place of the seat, with "↗Map".
 ```
 
-### 11.11 W11 — Tracking (delivery timeline, missed-delivery choice, return)
+### 11.11 W11 — Tracking (delivery timeline, missed-delivery choice)
 
 ```
 ┌────────────────────────────────┐
@@ -520,7 +537,7 @@ Seal step: booking code "GP-7K3Q9" shown huge above the viewfinder.
 Choice variant: two large option cards (radio) + countdown pill + one primary.
 ```
 
-### 11.12 W12 — Money (overview, payout statement, dues)
+### 11.12 W12 — Money (overview with dues card and payout list, payout statement)
 
 ```
 ┌────────────────────────────────┐
@@ -536,21 +553,24 @@ Choice variant: two large option cards (radio) + countdown pill + one primary.
 │ │ Fri 29 Nov      +₹153.00  │  │  green credit
 │ └──────────────────────────┘   │
 │ ┌ amber card ──────────────┐   │  dues
-│ │ You owe GoParcel ₹45      │  │
-│ │ [ Pay ₹45 ]               │  │
+│ │ Dues ₹45                  │  │
+│ │ [ Pay dues ]              │  │
 │ └──────────────────────────┘   │
 └────────────────────────────────┘
 ```
 
 ### 11.13 W13 — Status (account status, KYC status, "no access" results, errors)
 
+Account status uses the reason's tone and text from §10.2 (dues, reliability review, other). With several open reasons, the first one shown follows App Flow §2.2 (`DUES` first, then `RELIABILITY`, then others). Buttons are those of App Flow §8: **Pay dues** (dues only), **Appeal**, **Help**. Mock-up: restricted for dues.
+
 ```
 ┌────────────────────────────────┐
 │            ▢ (large)           │  56 px icon tile, tone by status
-│   Your account is restricted   │  H1 centred
-│   Unpaid amount ₹1,050         │  body, muted
-│   [        Pay now        ]    │
-│   ( Contact support )          │
+│   Clear your dues of ₹1,050    │  H1 centred
+│          to continue           │
+│   What still works: …          │  body, muted
+│   [        Pay dues       ]    │
+│   ( Appeal )   ( Help )        │
 └────────────────────────────────┘
 ```
 
@@ -622,19 +642,20 @@ Dashboard variant: queue tiles (count + oldest age chip) in a grid.
 
 | Template | App Flow pages |
 |---|---|
-| W1 Entry | `/`, `/login`, `/login/verify`, `/login/recycled`, `/recover`, re-consent, `/onboarding/profile` |
+| W1 Entry | `/`, `/login`, `/login/verify`, `/login/recycled` (selfie step and its no-match result, as variants of W1), `/recover`, re-consent, `/onboarding/profile` |
 | W2 Home | `/home` (Send and Travel tabs) |
-| W3 List | `/parcels`, `/trips`, `/bookings`, `/notifications`, `/disputes`, `/help`, `/travel/vehicles`, payout list in `/money` |
+| W3 List | `/parcels`, `/trips`, `/bookings`, `/notifications`, `/disputes`, `/help`, `/travel/vehicles` |
 | W4 Form | `/parcels/new`, `/parcels/:id/edit`, `/parcels/:id/declaration`, `/trips/:id/edit`, `/trips/:id/ticket`, `/trips/:id/delay`, `/travel/vehicles/new`, `/money/payout-account`, `/disputes/new`, `/disputes/:id/appeal`, `/help/cases/new`, `/settings*`, `/bookings/:id/rate` |
-| W5 Stepper | `/trips/new`, `/kyc*`, `/travel/onboarding` |
+| W5 Stepper | `/trips/new`, `/kyc`, `/kyc/verify`, `/kyc/selfie`, `/travel/onboarding` |
 | W6 Results | `/parcels/:id/matches`, `/parcels/:id/offers`, `/trips/:id/open-parcels` |
 | W7 Detail | `/bookings/:id`, `/parcels/:id`, `/trips/:id`, `/parcels/:id/matches/:resultKey`, `/trips/:id/open-parcels/:resultKey`, `/disputes/:id`, `/help/cases/:id`, `/bookings/:id/receipt` |
+| W7 Detail, text variant | `/legal/terms`, `/legal/privacy`, `/legal/refunds`, `/legal/recipient-privacy` (back link, H1, "last updated" date, Body text at max 640 px; no sticky action bar) |
 | W8 Payment | `/bookings/:id/pay`, `/bookings/:id/pay/status`, `/money/dues` |
 | W9 Camera | `/deliveries/:id/pack`, photo steps of pickup/delivery/return, `/deliveries/:id/report`, `/deliveries/:id/evidence` (viewer) |
 | W10 Handover | `/deliveries/:id/pickup`, `/deliveries/:id/deliver`, `/deliveries/:id/return`, `/trips/:id/handovers` (list header in W3 style) |
 | W11 Tracking | `/deliveries/:id`, `/deliveries/:id/missed` |
-| W12 Money | `/money`, `/money/payouts/:id` |
-| W13 Status | `/account/status`, `/kyc/status`, recycled-number and no-access results, error pages |
+| W12 Money | `/money` (one page: total card, earnings sections, refunds, dues card and the payout list, whose rows use the W3 list-row style), `/money/payouts/:id` |
+| W13 Status | `/account/status`, `/kyc/status`, no-access results (other than `/login/recycled` and the `/recover` results, which are W1), error pages |
 | W14 Menu | `/more` |
 | W15 Recipient | `/r/:token` |
 | W16 Dialog | every ▣ confirmation |
@@ -667,7 +688,7 @@ Dashboard variant: queue tiles (count + oldest age chip) in a grid.
 ## 14. Performance rules for design
 
 - Logo and icons as SVG; raster images WebP/AVIF, `srcset`, lazy below the fold.
-- Fonts subset (Latin + Devanagari), self-hosted, at most 2 families and 6 weight files in total.
+- Fonts: variable, subset (Latin + Devanagari), self-hosted — at most 2 families and 2 font files in total (one Manrope variable file, one Noto Sans Devanagari variable file; §5).
 - No map SDK, no video, no animation libraries; CSS transitions only.
 - Handover and recipient pages stay within the 170 KB JavaScript budget (TD-13) and use no illustrations.
 
@@ -677,13 +698,15 @@ Dashboard variant: queue tiles (count + oldest age chip) in a grid.
 
 | # | Deliverable | Form |
 |---|---|---|
-| D-1 | Logo set per §3.1 (SVG redraw of the mark, lockups, one-colour, favicon set, PWA icons incl. maskable, Open Graph image 1200 × 630) | `assets/brand/` |
-| D-2 | Design tokens (colour, type, radius, shadow, spacing) as Tailwind theme + CSS variables | `packages/ui` |
-| D-3 | Component library per §10 with all states (default, hover, focus, pressed, disabled, loading, error) | `packages/ui` + a component preview page |
-| D-4 | High-fidelity mobile mock-ups (built from the §11 rough views) for: login/OTP, Home (both tabs), create parcel, matches, booking detail (3 states), payment, pack, **pickup (both views)**, tracking, recipient page, money | Figma or HTML prototypes |
-| D-5 | Staff console: dashboard, one queue, one detail drawer | Same |
-| D-6 | Copy file (English + Hindi) for all App Flow §9 messages, badges and banners | `next-intl` message files |
-| D-7 | Accessibility check report (contrast, axe, screen reader pass on handover screens) | `docs/drafts/ux/` |
+| DD-1 | Logo set per §3.1 (SVG redraw of the mark, lockups, one-colour, favicon set, PWA icons incl. maskable, Open Graph image 1200 × 630) | `assets/brand/` |
+| DD-2 | Design tokens (colour, type, radius, shadow, spacing) as Tailwind theme + CSS variables | `packages/ui` |
+| DD-3 | Component library per §10 with all states (default, hover, focus, pressed, disabled, loading, error) | `packages/ui` + a component preview page |
+| DD-4 | High-fidelity mobile mock-ups (built from the §11 rough views) for: login/OTP, Home (both tabs), create parcel, matches, booking detail (3 states), payment, pack, **pickup (both views)**, tracking, recipient page, money | Figma or HTML prototypes |
+| DD-5 | Staff console: dashboard, one queue, one detail drawer | Same |
+| DD-6 | Copy file (English + Hindi) for all App Flow §9 messages, badges and banners | `next-intl` message files |
+| DD-7 | Accessibility check report (contrast, axe, screen reader pass on handover screens) | `docs/drafts/ux/` |
+
+Deliverable IDs were D-1 … D-7 in v1.0; they are renamed DD-1 … DD-7 so they cannot be read as PRD decisions D-01 … D-22. The Implementation Plan uses the same IDs.
 
 ---
 
@@ -701,7 +724,7 @@ Source: `github.com/shubh03210/Go-Parcel` (cloned 27 Nov 2026), **UI layer only*
 
 ## 17. Open items for the design pass
 
-From PRD §5.8: visual identity details beyond this brief, coach/seat finding illustrations, final Hindi copy, the camera UX on low-end Android, the accessible 6-digit code pattern (§10 gives the starting spec). Plus: vector redraw of the logo mark (D-1) and the Devanagari font choice (Noto Sans Devanagari vs Mukta).
+From PRD §5.8: visual identity details beyond this brief, coach/seat finding illustrations, final Hindi copy, the camera UX on low-end Android, the accessible 6-digit code pattern (§10 gives the starting spec). Plus: vector redraw of the logo mark (DD-1). The Devanagari font is Noto Sans Devanagari (variable, §5); the earlier Mukta alternative is dropped so that the variable-font rule holds.
 
 ## 18. Change log
 
@@ -710,3 +733,6 @@ From PRD §5.8: visual identity details beyond this brief, coach/seat finding il
 | 0.1 | 27 Nov 2026 | First draft from the approved documents and the reference UI |
 | 0.2 | 27 Nov 2026 | Split from the App Flow made explicit (§0); §11 replaced by rough wireframes of 17 screen templates and a page-to-template map; behaviour wording removed |
 | **1.0** | 27 Nov 2026 | **Approved by the product owner** (from v0.2) |
+| 1.1 | 30 Nov 2026 | **Draft.** Cross-document audit fixes (`docs/archive/reviews/cross-document/`: audit-3 F4–F7, F11, F13; audit-5 items 5, 8 and 10), aligned with PRD v2.4, Architecture v1.2, TRD v1.1 and App Flow v1.1: W10 mock-up is a bus trip with distance, train variant shows running status (§11.10); variable fonts, 2 files (§5, §14); `/legal/*` mapped, `/kyc/status` mapped once, W8/W11/W12 headings match the map (§11.18); status badge table split into payable items, payout legs and refunds, contingent credits, with returned outcomes both neutral (§10.1); restriction and dues banner variants (§10.2); emoji legend (§11); "Create trip" and "dues" wording aligned with the App Flow (§3.3, §10, §11.2); deliverables renamed DD-1 … DD-7 (§15). Round 2 (`2026-11-30_r2-audit-3-appflow-brief.md` L3, L4; r2-audit-5 L4): W2 hero button **Send a parcel**, W12 dues card **Pay dues**, W13 uses "Clear your dues of ₹X to continue", **Pay dues**, **Appeal** and **Help**, and the App Flow §2.2 reason order (§11.2, §11.12, §11.13); `/login/recycled` mapped only to W1 and `/money` only to W12, with their variants described (§11.18, W3 and W12 headings); header status row points to `docs/README.md` |
+| 1.1 (round 3) | 1 Dec 2026 | Round-3 final verification: W10 labels as App Flow (**Show my code**, **Enter their code instead**, **Quick message**); `/recover` results mapped to W1 only |
+| **1.1** | 1 Dec 2026 | **Approved by the product owner** (together with the other six cross-document audit-fix documents; final verification rounds 1–3 in `docs/archive/reviews/cross-document/`) |

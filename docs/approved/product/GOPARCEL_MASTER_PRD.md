@@ -5,10 +5,11 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Master PRD |
-| Version | **2.3 — APPROVED** by the product owner on 27 November 2026; decisions PD-01..PD-56 folded into the body |
-| Date | 26 November 2026 |
+| Version | **2.4 — APPROVED** by the product owner on 1 December 2026; decisions PD-01..PD-58 folded into the body |
+| Status | Approved. In force from `docs/approved/product/` (see `docs/README.md`). |
+| Date | 1 December 2026 |
 | Product owner | Shubham |
-| Supersedes | GoParcel PRD v2.2 (archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.2.md`), v2.1 (`docs/archive/product/GOPARCEL_MASTER_PRD_v2.1.md`) and PRD v1.0 (Draft, preserved unchanged). |
+| Supersedes | GoParcel PRD v2.3 (archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.3.md`), v2.2 (archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.2.md`), v2.1 (`docs/archive/product/GOPARCEL_MASTER_PRD_v2.1.md`) and PRD v1.0 (Draft). PRD v1.0 is not in the repository; its content is superseded and carried forward only as cited in this document (Appendix E.2). |
 | Structure | Single self-contained document. The decision register, open questions, requirements traceability and audit are Appendices C, D, E and F. There are no companion files. |
 | Development status | **No development is authorised by this document.** Development starts only when the product owner says "START DEVELOPMENT". |
 
@@ -21,8 +22,11 @@
 | 2.0 draft (reviewed) | 22 Nov 2026 | Review fixes: recipient may be the sender (SHIP-001); traveler compensation on cash bookings credited only when the sender pays (BOOK-005); payouts include all ledger credits (PAY-006); pickup decline for mismatch defined (HAND-004); analytics events added (NFR-OBS-03); four config keys made explicit (Appendix A) |
 | 2.1 draft | 22 Nov 2026 | Product-owner decisions PD-01..PD-20 recorded after the architecture audit (Appendix C.7). D-15 and RV-01..RV-04 confirmed. OQ-02, 05, 06, 07, 08, 09, 11, 21 resolved (Appendix D). Config values updated (Appendix A). |
 | 2.2 final draft | 26 Nov 2026 | Product-owner and delegated decisions PD-21..PD-49 recorded (Appendix C.8). All of Appendix C (C.7 and C.8) folded into the body: city-level matching with route-distance pricing, traveler offers and two-sided match alerts, every scheduled stop usable, two-way handover codes with persisted offline queue and pending-sync rule, recipient OTP, outcome-by-fault table, payout legs and netting, emergency switches, sender-first principle. New config keys added; `CFG-MIN-HALT-MINUTES` removed. OQ-01, OQ-03, OQ-04, OQ-10 resolved. **Appendix C decisions are folded into the body; Appendix C is the decision record. If the body and Appendix C ever disagree, that is a defect: Appendix C wins and the body must be fixed.** |
-| **2.3** | 27 Nov 2026 | **Approved by the product owner.** |
 | 2.3 draft | 27 Nov 2026 | PD-50 (price sort), PD-51 (missed-delivery choice), PD-52 (traveler-caused miss), PD-53 (return arrangement), PD-54 (in-person declines immediate, BR-45), PD-55 (recipient claims appealed by sender), PD-56 (no hold on first payout account); Stage A note; suspended-account exceptions (§3.2); TRIP-006 cancel from PENDING_VERIFICATION. Raised by the App Flow review rounds. |
+| **2.3** | 27 Nov 2026 | **Approved by the product owner.** |
+| 2.4 draft | 30 Nov 2026 | Cross-document audit fixes. PD-57 (live location on the website, clarifies D-14) and PD-58 (dues across both roles; automatic `DUES` restriction and automatic lift) added to Appendix C.8. PAY-009, PAY-010, AUTH-005 and §3.2 aligned with PD-58. Reliability threshold wording aligned with RATE-002 (BOOK-006). Per-traveler claim total named (`CFG-TRAVELER-CLAIM-TOTAL`, new Appendix A key); early lost-parcel claim returns `LOST_CLAIM_TOO_EARLY` (DISP-001). §6.3 payable items may start ELIGIBLE and an ELIGIBLE item may be voided (PAY-006). Booking diagram adds ops trip cancel (PD-48); delivery diagram adds ops cause correction (PD-52). Publish-time switches and the effect of `SWITCH-TRAVELER-ONBOARDING` defined (TRIP-001, ADMIN-007). Cancel deletion described (AUTH-006). Appendix E PD-38 / PD-39 row clarified; Architecture reference updated to v1.2. Round-2 re-audit: §6.3 payable-item start states and VOID causes (failed funding leg, appeal reversal) aligned with PAY-006; PAY-010 COD outbound source covers any return or abandonment with sender or recipient fault; written-off dues of either role recovered by payment link or netting (PAY-009); booking diagram adds trip cancelled by traveler and ops trip cancel on CONFIRMED; delivery diagram adds traveler self-report; §3.2 adds RESTRICTED → PENDING_DELETION and SUSPENDED → RESTRICTED, reinstatement by senior admin; WF-A failure codes add `ACCOUNT_RESTRICTED`, `DUES_BLOCKED`, `KYC_REQUIRED`. |
+| 2.4 draft (round 3) | 1 Dec 2026 | Round-3 final verification: ADMIN-003 names "lift restriction (never `DUES`)" and "reinstate suspended account" separately, as §3.5 does |
+| **2.4** | 1 Dec 2026 | **Approved by the product owner** (together with the other six cross-document audit-fix documents; final verification rounds 1–3 in `docs/archive/reviews/cross-document/`) |
 
 ---
 
@@ -35,7 +39,7 @@ Every important statement carries one label.
 | Label | Meaning |
 |---|---|
 | **[CONFIRMED]** | Explicitly approved by the product owner (decision IDs D-xx, DEC-xxx, ARCH-xx, PC-xx) or carried forward from PRD v1.0 without conflict. |
-| **[PROVISIONAL]** | Recorded as a decision but explicitly marked provisional. None remain in v2.3 (DEC-052 and DEC-057 confirmed by PD-43). |
+| **[PROVISIONAL]** | Recorded as a decision but explicitly marked provisional. None remain in v2.4 (DEC-052 and DEC-057 confirmed by PD-43). |
 | **[RECOMMENDED]** | The author's professional recommendation. Not approved. |
 | **[PROPOSED]** | A suggested requirement or value awaiting approval. |
 | **[TBD]** | Missing information. Must be decided before the affected feature ships. |
@@ -68,7 +72,7 @@ Passing one stage never automatically authorises the next. The product owner app
 
 1. **PRD Appendix C** (decision register, including C.7 and C.8) — the record of decisions.
 2. **PRD body** (Sections 0–14 and Appendix A) — must agree with Appendix C.
-3. **`docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` (v1.1)** — how the product is built; must agree with the PRD.
+3. **`docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` (v1.2)** — how the product is built; must agree with the PRD.
 4. **Code** — must agree with both documents.
 
 Only documents in `docs/approved/` are used for implementation; drafts and archives are never built from (see `docs/README.md`). A disagreement between levels is a defect: the higher level wins and the lower one is fixed. Any change goes through a new PD in Appendix C and a change-log row in both this document and the architecture document.
@@ -277,18 +281,20 @@ One person has **one account and one verified identity**, used for both the send
 ```mermaid
 stateDiagram-v2
   [*] --> ACTIVE: OTP verified (first login)
-  ACTIVE --> RESTRICTED: risk flag / dues hard block / ops action
-  RESTRICTED --> ACTIVE: cleared
+  ACTIVE --> RESTRICTED: risk flag / dues hard block (PD-58) / reliability threshold / ops action
+  RESTRICTED --> ACTIVE: every open restriction lifted (DUES lifts automatically)
   ACTIVE --> SUSPENDED: ops action (fraud, repeated faults)
   RESTRICTED --> SUSPENDED: ops action
-  SUSPENDED --> ACTIVE: appeal upheld / ops reinstates
+  SUSPENDED --> ACTIVE: appeal upheld / senior admin reinstates
+  SUSPENDED --> RESTRICTED: appeal upheld / senior admin reinstates, a restriction still open
   ACTIVE --> PENDING_DELETION: user requests deletion
-  PENDING_DELETION --> ACTIVE: user cancels within grace period
+  RESTRICTED --> PENDING_DELETION: user requests deletion
+  PENDING_DELETION --> ACTIVE: user cancels deletion within grace period (RESTRICTED if a restriction is still open)
   PENDING_DELETION --> DELETED: no open obligations, grace period over
   DELETED --> [*]
 ```
 
-- **RESTRICTED:** can log in, view history, pay dues and contact support. Cannot publish, request or accept bookings. [RECOMMENDED]
+- **RESTRICTED:** can log in, view history, pay dues and contact support. Cannot publish, request or accept bookings. [RECOMMENDED] A restriction has a reason [CONFIRMED, PD-58]: dues (`DUES`, automatic, PD-58), reliability (`RELIABILITY`, automatic, RATE-002), risk (`RISK`, FRAUD-001) or staff action (`STAFF`). The account stays RESTRICTED while any reason is open. A `DUES` restriction is lifted only by the system when the PD-58 triggers are no longer met; staff cannot lift it [CONFIRMED, PD-58].
 - **SUSPENDED:** can log in only to view status, appeal and pay dues. Any active custody obligation is handled by the custody-resolution process (DISP-005). [CONFIRMED, PRD v1.0 WF-1] Exceptions, so that parcels and money already in motion can finish: delivery and return handovers and their photos (BR-41); for a parcel already in the user's custody, reporting loss or damage, reporting a traveler-caused miss and responding to a return plan (PD-52, PD-53); a missed-delivery choice for the user's own parcel (PD-51); adding a UPI or bank account to receive money owed (PD-07); and contacting support.
 - **Account status and KYC status are separate fields** [CONFIRMED, BR-01].
 
@@ -342,7 +348,7 @@ Legend: ✅ allowed · 🔒 own records only · 👁 view only (masked) · ⚠ a
 | Cancel booking (pre-pickup) | 🔒 | 🔒 | — | ⚠ | ⚠ | — | ⚠ |
 | View delivery details | 🔒 | 🔒 | 🔒 (via link) | 👁 | 👁 | 👁 | 👁 |
 | Enter pickup / delivery / return code (either side, PD-11) | 🔒 (pickup, return) | 🔒 | 🔒 delivery (via link) | — | — | — | — |
-| Regenerate handover codes | 🔒 counterparty after OTP | — | 🔒 (via link, after OTP) | — | ⚠ | — | ⚠ |
+| Regenerate handover codes | 🔒 counterparty after lockout and OTP | — | 🔒 (via link, after lockout and OTP) | — | ⚠ | — | ⚠ |
 | Issue ops one-time delivery code (dual messaging outage, PD-29) | — | — | — | — | ⚠ | — | ⚠ |
 | Reopen custody of a DELIVERED delivery (PD-28) | — | — | — | — | ✋ | — | ✋ |
 | View evidence photos | 🔒 | 🔒 own handovers | 🔒 delivery photo | ⚠ investigation only | ⚠ | — | ⚠ |
@@ -357,6 +363,7 @@ Legend: ✅ allowed · 🔒 own records only · 👁 view only (masked) · ⚠ a
 | KYC approve / reject (manual) | — | — | — | — | ⚠ | — | ⚠ |
 | Restrict / suspend account | — | — | — | — | ⚠ | — | ⚠ |
 | Reinstate suspended account | — | — | — | — | — | — | ✋ |
+| Lift a restriction (`RELIABILITY`, `RISK`, `STAFF`; never `DUES`, PD-58) | — | — | — | — | ⚠ | — | ⚠ |
 | Issue refund (outside automatic rules) | — | — | — | — | — | ⚠ | ✋ above `CFG-REFUND-2P-LIMIT` |
 | Ledger adjustment | — | — | — | — | — | ✋ | ✋ |
 | Place / release payout hold | — | — | — | — | ⚠ | ⚠ | ⚠ |
@@ -497,7 +504,7 @@ Identity · P · [CONFIRMED] PD-13, PD-42; policies §2
 ### AUTH-005 — Restriction and suspension
 Identity / Operations · A, P · [CONFIRMED] PRD v1.0 FR-AUTH-08, FR-ADM-05
 
-- Triggers: ops command with reason code; automatic dues hard block (PAY-009); risk rules (FRAUD-001).
+- Triggers: ops command with reason code; automatic dues hard block across both roles (PAY-009, PD-58), lifted automatically when the dues triggers are no longer met; reliability threshold (RATE-002); risk rules (FRAUD-001).
 - Effects per §3.2. When a user becomes RESTRICTED or SUSPENDED, or KYC becomes REVERIFY_REQUIRED [CONFIRMED, PD-26]:
   - their PUBLISHED trips move to **WITHDRAWN** (no new requests or offers; live bookings continue under ops);
   - their OPEN parcels return to DRAFT;
@@ -510,6 +517,7 @@ Identity / Operations · A, P · [CONFIRMED] PRD v1.0 FR-AUTH-08, FR-ADM-05
 **Acceptance criteria**
 - Given a suspended traveler with a confirmed, not-yet-picked-up booking, when suspension is applied, then the booking is flagged to ops and the sender is notified, and the booking is not auto-cancelled without an ops decision.
 - Given a suspended user, when they try to publish or accept, then the action fails with `ACCOUNT_SUSPENDED`.
+- Given a restricted user, when they try to publish, request, offer or accept, then the action fails with `ACCOUNT_RESTRICTED` and the response lists the open restriction reasons (PD-58).
 - Given a suspended traveler with a CONFIRMED booking, when they submit the pickup code, then it fails with `PICKUP_BLOCKED_ACCOUNT`.
 - Given a suspended traveler holding a parcel IN_TRANSIT, when the delivery code is verified, then the delivery becomes DELIVERED.
 - Given a traveler with an ACCEPTED_AWAITING_PAYMENT booking, when they are restricted, then the booking becomes CANCELLED_BY_SYSTEM (`ACCOUNT_RESTRICTED`) and any later payment capture is refunded automatically.
@@ -519,12 +527,14 @@ Identity / Privacy · P · [CONFIRMED] PRD v1.0 FR-AUTH-09
 
 1. User requests deletion and confirms by OTP.
 2. System checks blockers: active bookings, open disputes, unpaid dues, ledger balance owed to the user, legal hold. Any blocker → explain and block until resolved.
-3. Account moves to PENDING_DELETION for `CFG-DELETION-GRACE-DAYS`.
-4. After the grace period: personal data is deleted or anonymised; records required by law (financial, tax, KYC references, evidence under legal hold) are retained for their retention periods (PRIV-003).
+3. Account moves to PENDING_DELETION for `CFG-DELETION-GRACE-DAYS`. During the grace period the user can still log in, with limited access: privacy settings, **Cancel deletion** and log-out only.
+4. **Cancel deletion:** before the grace period ends, the user may cancel. The account returns to ACTIVE, or to RESTRICTED if a restriction is still open (§3.2). Cancelling when the account is not pending deletion fails with `DELETION_NOT_PENDING`.
+5. After the grace period: personal data is deleted or anonymised; records required by law (financial, tax, KYC references, evidence under legal hold) are retained for their retention periods (PRIV-003).
 
 **Acceptance criteria**
 - Given unpaid dues, when deletion is requested, then deletion is blocked with the amount shown.
 - Given the grace period passes with no blockers, then the profile is anonymised and the phone number is released.
+- Given an account in PENDING_DELETION within the grace period, when the user logs in and taps "Cancel deletion", then the account returns to ACTIVE (or RESTRICTED if a restriction is open) and is not deleted.
 
 ## 4.2 User profiles
 
@@ -648,7 +658,7 @@ Routes / Travelers · A, P · [CONFIRMED] D-06, D-06a, D-08, D-09, D-19
 
 **Workflow**
 1. Traveler fills the form; drafts are autosaved.
-2. On Publish, the system validates fields, KYC, vehicle documents (car), ticket presence (train, bus) and the switches `SWITCH-MODE-*` and `SWITCH-TRAVELER-ONBOARDING` (PD-40; `SERVICE_PAUSED` when off).
+2. On Publish, the system validates fields, KYC, vehicle documents (car), ticket presence (train, bus) and the switches: `SWITCH-MODE-<mode>` for the trip's mode, and `SWITCH-TRAVELER-ONBOARDING` for a traveler who has never had a PUBLISHED trip. Either switch off → `SERVICE_PAUSED` (PD-40).
 3. The system calculates the **route distance** of every stop from the trip's origin [CONFIRMED, PD-37]: train → railway schedule distance (INT-06); bus and car → road distance between consecutive stops from the routing provider (INT-07). If a distance cannot be calculated, the ops-maintained city-pair distance is used and the trip is flagged for ops review.
 4. Ticket verification runs (TRIP-002). Trip status → PENDING_VERIFICATION, then PUBLISHED when verified.
 5. Published trips become matchable (MATCH-001), and senders with matching OPEN parcels are alerted (MATCH-005).
@@ -972,7 +982,7 @@ Booking · A, P · [CONFIRMED] policies §9 incl. product-owner edit
 
 - Applies to a CONFIRMED booking before pickup, and to a traveler withdrawing while the booking is ACCEPTED_AWAITING_PAYMENT [CONFIRMED, PD-17]. Withdrawing a not-yet-accepted **offer** (OFFERED → CANCELLED_BY_TRAVELER, reason `OFFER_WITHDRAWN`) carries no mark.
 - Sender gets a full refund (online; for an unpaid booking, any later capture is refunded automatically) or owes nothing (cash).
-- Traveler gets a reliability mark and a rating impact ("degrade profile rating") [CONFIRMED]; repeated cases (`CFG-RELIABILITY-SUSPEND-THRESHOLD` within `CFG-RELIABILITY-WINDOW-DAYS`) lead to suspension.
+- Traveler gets a reliability mark and a rating impact ("degrade profile rating") [CONFIRMED]; repeated cases (`CFG-RELIABILITY-SUSPEND-THRESHOLD` within `CFG-RELIABILITY-WINDOW-DAYS`) lead to automatic restriction and ops review; ops may suspend (RATE-002).
 - Parcel returns to OPEN and is re-matched.
 - No mark when the cause is a delay outside the traveler's control (TRIP-005).
 - A sender's "traveler did not come" report is subject to the pending-sync rule (BOOK-005, PD-27).
@@ -1018,7 +1028,7 @@ stateDiagram-v2
   OFFERED --> EXPIRED: no answer by expiry
   REQUESTED --> CANCELLED_BY_SENDER: sender withdraws
   OFFERED --> CANCELLED_BY_TRAVELER: traveler withdraws offer (no mark)
-  REQUESTED --> CANCELLED_BY_SYSTEM: other acceptance / parcel withdrawn or expired / trip changed / restriction
+  REQUESTED --> CANCELLED_BY_SYSTEM: other acceptance / parcel withdrawn or expired / trip changed / trip cancelled by traveler / trip cancelled by ops (TRIP_CANCELLED, PD-48) / restriction
   OFFERED --> CANCELLED_BY_SYSTEM: same causes
   REQUESTED --> ACCEPTED_AWAITING_PAYMENT: traveler accepts (online)
   REQUESTED --> CONFIRMED: traveler accepts (cash)
@@ -1028,10 +1038,10 @@ stateDiagram-v2
   ACCEPTED_AWAITING_PAYMENT --> PAYMENT_EXPIRED: deadline passed, no capture
   ACCEPTED_AWAITING_PAYMENT --> CANCELLED_BY_SENDER: sender cancels
   ACCEPTED_AWAITING_PAYMENT --> CANCELLED_BY_TRAVELER: traveler withdraws (mark)
-  ACCEPTED_AWAITING_PAYMENT --> CANCELLED_BY_SYSTEM: restriction / support
+  ACCEPTED_AWAITING_PAYMENT --> CANCELLED_BY_SYSTEM: restriction / support / trip cancelled by ops (TRIP_CANCELLED, PD-48)
   CONFIRMED --> CANCELLED_BY_SENDER: before pickup
   CONFIRMED --> CANCELLED_BY_TRAVELER: before pickup
-  CONFIRMED --> CANCELLED_BY_SYSTEM: support with reason
+  CONFIRMED --> CANCELLED_BY_SYSTEM: support with reason / trip cancelled by ops (TRIP_CANCELLED, PD-48)
   CONFIRMED --> CANCELLED_AT_PICKUP: mismatch decline
   CONFIRMED --> IN_FULFILMENT: pickup verified
   IN_FULFILMENT --> COMPLETED: delivered, dispute window passed, no open dispute
@@ -1100,9 +1110,9 @@ Payments · A, P · [CONFIRMED] PRD v1.0 FR-PAY-05; amounts per BOOK-005/006
 ### PAY-006 — Payouts with netting
 Payments / Ledger · P · [CONFIRMED] D-18, D-21
 
-**Payable items.** Every amount GoParcel owes a person is a **payable item**: an online earning (created at delivery), a compensation share (BOOK-005, HAND-008), an earning funded when sender dues are paid (PAY-004, BR-38), sender compensation or a cash-booking refund (PAY-005). Item states: PENDING_WINDOW → ELIGIBLE → IN_PAYOUT → PAID, plus ON_HOLD (any active hold, BR-17) and VOID (reversed by a dispute or review outcome).
+**Payable items.** Every amount GoParcel owes a person is a **payable item**: an online earning (created at delivery), a compensation share (BOOK-005, HAND-008), an earning funded when sender dues are paid (PAY-004, BR-38), sender compensation or a cash-booking refund (PAY-005). Item states: PENDING_WINDOW → ELIGIBLE → IN_PAYOUT → PAID, plus ON_HOLD (any active hold, BR-17) and VOID (reversed by a dispute or review outcome, a failed funding leg or an appeal reversal, before the item enters a payout). An earning at delivery waits in PENDING_WINDOW, and so does a credit funded by payout or compensation netting, until the funding payout leg is PAID or SETTLED_INTERNALLY or the compensation decision is final. A credit with no waiting window (one funded by a dues payment link, the traveler's share of an online cancellation fee, or a sender amount such as compensation or a cash price back once the decision is final) starts ELIGIBLE (§6.3).
 
-**Eligibility of an earning (all required):** delivery DELIVERED (or the outcome final per Appendix C.8.1); dispute window `CFG-DISPUTE-WINDOW` passed (proposed 48 h, within the confirmed 48–72 h range); no active hold or open dispute; beneficiary verified; no phone-change or beneficiary-change cooling period running [CONFIRMED, PRD v1.0 payout rule, PD-13]. Other credits are payable once credited, subject to the same hold, beneficiary and cooling checks (RV-04).
+**Eligibility of an earning (all required):** delivery DELIVERED (or the outcome final per Appendix C.8.1); dispute window `CFG-DISPUTE-WINDOW` passed (proposed 48 h, within the confirmed 48–72 h range); no active hold or open dispute; beneficiary verified; no phone-change or beneficiary-change cooling period running [CONFIRMED, PRD v1.0 payout rule, PD-13]. Other credits are payable once credited (and, for a credit funded by payout netting, once the payout leg that funded it is PAID or SETTLED_INTERNALLY; for a credit funded by compensation netting, once the compensation decision is final), subject to the same hold, beneficiary and cooling checks (RV-04).
 
 **Daily run** [CONFIRMED, PD-09, PD-32, PD-34]
 1. One run per day (`CFG-PAYOUT-RUN-SCHEDULE`), one **payout statement per person**, covering what they are owed and what they owe in **both roles** (sender and traveler).
@@ -1124,25 +1134,31 @@ Payments / Finance · P · [CONFIRMED] PRD v1.0 FR-PAY-07
 
 Daily job compares provider settlement and payout reports with ledger entries. Each mismatch becomes a reconciliation item (amount, type, reference) for finance. Mismatched bookings are held from payout until resolved.
 
-### PAY-009 — Traveler dues throttle, hard block and payment
-Ledger / Matching · P · [CONFIRMED] D-21
+### PAY-009 — Dues throttle, hard block and payment
+Ledger / Matching · P · [CONFIRMED] D-21, PD-58
 
 | Dues owed | Effect |
 |---|---|
-| < `CFG-DUES-THROTTLE` (₹500) | Normal |
-| ≥ ₹500 | Cash bookings hidden from the traveler; online bookings allowed; dues netted from payouts |
-| ≥ `CFG-DUES-BLOCK` (₹1,000), or any dues older than `CFG-DUES-MAX-AGE-DAYS` (30) | Account RESTRICTED for bookings until dues cleared |
+| Traveler dues < `CFG-DUES-THROTTLE` (₹500) | Normal |
+| Traveler dues ≥ ₹500 | Cash bookings hidden from the traveler; online bookings allowed; dues netted from payouts |
+| Total dues ≥ `CFG-DUES-BLOCK` (₹1,000), or any unpaid dues item older than `CFG-DUES-MAX-AGE-DAYS` (30) | Account RESTRICTED automatically, restriction reason `DUES` (PD-58) |
 
-Traveler pays dues by UPI through the provider, **only up to the amount owed**. No positive spendable balance [CONFIRMED, D-21].
+**Hard block** [CONFIRMED, PD-58]:
+- "Total dues" is everything the person owes, as sender **and** as traveler, including written-off dues of either role that are still unpaid (PD-35, PD-49, PD-10): a write-off is an accounting entry, not a payment, so it never lifts the `DUES` restriction.
+- The `DUES` restriction is applied automatically when either trigger is met, and lifted automatically as soon as both triggers are false again, whether by payment, netting or reversal. Staff cannot lift a `DUES` restriction by hand.
+- The cash throttle (`CFG-DUES-THROTTLE`) applies to traveler dues only and is unchanged.
+- Separately, any unpaid sender dues of any amount block publishing parcels, requesting and accepting offers (PAY-010).
+
+A person pays dues by UPI through the provider, **only up to the amount owed**. No positive spendable balance [CONFIRMED, D-21].
 
 - A person has **at most one open dues payment link**, for at most the amount owed. Creating a new link, or netting dues in a payout run, cancels the open link first.
 - If a payment still exceeds what is owed (for example the link was paid after netting), the excess is refunded automatically to the payer and never becomes a balance.
-- Traveler dues from compensation recovery that remain unpaid `CFG-WRITEOFF-AFTER-DAYS` after the hard block are written off by finance (two approvers); the traveler stays suspended and recovery continues offline [CONFIRMED, PD-10].
+- Traveler dues from compensation recovery that remain unpaid `CFG-WRITEOFF-AFTER-DAYS` after the hard block are written off by finance (two approvers); recovery continues offline and the amount still counts as dues (PD-58). Written-off dues of either role are recovered the same way as other dues: by payment link or by netting against money GoParcel owes the same person (PD-34, PD-49). Suspending the traveler is a separate staff decision taken in the dispute (PD-10); it stays until reinstated by a senior admin [CONFIRMED, PD-10].
 
 ### PAY-010 — Sender dues
-Ledger · P · [CONFIRMED] policies §6, §8
+Ledger · P · [CONFIRMED] policies §6, §8, PD-58
 
-Sources: cash-booking cancellation fees, no-show fees, late-cancellation amounts after a sender-fault mismatch decision (PD-30), missed-handover fees, COD refusal (outbound price), return-leg price (Appendix C.8.1). Paid by payment link (one open link at a time, as PAY-009) or netted against amounts GoParcel owes the same person (PD-34). While unpaid, the sender cannot publish, request or accept offers. The parcel itself is never held back to force payment [CONFIRMED, policies §8].
+Sources: cash-booking cancellation fees, no-show fees, late-cancellation amounts after a sender-fault mismatch decision (PD-30), missed-handover fees, COD outbound price on a return or abandonment with sender or recipient fault (C.8.1), return-leg price (Appendix C.8.1). Paid by payment link (one open link at a time, as PAY-009) or netted against amounts GoParcel owes the same person (PD-34). While any sender dues are unpaid, whatever the amount, the sender cannot publish parcels, request or accept offers (`DUES_BLOCKED`). Sender dues also count towards the account hard block in PAY-009 (PD-58). The parcel itself is never held back to force payment [CONFIRMED, policies §8].
 
 **Write-off** [CONFIRMED, PD-35]: sender dues unpaid for `CFG-SENDER-DUES-WRITEOFF-DAYS` are written off by finance (two approvers). Traveler credits that depended on them lapse and the traveler is told. The sender stays blocked until the amount is paid; a later payment, or netting against money GoParcel owes the same person (PD-49), revives and pays the lapsed traveler credits, oldest first.
 
@@ -1186,11 +1202,11 @@ Courier · A, P · [CONFIRMED] D-07, D-19
 - The sender or recipient is responsible for reaching the seat, including buying any platform ticket the station requires [CONFIRMED, policies §7].
 
 ### HAND-002 — Approach information
-Courier / Tracking · A, P · [CONFIRMED] D-14
+Courier / Tracking · A, P · [CONFIRMED] D-14, PD-57
 
 - Train: running status (delay, expected arrival) fetched by train number from a vetted third-party service [TBD provider, INT-06]. No location is taken from the traveler's phone.
 - Bus and car: traveler taps "30 minutes away" and "Arrived". For car, the first alert is sent before driving or by a passenger; the car flow never asks for taps while moving [CONFIRMED, D-19].
-- Location shared only in the final window, only with the counterparty, and it stops at handover. Website phase: location only while the page is open; mobile app phase: live location for the final stretch only [CONFIRMED, D-14].
+- Location (bus and car only) shared only in the final window, only with the counterparty, and it stops at handover. Website phase: shared only while the handover page is open, and only in the final window [CONFIRMED, PD-57]; mobile app phase (Phase 2): continuous live location for the final stretch [CONFIRMED, D-14]. Location is never stored (PRIV-003).
 
 ### HAND-003 — Packing evidence (sender)
 Courier · A (simulated), P · [CONFIRMED] D-12, D-16
@@ -1224,7 +1240,7 @@ Courier · A (simulated), P · [CONFIRMED] D-07, D-12, D-16, PD-11, PD-26, PD-27
 - Either party may tap **"Handed over — waiting for network"**; the server records this as a claim (not custody) and shows it to ops.
 - The handover's **sync deadline** is `CFG-HANDOVER-SYNC-MINUTES` after the scheduled or estimated departure from that stop (pickup, delivery and return alike). Until then, cancellation and no-show reports about that handover are "pending sync" and applied only if no verification has arrived (BOOK-005, BR-40). If the deadline passes with neither a verification nor a report, ops is alerted.
 
-**Code regeneration:** after a lockout, the counterparty may regenerate the stage's codes after re-confirming with an OTP, at most `CFG-CODE-REGEN-MAX` times per stage; ops may regenerate with a reason code. All regenerations are audited; repeated lockouts raise a risk flag.
+**Code regeneration:** only after that stage is locked out, the counterparty may regenerate the stage's codes after re-confirming with an OTP, at most `CFG-CODE-REGEN-MAX` times per stage; before a lockout the request fails with `REGENERATE_NOT_ALLOWED`. Ops may regenerate with a reason code. All regenerations are audited; repeated lockouts raise a risk flag.
 
 **Rules**
 - Custody transfers on code verification, not on photo upload. A missing photo after the retry window flags the delivery for review but does not reverse custody [CONFIRMED, D-16; resolves UD-03].
@@ -1286,7 +1302,7 @@ Courier / Disputes · P · [CONFIRMED] D-15, PD-05, PD-43 (DEC-052 adopted as mo
 3. Sender owes `CFG-MISSED-HANDOVER-FEE` as dues; the traveler receives `CFG-MISSED-FEE-TRAVELER-SHARE` of it when it is paid (BR-38).
 4. A successful later collection resumes the delivery EXCEPTION → IN_TRANSIT → DELIVERED [CONFIRMED, DEC-052 as adopted by PD-43].
 5. Not collected in time → return to sender (HAND-010); money per Appendix C.8.1 (sender or recipient fault).
-6. Traveler-caused miss (wrong seat, missed train, not at the point): no fee to sender, reliability mark, traveler arranges redelivery at own cost; repeated → suspension [CONFIRMED, policies §8]. It is recorded either by the traveler's own report ("I missed the handover") or by ops after reviewing a sender or recipient complaint; any missed-handover fee already recorded is reversed [CONFIRMED, PD-52].
+6. Traveler-caused miss (wrong seat, missed train, not at the point): no fee to sender, reliability mark, traveler arranges redelivery at own cost; repeated → automatic restriction and ops review; ops may suspend (RATE-002) [CONFIRMED, policies §8]. It is recorded either by the traveler's own report ("I missed the handover") or by ops after reviewing a sender or recipient complaint; any missed-handover fee already recorded is reversed [CONFIRMED, PD-52].
 
 ### HAND-009 — Sender misses the pickup
 Courier / Booking · P · [CONFIRMED] policies §8
@@ -1326,6 +1342,7 @@ stateDiagram-v2
   PENDING_PICKUP --> IN_TRANSIT: pickup code verified
   IN_TRANSIT --> DELIVERED: delivery code verified
   IN_TRANSIT --> EXCEPTION: missed delivery / refusal / damage / loss reported
+  EXCEPTION --> EXCEPTION: cause corrected by ops or by traveler self-report (PD-52)
   EXCEPTION --> IN_TRANSIT: resumed (DEC-052)
   EXCEPTION --> DELIVERED: delivered with a claim attached
   EXCEPTION --> RETURN_IN_TRANSIT: return started
@@ -1337,7 +1354,7 @@ stateDiagram-v2
   DELIVERED --> EXCEPTION: custody disputed (ops, open dispute, two approvers)
 ```
 
-All states and transitions are [CONFIRMED] (PRD v1.0, PD-17, PD-28, PD-43).
+All states and transitions are [CONFIRMED] (PRD v1.0, PD-17, PD-28, PD-43, PD-52).
 
 ## 4.12 Tracking
 
@@ -1405,7 +1422,7 @@ In-booking quick messages from a fixed list ("Running 10 minutes late", "I am at
 Disputes · A (minimal), P · [CONFIRMED] PRD v1.0 FR-ADM-01/02, D-17
 
 - Who: sender, recipient (via link), traveler.
-- When: within `CFG-DISPUTE-WINDOW` after DELIVERED; for a lost parcel, after the delivery deadline + `CFG-LOST-CLAIM-GRACE`; cash disputes within `CFG-CASH-DISPUTE-MINUTES`.
+- When: within `CFG-DISPUTE-WINDOW` after DELIVERED; for a lost parcel ("not delivered"), only after the delivery deadline + `CFG-LOST-CLAIM-GRACE` (earlier → `LOST_CLAIM_TOO_EARLY`; the page shows when it can be reported); cash disputes within `CFG-CASH-DISPUTE-MINUTES`.
 - Types: damaged, missing contents, not delivered, wrong parcel, cash dispute, misdeclared contents, behaviour/safety, other.
 - Inputs: type*, description*, photos (in-page camera), amount claimed (≤ declared value).
 - Effect: payout hold placed automatically on the related booking (DISP-003).
@@ -1425,7 +1442,7 @@ Ops reviews packing photos, seal photo, handover photos, codes, custody events, 
 
 Outcomes: no fault found; sender at fault; traveler at fault. If the traveler is at fault, GoParcel pays the sender up to the declared value (max ₹5,000) from the compensation reserve, then debits the traveler's ledger (compensation recovery) [CONFIRMED, D-17, PD-07]. **Who gets the price back and whether the traveler is paid, for every outcome (lost, damaged, returned, abandoned) and payment method, follows Appendix C.8.1** [CONFIRMED, PD-33]. Decision SLA `CFG-DISPUTE-SLA-DAYS` [PROPOSED]. Every decision has reason codes and is audited.
 
-**Exposure controls** [CONFIRMED, PD-10]: the custody-value cap at acceptance (BOOK-002, PD-25); a second claim between the same sender–traveler pair within `CFG-PAIR-CLAIM-WINDOW-DAYS` triggers a fraud review, as do claims above a per-traveler total; failed recovery is written off against the reserve after `CFG-WRITEOFF-AFTER-DAYS`, the traveler stays suspended and recovery continues offline.
+**Exposure controls** [CONFIRMED, PD-10]: the custody-value cap at acceptance (BOOK-002, PD-25); a second claim between the same sender–traveler pair within `CFG-PAIR-CLAIM-WINDOW-DAYS` triggers a fraud review, as does a per-traveler claim total (rule `TRAVELER_CLAIM_TOTAL`: the claimed amounts of disputes raised against one traveler within `CFG-RELIABILITY-WINDOW-DAYS` reach `CFG-TRAVELER-CLAIM-TOTAL`, which raises a risk flag on the traveler); failed recovery is written off against the reserve after `CFG-WRITEOFF-AFTER-DAYS`; the traveler stays suspended (the staff suspension from the dispute decision, not the automatic `DUES` restriction, which also stays because written-off dues still count, PD-58) and recovery continues offline.
 
 ### DISP-003 — Holds
 Disputes / Payments · P · [CONFIRMED] BR-17
@@ -1452,14 +1469,14 @@ After DELIVERED (or terminal), sender and traveler rate each other 1–5 with op
 ### RATE-002 — Reliability record
 Users / Fraud · P · [CONFIRMED] policies §8, §9 incl. "degrade profile rating"
 
-Marks for traveler cancellation, traveler no-show and traveler-caused missed handover. Marks lower the displayed rating/reliability score and ranking; `CFG-RELIABILITY-SUSPEND-THRESHOLD` marks in `CFG-RELIABILITY-WINDOW-DAYS` → automatic restriction and ops review. Delay outside the traveler's control does not create a mark.
+Marks for traveler cancellation, traveler no-show and traveler-caused missed handover. Marks lower the displayed rating/reliability score and ranking; `CFG-RELIABILITY-SUSPEND-THRESHOLD` marks in `CFG-RELIABILITY-WINDOW-DAYS` → automatic restriction (reason `RELIABILITY`) and ops review; the review lifts the restriction, keeps it, or suspends the account. Delay outside the traveler's control does not create a mark.
 
 ## 4.16 Fraud and risk
 
 ### FRAUD-001 — Risk rules and flags
 Fraud · P · [RECOMMENDED] rule set; framework [CONFIRMED, PRD v1.0 WF-10]
 
-Initial rules: duplicate identity document; many accounts per device; OTP abuse; refresh-token reuse; ticket name mismatch; repeated packing-time gaps; repeated cash disputes; repeated claims by the same sender; traveler with many exceptions; repeated mismatch declines; sender and traveler repeatedly paired with off-platform signs; recipient number equal to traveler number. Each flag has severity; high severity → automatic restriction pending review.
+Initial rules: duplicate identity document; many accounts per device; OTP abuse; refresh-token reuse; ticket name mismatch; repeated packing-time gaps; repeated cash disputes; repeated claims by the same sender; claims against one traveler reaching `CFG-TRAVELER-CLAIM-TOTAL` within `CFG-RELIABILITY-WINDOW-DAYS` (`TRAVELER_CLAIM_TOTAL`, PD-10); traveler with many exceptions; repeated mismatch declines; sender and traveler repeatedly paired with off-platform signs; recipient number equal to traveler number. Each flag has severity; high severity → automatic restriction pending review.
 
 ### FRAUD-002 — Manual review and restrictions
 Fraud / Operations · P · [CONFIRMED] PRD v1.0 FR-ADM-03/05
@@ -1484,11 +1501,11 @@ Support uses defined commands only (resend recipient link, extend payment window
 |---|---|---|---|
 | ADMIN-001 | Staff authentication with OTP plus TOTP 2FA, role-based access per §3.5, session timeout `CFG-STAFF-SESSION-IDLE`, on a separate admin hostname | A, P | [CONFIRMED] PD-02 |
 | ADMIN-002 | Operations dashboard: today's pickups and deliveries, overdue, sync-overdue and pending-sync handovers, "handed over — waiting for network" claims, exceptions, queues (KYC, tickets, disputes, flags, mismatch declines, custody resolution, route-distance fallbacks, reconciliation) with counts and ageing | A, P | [CONFIRMED] PD-04, PD-27, PD-37 |
-| ADMIN-003 | User search and detail (masked personal data, reveal with reason and audit), restrict/suspend/reinstate commands | A, P | [CONFIRMED] |
+| ADMIN-003 | User search and detail (masked personal data, reveal with reason and audit), restrict / suspend / lift restriction (never `DUES`, PD-58) / reinstate suspended account commands | A, P | [CONFIRMED] |
 | ADMIN-004 | KYC and ticket review queues (KYC-002, TRIP-002) | A, P | [CONFIRMED] |
 | ADMIN-005 | Shipment, trip, booking and delivery monitoring with full event history (TRACK-002) | A, P | [CONFIRMED] |
 | ADMIN-006 | Finance console: ledger by party, dues, payouts (statements and legs) and holds, refunds, UNKNOWN money states, reconciliation items, write-offs, compensation reserve balance and top-up command | P | [CONFIRMED] |
-| ADMIN-007 | Configuration and emergency switches. **Pilot:** every `CFG-*` value in Appendix A is stored with change history, but changed through a reviewed change to versioned configuration with the product owner as the second approver (no config UI). **Emergency switches** (PD-40: `SWITCH-NEW-BOOKINGS`, `SWITCH-MODE-TRAIN`, `SWITCH-MODE-BUS`, `SWITCH-MODE-CAR`, `SWITCH-PAY-ONLINE`, `SWITCH-PAY-CASH-PICKUP`, `SWITCH-PAY-COD`, `SWITCH-CITY-PAIR`, `SWITCH-PAYOUTS`, `SWITCH-TRAVELER-ONBOARDING`, `SWITCH-OTP-FORCE-SMS`) **are in the console**: pause needs one senior administrator, resume needs two; every change audited; switches affect new actions only (BR-44). | A, P | [CONFIRMED] PD-04, PD-40 |
+| ADMIN-007 | Configuration and emergency switches. **Pilot:** every `CFG-*` value in Appendix A is stored with change history, but changed through a reviewed change to versioned configuration with the product owner as the second approver (no config UI). **Emergency switches** (PD-40: `SWITCH-NEW-BOOKINGS`, `SWITCH-MODE-TRAIN`, `SWITCH-MODE-BUS`, `SWITCH-MODE-CAR`, `SWITCH-PAY-ONLINE`, `SWITCH-PAY-CASH-PICKUP`, `SWITCH-PAY-COD`, `SWITCH-CITY-PAIR`, `SWITCH-PAYOUTS`, `SWITCH-TRAVELER-ONBOARDING`, `SWITCH-OTP-FORCE-SMS`) **are in the console**: pause needs one senior administrator, resume needs two; every change audited; switches affect new actions only (BR-44). Publish-time checks: trip publish checks `SWITCH-MODE-<mode>` (TRIP-001); parcel publish checks `SWITCH-NEW-BOOKINGS` and `SWITCH-CITY-PAIR` (SHIP-003); either off → `SERVICE_PAUSED`. **`SWITCH-TRAVELER-ONBOARDING` off** rejects, with `SERVICE_PAUSED`: creating a traveler profile, adding a vehicle, opting into cash for the first time, and publishing a trip by a traveler who has never had a PUBLISHED trip. Existing travelers are unaffected. | A, P | [CONFIRMED] PD-04, PD-40 |
 | ADMIN-008 | Audit log viewer: filter by actor, entity, action, date. **Pilot:** read-only views for the senior administrator | A, P | [CONFIRMED] PD-04 |
 | ADMIN-009 | Reports: daily operations, KPIs (Section 11), finance summaries. **Pilot:** CSV exports of read-only views | P | [CONFIRMED] PD-04 |
 | ADMIN-010 | Master data: stations, cities, city-pair distances, meeting points, distance bands, price table, prohibited categories. **Pilot:** maintained as reviewed seed data, no editing UI | A, P | [CONFIRMED] PD-04 |
@@ -1521,7 +1538,7 @@ Privacy · P · [CONFIRMED] PRD v1.0 FR-PRV-04/05; periods [TBD, counsel/CA]
 | Financial and ledger records | As required by tax law [TBD, CA] |
 | Call metadata | 180 days [PROPOSED] |
 | Recipient personal data (name, phone on the parcel) | [TBD, counsel] |
-| Live location (D-14) | Never stored |
+| Live location (D-14, PD-57) | Never stored |
 | Audit logs | Minimum as required by law [TBD]; never shorter than financial records |
 
 Legal hold prevents deletion of any linked record.
@@ -1644,7 +1661,7 @@ Visual identity, illustration of seat/coach finding, Hindi copy, the in-page cam
 | BR-30 | Car handovers only while parked; no in-app actions while driving. | [CONFIRMED] D-19 |
 | BR-31 | Online funds are held by the payment provider, never in GoParcel's bank account. | [CONFIRMED] D-11 |
 | BR-32 | Ledger is append-only; no positive spendable balance. | [CONFIRMED] D-21 |
-| BR-33 | Traveler dues ≥ ₹500 hide cash bookings; ≥ ₹1,000 or 30 days old restricts bookings. | [CONFIRMED] D-21 |
+| BR-33 | Traveler dues ≥ ₹500 hide cash bookings. A person's total dues across both roles (including unpaid written-off dues of either role) ≥ ₹1,000, or any unpaid dues item older than 30 days, restricts the account automatically (reason `DUES`); the restriction lifts automatically when neither trigger is met, and staff cannot lift it. | [CONFIRMED] D-21, PD-58 |
 | BR-34 | Liability follows the seal-based fault table; GoParcel compensates the sender first, then recovers. | [CONFIRMED] D-17 |
 | BR-35 | Payout per delivery after the dispute window (48–72 h). | [CONFIRMED] D-18 |
 | BR-36 | COD collects only the delivery price. | [CONFIRMED] D-11a |
@@ -1661,7 +1678,7 @@ Visual identity, illustration of seat/coach finding, Hindi copy, the in-page cam
 ## 6.2 Key workflows
 
 ### WF-A — Accept booking (request or offer)
-1. **Trigger:** traveler taps Accept on a request, or sender taps Accept on an offer. 2. **Preconditions:** booking REQUESTED or OFFERED, parcel OPEN, both parties eligible. 3. **Logic:** BOOK-002 transaction. 4. **Transitions:** booking → ACCEPTED_AWAITING_PAYMENT / CONFIRMED; other REQUESTED and OFFERED bookings for the parcel → CANCELLED_BY_SYSTEM; parcel → LOCKED; capacity reserved. 5. **Success:** the other party notified. 6. **Failure:** `JOURNEY_TOO_SOON`, `CAPACITY_UNAVAILABLE`, `ALREADY_BOOKED`, `ACCOUNT_SUSPENDED`, `NO_LONGER_MATCHES`, `CUSTODY_CAP_REACHED`, `REQUEST_EXPIRED`, `SHORT_HALT_NOT_ACKNOWLEDGED`, `SERVICE_PAUSED`; no change. 7. **Recovery:** accepting party sees reason; the other party is unaffected. 8. **Audit:** booking events, capacity change.
+1. **Trigger:** traveler taps Accept on a request, or sender taps Accept on an offer. 2. **Preconditions:** booking REQUESTED or OFFERED, parcel OPEN, both parties eligible. 3. **Logic:** BOOK-002 transaction. 4. **Transitions:** booking → ACCEPTED_AWAITING_PAYMENT / CONFIRMED; other REQUESTED and OFFERED bookings for the parcel → CANCELLED_BY_SYSTEM; parcel → LOCKED; capacity reserved. 5. **Success:** the other party notified. 6. **Failure:** `JOURNEY_TOO_SOON`, `CAPACITY_UNAVAILABLE`, `ALREADY_BOOKED`, `ACCOUNT_SUSPENDED`, `ACCOUNT_RESTRICTED`, `DUES_BLOCKED`, `KYC_REQUIRED`, `NO_LONGER_MATCHES`, `CUSTODY_CAP_REACHED`, `REQUEST_EXPIRED`, `SHORT_HALT_NOT_ACKNOWLEDGED`, `SERVICE_PAUSED`; no change. 7. **Recovery:** accepting party sees reason; the other party is unaffected. 8. **Audit:** booking events, capacity change.
 
 ### WF-B — Online payment confirmation
 1. **Trigger:** verified provider event or poll result. 2. **Preconditions:** attempt PENDING, booking ACCEPTED_AWAITING_PAYMENT. 3. **Logic:** verify signature, amount, order; within window → confirm; after window → refund. 4. **Transitions:** attempt → SUCCEEDED; booking → CONFIRMED; delivery created. 5. **Failure:** mismatch → reconciliation item. 6. **Recovery:** finance resolves. 7. **Audit:** raw event stored.
@@ -1684,7 +1701,8 @@ Per DISP-001/002. Hold placed → investigation → decision → ledger/refund e
 
 ```mermaid
 stateDiagram-v2
-  [*] --> PENDING_WINDOW: credit created (earning at delivery, funded share, compensation, cash refund)
+  [*] --> PENDING_WINDOW: credit created (earning at delivery, credit funded by payout or compensation netting)
+  [*] --> ELIGIBLE: credit with no waiting window (credit funded by a dues payment link, traveler share of an online cancellation fee, sender compensation or cash price back once the decision is final)
   PENDING_WINDOW --> ON_HOLD: dispute / risk / reconciliation / manual hold
   ON_HOLD --> PENDING_WINDOW: hold released, window not over
   ON_HOLD --> ELIGIBLE: hold released, window over
@@ -1693,8 +1711,9 @@ stateDiagram-v2
   ELIGIBLE --> IN_PAYOUT: included in a daily statement
   IN_PAYOUT --> PAID: its leg PAID or SETTLED_INTERNALLY
   IN_PAYOUT --> ELIGIBLE: its leg FAILED
-  PENDING_WINDOW --> VOID: reversed by dispute or review outcome
-  ON_HOLD --> VOID: reversed by dispute or review outcome
+  PENDING_WINDOW --> VOID: reversed by dispute or review outcome / failed funding leg / appeal reversal
+  ON_HOLD --> VOID: reversed by dispute or review outcome / failed funding leg / appeal reversal
+  ELIGIBLE --> VOID: reversed by dispute or review outcome, before it enters a payout
 ```
 
 **Payout leg** (up to two per person per daily run: ESCROW and MERCHANT):
@@ -2140,6 +2159,7 @@ All values are configuration (ADMIN-007). "PROPOSED" values need product-owner a
 | CFG-SENDER-DUES-WRITEOFF-DAYS | 180 | PROPOSED (PD-35) |
 | CFG-WRITEOFF-AFTER-DAYS | 90 (traveler recovery dues, after the hard block) | PROPOSED (PD-10) |
 | CFG-PAIR-CLAIM-WINDOW-DAYS | 90 | PROPOSED (PD-10) |
+| CFG-TRAVELER-CLAIM-TOTAL | ₹5,000 (claims against one traveler within CFG-RELIABILITY-WINDOW-DAYS) | PROPOSED |
 | CFG-TDS-ENABLED | false until the CA advises | PROPOSED |
 | CFG-SEAT-REVEAL-LEAD | 2 h | PROPOSED |
 | CFG-PACKING-MAX-GAP-MINUTES | 15 | PROPOSED |
@@ -2210,7 +2230,7 @@ Status values: **Confirmed** · **Provisional** · **Proposed** · **Superseded*
 | D-11a | Cash at pickup and cash on delivery (delivery price only) added | Confirmed (revised) | Supersedes earlier "no cash" recommendation; safeguards Proposed |
 | D-12 | Contents photo + sealed photo with booking code; weight check; traveler right to ask; refusal = sender cancellation | Confirmed | No routine inspection (R-02) |
 | D-13 | Masked calling; real numbers never shown | Confirmed | Supersedes PRD v1.0 "template-only, no phone sharing" |
-| D-14 | Train running status; "30 min away / arrived" alerts; live location only in app, final stretch only | Confirmed | |
+| D-14 | Train running status; "30 min away / arrived" alerts; live location only in app, final stretch only | Confirmed | Website phase: see PD-57 |
 | D-15 | Missed-handover fallback (later stop or final destination collection, fee, return, abandonment) | Confirmed | Approved 22 Nov 2026 with a 12 h final-destination window (PD-05) |
 | D-16 | In-page camera only; custody on code verification; photo upload retry 10 min | Confirmed | Resolves PRD v1.0 UD-03 |
 | D-17 | Fault-based liability by seal; GoParcel compensates sender first, then recovers | Confirmed for initial launch | |
@@ -2310,7 +2330,7 @@ Approved by the product owner on 22 November 2026 ("accept all"), from the decis
 
 ## C.8 Decisions of 26 November 2026 (final architecture round)
 
-Recorded after the architecture review of 26 November 2026. **Source "PO"** = answered by the product owner. **Source "Delegated"** = decided by the architect / senior engineer under the product owner's explicit delegation of 26 November 2026 ("take all the decisions like an experienced architect"). The product owner may overturn any delegated decision only by recording a new PD. All decisions below are **Confirmed**.
+Recorded after the architecture review of 26 November 2026. **Source "PO"** = answered by the product owner. **Source "Delegated"** = decided by the architect / senior engineer under the product owner's explicit delegation of 26 November 2026 ("take all the decisions like an experienced architect"). The product owner may overturn any delegated decision only by recording a new PD. All decisions below are **Confirmed**. PD-57 and PD-58 were added on 30 November 2026 from the cross-document audit; they take effect when this version (2.4) is approved.
 
 | ID | Source | Decision | Resolves | Sections affected |
 |---|---|---|---|---|
@@ -2350,6 +2370,8 @@ Recorded after the architecture review of 26 November 2026. **Source "PO"** = an
 | PD-54 | Delegated | In-person declines at a handover (inspection refused, mismatch, cash not paid) apply immediately; the pending-sync rule (PD-27) covers only reports made when the parties may not have met. | Final verification | BOOK-005, HAND-004, BR-45 |
 | PD-55 | Delegated | A claim raised by the recipient is appealed by the sender; the recipient sees the decision on the delivery page. | Final verification | DISP-004 |
 | PD-56 | Delegated | The payout hold after a beneficiary change applies only when an existing verified account is replaced, not when the first account is added. | Final verification | KYC-004 |
+| PD-57 | Delegated | Live location on the website (clarifies D-14). In the website phase, the Travel Partner's location (bus and car only, HAND-002) is shared only while the handover page is open and only in the final window. The continuous final-stretch sharing described by D-14 starts with the mobile app (Phase 2). Nothing about location is stored (PRIV-003). | Cross-document audit (30 Nov 2026) | HAND-002, TRACK-001, PRIV-003, D-14 |
+| PD-58 | Delegated | Dues and account restriction. A person's total outstanding dues count across both roles (sender and traveler), and include written-off dues of either role that are still unpaid. The account is RESTRICTED automatically (restriction reason `DUES`) when that total is ≥ `CFG-DUES-BLOCK`, or when any unpaid dues item is older than `CFG-DUES-MAX-AGE-DAYS`. The `DUES` restriction lifts automatically as soon as both conditions are false again, whether by payment, netting or reversal. Staff cannot lift it by hand. Separately, any unpaid sender dues of any amount block publishing parcels, requesting and accepting offers (PAY-010, `DUES_BLOCKED`), as before. The cash throttle (`CFG-DUES-THROTTLE`) is unchanged. | Cross-document audit (30 Nov 2026) | AUTH-005, §3.2, PAY-009, PAY-010, BR-33 |
 
 ### C.8.1 Outcome by fault (PD-33)
 
@@ -2461,11 +2483,11 @@ Acceptance criteria live with each feature in Section 4. Journeys: S = sender (�
 | PAY-006 | Payouts, netting | FR-PAY-06 | D-18, D-21, RV-04, PD-09, PD-32, PD-34 | S, T | P | Confirmed |
 | PAY-007 | Commission, invoices | — | D-22 | O | P | Confirmed; invoicing TBD |
 | PAY-008 | Reconciliation | FR-PAY-07 | — | O | P | Confirmed |
-| PAY-009 | Dues throttle/block | — | D-21 | T | P | Confirmed |
-| PAY-010 | Sender dues | — | Policies §6, §8 | S | P | Confirmed |
+| PAY-009 | Dues throttle/block | — | D-21, PD-58 | S, T | P | Confirmed |
+| PAY-010 | Sender dues | — | Policies §6, §8, PD-58 | S | P | Confirmed |
 | LEDGER-001 | Party ledger | (new) | D-21, RV-02 | T, O | A, P | Confirmed |
 | HAND-001 | Reveal location | FR-PKP-01 | D-07, D-19 | S, T, R | A, P | Confirmed |
-| HAND-002 | Approach info | — | D-14 | S, R | A, P | Confirmed |
+| HAND-002 | Approach info | — | D-14, PD-57 | S, R | A, P | Confirmed |
 | HAND-003 | Packing evidence | FR-PKP-04 | D-12, D-16, PQ-1 | S | A, P | Confirmed |
 | HAND-004 | Pickup verification | FR-PKP-02/03/05/06 | D-12, D-16, RV-03, PD-11, PD-26, PD-27, PD-30 | S, T | A, P | Confirmed |
 | HAND-005 | In transit | FR-DLV-02 | — | S, R | A, P | Confirmed |
@@ -2572,7 +2594,7 @@ Every PRD v1.0 functional requirement is carried forward; none was removed.
 | PD-35 | PAY-010, LEDGER-001 |
 | PD-36 | PAY-006, §12.5 |
 | PD-37 | PRICE-001, MATCH-001, SHIP-001, TRIP-001, INT-06, INT-07 |
-| PD-38 / PD-39 | Architecture (§1.15) |
+| PD-38 / PD-39 | PRD §1.15; Architecture §6, §14.1 |
 | PD-40 | ADMIN-007, TRIP-001, SHIP-003, MATCH-001, PAY-006, BR-44 |
 | PD-41 | §1.7, §3.4, BR-39 |
 | PD-42 | AUTH-004 |
@@ -2590,6 +2612,8 @@ Every PRD v1.0 functional requirement is carried forward; none was removed.
 | PD-54 | BOOK-005, HAND-004, BR-45 |
 | PD-55 | DISP-004 |
 | PD-56 | KYC-004 |
+| PD-57 | HAND-002, TRACK-001, PRIV-003 |
+| PD-58 | AUTH-005, §3.2, PAY-009, PAY-010, BR-33 |
 
 ---
 
@@ -2673,7 +2697,7 @@ Anything depending on F1–F9, ADRs and the full DEC register. If those document
 
 ## F.8 Overall assessment
 
-As of v2.3 the PRD is complete enough to **build** against: every design decision is recorded (PD-01..PD-56) and folded into the body. It is **not** ready for the controlled pilot until the items in F.6 are done. No development should begin until the product owner says "START DEVELOPMENT".
+As of v2.4 (draft) the PRD is complete enough to **build** against once approved: every design decision is recorded (PD-01..PD-58) and folded into the body. It is **not** ready for the controlled pilot until the items in F.6 are done. No development should begin until the product owner says "START DEVELOPMENT".
 
 ## F.9 Review of 26 November 2026 (v2.2)
 
@@ -2701,5 +2725,5 @@ As of v2.3 the PRD is complete enough to **build** against: every design decisio
 
 ---
 
-**End of GoParcel Master PRD v2.3 (Approved, 27 November 2026).** This is the single source of truth for product requirements. It defines what to build. It does not authorise development, legal clearance or launch.
+**End of GoParcel Master PRD v2.4 (Approved, 1 December 2026).** This is the single source of truth for product requirements. It defines what to build. It does not authorise development, legal clearance or launch.
 

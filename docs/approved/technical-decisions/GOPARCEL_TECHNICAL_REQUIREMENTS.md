@@ -3,10 +3,10 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Technical Requirements Document (TRD) |
-| Version | **1.0 — APPROVED** by the product owner on 26 November 2026 |
-| Date | 26 November 2026 |
+| Version | **1.1 — APPROVED** by the product owner on 1 December 2026 (v1.0 archived unchanged at `docs/archive/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS_v1.0.md`) |
+| Date | 1 December 2026 |
 | Product owner | Shubham |
-| Builds on | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.2 and `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.0 |
+| Builds on | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 and `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.2 |
 | Status | Approved. In force from `docs/approved/technical-decisions/` (see `docs/README.md`). |
 
 ## 0. Scope and precedence
@@ -28,6 +28,17 @@ This document was checked line by line against PRD v2.2, Architecture v1.0 (§4,
 | 2 | TD-10 (no map SDK) did not say how live location (D-14, HAND-002) is shown | TD-20: distance text + Google Maps deep link with coordinates |
 | 3 | "One review required" cannot be met with a single engineer (GitHub forbids self-approval) | TD-14: solo = CI green + automated Claude code review; human review once a second engineer joins |
 | 4 | Mobile-app technology chosen in conversation was not recorded | TD-19: React Native (Expo), after the website (D-10), reusing shared packages |
+
+### 0.2 Cross-document audit (30 Nov 2026)
+
+Version 1.1 re-checks this document against **PRD v2.4** and **Architecture v1.2** (cross-document audit, `docs/archive/reviews/cross-document/`). The v1.0 review above was made against PRD v2.2 and Architecture v1.0 and is kept as history. Four items were corrected:
+
+| # | Finding (audit-5) | Resolution |
+|---|---|---|
+| 1 | §3.2 fixed the session-mode pooler, while architecture §14.1 item 1 leaves pooler or direct connection to the spike (item 3) | §3.2: session pooler (IPv4) or direct connection, per the spike outcome |
+| 2 | §3.2 connection budget left out the AD-30 `LISTEN` connection (item 4) | §3.2: one `LISTEN` connection per API instance counted in the budget |
+| 3 | §7 gated posting rules E1–E29 only; Architecture §8.5.4 also has E4f, E6d, E23R and E25R (item 4) | §7: E1–E29 plus E4f, E6d, E23R, E25R |
+| 4 | No PostGIS version or test image was pinned (item 9) | §2, §6, §7, TD-16: PostGIS 3.x as shipped with Supabase Postgres 17, `supabase/postgres` image matching the project's Postgres 17 minor [VERIFY] |
 
 ---
 
@@ -52,7 +63,7 @@ Every choice below was tested against these, in this order:
 | Runtime | Node.js **26 LTS** | [TRD] |
 | Monorepo | pnpm workspaces + Turborepo | [ARCH] |
 | Backend framework | NestJS (modular monolith) on the **Express** adapter | [ARCH] + [TRD] adapter |
-| Database | Supabase Postgres + PostGIS | [ARCH] |
+| Database | Supabase Postgres 17 + PostGIS 3.x as shipped with Supabase Postgres 17; exact minor confirmed by the spike [VERIFY] | [ARCH] + [TRD] versions |
 | Database access | Prisma (schema, migrations, simple CRUD) with the `pg` driver adapter; typed raw SQL for locks; Kysely fallback | [ARCH] PD-38 |
 | Jobs and scheduling | pg-boss (worker only) | [ARCH] |
 | Validation and contracts | Zod, shared through `packages/contracts`; `nestjs-zod` for Nest | [ARCH] |
@@ -90,7 +101,7 @@ Every choice below was tested against these, in this order:
 | Money | Integer paise in `integer` / `bigint` columns; a tiny in-house `Money` helper (add, subtract, percentage with half-up rounding). **No floating point and no money library.** |
 | Time | `timestamptz` (UTC). `date-fns` + `@date-fns/tz` for IST display and calculations. The injectable clock (`platform/clock`) is the only source of "now". |
 | Geography | PostGIS `geography(Point, 4326)` through raw SQL; no ORM support needed |
-| Connection pooling | Supabase **session-mode pooler** (port 5432) for both API and worker, with small `pg` pools sized from the spike's connection budget (the current project limit is 60) |
+| Connection pooling | Supabase **session pooler (IPv4) or direct connection**, per the spike outcome (architecture §14.1 item 1), for both API and worker, with small `pg` pools sized from the spike's connection budget (the current project limit is 60). The budget counts, per API instance, its pool **plus one dedicated `LISTEN` connection for the live-location relay (AD-30)**, plus each worker's Prisma and pg-boss pools and migrations: `api × (pool + 1) + workers × (Prisma + pg-boss pools) + migrations ≤ limit` |
 
 ### 3.3 Jobs, events and scheduling
 
@@ -183,7 +194,7 @@ Every choice below was tested against these, in this order:
 | PWA | Next.js metadata manifest + **Serwist** service worker, caching static assets only, never API responses (architecture §13.1) [VERIFY Serwist with the Next major; fallback: manifest only, no service worker] |
 | Maps (meeting points) | **No map SDK in the pilot.** Show the address and an "Open in Google Maps" deep link. Avoids per-load map costs and heavy JavaScript on low-end phones. |
 | Showing the counterparty's live location (D-14) | Distance text ("about 400 m away") computed from the relayed coordinates, plus an "Open in Google Maps" link with those coordinates. No embedded map. |
-| Live location (D-14) | `navigator.geolocation` while the page is open, relayed and never stored |
+| Live location (D-14; website phase per PD-57) | `navigator.geolocation` only while the handover page is open and only in the final window (Travel Partner: bus and car only, HAND-002), relayed and never stored |
 
 ### 4.5 Performance budgets
 
@@ -226,7 +237,7 @@ Every choice below was tested against these, in this order:
 | Branches | `main` protected; short-lived branches; squash merge. **While there is one engineer:** CI green + an automated Claude code review on the PR. **From the second engineer:** CI green + one human review. |
 | TypeScript | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`; no `any` without a lint-disable comment and a reason |
 | Infrastructure | AWS CDK (TypeScript) in `infra/`; no console-clicked production resources |
-| Local development | Docker Compose: Postgres + PostGIS (same major as Supabase, currently 17) and a fake-provider stub server; `pnpm dev` starts api, worker and web |
+| Local development | Docker Compose: the `supabase/postgres` image with the tag matching the Supabase project's Postgres 17 minor [VERIFY] (PostGIS 3.x as shipped with Supabase Postgres 17; exact minor confirmed by the spike [VERIFY]) and a fake-provider stub server; `pnpm dev` starts api, worker and web |
 | Environment variables | Validated at startup with a Zod schema per app; the app refuses to start on a missing or invalid value; `.env.example` kept in sync (CI check) |
 
 ---
@@ -235,8 +246,8 @@ Every choice below was tested against these, in this order:
 
 | Layer | Tooling | Gate |
 |---|---|---|
-| Unit (domain rules, pricing, posting rules, state machines) | Vitest | ≥ 90 % line coverage on `domain/` folders; 100 % of posting rules E1–E29 and every state transition |
-| Integration (repositories, raw SQL, outbox, idempotency) | Vitest + `@testcontainers/postgresql` with a PostGIS image | Every typed raw-SQL function has a test |
+| Unit (domain rules, pricing, posting rules, state machines) | Vitest | ≥ 90 % line coverage on `domain/` folders; 100 % of posting rules E1–E29 plus E4f, E6d, E23R, E25R (architecture §8.5.4) and every state transition |
+| Integration (repositories, raw SQL, outbox, idempotency) | Vitest + `@testcontainers/postgresql` with the `supabase/postgres` image, tag matching the Supabase project's Postgres 17 minor [VERIFY] | Every typed raw-SQL function has a test |
 | Concurrency and failure paths | Vitest + Testcontainers | Every scenario in architecture §15 |
 | Ledger properties | `fast-check` | Every property in architecture §8.5.5 |
 | HTTP | Supertest against the Nest app | Every endpoint in architecture §9.5: happy path + authorisation + idempotency |
@@ -296,7 +307,7 @@ Every choice below was tested against these, in this order:
 | TD-13 | JavaScript budget ≤ 170 KB compressed on handover and recipient pages |
 | TD-14 | ESLint + typescript-eslint + dependency-cruiser + Prettier + lefthook; Conventional Commits; squash merges; review rule per §6 (automated review while solo, human review from the second engineer) |
 | TD-15 | Test gates in §7; k6 for load tests |
-| TD-16 | Docker Compose local stack with PostGIS on the Supabase Postgres major |
+| TD-16 | Docker Compose local stack and Testcontainers on the `supabase/postgres` image matching the Supabase project's Postgres 17 minor, with PostGIS 3.x as shipped [VERIFY] |
 | TD-17 | Environment variables validated by Zod at startup |
 | TD-18 | `gitleaks` secret scanning and `pnpm audit` in CI; Renovate for dependency updates |
 | TD-19 | Future mobile app (after the website, D-10; not in the pilot): **React Native with Expo**, TypeScript, reusing `packages/contracts` and `packages/api-client` against the same `/api/v1`. No backend change needed. |
@@ -309,3 +320,5 @@ Every choice below was tested against these, in this order:
 | 0.1 | 26 Nov 2026 | First draft |
 | 0.2 | 26 Nov 2026 | Consistency review against PRD v2.2 and Architecture v1.0: Node 26 LTS (TD-01), live-location display (TD-20), solo review rule (TD-14), mobile app stack (TD-19) |
 | **1.0** | **26 Nov 2026** | **Approved by the product owner** |
+| 1.1 Draft | 30 Nov 2026 | Cross-document audit fixes (audit-5 items 3, 4, 9): builds on PRD v2.4 and Architecture v1.2; §0.2 added; connection pooling per spike outcome (session pooler or direct); AD-30 `LISTEN` connection in the connection budget; posting-rule gate covers E4f, E6d, E23R, E25R; §4.4 live location cites PD-57; PostGIS and the local/test database image pinned to Supabase Postgres 17 [VERIFY] (§2, §6, §7, TD-16) |
+| **1.1** | 1 Dec 2026 | **Approved by the product owner** (together with the other six cross-document audit-fix documents; final verification rounds 1–3 in `docs/archive/reviews/cross-document/`) |
