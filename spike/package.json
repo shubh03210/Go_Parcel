@@ -1,0 +1,42 @@
+{
+  "name": "goparcel-spike",
+  "private": true,
+  "version": "0.0.0",
+  "description": "P0 foundation spike (architecture section 14.1, Plan P0). Throwaway: not part of the product code.",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=26"
+  },
+  "packageManager": "pnpm@12.26.0",
+  "dependencies": {
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "12.6.3",
+    "@nestjs/platform-express": "^12.6.3",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "nestjs-zod": "5.6.0",
+    "pg": "8.23.1",
+    "pg-boss": "12.41.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "uuid": "^14.0.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "12.6.3",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "@types/supertest": "^7.2.1",
+    "prisma": "7.10.1",
+    "supertest": "^7.3.2",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "start": "node dist/http/main.js",
+    "render:build": "npm install -g pnpm@12.26.0 && pnpm install --frozen-lockfile && pnpm run build"
+  }
+}

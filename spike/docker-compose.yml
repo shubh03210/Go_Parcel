@@ -1,0 +1,14 @@
+# Spike local database: Supabase's own Postgres 17 + PostGIS image (TRD TD-16).
+# Local-only credentials; never used outside this machine.
+services:
+  db:
+    image: supabase/postgres:17.12.0.006
+    ports:
+      - "54329:5432"
+    environment:
+      POSTGRES_PASSWORD: spike-local-only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h localhost"]
+      interval: 2s
+      timeout: 3s
+      retries: 60

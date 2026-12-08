@@ -1,0 +1,8 @@
+# Database objects created in migration SQL that Prisma cannot model (architecture §11.5, P1-05).
+# Prisma's drift check does not see these objects at all (spike P0-06), so CI must check each one in pg_catalog.
+- name: spk_due_item_open_due_idx
+  kind: index
+  table: app.spk_due_item
+- name: spk_trip_reserved_within_capacity_chk
+  kind: check
+  table: app.spk_trip

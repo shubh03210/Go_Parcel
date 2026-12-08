@@ -1,0 +1,5 @@
+# Spike only. Install scripts are allowed only for these known packages.
+allowBuilds:
+  '@prisma/engines': true
+  prisma: true
+  esbuild: true

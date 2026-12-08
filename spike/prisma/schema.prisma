@@ -1,0 +1,69 @@
+// P0 spike schema. Throwaway: only the shapes the spike tests need.
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat          = "cjs"
+  importFileExtension   = "js"
+  generatedFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["app"]
+}
+
+model SpkTrip {
+  id        String       @id @db.Uuid
+  capacity  Int
+  reserved  Int          @default(0)
+  bookings  SpkBooking[]
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("spk_trip")
+  @@schema("app")
+}
+
+model SpkBooking {
+  id        String   @id @db.Uuid
+  tripId    String   @map("trip_id") @db.Uuid
+  trip      SpkTrip  @relation(fields: [tripId], references: [id])
+  status    String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([tripId])
+  @@map("spk_booking")
+  @@schema("app")
+}
+
+model PltIdempotencyRecord {
+  actor       String
+  key         String   @db.Uuid
+  requestHash String   @map("request_hash")
+  status      String
+  response    Json?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@id([actor, key])
+  @@map("plt_idempotency_record")
+  @@schema("app")
+}
+
+model SpkDueItem {
+  id     String   @id @db.Uuid
+  dueAt  DateTime @map("due_at") @db.Timestamptz
+  status String
+
+  @@map("spk_due_item")
+  @@schema("app")
+}
+
+model PltSweepLease {
+  sweeper      String
+  entityId     String   @map("entity_id") @db.Uuid
+  claimedBy    String   @map("claimed_by")
+  claimedUntil DateTime @map("claimed_until") @db.Timestamptz
+
+  @@id([sweeper, entityId])
+  @@map("plt_sweep_lease")
+  @@schema("app")
+}
