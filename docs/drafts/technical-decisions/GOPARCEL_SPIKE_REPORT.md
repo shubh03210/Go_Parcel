@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | **Draft — in progress.** P0-03..P0-06, P0-08, P0-09a and P0-04 done; P0-07 and P0-09 pending (see §9). |
+| Status | **Draft — in progress.** P0-03..P0-08 and P0-09a done; P0-09 (vendor sandbox) and P0-01 pending (see §9). |
 | Date | 8 Dec 2026 |
 | Covers | Plan v1.2 P0-03..P0-09a; Architecture v1.3 §14.1; TRD v1.2 [VERIFY] items |
-| Code | `spike/` on branch `spike/P0-foundation` (throwaway; not product code). `pnpm exec vitest run` → 27/27 pass |
+| Code | `spike/` on branch `spike/P0-foundation` (throwaway; not product code). `pnpm exec vitest run` → 32/32 pass locally (27 + 5 Storage tests against the dev project) |
 
 ## 1. Summary
 
@@ -14,7 +14,7 @@
 | 1. Supabase connectivity | **Partly done** — dev project recreated in **Mumbai (ap-south-1)**; session pooler (IPv4) with verified TLS works; 26/27 pass against it; the one miss is (d) p95, which is network-bound from a home connection (§4a). From Render (Singapore): works; connection budget measured (§4b) |
 | 2. pg-boss | **Pass** — with one rule: keyed queues must use policy `stately` (§3) |
 | 3. Prisma decision rule (a)–(e) | **Pass — keep Prisma** (PD-38). No move to Kysely |
-| 4. Storage | **Pending** — needs dev Storage keys |
+| 4. Storage | **Pass (interim part)** — signed uploads, no overwrite, private reads, replica copy, files not in DB backups (§4c). S3 + Object Lock in P10-00a |
 | 5. KMS | Interim: local adapter designed and tested (§6). KMS latency stays in P10-00a |
 | 6. Routing and train data | **Pending** — needs a vendor sandbox (OQ-19) |
 | TRD [VERIFY] items (P0-09a) | Node 26, CJS + Prisma 7, nestjs-zod, TS 7, Serwist: **pass** (with notes). Image tag: provisional |
@@ -121,6 +121,27 @@ The spike API (`spike/src/http`) runs as a free Render web service in **Singapor
 2. **The budget must hold during deploys, not only at steady state.** For the pilot on ECS: deploy with `maximumPercent` = 100 / `minimumHealthyPercent` = 50 (replace one task at a time, no overlap), **or** move off the Nano session pooler (bigger compute raises `pool_size` and `max_connections`, or the direct connection via the IPv4 add-on). Decided and proven in **P10-00a**, before Stage A.
 3. Startup check (P1): the api and worker log their pool sizes. The worker refuses to start if `DB_POOL_MAX + PGBOSS_POOL_MAX` exceeds the configured per-role budget.
 
+## 4c. Storage (P0-07) — pass, interim part
+
+`spike/test/storage.test.ts`, against the Mumbai dev project with a dedicated secret key (`spike-storage`, deleted after the test). Buckets are created private, JPEG-only, 1 MB limit, and removed after each run.
+
+| Check | Result |
+|---|---|
+| Server issues a signed upload URL; the client uploads with a plain `PUT` and **no API key** | Pass (200) |
+| Replaying the same upload URL | Refused: **409 "already exists"** |
+| New signed upload URL for a path that already has a file | **Not issued** ("already exists") — evidence cannot be overwritten without the server deliberately allowing it (`upsert`) |
+| Wrong type to a JPEG-only bucket | Refused: **415 invalid_mime_type** |
+| Public URL of a private object | Refused |
+| Signed download URL (60 s) | Exact bytes (SHA-256 match) |
+| Replica copy to a second private bucket (`copy` with `destinationBucket`) | Byte-identical (SHA-256 match) |
+| Are files in database backups? | **No.** `storage.objects` has no `bytea` column; the row for a 150 KB file is 549 bytes (metadata only). The file bytes live in Supabase's object store |
+
+**Consequences:**
+
+- Database backups and PITR do **not** protect photos and evidence. The replica is their only backup, as arch §9.4 already assumes. In the interim, the replica bucket sits in the same Supabase project, so it does not survive deleting the project. That is acceptable only because there is no real data until P10-00a, when the replica moves to S3 with Object Lock.
+- Use the bucket-level `allowedMimeTypes` and `fileSizeLimit` as a second line behind the API's own checks (`CFG-PHOTO-MAX-KB`).
+- Never pass `upsert: true` for evidence paths. Storage then guarantees write-once per path.
+
 ## 5. TRD [VERIFY] items (P0-09a)
 
 | Item | Result |
@@ -198,7 +219,6 @@ Verified in WSL: the Next 16 build runs natively with Turbopack (no WASM, no `--
 | Item | Blocked on | Next step |
 |---|---|---|
 | P0 clean-up | End of P0 | Delete the Render service `goparcel-spike-api`; remove the spike roles and schemas from the dev project (`node remote-roles.cjs teardown`) |
-| P0-07 Storage | Dev Storage keys | Signed upload URL, replica copy to a second private bucket, backup check |
 | P0-09 Routing and train data | Vendor sandbox (OQ-19) | One vendor: segment distances + schedule with cumulative km |
 | P0-01 | GitHub UI (no `gh` CLI) | Product owner: protect `main`, enable Actions |
 
