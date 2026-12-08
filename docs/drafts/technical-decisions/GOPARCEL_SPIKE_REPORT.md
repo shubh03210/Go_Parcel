@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Draft — in progress.** Local items done; Supabase dev project verified from the developer machine; the Render part of P0-04, P0-07 and P0-09 are pending (see §9). |
+| Status | **Draft — in progress.** P0-03..P0-06, P0-08, P0-09a and P0-04 done; P0-07 and P0-09 pending (see §9). |
 | Date | 8 Dec 2026 |
 | Covers | Plan v1.2 P0-03..P0-09a; Architecture v1.3 §14.1; TRD v1.2 [VERIFY] items |
 | Code | `spike/` on branch `spike/P0-foundation` (throwaway; not product code). `pnpm exec vitest run` → 27/27 pass |
@@ -11,7 +11,7 @@
 
 | Exit criterion (arch §14.1) | Result |
 |---|---|
-| 1. Supabase connectivity | **Partly done** — dev project recreated in **Mumbai (ap-south-1)**; session pooler (IPv4) with verified TLS works; 26/27 pass against it; the one miss is (d) p95, which is network-bound from a home connection (§4a). From Render: pending (§9) |
+| 1. Supabase connectivity | **Partly done** — dev project recreated in **Mumbai (ap-south-1)**; session pooler (IPv4) with verified TLS works; 26/27 pass against it; the one miss is (d) p95, which is network-bound from a home connection (§4a). From Render (Singapore): works; connection budget measured (§4b) |
 | 2. pg-boss | **Pass** — with one rule: keyed queues must use policy `stately` (§3) |
 | 3. Prisma decision rule (a)–(e) | **Pass — keep Prisma** (PD-38). No move to Kysely |
 | 4. Storage | **Pending** — needs dev Storage keys |
@@ -89,6 +89,38 @@ This is what arch §11.5 already describes ("CI migrates a fresh database and as
 - **(d) latency is network-bound.** The 100-way accept stays correct (exactly 10 accepted, no lost update), but p95 = **6.0 s** from the developer machine. Measured: round trip **≈ 50 ms** (home internet, India → Mumbai); one 5-statement accept transaction ≈ 258 ms with plain `pg`. All 100 requests queue on one row lock, so the round trips inside the lock add up. Prisma adds no round trips here; Kysely would behave the same. **The p95 part of (d) is decided from the production topology**: the API in ap-south-1 next to the database (≈ 1–2 ms round trip), in P10-00a. Locally it is 196–292 ms. The Render (Singapore) → Mumbai round trip will also be measured in the Render half of P0-04. It will make interim staging slow under contention, which is acceptable without real users.
 - **Design note for P1:** keep the lock-holding part of hot transactions to as few statements as possible (lock → conditional update → insert → commit). Each statement inside the lock costs one round trip for every waiter.
 
+## 4b. From Render, and the connection budget (P0-04, second half)
+
+The spike API (`spike/src/http`) runs as a free Render web service in **Singapore**: `goparcel-spike-api`, branch `spike/P0-foundation`, root `spike`, build `npm run render:build`, start `npm start`, `NODE_VERSION=26.13.1`. Node 26 works on Render, and TLS to Supabase verifies against the bundled CA. `GET /db/probe` is protected by the `x-spike-token` header (401 without it).
+
+| Render (Singapore) → Supabase (Mumbai), 3 runs | Result |
+|---|---|
+| Round trip `SELECT 1` | 63 / 82 / 63 ms |
+| One 5-statement accept transaction | 317–410 ms |
+| 100 concurrent accepts on a 10-seat trip | exactly **10** accepted every run; p95 1.8–2.3 s (network-bound, as in §4a) |
+
+**Supabase limits measured on the Nano dev project:**
+
+| Limit | Value | Consequence |
+|---|---|---|
+| Postgres `max_connections` | 60 (about 5 used by Supabase's own services at idle) | Ceiling for all roles together, including migrations and the dashboard |
+| Session pooler `pool_size` | **15 per database role** (`EMAXCONNSESSION` on the 16th; `api_rw` and `worker_rw` each got their own 15) | Each runtime role's total across all its instances must stay ≤ 15 |
+| Direct connection `db.<ref>.supabase.co` | **IPv6 only** (no A record) | Not reachable from Render; the session pooler is the interim path. Direct over IPv4 needs Supabase's IPv4 add-on — decide in P10-00a for ECS |
+
+**Connection budget** (arch §14.1 item 1: `api × (pool + 1 LISTEN) + workers × (Prisma + pg-boss pools) + migrations ≤ limit`):
+
+| Topology | api_rw (≤ 15) | worker_rw (≤ 15) | Owner (migrations) | Total (≤ ~55) |
+|---|---|---|---|---|
+| Interim: 1 api on Render, 1 worker (local or paid Render) | 1 × (8 + 1) = **9** | 1 × (5 Prisma + 5 pg-boss) = **10** | 1 | 20 ✅ |
+| Pilot steady state: api ×2, worker ×2 | 2 × (6 + 1) = 14 | 2 × (4 + 3) = 14 | 1 | 29 ✅ (tight per role) |
+| Pilot **during a rolling deploy** (old + new tasks overlap: api ×4, worker ×4) | 4 × (6 + 1) = **28 ❌** | 4 × 7 = **28 ❌** | 1 | 57 ❌ |
+
+**Rules for P1 and P10-00a:**
+
+1. Pool sizes come from config (`DB_POOL_MAX`, `PGBOSS_POOL_MAX`), never hard-coded. Interim defaults: api 8, worker Prisma 5, pg-boss 5.
+2. **The budget must hold during deploys, not only at steady state.** For the pilot on ECS: deploy with `maximumPercent` = 100 / `minimumHealthyPercent` = 50 (replace one task at a time, no overlap), **or** move off the Nano session pooler (bigger compute raises `pool_size` and `max_connections`, or the direct connection via the IPv4 add-on). Decided and proven in **P10-00a**, before Stage A.
+3. Startup check (P1): the api and worker log their pool sizes. The worker refuses to start if `DB_POOL_MAX + PGBOSS_POOL_MAX` exceeds the configured per-role budget.
+
 ## 5. TRD [VERIFY] items (P0-09a)
 
 | Item | Result |
@@ -165,7 +197,7 @@ Verified in WSL: the Next 16 build runs natively with Turbopack (no WASM, no `--
 
 | Item | Blocked on | Next step |
 |---|---|---|
-| P0-04 Render part + connection budget | Pushing the spike branch to GitHub and a Render web service (product owner) | Deploy `spike/src/http` with a DB round-trip endpoint to a free Render web service (Singapore); measure Render → Mumbai round trip; compute the connection budget. Then remove the spike roles and schemas from the dev project (`node remote-roles.cjs teardown`) |
+| P0 clean-up | End of P0 | Delete the Render service `goparcel-spike-api`; remove the spike roles and schemas from the dev project (`node remote-roles.cjs teardown`) |
 | P0-07 Storage | Dev Storage keys | Signed upload URL, replica copy to a second private bucket, backup check |
 | P0-09 Routing and train data | Vendor sandbox (OQ-19) | One vendor: segment distances + schedule with cumulative km |
 | P0-01 | GitHub UI (no `gh` CLI) | Product owner: protect `main`, enable Actions |
@@ -180,3 +212,4 @@ Nothing in the approved documents is contradicted so far. Proposed small edits f
 | TRD §3.1 | Module format: ESM-only packages load through `require()` on Node 26 (dynamic import not needed) |
 | TRD §2/§6 | Pin the majors found here (Prisma 7 — not the 8.0 RC, Nest 12, TS 7, Next 16, Serwist 9, pg-boss 12) |
 | TRD §9 | WSL2 development environment (§8, decided 8 Dec 2026) |
+| Architecture §14.1 item 1 / §14.2 | Connection budget per role (session pooler `pool_size` 15 per role on Nano) and the rule that the budget holds during rolling deploys (§4b); pool sizes from config |
