@@ -3,10 +3,10 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Technical Requirements Document (TRD) |
-| Version | **1.1 — APPROVED** by the product owner on 1 December 2026 (v1.0 archived unchanged at `docs/archive/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS_v1.0.md`) |
-| Date | 1 December 2026 |
+| Version | **1.2 — APPROVED** by the product owner on 8 December 2026 (v1.1 archived unchanged at `docs/archive/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS_v1.1.md`) |
+| Date | 8 December 2026 |
 | Product owner | Shubham |
-| Builds on | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 and `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.2 |
+| Builds on | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 and `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.3 |
 | Status | Approved. In force from `docs/approved/technical-decisions/` (see `docs/README.md`). |
 
 ## 0. Scope and precedence
@@ -73,7 +73,7 @@ Every choice below was tested against these, in this order:
 | Data fetching | TanStack Query | [ARCH] |
 | Forms | react-hook-form + Zod | [ARCH] |
 | i18n | next-intl (English, Hindi) | [ARCH] |
-| Hosting | AWS ap-south-1: ECS Fargate, ALB, CloudFront, WAF, CDK | [ARCH] |
+| Hosting | AWS ap-south-1: ECS Fargate, ALB, CloudFront, WAF, CDK; **interim until the AWS migration (Plan P10-00a): Render, same Docker images** (architecture §14.2a, AD-37; TD-21) | [ARCH] |
 | Errors and logs | Sentry; pino → CloudWatch | [ARCH] |
 | Testing | Vitest, Testcontainers, fast-check, Supertest, Playwright + axe | [ARCH] + [TRD] Supertest |
 
@@ -130,7 +130,7 @@ Every choice below was tested against these, in this order:
 | Staff TOTP | `otpauth` |
 | Field encryption | Node `crypto` AES-256-GCM, envelope keys from `@aws-sdk/client-kms` |
 | Blind indexes and OTP hashing | Node `crypto` HMAC-SHA256 with separate keys |
-| Secrets | `@aws-sdk/client-secrets-manager` in AWS; `.env` only on developer machines (never committed) |
+| Secrets | `@aws-sdk/client-secrets-manager` in AWS; Render secret environment variables in the interim (TD-21); `.env` only on developer machines (never committed) |
 | HTTP security headers | `helmet` |
 | CSRF | No cookie-authenticated mutations (architecture §9.4), so no CSRF library |
 | Dependency safety | `pnpm audit` in CI; Renovate for updates (one dependency per PR, §19) |
@@ -149,7 +149,7 @@ Every choice below was tested against these, in this order:
 |---|---|
 | Logging | `pino` + `nestjs-pino`, with a redaction list (architecture §10.3) tested in CI |
 | Errors and tracing | `@sentry/nestjs` (PII scrubbing on, no request bodies) |
-| Metrics | CloudWatch Embedded Metric Format written through pino; alarms defined in CDK |
+| Metrics | CloudWatch Embedded Metric Format written through pino; alarms defined in CDK from the AWS migration; Sentry alerts in the interim (TD-21) |
 | Request ID | Generated at the edge or API, propagated to logs, Sentry and outbox events |
 
 ---
@@ -163,7 +163,7 @@ Every choice below was tested against these, in this order:
 | Framework | Next.js (App Router), current major, + React | One codebase for app, admin and recipient pages; server rendering for fast first paint on 4G (NFR-PERF-03) |
 | Rendering rule | Server components for non-sensitive pages; **client components for handover, codes, camera and recipient code screens**; sensitive data never server-rendered (architecture §9.3) |
 | API access | Same-origin proxy `/api/v1/*` → API (architecture §9.4); `openapi-fetch` typed client; access token in memory only |
-| Hosting | Container on ECS behind CloudFront (not Vercel), so app, admin and API share one region and one network |
+| Hosting | Container on ECS behind CloudFront (not Vercel), so app, admin and API share one region and one network; until the AWS migration the same container runs as a Render web service (TD-21) |
 
 ### 4.2 UI, styling and accessibility
 
@@ -228,7 +228,7 @@ Every choice below was tested against these, in this order:
 
 | Area | Requirement |
 |---|---|
-| Package manager | pnpm (current major) enabled via Corepack; `packageManager` field pinned in the root `package.json` |
+| Package manager | pnpm (current major), installed globally (Node 26 no longer bundles Corepack); `packageManager` field pinned in the root `package.json` |
 | Build orchestration | Turborepo with remote caching off for the pilot |
 | Linting | ESLint flat config + `typescript-eslint` (type-aware rules) + **dependency-cruiser** for module boundaries (architecture §6.3) |
 | Formatting | Prettier; enforced in CI |
@@ -236,7 +236,7 @@ Every choice below was tested against these, in this order:
 | Commits | Conventional Commits (`feat:`, `fix:`, `docs:` …); PR titles follow them |
 | Branches | `main` protected; short-lived branches; squash merge. **While there is one engineer:** CI green + an automated Claude code review on the PR. **From the second engineer:** CI green + one human review. |
 | TypeScript | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`; no `any` without a lint-disable comment and a reason |
-| Infrastructure | AWS CDK (TypeScript) in `infra/`; no console-clicked production resources |
+| Infrastructure | AWS CDK (TypeScript) in `infra/`, written in the AWS migration (Plan P10-00a); interim Render services defined in `render.yaml` (TD-21); no console-clicked production resources |
 | Local development | Docker Compose: the `supabase/postgres` image with the tag matching the Supabase project's Postgres 17 minor [VERIFY] (PostGIS 3.x as shipped with Supabase Postgres 17; exact minor confirmed by the spike [VERIFY]) and a fake-provider stub server; `pnpm dev` starts api, worker and web |
 | Environment variables | Validated at startup with a Zod schema per app; the app refuses to start on a missing or invalid value; `.env.example` kept in sync (CI check) |
 
@@ -270,7 +270,7 @@ Every choice below was tested against these, in this order:
 | Secret scanning | `gitleaks` | Yes |
 | Dependency audit | `pnpm audit` (high/critical) | Yes |
 | Build images | Docker multi-stage, `node:26-slim` base, non-root user | Yes |
-| Deploy staging → E2E smoke → manual approval → production | GitHub Actions with AWS OIDC + CDK | Yes |
+| Deploy staging → E2E smoke → manual approval → production | GitHub Actions with AWS OIDC + CDK; in the interim, staging only, through the Render deploy hook (TD-21) | Yes |
 
 ---
 
@@ -280,11 +280,12 @@ Every choice below was tested against these, in this order:
 |---|---|
 | Git with identity | ✅ set |
 | Node.js 26 LTS | ✅ installed (v26) |
-| pnpm (via Corepack) | ⏳ to enable |
+| pnpm | ⏳ to install globally (`npm install -g pnpm`; Corepack is no longer bundled with Node from v25) |
 | Docker Desktop | ⚠ installed; engine must be running and on PATH |
 | VS Code + extensions: ESLint, Prettier, Prisma, Tailwind CSS IntelliSense, Markdown Preview Mermaid | ⏳ recommended |
 | Sentry CLI | ✅ installed and signed in (organization `goparcel-dv`) |
-| AWS CLI v2 | ⏳ needed when AWS access is ready |
+| AWS CLI v2 | ✅ installed; signed in before the AWS migration (Plan P10-00a) |
+| Render account (free tier) | ⏳ needed for the interim staging deploy (P0-04, P1-19) |
 
 ---
 
@@ -312,6 +313,7 @@ Every choice below was tested against these, in this order:
 | TD-18 | `gitleaks` secret scanning and `pnpm audit` in CI; Renovate for dependency updates |
 | TD-19 | Future mobile app (after the website, D-10; not in the pilot): **React Native with Expo**, TypeScript, reusing `packages/contracts` and `packages/api-client` against the same `/api/v1`. No backend change needed. |
 | TD-20 | Live location (D-14) shown as distance text + Google Maps deep link; no embedded map in the pilot |
+| TD-21 | Interim hosting on Render (architecture AD-37, §14.2a) until the AWS migration before Stage A: `web` and `api` as free web services from the same Docker images, region Singapore, `render.yaml`; `worker` on the developer's machine against the dev database, or an optional paid Render background worker; secrets as Render environment variables; deploy hook from GitHub Actions after all checks pass |
 
 ## 11. Change log
 
@@ -322,3 +324,5 @@ Every choice below was tested against these, in this order:
 | **1.0** | **26 Nov 2026** | **Approved by the product owner** |
 | 1.1 Draft | 30 Nov 2026 | Cross-document audit fixes (audit-5 items 3, 4, 9): builds on PRD v2.4 and Architecture v1.2; §0.2 added; connection pooling per spike outcome (session pooler or direct); AD-30 `LISTEN` connection in the connection budget; posting-rule gate covers E4f, E6d, E23R, E25R; §4.4 live location cites PD-57; PostGIS and the local/test database image pinned to Supabase Postgres 17 [VERIFY] (§2, §6, §7, TD-16) |
 | **1.1** | 1 Dec 2026 | **Approved by the product owner** (together with the other six cross-document audit-fix documents; final verification rounds 1–3 in `docs/archive/reviews/cross-document/`) |
+| 1.2 Draft | 8 Dec 2026 | Interim Render hosting (TD-21; architecture v1.3 AD-37): hosting, secrets, infrastructure and deploy rows; pnpm installed globally (no Corepack in Node 26); tool list |
+| **1.2** | 8 Dec 2026 | **Approved by the product owner** (together with Architecture v1.3, TRD v1.2 and Implementation Plan v1.2: interim Render hosting) |

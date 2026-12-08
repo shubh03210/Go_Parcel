@@ -3,10 +3,10 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Implementation Plan (exact build sequence, tasks, gates, definition of done) |
-| Version | **1.1 — APPROVED** by the product owner on 1 December 2026 (v1.0 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.0.md`) |
-| Date | 1 December 2026 |
+| Version | **1.2 — APPROVED** by the product owner on 8 December 2026 (v1.1 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.1.md`) |
+| Date | 8 December 2026 |
 | Product owner | Shubham |
-| Builds on | PRD v2.4 · Architecture v1.2 (§14.1 spike, §16 build sequence, §19 change control) · TRD v1.1 · App Flow v1.1 (§12 phase mapping) · UI/UX Design Brief v1.1 · Database Schema v1.1 |
+| Builds on | PRD v2.4 · Architecture v1.3 (§14.1 spike, §14.2a interim hosting, §16 build sequence, §19 change control) · TRD v1.2 · App Flow v1.1 (§12 phase mapping) · UI/UX Design Brief v1.1 · Database Schema v1.1 |
 | Status | Approved. In force from `docs/approved/planning/` (see `docs/README.md`). |
 
 ## 0. Scope and precedence
@@ -47,7 +47,7 @@ flowchart LR
 | Phase | Architecture §16 step | What exists at the end | Effort (engineer-days, incl. spec) |
 |---|---|---|---|
 | P0 | 1 (spike) | Proven platform choices (architecture §14.1 and TRD [VERIFY] items); repo pushed; local stack | 4–5 |
-| P1 | 1 (kernel) | Production-shaped empty system on staging; database roles and grants; app and staff shells | 15–18 |
+| P1 | 1 (kernel) | Production-shaped empty system on the interim Render staging; database roles and grants; app and staff shells | 14–17 |
 | P2 | 2 | Login, sessions, staff, profile, KYC stub, recovery, account restrictions; notification core; home | 11–13 |
 | P3 | 3 | Trips with route distance; parcels; pricing; publish-time switches; review-item core | 12–14 |
 | P4 | 4 | Matching, requests, offers, alerts, safe acceptance, reliability threshold | 12–14 |
@@ -56,10 +56,10 @@ flowchart LR
 | P7 | 7 | All cancellations and outcomes, returns, ratings, calls, messages, timeline, analytics | 16–19 |
 | P8 | 8 | Payout run with legs and netting; disputes, appeals, fraud and risk actions | 16–18 |
 | P9 | 9 | Full staff console, switches UI, approvals UI, finance, privacy, retention, key rotation | 11–13 |
-| P10 | 10 (before Stage A) | E2E, load and first-paint checks green; copy and mock-ups applied; runbooks drafted | 7–9 |
+| P10 | 10 (before Stage A) | AWS migration (ECS, KMS, S3, CDK; Mumbai staging); E2E, load and first-paint checks green on AWS; copy and mock-ups applied; runbooks drafted | 11–14 |
 | Stage A | 10 | Staff alpha (~2 weeks) + fixes | 15–20 |
 | P11 | 10 (after Stage A) | Live adapters proven end to end; STRIDE, ASVS L2, pen test, drills; production | 9–11 |
-| **Total** | | | **≈ 161–193 engineer-days** (v1.0: 145–177; the increase is the audit fixes of 30 Nov 2026) — about **5–6 months with 2 engineers** (some phases do not split perfectly), about **7.5–9.5 months with 1** |
+| **Total** | | | **≈ 164–197 engineer-days** (v1.1: 161–193; v1.2 adds the AWS migration in P10 and replaces the P1 CDK work with the interim Render setup) — about **5–6 months with 2 engineers** (some phases do not split perfectly), about **7.5–9.5 months with 1** |
 
 ---
 
@@ -100,9 +100,10 @@ flowchart LR
 | Dev Supabase project | P0 | Product owner | ✅ (Seoul; fine for development) |
 | New dev database password | P0 | Product owner | Pending |
 | Supabase Storage keys (dev) | **P0** (spike P0-07) | Product owner | Pending |
-| AWS account (ap-south-1), billing alerts, deploy access | **P0** (spike P0-04, P0-08) | Product owner | Pending |
+| Render account (free tier for `web` and `api`; region Singapore; optional paid `worker`) | **P0** (spike P0-04) | Product owner | Pending |
+| AWS account (ap-south-1), billing alerts, deploy access | **P10** (migration P10-00a) | Product owner | Account and zero-spend budget created (8 Dec 2026); CLI sign-in pending |
 | Train schedule/status + routing vendor sandbox | **P0** (spike P0-09) | Product owner | Pending (OQ-19) |
-| Staging Supabase project in **Mumbai** | **P0** (the spike's connectivity test P0-04 runs against it; the Seoul dev project is not representative) | Product owner | Pending |
+| Staging Supabase project in **Mumbai** | **P10** (migration P10-00a; the interim staging uses the Seoul dev project) | Product owner | Pending |
 | Domain + DNS access | P1 | Product owner | Pending |
 | Sentry projects (api, web) | P1 | Engineer | CLI signed in |
 | Design DD-1 (logo SVG, favicon/PWA icons) and DD-2 (tokens) | **P1** (shell, PWA manifest) | Designer / engineer | Pending |
@@ -129,18 +130,18 @@ flowchart LR
 | ID | Task | Tag |
 |---|---|---|
 | P0-01 | Push the docs branch, merge to `main`, protect `main`, enable GitHub Actions | [ALL] |
-| P0-02 | Local tools: Node 26 LTS, Corepack + pnpm, Docker running, VS Code extensions (TRD §9) | [ALL] |
+| P0-02 | Local tools: Node 26 LTS, pnpm installed globally (Corepack is no longer bundled from Node 25), Docker running, VS Code extensions (TRD §9) | [ALL] |
 | P0-03 | Throwaway `spike/` folder: minimal Nest + Prisma + pg-boss + the **`supabase/postgres`** Docker image (tag matching the project's Postgres 17 minor, PostGIS 3.x as shipped; TRD §2, TD-16) | [BE] |
-| P0-04 | Supabase connectivity from ECS in ap-south-1 (session pooler (IPv4) or direct connection, per the spike outcome (TRD §3.2, architecture §14.1 item 1); Prisma through it, connection budget incl. pg-boss and the AD-30 LISTEN connection) | [OPS] |
+| P0-04 | Supabase connectivity **from a Render service** (interim, architecture §14.2a) to the dev project: session pooler (IPv4) or direct connection, per the spike outcome (TRD §3.2, architecture §14.1 item 1); Prisma through it; connection budget incl. pg-boss and the AD-30 LISTEN connection. The ECS check from ap-south-1 repeats in **P10-00a** | [OPS] |
 | P0-05 | pg-boss: worker-only start, schema installed by owner role, singleton keys, two workers + lease sweeper | [BE] |
 | P0-06 | Prisma decision rule (PD-38): ALS transactions, typed `FOR UPDATE`, savepoint, 100-way concurrent accept, drift check → keep Prisma or move runtime to Kysely | [BE] |
-| P0-07 | Storage: signed upload URLs, S3 replica with Object Lock, confirm Storage objects are not in DB backups | [BE] |
-| P0-08 | KMS wrap/unwrap latency from ECS; data-key cache | [OPS] |
+| P0-07 | Storage: signed upload URLs; replica copy to a second private Supabase bucket (interim target); confirm Storage objects are not in DB backups. The S3 replica with Object Lock is proven in **P10-00a** | [BE] |
+| P0-08 | Kernel `crypto` local adapter design (envelope format with key version, so data encrypted in the interim can be re-encrypted under KMS at migration). KMS wrap/unwrap latency from ECS and the data-key cache are proven in **P10-00a** | [BE] |
 | P0-09 | Routing and train data: one vendor returns segment distances and a schedule with km | [BE] |
 | P0-09a | **TRD [VERIFY] items** (TRD §0): Node 26 dependency compatibility, fallback Node 24 (TD-01); CommonJS build output for the API with the Prisma major (TRD §3.1); `nestjs-zod` with the Zod major, fallback `zod-openapi` + custom pipe (TD-04); Serwist with the Next major, fallback manifest only (TD-11); the **`supabase/postgres` image tag** matching the Supabase project's Postgres 17 minor and its **PostGIS 3.x minor**, used by Docker Compose and Testcontainers (TRD §2, §6, §7, TD-16) | [ALL] |
 | P0-10 | Spike report → `docs/drafts/technical-decisions/GOPARCEL_SPIKE_REPORT.md` (covers P0-03..P0-09a); any architecture change → the next Architecture draft; any TRD change → the next TRD draft | [ALL] |
 
-**Exit:** every [VERIFY] in architecture §14.1 **and every TRD [VERIFY] item** proven or replaced by its fallback; decisions approved.
+**Exit:** every [VERIFY] in architecture §14.1 **and every TRD [VERIFY] item** proven or replaced by its fallback, except the AWS-only checks (ECS connectivity, S3 Object Lock, KMS), which are carried to P10-00a by AD-37; decisions approved.
 
 ### P1 — Monorepo, kernel, CI, shells (≈ 15–18 days)
 
@@ -163,14 +164,14 @@ flowchart LR
 | P1-15 | **Kernel `files`**: signed upload/download URLs, checksum verification, replica copy job `files.replicate`, `files.integrity-sweep` skeleton (M2) | [BE] |
 | P1-16 | Logging (pino + redaction test), Sentry, EMF metrics; `/healthz`, `/readyz` | [BE] |
 | P1-17 | Jobs: `platform.orphan-check`, `platform.cleanup` (incl. purging `plt_sweep_lease` rows 1 day after `claimed_until` [PROPOSED]) | [BE] |
-| P1-18 | CI pipeline: lint, types, unit, integration, migration + registry, build, **deploy to staging, E2E smoke** (architecture §14.3 stages 1–8), gitleaks, `pnpm audit`, **JS bundle budget check**; stages 9–10 (manual approval, rolling production deploy, rollback to the previous task definition) wired now and first used in P11; Renovate for dependency updates (TD-18) | [OPS] |
-| P1-19 | AWS CDK: VPC, ECS (web, api, worker), ALB, CloudFront + WAF, KMS, Secrets Manager, S3 replica, CloudWatch alarms, SNS; GitHub OIDC deploy to staging; Supabase **Data API disabled** (no anon or authenticated keys used); runtime secrets hold only the `api_rw` / `worker_rw` credentials, the `owner` credential only in the CD migration step (architecture §10.6) | [OPS] |
+| P1-18 | CI pipeline: lint, types, unit, integration, migration + registry, build, **deploy to the interim Render staging through its deploy hook, E2E smoke** (architecture §14.3 stages 1–8, §14.2a), gitleaks, `pnpm audit`, **JS bundle budget check**; stages 9–10 (manual approval, rolling production deploy, rollback) are wired in P10-00a and first used in P11; Renovate for dependency updates (TD-18) | [OPS] |
+| P1-19 | **Interim hosting on Render (architecture §14.2a, AD-37; TRD TD-21):** `render.yaml` with `web` and `api` as free web services from the same Docker images (region Singapore); the `worker` runs locally against the dev database (optional paid Render background worker when deployed jobs are wanted; CI runs it in tests); secret environment variables; second private Supabase bucket as the replica target; Sentry alerts; Supabase **Data API disabled** (no anon or authenticated keys used); runtime secrets hold only the `api_rw` / `worker_rw` credentials, the `owner` credential only in the CD migration step (architecture §10.6) | [OPS] |
 | P1-20 | Web shell: app/admin host middleware, `/api/v1` proxy, tokens (Design Brief §4–§9), layout, header, bottom nav, banners incl. SIMULATION, error pages, skeletons, next-intl, PWA manifest + icons (DD-1) | [FE] |
 | P1-21 | `packages/ui` base components (Design Brief §10, DD-3) + preview page | [FE] |
 | P1-22 | **Staff console shell** on `admin.<domain>` (layout, sidebar, empty dashboard) | [FE] |
 | P1-23 | Generated API client pipeline + drift check | [ALL] |
 
-**Exit:** staging deploys from `main`; SIMULATION banner; kernel integration tests pass (concurrent idempotency duplicates, outbox relay, two-worker lease sweeper on `plt_sweep_lease`, **two sweepers on the same owning table each claim their own lease rows and never hide rows from each other** (architecture §7.6, §15), deadlock retry, signed uploads); layer lint enforced; runtime roles cannot modify append-only tables and the Data API is off.
+**Exit:** the interim Render staging deploys from `main`; SIMULATION banner; kernel integration tests pass (concurrent idempotency duplicates, outbox relay, two-worker lease sweeper on `plt_sweep_lease`, **two sweepers on the same owning table each claim their own lease rows and never hide rows from each other** (architecture §7.6, §15), deadlock retry, signed uploads); layer lint enforced; runtime roles cannot modify append-only tables and the Data API is off.
 
 ### P2 — access + notification core + home (≈ 11–13 days)
 
@@ -328,10 +329,11 @@ flowchart LR
 
 **Exit:** ops can run a day of the pilot entirely from the console without database access.
 
-### P10 — before Stage A (≈ 7–9 days)
+### P10 — before Stage A (≈ 11–14 days)
 
 | ID | Task | Tag |
 |---|---|---|
+| P10-00a | **AWS migration (architecture AD-37, §14.2a; before any real person uses the system):** AWS CDK (TypeScript) in `infra/`: VPC, ECS Fargate (`web`, `api`, `worker` from the same images), ALB, CloudFront + WAF, KMS, Secrets Manager, S3 evidence replica with versioning and Object Lock, CloudWatch logs, EMF metrics and alarms, SNS; GitHub OIDC deploy; CI stages 9–10 wired. Supabase **Mumbai** staging project (Data API off, roles as P1-05). Re-run the AWS-only spike checks: connectivity from ECS in ap-south-1 (architecture §14.1 item 1), S3 replica with Object Lock (item 4), KMS wrap/unwrap latency and data-key cache (item 5); switch the `crypto` adapter to KMS and `files.replicate` to S3; SES adapter. Render services stopped after the AWS staging passes the E2E smoke. Any failed check → architecture draft change before Stage A | [OPS] |
 | P10-00 | KYC and OCR sandbox adapters wired (stub replaced for Stage A), incl. **KYC callbacks** on `POST /webhooks/{provider}` (store + outbox, contract tests) | [BE] |
 | P10-01 | E2E (Playwright, mobile Chrome + WebKit, axe) for every PRD §5 journey and every C.8.1 outcome | [ALL] |
 | P10-02 | **E2E proof that nothing real can be paid, paid out or messaged in alpha** (architecture §14.4) | [ALL] |
@@ -449,3 +451,5 @@ Posting rules by phase: E1, E4, E4f, E10, E11, E14, E15, E21, E22, E24, E26, E27
 | 1.1 | 30 Nov 2026 | **Draft** — cross-document audit fixes (`docs/archive/reviews/cross-document/2026-11-30_fix-spec.md`; audit-4 H1–H6, M1–M10, L1–L4; audit-5 items 1, 5, 6, 7), citing PRD v2.4, Architecture v1.2, Schema v1.1, TRD v1.1, App Flow v1.1, Design Brief v1.1. `pay_person_fy_gross` in P5-01, updated from P6-03 and P7-03 (H1); App Flow §11.2 staff commands in P7-02/P7-03/P9-03/P9-07 (H2, L2); `trust.reopenCustody` in P8-03 (H3); `RETURN_NEEDED` in P7-03 (H4); `rematch_failed` subscriber in P6-07 (H5); TRD [VERIFY] spike task P0-09a and exit criterion (H6); trip-progress stub (M1); netting test moved to P8-07 (M2); `/settings/travel` hidden until P3-05 (M3); DB roles, grants, Data API off (M4); counterparty regenerate in P6-02 (M5); messaging and KYC webhooks (M6); LOST/damage E2E in P8-07 (M7); failure-path tests (M8); P5-04 ownership labels (M9); evidence export and key rotation P6-06, P9-05a (M10); traceability, partitions, X-7, TD-12, NFR checks, reveal and approvals ownership (L1–L4); DD-n deliverable IDs; config PRs need the product owner (§2.2). New mechanisms: P1-10 `plt_sweep_lease`; P2-08a restriction model (`idn_restriction`); P3-04/05/06 publish-time switches; P4-04 sender KYC re-check; P4-08a reliability threshold + `RELIABILITY_REVIEW`; P5-06a release-instruction state machine; P5-07a `money.dues-policy` (PD-58); P6-02 `REGENERATE_NOT_ALLOWED`; P7-02 ops trip cancel rows (PD-48); P7-03 COD outbound E25; P8-02a E15 netting funding; P8-02b E23R on IN_PAYOUT; P8-03 `LOST_CLAIM_TOO_EARLY`; P8-04 `TRAVELER_CLAIM_TOTAL`; P9-06 `DELETE /me/deletion`. Effort 145–177 → 159–191 engineer-days. **Round 2 (re-audit, fix-spec S11–S12; r2-audit-4 N-M1..N-M7, N-L1..N-L8; r2-audit-5 L1, L2, L4):** §10 lists every placement that differs from architecture §16 (reliability threshold P4-08a, release instructions P5-06a, `pay_person_fy_gross` P5-01, deletion and cancel deletion P9-06), recorded in Architecture v1.2 §16 (N-M1); `ACCOUNT_RESTRICTED` / `ACCOUNT_SUSPENDED` on trip and parcel publish, P3-04/P3-06/P3-11 (N-M2); switches beyond publish — matching, request, offer, accept, payment methods, `SWITCH-PAYOUTS`, `SWITCH-OTP-FORCE-SMS` — P2-02, P4-02..04, P4-10, P5-04, P8-02, P8-07 (N-M3); cascade on `.suspended` and `.reverify_required`, P4-07 (N-M4); new **P8-04a** FRAUD-002 risk actions (N-M5); review-item types `EARLY_DELIVERY`, `DELIVERY_OVERDUE`, `PHOTO_MISSING`, `HANDOVER_SYNC_OVERDUE`, `PACKING_GAP` and their subscribers in P6-05 (N-M6); `supabase/postgres` image tag and PostGIS minor in P0-03, P0-09a, P1-03 (N-M7, L1); `restrictionReasons[]` and banner order (N-L1); recipient-page `REGENERATE_NOT_ALLOWED` and `LOST_CLAIM_TOO_EARLY` (N-L2); P5 exit seeded, real-flow check in P6 exit (N-L3); §10 App Flow note (N-L4); pooler "or direct connection" (N-L5, L2); appeal ✋ not the original decider (N-L6); two sweepers on one table (N-L7); KYC-002 / FRAUD-002 traceability (N-L8); P11-04 cites §12.5 item 6 for the dual messaging outage (L4). S12 mechanisms: E23R deferred while a netting leg is open (P8-02b); new **P8-02c** E27 netting form reversed by E7; new **P8-03a** E15 from `COMPENSATION_NETTING` waits for FINAL; release-instruction retry up to `CFG-REFUND-RETRIES` (P5-06a); `sla_alerted_at` on both SLA sweepers (P3-08, P8-03); lift restriction (O, SA ⚠) vs reinstate suspended (SA ✋) (P2-08a, P9-07b, P9-08); written-off traveler dues recovered as E27 with s = 0 (P5-07, P8-02c); property test extended (P8-07). Effort P8 14–16 → 16–18; total 161–193 engineer-days |
 | 1.1 (round 3) | 1 Dec 2026 | **Draft** — round-3 final verification fixes (`2026-12-01_r3-audit-*`): automatic high-severity fraud action (P8-04); resume publish on reinstatement or re-verification (P4-07); SLA alert reset and open states (P3-08, P8-03); E23R/E25R deferral on compensation netting, `money.markReversalDecided`, `trust.dispute.final` / `.reversed`, E27 netting form through compensation netting (P8-02b, P8-03a, P8-07); `access.requireReverify` named in P2-07; dues auto-lift by reversal seeded in P5-11; review-item type `VERIFY_DELAY` dropped (no source); then the final check of these edits: compensation-outcome re-check as trust's downward call `marketplace.recheckDeferredReversals`, dispute finality (`trust.sweep-dispute-final`), fraud hold released only by release hold |
 | **1.1** | 1 Dec 2026 | **Approved by the product owner** (together with the other six cross-document audit-fix documents; final verification rounds 1–3 in `docs/archive/reviews/cross-document/`) |
+| 1.2 Draft | 8 Dec 2026 | Interim Render hosting (architecture v1.3 AD-37, §14.2a; TRD v1.2 TD-21): P0-04, P0-07, P0-08 run against Render and the dev project, AWS-only checks moved to the new **P10-00a** AWS migration; P1-18, P1-19 deploy to Render; prerequisites re-timed (Render at P0, AWS and Mumbai staging at P10); P0-02 pnpm without Corepack; effort P1 14–17, P10 11–14, total 164–197 |
+| **1.2** | 8 Dec 2026 | **Approved by the product owner** (together with Architecture v1.3, TRD v1.2 and Implementation Plan v1.2: interim Render hosting) |

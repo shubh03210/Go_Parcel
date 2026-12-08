@@ -3,12 +3,12 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.2 — APPROVED** by the product owner on 1 December 2026 |
+| Version | **1.3 — APPROVED** by the product owner on 8 December 2026 |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
-| Date | 1 December 2026 |
+| Date | 8 December 2026 |
 | Product owner | Shubham |
 | Inputs | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 (decisions PD-01..PD-58 in Appendix C); round-1 audit (AUD-001..049) and round-2 audit (AUD2-001..025) in `docs/archive/reviews/architecture-audits/`; App Flow reviews recorded in `docs/approved/ux/GOPARCEL_APP_FLOW.md` §14; cross-document audit of 30 Nov 2026 (audit-1 F1–F11, audit-2 M1–M4 and L1–L6, audit-3 F3, audit-5 item 10), the round-2 re-audit (r2-audit-1 to r2-audit-5) and its fix specification in `docs/archive/reviews/cross-document/` |
-| Previous versions | v0.1, v0.2, v1.0 and v1.1, archived unchanged in `docs/archive/architecture/` |
+| Previous versions | v0.1, v0.2, v1.0, v1.1 and v1.2, archived unchanged in `docs/archive/architecture/` |
 | Development status | **No development is authorised by this document.** Development starts only when the product owner says "START DEVELOPMENT". The foundation spike (§14.1) is the first task after "START DEVELOPMENT". |
 
 This document says **how** GoParcel is built. The PRD says **what** is built.
@@ -259,7 +259,7 @@ All choices are [ACCEPTED]. Exact versions are pinned in the lockfile during the
 | Web | Next.js (App Router) + React; one codebase on `app.<domain>` and `admin.<domain>` (AD-04); Tailwind CSS with Radix primitives; `next-intl` (English, Hindi); TanStack Query; react-hook-form + Zod |
 | Contracts and client | Zod schemas, enums, state names, error codes and the permission map in `packages/contracts`; typed client generated with `openapi-typescript` + `openapi-fetch` in `packages/api-client` (AD-05) |
 | Auth | Own OTP and session implementation; Supabase Auth and Data API **not used** (AD-06). JWTs signed EdDSA with `jose`; keys in Secrets Manager with `kid` rotation |
-| Hosting | AWS ap-south-1: ECS Fargate services `api`, `worker`, `web`; ALB; CloudFront + AWS WAF; infrastructure as code with AWS CDK (TypeScript) in `infra/` (AD-09) |
+| Hosting | AWS ap-south-1: ECS Fargate services `api`, `worker`, `web`; ALB; CloudFront + AWS WAF; infrastructure as code with AWS CDK (TypeScript) in `infra/` (AD-09). **Interim until P10 (AD-37, §14.2a):** the same Docker images run on Render; this row and the AWS rows below apply from the AWS migration (Plan P10-00a), before Stage A |
 | Keys and secrets | AWS KMS (envelope encryption), AWS Secrets Manager (AD-16) |
 | Object storage | Supabase Storage private buckets (primary); S3 bucket with versioning and Object Lock (governance mode) as the evidence replica (AD-02) |
 | Email | AWS SES (receipts only, PRD NOTIF-001) |
@@ -294,7 +294,8 @@ Go_Parcel/
 │  ├─ ui/                         design system, handover widgets, camera pipeline
 │  ├─ config-eslint/              lint rules incl. the dependency rules of §6.3
 │  └─ config-ts/
-├─ infra/                         AWS CDK app
+├─ infra/                         AWS CDK app (written in the AWS migration, §14.2a)
+├─ render.yaml                    interim Render services (AD-37; removed after the migration)
 └─ docs/                         lifecycle rules in docs/README.md
    ├─ approved/                   ONLY source for implementation; register in approved/README.md
    │  ├─ product/                 GOPARCEL_MASTER_PRD.md
@@ -1522,7 +1523,7 @@ Command names and roles follow App Flow §11.2 (S = support, O = ops, F = financ
 
 ### 14.1 Foundation spike (about 3 days, before any module code)
 
-It must prove or replace every [VERIFY]. **Exit criteria:**
+It must prove or replace every [VERIFY]. During the interim hosting period (AD-37, §14.2a) items 1, 4 (S3 part) and 5 run in two steps: first from Render against the dev database (items 1–3, 6 and the Storage part of 4), then again from ECS in ap-south-1 in the AWS migration task (Plan P10-00a), which must pass before Stage A. **Exit criteria:**
 
 1. **Supabase connectivity from ECS in ap-south-1:** session-mode pooler (IPv4) or direct connection; Prisma behaviour through it; connection budget `api × (pool + 1 LISTEN connection for AD-30) + workers × (Prisma + pg-boss pools) + migrations ≤ limit` for the chosen compute size.
 2. **pg-boss:** runs from the worker on a session connection; schema installed by the owner role in CD; worker starts with migration disabled; singleton keys; the lease claim of §7.6 under two workers.
@@ -1545,10 +1546,29 @@ It must prove or replace every [VERIFY]. **Exit criteria:**
 | local | Development | Docker Postgres + PostGIS | Fakes |
 | dev | Shared development and early integration (before Stage A) | Supabase dev project in ap-northeast-2 (Seoul); **no real personal data** | Fakes and sandboxes |
 | ci | Tests | Testcontainers | Fakes |
-| staging | Stage A (~2 weeks, PD-04) and pre-release | Supabase staging | Sandboxes |
+| staging (interim) | Deployed builds from `main` until the AWS migration (AD-37, §14.2a); **no real personal data** | Supabase dev project | Fakes and sandboxes |
+| staging | Stage A (~2 weeks, PD-04) and pre-release, on AWS ap-south-1 | Supabase staging, Mumbai | Sandboxes |
 | production | Pilot | Supabase production, Mumbai | Live |
 
 The `dev` project is replaced by the Mumbai staging project for Stage A; it never holds real personal data, so its region does not affect data residency.
+
+### 14.2a Interim hosting on Render (AD-37)
+
+Until the AWS migration (Plan P10-00a, the first task of P10, before Stage A and before any real person uses the system), deployed builds run on Render. The code is the same: the three services are built as the same Docker images that later run on ECS, and every AWS dependency sits behind a kernel adapter, so the migration changes configuration and infrastructure, not application code.
+
+| Target (pilot, AWS) | Interim (Render) | Notes |
+|---|---|---|
+| ECS Fargate `web`, `api`, `worker`; ALB | Render web services `web` and `api` (free instances) from the same Docker images, region Singapore, defined in `render.yaml`; the `worker` runs on the developer's machine against the dev database, or as a paid Render background worker when deployed jobs are wanted | Free instances sleep when idle (slow first request) and cannot run a background worker; CI runs the worker in its tests either way |
+| CloudFront + WAF | Render's TLS endpoint; the app's own rate limits (§10.4) | Acceptable only because no real users exist yet |
+| KMS (AD-16) | The kernel `crypto` local adapter with a per-environment key from an environment variable | No real personal data in this period; KMS is proven in P10-00a |
+| Secrets Manager | Render environment variables (secret) | Same variable names; `.env.example` stays the source of the list |
+| S3 evidence replica | A second private Supabase Storage bucket as the `files.replicate` target | Object Lock is proven on S3 in P10-00a |
+| CloudWatch logs, EMF metrics, alarms, SNS | Render logs (pino JSON to stdout) and Sentry alerts | EMF lines are still written, so nothing changes at migration |
+| SES | Fake email adapter (receipts logged) | |
+| GitHub OIDC + CDK deploy | GitHub Actions runs all checks, then triggers the Render deploy hook | CDK in `infra/` is written in P10-00a |
+| Database | Supabase dev project (Seoul) | Mumbai staging is created in P10-00a |
+
+Rules: no production environment exists on Render; `APP_STAGE=alpha` guards (§14.4) apply; no real personal data is ever entered. Latency to the Seoul database is not representative, so performance targets (NFR-PERF) are measured only after the migration (Plan P10-03).
 
 Pilot topology (AWS ap-south-1): CloudFront + WAF → ALB → ECS Fargate services: `web` ×2, `api` ×2, `worker` ×2 (small tasks). KMS, Secrets Manager, S3 replica, CloudWatch, SNS on-call. Supabase with PITR.
 
@@ -1562,7 +1582,7 @@ Scaling path (ARCH-08), each step only when its trigger is measured: bigger task
 4. Integration, concurrency, failure-path and ledger property suites
 5. Migration check and raw-SQL registry test
 6. Build images
-7. Deploy to staging (CDK), migrations and pg-boss schema with the owner role
+7. Deploy to staging (Render deploy hook in the interim, §14.2a; CDK from the AWS migration), migrations and pg-boss schema with the owner role
 8. End-to-end smoke tests
 9. Manual approval
 10. Production deploy (rolling; previous task definition kept for rollback)
@@ -1632,7 +1652,7 @@ The injectable clock is passed into SQL, so database time and application time c
 
 No dates; the timeline is not set.
 
-1. **Foundation spike** (§14.1). Then the kernel: db, lockSet, typed SQL, outbox and relay, lease sweeper (`plt_sweep_lease`), idempotency, config, switches, crypto/KMS, audit, approvals **mechanism**, errors, stage guard, CDK, CI.
+1. **Foundation spike** (§14.1). Then the kernel: db, lockSet, typed SQL, outbox and relay, lease sweeper (`plt_sweep_lease`), idempotency, config, switches, crypto/KMS, audit, approvals **mechanism**, errors, stage guard, CI, deployment to the interim Render staging (§14.2a; AWS CDK comes with the migration before Stage A).
 2. **access:** OTP, sessions, staff login with TOTP, profile, KYC stub, recovery, restriction reasons (`idn_restriction`). Placed early (Plan P2, ownership unchanged): the backoffice approvals table `adm_pending_approval` with the staff tables; the **comms** notification core.
 3. **network + shipments:** master data and seeds, trips with route distance, ticket review, shipments, pricing and estimates, publish-time switches. Placed early (Plan P3): the backoffice review-item core (`ops_review_item`).
 4. **marketplace (part 1):** matching, requests, offers, alerts, accept, expiry, with the concurrency suite. Placed early (Plan P4): the **reliability threshold** (`access.restrict(…, 'RELIABILITY', SYSTEM)`, `marketplace.reliability.threshold_reached`, the `RELIABILITY_REVIEW` item type); its decision command comes with the console (step 9).
@@ -1647,7 +1667,7 @@ The early and late placements above follow Implementation Plan §10; each piece 
 
 ---
 
-## 17. Architecture decision log (AD-01..AD-28 accepted with v1.0; AD-29..AD-30 added in v1.1; AD-31..AD-36 added in v1.2)
+## 17. Architecture decision log (AD-01..AD-28 accepted with v1.0; AD-29..AD-30 added in v1.1; AD-31..AD-36 added in v1.2; AD-37 added in v1.3)
 
 Confirmed decisions applied, not changed: ARCH-01..12, D-xx, DEC-051, DEC-052, DEC-057, PD-01..PD-58, BR-01..BR-45.
 
@@ -1661,7 +1681,7 @@ Confirmed decisions applied, not changed: ARCH-01..12, D-xx, DEC-051, DEC-052, D
 | AD-06 | Own OTP and sessions; Supabase Auth and Data API not used |
 | AD-07 | pino → CloudWatch; EMF metrics and CloudWatch alarms; Sentry |
 | AD-08 | Vitest, Testcontainers, fast-check, Playwright + axe; GitHub Actions with OIDC |
-| AD-09 | AWS ap-south-1: ECS Fargate, ALB, CloudFront, WAF; CDK in TypeScript |
+| AD-09 | AWS ap-south-1: ECS Fargate, ALB, CloudFront, WAF; CDK in TypeScript (in force from the AWS migration before Stage A; interim hosting AD-37) |
 | AD-10 | Privacy is a named domain in backoffice; support cases in Operations |
 | AD-11 | Nine modules over the ARCH-10 domains; layer list for calls and events (§6.3); enforced in CI |
 | AD-12 | Canonical lock order and complete per-flow lock table (§7.2); retry wrapper |
@@ -1689,6 +1709,7 @@ Confirmed decisions applied, not changed: ARCH-01..12, D-xx, DEC-051, DEC-052, D
 | AD-34 | Netting-funded E15 items, and credits revived by E27 in its netting form (written-off dues of either role; s = 0 for traveler dues), wait for their payout leg (PAID or SETTLED_INTERNALLY); E7 reverses the E15 and E27 lines that leg's netting posted; items funded by compensation netting wait for the decision to be FINAL and an appeal reversal unfunds them; so "contingent funded ≤ dues paid" holds at all times. E23R (and E25R) is deferred while a netting leg of the dues item is open, the funded share is IN_PAYOUT, or a compensation netting of the item is not FINAL: the finding is recorded at once (`reversal_decided_at`), and the posting runs once none of these holds, re-checked on every leg result (money events) and compensation outcome (trust's downward call `marketplace.recheckDeferredReversals`) (after E7 or the appeal reversal on the restored state; PAID → `PAID_SHARE_RECOVERY` dues), so nothing is reversed twice (§8.5.4, §8.7) |
 | AD-35 | Release-instruction state machine with UNKNOWN resolution by `fetchTransferByRef`, retry `FAILED → SUBMITTED` as a new attempt ref up to `CFG-REFUND-RETRIES`, then terminal FAILED to finance, sweeper `money.sweep-release-instructions`, lock rank 14 (§7.1, §8.7) |
 | AD-36 | Reversal journals: E7, E23R, E25R keep their codes; every other compensating journal reuses the reversed entry's rule code with `reverses_entry_id`. COD outbound E25 at most once per booking (`e25:outbound:<bookingId>`) (§8.5.4, §8.8) |
+| AD-37 | Interim hosting: until the AWS migration (Plan P10-00a, before Stage A and before any real person uses the system) the same Docker images run on Render with the §14.2a substitutes; AD-09 and AD-16 apply from the migration; no production on Render and no real personal data (product-owner decision, 8 Dec 2026) |
 
 There are no separate ADR files for v1.0. This table is the record. Later changes follow §19 and are added here.
 
@@ -1736,7 +1757,9 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | 1.2 draft (round 2) | 30 Nov 2026 | Round-2 re-audit fixes (fix-spec S11, S12; §0.4 "Round 2" rows): lift restriction ⚠ (O, SA) split from reinstate suspended account ✋ (SA); E27 netting form, revived items wait for the leg, E7 reverses it; written-off traveler dues as E27 with s = 0; E25R wording for COD outbound; E23R / E25R deferred while a netting leg is open; E15 by compensation netting waits for FINAL; release-instruction retry and terminal FAILED; rank-14 inserts; `sla_alerted_at` on the SLA sweepers; cancel-deletion locks; new catalogue events and review-item mapping; recipient `LOST_CLAIM_TOO_EARLY` in custody; §16 aligned with Plan §10; AD-34, AD-35 updated |
 | 1.2 draft (round 3) | 1 Dec 2026 | Round-3 final verification fixes (§0.4 "Round 3" rows): E23R / E25R deferral for compensation netting and re-check on every leg result and compensation outcome; `trust.dispute.final` / `.reversed`; E5 formula with written-off dues netted (Awo); appeal reversal of compensation-netting E27; "lift restriction" wording in §9.5; then the final check of these edits: trust's downward call `marketplace.recheckDeferredReversals` instead of a marketplace subscription to trust events; dispute finality and `trust.sweep-dispute-final` |
 | **1.2** | 1 Dec 2026 | **Approved by the product owner** (together with the other six cross-document audit-fix documents; final verification rounds 1–3 in `docs/archive/reviews/cross-document/`) |
+| 1.3 draft | 8 Dec 2026 | Interim hosting on Render until the AWS migration before Stage A (AD-37, new §14.2a); §4 hosting row, §14.1 two-step spike, §14.2 environments, §14.3 step 7, §16 step 1 |
+| **1.3** | 8 Dec 2026 | **Approved by the product owner** (together with Architecture v1.3, TRD v1.2 and Implementation Plan v1.2: interim Render hosting) |
 
 ---
 
-**End of GoParcel Architecture and Technical Design v1.2 (Approved, 1 December 2026).**
+**End of GoParcel Architecture and Technical Design v1.3 (Approved, 8 December 2026).**
