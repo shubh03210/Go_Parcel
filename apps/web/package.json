@@ -5,9 +5,10 @@
   "description": "Next.js App Router website: sender and Travel Partner screens, recipient page, staff console (architecture §5, §13).",
   "scripts": {
     "build": "next build",
+    "lint": "eslint . && goparcel-boundaries app",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
     "dev": "next dev",
     "start": "next start",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
     "clean": "rm -rf .next .turbo"
   },
   "dependencies": {
@@ -17,10 +18,12 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@goparcel/config-eslint": "workspace:*",
     "@goparcel/config-ts": "workspace:*",
     "@types/node": "26.6.11",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "eslint": "10.16.0",
     "typescript": "7.0.2"
   }
 }
