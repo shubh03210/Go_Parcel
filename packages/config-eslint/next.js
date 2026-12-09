@@ -10,7 +10,11 @@ export function next(options) {
   return defineConfig(
     base(options),
     nextVitals,
-    { languageOptions: { globals: { ...globals.browser } } },
+    {
+      languageOptions: { globals: { ...globals.browser } },
+      // Lets the Next plugin find the app when ESLint runs from the repo root (the git hook does).
+      settings: { next: { rootDir: options.rootDir } },
+    },
     // Prettier last, so it switches off any formatting rule the Next config turned back on.
     prettier,
   );
