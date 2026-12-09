@@ -1,0 +1,22 @@
+{
+  "name": "@goparcel/fake-providers",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fake-provider stub server for local development and tests (TRD §6, Plan P1-03). Runs in Docker Compose; never deployed.",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint . && goparcel-boundaries src",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "start": "node src/main.ts",
+    "clean": "rm -rf .turbo"
+  },
+  "devDependencies": {
+    "@goparcel/config-eslint": "workspace:*",
+    "@goparcel/config-ts": "workspace:*",
+    "@types/node": "26.6.11",
+    "eslint": "10.16.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

@@ -9,6 +9,10 @@ allowBuilds:
   esbuild: true
   lefthook: true
   sharp: false
+  # Pulled in by testcontainers' Docker client; only needed for Docker over SSH or as a version notice.
+  cpu-features: false
+  protobufjs: false
+  ssh2: false
 
 # dependency-cruiser loads `typescript` if it can find one but does not declare it. Declaring it as a peer
 # makes pnpm give it the TypeScript 6 that @goparcel/config-eslint depends on (TypeScript 7 has no

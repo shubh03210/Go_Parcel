@@ -21,3 +21,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Written by `next dev` on every run (generic Next.js agent notes, nothing project-specific)
+apps/web/AGENTS.md
