@@ -1,0 +1,26 @@
+{
+  "name": "@goparcel/web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Next.js App Router website: sender and Travel Partner screens, recipient page, staff console (architecture §5, §13).",
+  "scripts": {
+    "build": "next build",
+    "dev": "next dev",
+    "start": "next start",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rm -rf .next .turbo"
+  },
+  "dependencies": {
+    "@goparcel/contracts": "workspace:*",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@goparcel/config-ts": "workspace:*",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.0.2"
+  }
+}
