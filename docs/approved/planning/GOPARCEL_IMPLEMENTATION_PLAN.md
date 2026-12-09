@@ -3,10 +3,10 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Implementation Plan (exact build sequence, tasks, gates, definition of done) |
-| Version | **1.2 — APPROVED** by the product owner on 8 December 2026 (v1.1 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.1.md`) |
-| Date | 8 December 2026 |
+| Version | **1.3 — APPROVED** by the product owner on 9 December 2026 (v1.2 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.2.md`) |
+| Date | 9 December 2026 |
 | Product owner | Shubham |
-| Builds on | PRD v2.4 · Architecture v1.3 (§14.1 spike, §14.2a interim hosting, §16 build sequence, §19 change control) · TRD v1.2 · App Flow v1.1 (§12 phase mapping) · UI/UX Design Brief v1.1 · Database Schema v1.1 |
+| Builds on | PRD v2.4 · Architecture v1.4 (§14.1 spike and its outcome, §14.2a interim hosting, §16 build sequence, §19 change control) · TRD v1.3 · Spike Report v1.0 · App Flow v1.1 (§12 phase mapping) · UI/UX Design Brief v1.1 · Database Schema v1.1 |
 | Status | Approved. In force from `docs/approved/planning/` (see `docs/README.md`). |
 
 ## 0. Scope and precedence
@@ -94,16 +94,16 @@ flowchart LR
 
 | Item | Needed before | Owner | Status (27 Nov 2026) |
 |---|---|---|---|
-| Docker Desktop running and on PATH | P0 | Product owner | Installed, not running |
+| Docker Desktop running and on PATH | P0 | Product owner | ✅ (WSL integration on) |
 | Git identity | P0 | Product owner | ✅ |
-| Docs branch pushed and merged to `main` | P0 | Engineer | Local commits, not pushed |
-| Dev Supabase project | P0 | Product owner | ✅ (Seoul; fine for development) |
-| New dev database password | P0 | Product owner | Pending |
-| Supabase Storage keys (dev) | **P0** (spike P0-07) | Product owner | Pending |
-| Render account (free tier for `web` and `api`; region Singapore; optional paid `worker`) | **P0** (spike P0-04) | Product owner | Pending |
+| Docs branch pushed and merged to `main` | P0 | Engineer | ✅ |
+| Dev Supabase project | P0 | Product owner | ✅ recreated in **Mumbai (ap-south-1)** on 8 Dec 2026 (the Seoul project was deleted) |
+| New dev database password | P0 | Product owner | ✅ (new project) |
+| Supabase Storage keys (dev) | **P0** (spike P0-07) | Product owner | ✅ used in P0-07; a new key is created for P1 |
+| Render account (free tier for `web` and `api`; region Singapore; optional paid `worker`) | **P0** (spike P0-04) | Product owner | ✅ |
 | AWS account (ap-south-1), billing alerts, deploy access | **P10** (migration P10-00a) | Product owner | Account and zero-spend budget created (8 Dec 2026); CLI sign-in pending |
-| Train schedule/status + routing vendor sandbox | **P0** (spike P0-09) | Product owner | Pending (OQ-19) |
-| Staging Supabase project in **Mumbai** | **P10** (migration P10-00a; the interim staging uses the Seoul dev project) | Product owner | Pending |
+| Train schedule/status + routing vendor sandbox | **Before P3** (P0-09 check, then P3-03) | Product owner | Pending (OQ-19) |
+| Staging Supabase project in **Mumbai** | **P10** (migration P10-00a; the interim staging uses the Mumbai dev project) | Product owner | Pending |
 | Domain + DNS access | P1 | Product owner | Pending |
 | Sentry projects (api, web) | P1 | Engineer | CLI signed in |
 | Design DD-1 (logo SVG, favicon/PWA icons) and DD-2 (tokens) | **P1** (shell, PWA manifest) | Designer / engineer | Pending |
@@ -137,11 +137,11 @@ flowchart LR
 | P0-06 | Prisma decision rule (PD-38): ALS transactions, typed `FOR UPDATE`, savepoint, 100-way concurrent accept, drift check → keep Prisma or move runtime to Kysely | [BE] |
 | P0-07 | Storage: signed upload URLs; replica copy to a second private Supabase bucket (interim target); confirm Storage objects are not in DB backups. The S3 replica with Object Lock is proven in **P10-00a** | [BE] |
 | P0-08 | Kernel `crypto` local adapter design (envelope format with key version, so data encrypted in the interim can be re-encrypted under KMS at migration). KMS wrap/unwrap latency from ECS and the data-key cache are proven in **P10-00a** | [BE] |
-| P0-09 | Routing and train data: one vendor returns segment distances and a schedule with km | [BE] |
+| P0-09 | Routing and train data: one vendor returns segment distances and a schedule with km. **Moved to a gate before P3** (vendor sandbox pending, OQ-19); nothing in P1–P2 uses it | [BE] |
 | P0-09a | **TRD [VERIFY] items** (TRD §0): Node 26 dependency compatibility, fallback Node 24 (TD-01); CommonJS build output for the API with the Prisma major (TRD §3.1); `nestjs-zod` with the Zod major, fallback `zod-openapi` + custom pipe (TD-04); Serwist with the Next major, fallback manifest only (TD-11); the **`supabase/postgres` image tag** matching the Supabase project's Postgres 17 minor and its **PostGIS 3.x minor**, used by Docker Compose and Testcontainers (TRD §2, §6, §7, TD-16) | [ALL] |
 | P0-10 | Spike report → `docs/drafts/technical-decisions/GOPARCEL_SPIKE_REPORT.md` (covers P0-03..P0-09a); any architecture change → the next Architecture draft; any TRD change → the next TRD draft | [ALL] |
 
-**Exit:** every [VERIFY] in architecture §14.1 **and every TRD [VERIFY] item** proven or replaced by its fallback, except the AWS-only checks (ECS connectivity, S3 Object Lock, KMS), which are carried to P10-00a by AD-37; decisions approved.
+**Exit:** every [VERIFY] in architecture §14.1 **and every TRD [VERIFY] item** proven or replaced by its fallback, except the AWS-only checks (ECS connectivity, S3 Object Lock, KMS), which are carried to P10-00a by AD-37, and P0-09, which is a gate before P3; decisions approved. **Met on 9 Dec 2026** (spike report v1.0, approved with this version).
 
 ### P1 — Monorepo, kernel, CI, shells (≈ 15–18 days)
 
@@ -196,6 +196,8 @@ flowchart LR
 **Exit:** a staff tester logs in with a real sandbox OTP, completes stub KYC, sees the KYC notification, logs out of all devices; staff logs in with TOTP.
 
 ### P3 — network + shipments + review-item core (≈ 12–14 days)
+
+**Gate:** train data + routing vendor sandbox, with the P0-09 check passed.
 
 | ID | Task | Tag |
 |---|---|---|
@@ -453,3 +455,5 @@ Posting rules by phase: E1, E4, E4f, E10, E11, E14, E15, E21, E22, E24, E26, E27
 | **1.1** | 1 Dec 2026 | **Approved by the product owner** (together with the other six cross-document audit-fix documents; final verification rounds 1–3 in `docs/archive/reviews/cross-document/`) |
 | 1.2 Draft | 8 Dec 2026 | Interim Render hosting (architecture v1.3 AD-37, §14.2a; TRD v1.2 TD-21): P0-04, P0-07, P0-08 run against Render and the dev project, AWS-only checks moved to the new **P10-00a** AWS migration; P1-18, P1-19 deploy to Render; prerequisites re-timed (Render at P0, AWS and Mumbai staging at P10); P0-02 pnpm without Corepack; effort P1 14–17, P10 11–14, total 164–197 |
 | **1.2** | 8 Dec 2026 | **Approved by the product owner** (together with Architecture v1.3, TRD v1.2 and Implementation Plan v1.2: interim Render hosting) |
+| 1.3 Draft | 9 Dec 2026 | Foundation-spike outcomes (`docs/approved/technical-decisions/GOPARCEL_SPIKE_REPORT.md` v1.0): P0 exit met; P0-09 (routing and train data) moved to a gate before P3; prerequisites updated (Mumbai dev project, Docker, Render, Storage keys) |
+| **1.3** | 9 Dec 2026 | **Approved by the product owner** (together with Spike Report v1.0, Architecture v1.4, TRD v1.3 and Implementation Plan v1.3: foundation-spike outcomes) |

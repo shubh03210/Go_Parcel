@@ -2,8 +2,9 @@
 
 | | |
 |---|---|
-| Status | **Draft — in progress.** P0-03..P0-08 and P0-09a done; P0-09 (vendor sandbox) and P0-01 pending (see §9). |
-| Date | 8 Dec 2026 |
+| Version | **1.0 — APPROVED** by the product owner on 9 December 2026 (together with Architecture v1.4, TRD v1.3 and Implementation Plan v1.3) |
+| Status | P0-02..P0-08 and P0-09a done. P0-09 moved to a gate before P3 (vendor sandbox pending, OQ-19). P0-01: `main` protection pending (§9) |
+| Date | 9 Dec 2026 (spike run 8–9 Dec 2026) |
 | Covers | Plan v1.2 P0-03..P0-09a; Architecture v1.3 §14.1; TRD v1.2 [VERIFY] items |
 | Code | `spike/` on branch `spike/P0-foundation` (throwaway; not product code). `pnpm exec vitest run` → 32/32 pass locally (27 + 5 Storage tests against the dev project) |
 
@@ -11,13 +12,13 @@
 
 | Exit criterion (arch §14.1) | Result |
 |---|---|
-| 1. Supabase connectivity | **Partly done** — dev project recreated in **Mumbai (ap-south-1)**; session pooler (IPv4) with verified TLS works; 26/27 pass against it; the one miss is (d) p95, which is network-bound from a home connection (§4a). From Render (Singapore): works; connection budget measured (§4b) |
+| 1. Supabase connectivity (interim, from Render) | **Pass** — dev project in **Mumbai (ap-south-1)**; session pooler (IPv4) with verified TLS from the developer machine (§4a) and from Render Singapore (§4b); connection budget measured (15 per role on Nano). The ECS check repeats in P10-00a |
 | 2. pg-boss | **Pass** — with one rule: keyed queues must use policy `stately` (§3) |
 | 3. Prisma decision rule (a)–(e) | **Pass — keep Prisma** (PD-38). No move to Kysely |
 | 4. Storage | **Pass (interim part)** — signed uploads, no overwrite, private reads, replica copy, files not in DB backups (§4c). S3 + Object Lock in P10-00a |
 | 5. KMS | Interim: local adapter designed and tested (§6). KMS latency stays in P10-00a |
-| 6. Routing and train data | **Pending** — needs a vendor sandbox (OQ-19) |
-| TRD [VERIFY] items (P0-09a) | Node 26, CJS + Prisma 7, nestjs-zod, TS 7, Serwist: **pass** (with notes). Image tag: provisional |
+| 6. Routing and train data | **Moved to a gate before P3** — needs a vendor sandbox (OQ-19); nothing in P1–P2 uses it |
+| TRD [VERIFY] items (P0-09a) | Node 26, CJS + Prisma 7, nestjs-zod, TS 7, Serwist, image tag: **all pass** (with notes) |
 
 ## 2. Versions pinned by the spike
 
@@ -219,12 +220,12 @@ Verified in WSL: the Next 16 build runs natively with Turbopack (no WASM, no `--
 | Item | Blocked on | Next step |
 |---|---|---|
 | P0 clean-up | End of P0 | Delete the Render service `goparcel-spike-api`; remove the spike roles and schemas from the dev project (`node remote-roles.cjs teardown`) |
-| P0-09 Routing and train data | Vendor sandbox (OQ-19) | One vendor: segment distances + schedule with cumulative km |
-| P0-01 | GitHub UI (no `gh` CLI) | Product owner: protect `main`, enable Actions |
+| P0-09 Routing and train data | Vendor sandbox (OQ-19) | Gate before P3 (Plan v1.3): one vendor returns segment distances + a schedule with cumulative km |
+| P0-01 | Product owner, GitHub settings | Actions and merge settings done (9 Dec 2026); the `protect-main` ruleset is still to be created |
 
 ## 10. Document changes this spike proposes
 
-Nothing in the approved documents is contradicted so far. Proposed small edits for the next drafts (only if accepted):
+Nothing in the approved documents is contradicted. The edits below were made in **Architecture v1.4, TRD v1.3 and Implementation Plan v1.3**, approved together with this report on 9 Dec 2026:
 
 | Document | Change |
 |---|---|
@@ -233,3 +234,5 @@ Nothing in the approved documents is contradicted so far. Proposed small edits f
 | TRD §2/§6 | Pin the majors found here (Prisma 7 — not the 8.0 RC, Nest 12, TS 7, Next 16, Serwist 9, pg-boss 12) |
 | TRD §9 | WSL2 development environment (§8, decided 8 Dec 2026) |
 | Architecture §14.1 item 1 / §14.2 | Connection budget per role (session pooler `pool_size` 15 per role on Nano) and the rule that the budget holds during rolling deploys (§4b); pool sizes from config |
+| Implementation Plan | P0 exit met; P0-09 moved to a gate before P3; prerequisites updated (Mumbai dev project, Docker, Render, Storage keys) |
+| Architecture §4, §7, §14.2, §14.2a | pg-boss [VERIFY] tags resolved; the dev database is in Mumbai |

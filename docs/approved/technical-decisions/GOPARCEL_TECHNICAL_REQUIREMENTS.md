@@ -3,10 +3,10 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Technical Requirements Document (TRD) |
-| Version | **1.2 — APPROVED** by the product owner on 8 December 2026 (v1.1 archived unchanged at `docs/archive/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS_v1.1.md`) |
-| Date | 8 December 2026 |
+| Version | **1.3 — APPROVED** by the product owner on 9 December 2026 (v1.2 archived unchanged at `docs/archive/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS_v1.2.md`) |
+| Date | 9 December 2026 |
 | Product owner | Shubham |
-| Builds on | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 and `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.3 |
+| Builds on | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 and `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.4 |
 | Status | Approved. In force from `docs/approved/technical-decisions/` (see `docs/README.md`). |
 
 ## 0. Scope and precedence
@@ -17,6 +17,24 @@ This document turns architecture §4 (technology stack) into concrete, buildable
 - Version targets are **major versions**. Exact versions are pinned in `pnpm-lock.yaml` during the foundation spike (architecture §14.1). Any target marked **[VERIFY]** must be confirmed by the spike; its fallback is stated.
 
 Tags: **[ARCH]** = already decided in the approved architecture (repeated here for completeness). **[TRD]** = new detail decided by this document.
+
+### 0.3 Foundation-spike outcomes (8–9 Dec 2026)
+
+Every TRD [VERIFY] item was proven by the spike (`docs/approved/technical-decisions/GOPARCEL_SPIKE_REPORT.md` v1.0); no fallback was needed. Versions in use (the lockfile in P1 pins exact patch versions):
+
+| Package | Major (spike version) | Note |
+|---|---|---|
+| Node.js | 26 (26.13.1) | No fallback to Node 24 (TD-01) |
+| pnpm | 12 (12.26.0) | Installed globally |
+| NestJS | 12 (12.6.3) | |
+| Prisma + `@prisma/adapter-pg` | **7** (7.10.1) | npm `latest` pointed at an 8.0 release candidate during the spike: pin the major; Renovate must not follow pre-releases |
+| pg-boss | 12 (12.41.0) | ESM-only; loads through `require()` on Node 26 |
+| Zod / `nestjs-zod` | 4 (4.6.7) / 5 (5.6.0) | `nestjs-zod` peer range lists Nest 10–11: a warning only; works on Nest 12 |
+| TypeScript | 7 (7.0.2) | Decorator metadata emitted for the CommonJS build |
+| Vitest | 5 (5.1.2) | Decorators through its built-in oxc transform; no SWC plugin |
+| Next.js | 16 (16.5.1) | Turbopack builds natively on Linux and WSL2 (§9) |
+| Serwist (`serwist`, `@serwist/turbopack`) | 9 (9.6.0) | |
+| `supabase/postgres` image | `17.12.0.006` | Matches the dev project: Postgres 17.12, PostGIS 3.3.7 |
 
 ### 0.1 Consistency review before approval (26 Nov 2026)
 
@@ -63,7 +81,7 @@ Every choice below was tested against these, in this order:
 | Runtime | Node.js **26 LTS** | [TRD] |
 | Monorepo | pnpm workspaces + Turborepo | [ARCH] |
 | Backend framework | NestJS (modular monolith) on the **Express** adapter | [ARCH] + [TRD] adapter |
-| Database | Supabase Postgres 17 + PostGIS 3.x as shipped with Supabase Postgres 17; exact minor confirmed by the spike [VERIFY] | [ARCH] + [TRD] versions |
+| Database | Supabase Postgres 17 + PostGIS 3.x as shipped with Supabase Postgres 17 (spike: 17.12 with PostGIS 3.3.7) | [ARCH] + [TRD] versions |
 | Database access | Prisma (schema, migrations, simple CRUD) with the `pg` driver adapter; typed raw SQL for locks; Kysely fallback | [ARCH] PD-38 |
 | Jobs and scheduling | pg-boss (worker only) | [ARCH] |
 | Validation and contracts | Zod, shared through `packages/contracts`; `nestjs-zod` for Nest | [ARCH] |
@@ -88,7 +106,7 @@ Every choice below was tested against these, in this order:
 | Node.js | 26 LTS (the current Active LTS, architecture §4) in every environment (local, CI, containers); pinned via `engines` and `.nvmrc` | Current LTS with the longest support window; one version everywhere avoids "works on my machine" | Node 24 LTS (maintenance; **fallback** if any dependency fails on Node 26 in the spike); Bun and Deno (less mature for NestJS and Prisma) |
 | Framework | NestJS, current major | Modules, dependency injection and guards map directly onto the nine modules and the layer rules | Fastify-only or Express-only (no module structure); tRPC (couples web and API and weakens the OpenAPI contract) |
 | HTTP adapter | Express (Nest default) | Best compatibility with Sentry, raw-body webhook verification, and middleware; pilot load (500 bookings/day) doesn't need Fastify's extra speed | Fastify adapter (reconsider only if NFR-PERF-01 fails in load tests) |
-| Module format | CommonJS build output for the API | Most predictable with Nest decorators and tooling; ESM-only packages are loaded through dynamic import where needed [VERIFY at spike with the Prisma major] | Pure ESM (revisit when the whole toolchain supports it cleanly) |
+| Module format | CommonJS build output for the API (spike-confirmed with Prisma 7: generator `prisma-client` with `moduleFormat = "cjs"`) | Most predictable with Nest decorators and tooling; ESM-only packages (e.g. pg-boss 12) load through plain `require()` on Node 26, so no dynamic import is needed | Pure ESM (revisit when the whole toolchain supports it cleanly) |
 
 ### 3.2 Database and persistence
 
@@ -107,7 +125,7 @@ Every choice below was tested against these, in this order:
 
 | Requirement | Library / rule |
 |---|---|
-| Queue and cron | `pg-boss`, current major, **started only in `worker.ts`** with migration disabled; schema installed by CD [VERIFY] |
+| Queue and cron | `pg-boss`, current major, **started only in `worker.ts`** with migration disabled; schema installed by CD (spike-confirmed). The `jobs` wrapper creates every queue that relies on a singleton key with policy **`stately`**: on the default `standard` policy pg-boss ignores a singleton key unless `singletonSeconds` is also set |
 | Outbox relay, sweepers | In-house in `platform/outbox` and `platform/sweep` (lease pattern, architecture §7.6) |
 | Rule | The API process never imports pg-boss; lint enforces it |
 
@@ -116,7 +134,7 @@ Every choice below was tested against these, in this order:
 | Requirement | Library / rule |
 |---|---|
 | Schemas | `zod`, current major, defined once in `packages/contracts` |
-| Nest integration | `nestjs-zod` (validation pipe, DTOs, OpenAPI from Zod) [VERIFY compatibility with the Zod major; fallback: `zod-openapi` + a small custom pipe] |
+| Nest integration | `nestjs-zod` (validation pipe, DTOs, OpenAPI from Zod), spike-confirmed with Zod 4 on Nest 12. Its default 400 body includes raw Zod issues: the exception filter maps validation errors into problem+json and never passes them through |
 | OpenAPI | Generated at build; served only outside production |
 | Errors | problem+json with codes from `packages/contracts` |
 | Phone numbers | `libphonenumber-js` (E.164 normalisation, Indian mobile rules) |
@@ -191,7 +209,7 @@ Every choice below was tested against these, in this order:
 |---|---|
 | Camera (D-16) | Native `getUserMedia`; canvas re-encode to JPEG under `CFG-PHOTO-MAX-KB`; SHA-256 with `crypto.subtle`. No gallery picker on evidence screens. |
 | Offline handover queue (PD-27) | IndexedDB through `idb`; retry on reconnect, on app open, and through Background Sync where supported |
-| PWA | Next.js metadata manifest + **Serwist** service worker, caching static assets only, never API responses (architecture §13.1) [VERIFY Serwist with the Next major; fallback: manifest only, no service worker] |
+| PWA | Next.js metadata manifest + **Serwist** service worker, caching static assets only, never API responses (architecture §13.1); spike-confirmed with Next 16 through `@serwist/turbopack` (route handler + `withSerwist`), with `useNativeEsbuild: true` set explicitly |
 | Maps (meeting points) | **No map SDK in the pilot.** Show the address and an "Open in Google Maps" deep link. Avoids per-load map costs and heavy JavaScript on low-end phones. |
 | Showing the counterparty's live location (D-14) | Distance text ("about 400 m away") computed from the relayed coordinates, plus an "Open in Google Maps" link with those coordinates. No embedded map. |
 | Live location (D-14; website phase per PD-57) | `navigator.geolocation` only while the handover page is open and only in the final window (Travel Partner: bus and car only, HAND-002), relayed and never stored |
@@ -237,7 +255,7 @@ Every choice below was tested against these, in this order:
 | Branches | `main` protected; short-lived branches; squash merge. **While there is one engineer:** CI green + an automated Claude code review on the PR. **From the second engineer:** CI green + one human review. |
 | TypeScript | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`; no `any` without a lint-disable comment and a reason |
 | Infrastructure | AWS CDK (TypeScript) in `infra/`, written in the AWS migration (Plan P10-00a); interim Render services defined in `render.yaml` (TD-21); no console-clicked production resources |
-| Local development | Docker Compose: the `supabase/postgres` image with the tag matching the Supabase project's Postgres 17 minor [VERIFY] (PostGIS 3.x as shipped with Supabase Postgres 17; exact minor confirmed by the spike [VERIFY]) and a fake-provider stub server; `pnpm dev` starts api, worker and web |
+| Local development | Inside **WSL2** (§9). Docker Compose: the `supabase/postgres:17.12.0.006` image (Postgres 17.12, PostGIS 3.3.7; matches the Supabase project; re-pin when Supabase upgrades the project) and a fake-provider stub server; `pnpm dev` starts api, worker and web |
 | Environment variables | Validated at startup with a Zod schema per app; the app refuses to start on a missing or invalid value; `.env.example` kept in sync (CI check) |
 
 ---
@@ -247,7 +265,7 @@ Every choice below was tested against these, in this order:
 | Layer | Tooling | Gate |
 |---|---|---|
 | Unit (domain rules, pricing, posting rules, state machines) | Vitest | ≥ 90 % line coverage on `domain/` folders; 100 % of posting rules E1–E29 plus E4f, E6d, E23R, E25R (architecture §8.5.4) and every state transition |
-| Integration (repositories, raw SQL, outbox, idempotency) | Vitest + `@testcontainers/postgresql` with the `supabase/postgres` image, tag matching the Supabase project's Postgres 17 minor [VERIFY] | Every typed raw-SQL function has a test |
+| Integration (repositories, raw SQL, outbox, idempotency) | Vitest + `@testcontainers/postgresql` with the `supabase/postgres:17.12.0.006` image (the same tag as local development) | Every typed raw-SQL function has a test |
 | Concurrency and failure paths | Vitest + Testcontainers | Every scenario in architecture §15 |
 | Ledger properties | `fast-check` | Every property in architecture §8.5.5 |
 | HTTP | Supertest against the Nest app | Every endpoint in architecture §9.5: happy path + authorisation + idempotency |
@@ -276,16 +294,19 @@ Every choice below was tested against these, in this order:
 
 ## 9. Developer machine requirements
 
-| Tool | Status on the product owner's machine (26 Nov 2026) |
+Development runs **inside WSL2** (Ubuntu LTS, repository on the Linux file system, VS Code with the WSL extension, Docker Desktop with WSL integration). Windows Smart App Control blocks unsigned native Node add-ons (Next.js SWC/Turbopack, `@swc/core`); WSL2 runs the same native binaries as CI and Render, and Smart App Control stays on (TD-22).
+
+| Tool | Status on the product owner's machine (9 Dec 2026) |
 |---|---|
+| WSL2 + Ubuntu 26.04 LTS, repository at `~/Go_Parcel` | ✅ set up (8 Dec 2026) |
 | Git with identity | ✅ set |
-| Node.js 26 LTS | ✅ installed (v26) |
-| pnpm | ⏳ to install globally (`npm install -g pnpm`; Corepack is no longer bundled with Node from v25) |
-| Docker Desktop | ⚠ installed; engine must be running and on PATH |
+| Node.js 26 LTS | ✅ v26.13.1 inside WSL2 (and on Windows) |
+| pnpm | ✅ 12.26.0, installed globally inside WSL2 (Corepack is no longer bundled with Node from v25) |
+| Docker Desktop | ✅ running, WSL integration on |
 | VS Code + extensions: ESLint, Prettier, Prisma, Tailwind CSS IntelliSense, Markdown Preview Mermaid | ⏳ recommended |
 | Sentry CLI | ✅ installed and signed in (organization `goparcel-dv`) |
 | AWS CLI v2 | ✅ installed; signed in before the AWS migration (Plan P10-00a) |
-| Render account (free tier) | ⏳ needed for the interim staging deploy (P0-04, P1-19) |
+| Render account (free tier) | ✅ used in the spike (P0-04) |
 
 ---
 
@@ -296,24 +317,25 @@ Every choice below was tested against these, in this order:
 | TD-01 | Node.js 26 LTS everywhere; Node 24 LTS is the fallback if the spike finds an incompatible dependency |
 | TD-02 | NestJS on the Express adapter; Fastify only if load tests require it |
 | TD-03 | Prisma with the `pg` driver adapter; Kysely fallback by the spike rule (PD-38) |
-| TD-04 | `nestjs-zod` for validation and OpenAPI [VERIFY]; fallback `zod-openapi` + custom pipe |
+| TD-04 | `nestjs-zod` for validation and OpenAPI (spike-confirmed; the fallback `zod-openapi` + custom pipe was not needed) |
 | TD-05 | Vendor adapters as thin `fetch` clients; SDKs only where required |
 | TD-06 | Integer-paise `Money` helper in-house; no money library, no floats |
 | TD-07 | `jose` (EdDSA) for JWT; `otpauth` for staff TOTP |
 | TD-08 | Radix + shadcn-style owned components, `lucide-react` icons, light theme only for the pilot |
 | TD-09 | No global client state library; TanStack Query + React state |
 | TD-10 | No map SDK in the pilot; address + Google Maps deep link |
-| TD-11 | Serwist for a static-asset-only service worker [VERIFY]; fallback manifest only |
+| TD-11 | Serwist (`@serwist/turbopack`) for a static-asset-only service worker (spike-confirmed with Next 16) |
 | TD-12 | Sentry off on recipient pages; analytics only to our own API |
 | TD-13 | JavaScript budget ≤ 170 KB compressed on handover and recipient pages |
 | TD-14 | ESLint + typescript-eslint + dependency-cruiser + Prettier + lefthook; Conventional Commits; squash merges; review rule per §6 (automated review while solo, human review from the second engineer) |
 | TD-15 | Test gates in §7; k6 for load tests |
-| TD-16 | Docker Compose local stack and Testcontainers on the `supabase/postgres` image matching the Supabase project's Postgres 17 minor, with PostGIS 3.x as shipped [VERIFY] |
+| TD-16 | Docker Compose local stack and Testcontainers on `supabase/postgres:17.12.0.006`, matching the Supabase project (Postgres 17.12, PostGIS 3.3.7) |
 | TD-17 | Environment variables validated by Zod at startup |
 | TD-18 | `gitleaks` secret scanning and `pnpm audit` in CI; Renovate for dependency updates |
 | TD-19 | Future mobile app (after the website, D-10; not in the pilot): **React Native with Expo**, TypeScript, reusing `packages/contracts` and `packages/api-client` against the same `/api/v1`. No backend change needed. |
 | TD-20 | Live location (D-14) shown as distance text + Google Maps deep link; no embedded map in the pilot |
 | TD-21 | Interim hosting on Render (architecture AD-37, §14.2a) until the AWS migration before Stage A: `web` and `api` as free web services from the same Docker images, region Singapore, `render.yaml`; `worker` on the developer's machine against the dev database, or an optional paid Render background worker; secrets as Render environment variables; deploy hook from GitHub Actions after all checks pass |
+| TD-22 | Development inside WSL2 (Ubuntu LTS, repository on the Linux file system); Windows Smart App Control stays on (§9) |
 
 ## 11. Change log
 
@@ -326,3 +348,5 @@ Every choice below was tested against these, in this order:
 | **1.1** | 1 Dec 2026 | **Approved by the product owner** (together with the other six cross-document audit-fix documents; final verification rounds 1–3 in `docs/archive/reviews/cross-document/`) |
 | 1.2 Draft | 8 Dec 2026 | Interim Render hosting (TD-21; architecture v1.3 AD-37): hosting, secrets, infrastructure and deploy rows; pnpm installed globally (no Corepack in Node 26); tool list |
 | **1.2** | 8 Dec 2026 | **Approved by the product owner** (together with Architecture v1.3, TRD v1.2 and Implementation Plan v1.2: interim Render hosting) |
+| 1.3 Draft | 9 Dec 2026 | Foundation-spike outcomes (`docs/approved/technical-decisions/GOPARCEL_SPIKE_REPORT.md` v1.0): new §0.3 with the versions in use; every [VERIFY] resolved (§2 database, §3.1 module format, §3.3 pg-boss with `stately` queues for singleton keys, §3.4 `nestjs-zod` with the error-mapping rule, §4.4 Serwist, §6 and §7 image tag, TD-04, TD-11, TD-16); §9 and new TD-22: development inside WSL2 |
+| **1.3** | 9 Dec 2026 | **Approved by the product owner** (together with Spike Report v1.0, Architecture v1.4, TRD v1.3 and Implementation Plan v1.3: foundation-spike outcomes) |

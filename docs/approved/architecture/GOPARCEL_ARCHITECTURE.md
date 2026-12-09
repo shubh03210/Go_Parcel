@@ -3,12 +3,12 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.3 — APPROVED** by the product owner on 8 December 2026 |
+| Version | **1.4 — APPROVED** by the product owner on 9 December 2026 (v1.3 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.3.md`) |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
-| Date | 8 December 2026 |
+| Date | 9 December 2026 |
 | Product owner | Shubham |
 | Inputs | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 (decisions PD-01..PD-58 in Appendix C); round-1 audit (AUD-001..049) and round-2 audit (AUD2-001..025) in `docs/archive/reviews/architecture-audits/`; App Flow reviews recorded in `docs/approved/ux/GOPARCEL_APP_FLOW.md` §14; cross-document audit of 30 Nov 2026 (audit-1 F1–F11, audit-2 M1–M4 and L1–L6, audit-3 F3, audit-5 item 10), the round-2 re-audit (r2-audit-1 to r2-audit-5) and its fix specification in `docs/archive/reviews/cross-document/` |
-| Previous versions | v0.1, v0.2, v1.0, v1.1 and v1.2, archived unchanged in `docs/archive/architecture/` |
+| Previous versions | v0.1, v0.2, v1.0, v1.1, v1.2 archived unchanged in `docs/archive/architecture/` |
 | Development status | **No development is authorised by this document.** Development starts only when the product owner says "START DEVELOPMENT". The foundation spike (§14.1) is the first task after "START DEVELOPMENT". |
 
 This document says **how** GoParcel is built. The PRD says **what** is built.
@@ -255,7 +255,7 @@ All choices are [ACCEPTED]. Exact versions are pinned in the lockfile during the
 | Runtime and language | Node.js (current LTS), TypeScript `strict` everywhere (AD-01) |
 | API | NestJS modular monolith, REST under `/api/v1` [CONFIRMED ARCH-03, ARCH-05]; OpenAPI generated from Zod contracts via `nestjs-zod` [CONFIRMED ARCH-11] |
 | Database | Supabase Postgres + PostGIS [CONFIRMED ARCH-04]; Prisma for schema, migrations and simple reads/writes; **typed raw SQL** for locks and conditional updates inside Prisma interactive transactions (PD-38) [VERIFY; fallback Kysely for runtime queries, §14.1] |
-| Jobs | pg-boss on Postgres, used **only by the worker**; no Redis (AD-03) [VERIFY] |
+| Jobs | pg-boss on Postgres, used **only by the worker**; no Redis (AD-03); spike-confirmed |
 | Web | Next.js (App Router) + React; one codebase on `app.<domain>` and `admin.<domain>` (AD-04); Tailwind CSS with Radix primitives; `next-intl` (English, Hindi); TanStack Query; react-hook-form + Zod |
 | Contracts and client | Zod schemas, enums, state names, error codes and the permission map in `packages/contracts`; typed client generated with `openapi-typescript` + `openapi-fetch` in `packages/api-client` (AD-05) |
 | Auth | Own OTP and session implementation; Supabase Auth and Data API **not used** (AD-06). JWTs signed EdDSA with `jose`; keys in Secrets Manager with `kid` rotation |
@@ -723,7 +723,7 @@ Scheduled jobs: `money.poll-pending` (`CFG-PAY-POLL-INTERVAL`), `money.payout-ru
 Rules:
 - Deadlines are processed in deadline order. Timers never complete fulfilment (BR-11).
 - Two worker instances run every queue.
-- **The API never uses pg-boss.** It writes only to the outbox. pg-boss starts in the worker with schema migration disabled; CD installs the pg-boss schema with the owner role [VERIFY; fallback: CD runs pg-boss once with the owner role before starting workers].
+- **The API never uses pg-boss.** It writes only to the outbox. pg-boss starts in the worker with schema migration disabled; CD installs the pg-boss schema with the owner role (spike-confirmed: the least-privilege worker role cannot change that schema).
 - Alerts: outbox lag (oldest unrelayed row), job queue age, dead letters, sweeper backlog, money UNKNOWN age (§14.5).
 
 ### 7.7 Emergency switches (PD-40)
@@ -1415,7 +1415,7 @@ These reference a higher module, so they have no FK. Integrity is guaranteed by 
 
 - Prisma Migrate with committed SQL migrations; expand → migrate → contract; every migration backward-compatible with the previous release.
 - **Raw-SQL registry** `prisma/raw-objects.yaml` lists every object Prisma does not model (partial indexes, exclusion constraints, `CHECK`s, triggers, grants, PostGIS columns, GiST indexes). CI migrates a fresh database and asserts each object exists.
-- **Drift check:** CI diffs a shadow database against the schema and filters out objects listed in the registry; anything else is a failure [VERIFY mechanism in spike].
+- **Drift check** (mechanism proven in the spike): CI migrates a fresh database and runs two checks. (1) `prisma migrate diff --from-config-datasource --to-schema` must be **empty**; it covers every modelled object (tables, columns, plain indexes, foreign keys). (2) Every registry entry must exist in `pg_catalog`. Prisma does not see partial indexes or `CHECK` constraints at all (not when present, dropped or added by hand), so check (2) is the only guard for raw objects and nothing needs filtering from check (1). Anything else is a failure.
 - **Locks and conditional updates:** typed raw-SQL functions in each domain's `infrastructure/`, called with the transaction client from the kernel. Each has an integration test.
 - **Seeds:** pilot cities, stations, bus stands, meeting points, city-pair distances, distance bands, categories, templates. Master data changes in the pilot go through seed migrations (PD-04).
 
@@ -1525,7 +1525,7 @@ Command names and roles follow App Flow §11.2 (S = support, O = ops, F = financ
 
 It must prove or replace every [VERIFY]. During the interim hosting period (AD-37, §14.2a) items 1, 4 (S3 part) and 5 run in two steps: first from Render against the dev database (items 1–3, 6 and the Storage part of 4), then again from ECS in ap-south-1 in the AWS migration task (Plan P10-00a), which must pass before Stage A. **Exit criteria:**
 
-1. **Supabase connectivity from ECS in ap-south-1:** session-mode pooler (IPv4) or direct connection; Prisma behaviour through it; connection budget `api × (pool + 1 LISTEN connection for AD-30) + workers × (Prisma + pg-boss pools) + migrations ≤ limit` for the chosen compute size.
+1. **Supabase connectivity from ECS in ap-south-1:** session-mode pooler (IPv4) or direct connection; Prisma behaviour through it; connection budget `api × (pool + 1 LISTEN connection for AD-30) + workers × (Prisma + pg-boss pools) + migrations ≤ limit` for the chosen compute size. The budget is checked **per database role** against the pooler's per-role pool size as well as against `max_connections`, and it must hold **during a rolling deploy** (old and new tasks overlapping), not only at steady state. Pool sizes come from configuration.
 2. **pg-boss:** runs from the worker on a session connection; schema installed by the owner role in CD; worker starts with migration disabled; singleton keys; the lease claim of §7.6 under two workers.
 3. **Prisma (PD-38 decision rule).** All of these must pass:
    - (a) interactive transactions propagated through AsyncLocalStorage to typed raw-SQL lock functions
@@ -1539,12 +1539,14 @@ It must prove or replace every [VERIFY]. During the interim hosting period (AD-3
 5. **KMS:** wrap/unwrap latency from ECS; data-key cache behaviour.
 6. **Routing and train data:** one candidate vendor each returns segment distances and a schedule with cumulative km for a pilot route.
 
+**Outcome (8–9 Dec 2026, `docs/approved/technical-decisions/GOPARCEL_SPIKE_REPORT.md` v1.0):** items 2 and 3 pass. **PD-38: keep Prisma**: (a)–(c) and (e) pass, and (d) passes on correctness (exactly 10 of 100 concurrent accepts on a 10-seat trip, no lost update) with p95 196–292 ms next to the database. From outside the region the p95 is network-bound (1.8–2.3 s from Render Singapore, about 63–82 ms per round trip; Kysely would make the same round trips), so the p95 part of (d) is re-measured from ECS in ap-south-1 in Plan P10-00a. Item 1 from Render: session pooler with verified TLS; the Nano pooler allows 15 connections per role and the direct host is IPv6-only. The Storage part of item 4 passes: write-once signed uploads, private reads, replica copy, and files are not in database backups. Item 5 (interim): local `crypto` adapter with a self-describing envelope; KEK change or move to KMS rewraps only the data key. Item 6 is pending a vendor sandbox (OQ-19) and moves to a gate before Plan P3.
+
 ### 14.2 Environments and topology
 
 | Env | Purpose | Database | Providers |
 |---|---|---|---|
 | local | Development | Docker Postgres + PostGIS | Fakes |
-| dev | Shared development and early integration (before Stage A) | Supabase dev project in ap-northeast-2 (Seoul); **no real personal data** | Fakes and sandboxes |
+| dev | Shared development and early integration (before Stage A) | Supabase dev project in ap-south-1 (Mumbai; recreated there on 8 Dec 2026); **no real personal data** | Fakes and sandboxes |
 | ci | Tests | Testcontainers | Fakes |
 | staging (interim) | Deployed builds from `main` until the AWS migration (AD-37, §14.2a); **no real personal data** | Supabase dev project | Fakes and sandboxes |
 | staging | Stage A (~2 weeks, PD-04) and pre-release, on AWS ap-south-1 | Supabase staging, Mumbai | Sandboxes |
@@ -1566,9 +1568,9 @@ Until the AWS migration (Plan P10-00a, the first task of P10, before Stage A and
 | CloudWatch logs, EMF metrics, alarms, SNS | Render logs (pino JSON to stdout) and Sentry alerts | EMF lines are still written, so nothing changes at migration |
 | SES | Fake email adapter (receipts logged) | |
 | GitHub OIDC + CDK deploy | GitHub Actions runs all checks, then triggers the Render deploy hook | CDK in `infra/` is written in P10-00a |
-| Database | Supabase dev project (Seoul) | Mumbai staging is created in P10-00a |
+| Database | Supabase dev project (Mumbai) through the session pooler (the direct host is IPv6-only) | Mumbai staging is created in P10-00a |
 
-Rules: no production environment exists on Render; `APP_STAGE=alpha` guards (§14.4) apply; no real personal data is ever entered. Latency to the Seoul database is not representative, so performance targets (NFR-PERF) are measured only after the migration (Plan P10-03).
+Rules: no production environment exists on Render; `APP_STAGE=alpha` guards (§14.4) apply; no real personal data is ever entered. Latency from Render (Singapore) to the database (Mumbai), about 63–82 ms per round trip, is not representative, so performance targets (NFR-PERF) are measured only after the migration (Plan P10-03).
 
 Pilot topology (AWS ap-south-1): CloudFront + WAF → ALB → ECS Fargate services: `web` ×2, `api` ×2, `worker` ×2 (small tasks). KMS, Secrets Manager, S3 replica, CloudWatch, SNS on-call. Supabase with PITR.
 
@@ -1728,7 +1730,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | X-5 | Numbers: price table, bands, sizes, weight caps, minimum commission, fees and shares, reserve, custody cap tiers, all PROPOSED config values | config seed | Product owner, OQ-12/16/17, before Stage P (startup check enforces) |
 | X-6 | Pilot city pairs, stations, meeting points, city-pair distances | seeds | OQ-13, before Stage A |
 | X-7 | Support and on-call hours | runbooks, alert routing | OQ-14 |
-| X-8 | Spike results for each [VERIFY] | §14.1 rule outcomes | Step 1 |
+| X-8 | Spike results for each [VERIFY] | §14.1 rule outcomes: **resolved** by the spike report v1.0 (9 Dec 2026), except routing and train data (gate before Plan P3) and the AWS-only checks (Plan P10-00a) | Step 1 |
 | X-9 | Full STRIDE document; pen test; drills | gate | Before Stage P |
 
 ---
@@ -1759,7 +1761,9 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.2** | 1 Dec 2026 | **Approved by the product owner** (together with the other six cross-document audit-fix documents; final verification rounds 1–3 in `docs/archive/reviews/cross-document/`) |
 | 1.3 draft | 8 Dec 2026 | Interim hosting on Render until the AWS migration before Stage A (AD-37, new §14.2a); §4 hosting row, §14.1 two-step spike, §14.2 environments, §14.3 step 7, §16 step 1 |
 | **1.3** | 8 Dec 2026 | **Approved by the product owner** (together with Architecture v1.3, TRD v1.2 and Implementation Plan v1.2: interim Render hosting) |
+| 1.4 draft | 9 Dec 2026 | Foundation-spike outcomes (`docs/approved/technical-decisions/GOPARCEL_SPIKE_REPORT.md` v1.0): **PD-38 decision rule → keep Prisma** (runtime stays on Prisma + typed raw SQL; no move to Kysely); §11.5 drift mechanism (empty Prisma diff + registry existence check); §14.1 item 1 connection budget per role and during rolling deploys, pool sizes from configuration; §14.1 outcome paragraph; item 6 (routing and train data) moved to a gate before Plan P3; pg-boss [VERIFY] tags in §4 and §7 resolved; dev database now in Mumbai (§14.2, §14.2a); X-8 resolved |
+| **1.4** | 9 Dec 2026 | **Approved by the product owner** (together with Spike Report v1.0, Architecture v1.4, TRD v1.3 and Implementation Plan v1.3: foundation-spike outcomes) |
 
 ---
 
-**End of GoParcel Architecture and Technical Design v1.3 (Approved, 8 December 2026).**
+**End of GoParcel Architecture and Technical Design v1.4 (Approved, 9 December 2026).**
