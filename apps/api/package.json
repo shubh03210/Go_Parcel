@@ -6,6 +6,7 @@
   "type": "commonjs",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint . && goparcel-boundaries src",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "start": "node dist/main.js",
@@ -21,10 +22,12 @@
     "rxjs": "7.8.2"
   },
   "devDependencies": {
+    "@goparcel/config-eslint": "workspace:*",
     "@goparcel/config-ts": "workspace:*",
     "@nestjs/testing": "12.6.3",
     "@types/node": "26.6.11",
     "@types/supertest": "7.2.1",
+    "eslint": "10.16.0",
     "supertest": "7.2.2",
     "typescript": "7.0.2",
     "vitest": "5.1.2"

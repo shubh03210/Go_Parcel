@@ -2,11 +2,42 @@
   "name": "@goparcel/config-eslint",
   "version": "0.0.0",
   "private": true,
-  "description": "Shared ESLint flat config, including the module dependency rules of architecture §6.3 (rules arrive in P1-02).",
+  "description": "Shared ESLint flat configs, the architecture §6.3 module boundary rules (dependency-cruiser), the event-subscription rule and the Conventional Commits check.",
   "type": "module",
-  "main": "./index.js",
   "exports": {
-    ".": "./index.js"
+    ".": "./index.js",
+    "./next": "./next.js",
+    "./boundaries": "./boundaries.js",
+    "./commit-msg": "./commit-msg.js"
   },
-  "files": ["index.js"]
+  "bin": {
+    "goparcel-boundaries": "./bin/boundaries.js",
+    "goparcel-commit-msg": "./bin/commit-msg.js"
+  },
+  "files": [
+    "*.js",
+    "bin"
+  ],
+  "scripts": {
+    "lint": "eslint .",
+    "test": "vitest run",
+    "clean": "rm -rf .turbo"
+  },
+  "dependencies": {
+    "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
+    "@eslint/js": "10.0.1",
+    "dependency-cruiser": "18.9.1",
+    "eslint-config-next": "16.5.1",
+    "eslint-config-prettier": "10.2.0",
+    "globals": "17.15.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  },
+  "peerDependencies": {
+    "eslint": "^10.16.0"
+  },
+  "devDependencies": {
+    "eslint": "10.16.0",
+    "vitest": "5.1.2"
+  }
 }

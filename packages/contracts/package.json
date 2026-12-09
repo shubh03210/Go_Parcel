@@ -12,9 +12,12 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "lint": "eslint . && goparcel-boundaries src",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "clean": "rm -rf dist .turbo"
   },
@@ -22,7 +25,9 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@goparcel/config-eslint": "workspace:*",
     "@goparcel/config-ts": "workspace:*",
+    "eslint": "10.16.0",
     "typescript": "7.0.2"
   }
 }

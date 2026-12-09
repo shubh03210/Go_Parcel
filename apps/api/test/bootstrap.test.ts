@@ -1,5 +1,6 @@
 // P1-01: both processes boot with Nest decorators and dependency injection (oxc in tests, tsc in builds).
 import 'reflect-metadata';
+import type { Server } from 'node:http';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
@@ -12,7 +13,9 @@ describe('api bootstrap', () => {
     const app = mod.createNestApplication({ logger: false });
     await app.init();
     try {
-      await request(app.getHttpServer()).get('/').expect(404);
+      await request(app.getHttpServer() as Server)
+        .get('/')
+        .expect(404);
     } finally {
       await app.close();
     }

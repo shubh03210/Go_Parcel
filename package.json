@@ -9,11 +9,19 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
+    "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "pnpm format:check && turbo run lint typecheck test",
     "clean": "turbo run clean && rm -rf node_modules .turbo"
   },
   "devDependencies": {
+    "@goparcel/config-eslint": "workspace:*",
+    "eslint": "10.16.0",
+    "lefthook": "2.3.2",
+    "prettier": "3.10.2",
     "turbo": "2.11.14",
     "typescript": "7.0.2"
   }

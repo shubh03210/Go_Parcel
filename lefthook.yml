@@ -1,0 +1,23 @@
+# Git hooks (TRD §6): format, lint and typecheck before commit; Conventional Commits on the message.
+# Installed by `pnpm install`. Skip once in an emergency with LEFTHOOK=0 git commit …
+pre-commit:
+  parallel: true
+  commands:
+    format:
+      glob: '*.{ts,tsx,mts,cts,js,mjs,cjs,json,md,yml,yaml,css}'
+      exclude: ['docs/**', 'spike/**', 'pnpm-lock.yaml']
+      run: pnpm exec prettier --write --ignore-unknown {staged_files}
+      stage_fixed: true
+    lint:
+      glob: '*.{ts,tsx,mts,cts,js,mjs,cjs}'
+      exclude: ['spike/**']
+      run: pnpm exec eslint --no-warn-ignored --max-warnings 0 {staged_files}
+    typecheck:
+      glob: '*.{ts,tsx,mts,cts}'
+      exclude: ['spike/**']
+      run: pnpm exec turbo run typecheck --output-logs=errors-only
+
+commit-msg:
+  commands:
+    conventional:
+      run: pnpm exec goparcel-commit-msg {1}

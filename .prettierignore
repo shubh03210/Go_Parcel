@@ -1,0 +1,12 @@
+# Approved and draft documents are versioned artefacts: never reformat them (docs lifecycle).
+docs/
+# Throwaway P0 spike, removed in P1.
+spike/
+pnpm-lock.yaml
+node_modules/
+dist/
+.next/
+.turbo/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
