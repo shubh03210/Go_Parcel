@@ -1,0 +1,28 @@
+{
+  "name": "@goparcel/ui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Design system, handover widgets, camera pipeline (architecture §5; Design Brief §10; base components in P1-21).",
+  "type": "commonjs",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rm -rf dist .turbo"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0"
+  },
+  "devDependencies": {
+    "@goparcel/config-ts": "workspace:*",
+    "typescript": "7.0.2"
+  }
+}

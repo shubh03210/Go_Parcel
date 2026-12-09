@@ -1,0 +1,25 @@
+{
+  "name": "@goparcel/api-client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Typed client generated from the API's OpenAPI document (openapi-typescript + openapi-fetch; generation pipeline in P1-23).",
+  "type": "commonjs",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rm -rf dist .turbo"
+  },
+  "devDependencies": {
+    "@goparcel/config-ts": "workspace:*",
+    "typescript": "7.0.2"
+  }
+}

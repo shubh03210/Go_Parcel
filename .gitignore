@@ -9,6 +9,8 @@ dist/
 .next/
 .turbo/
 coverage/
+*.tsbuildinfo
+next-env.d.ts
 
 # OS / editor
 .DS_Store
