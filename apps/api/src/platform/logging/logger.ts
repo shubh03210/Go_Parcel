@@ -82,10 +82,16 @@ export class PinoNestLogger implements LoggerService {
       );
       return;
     }
-    this.pino.error(
-      { ...(context === undefined ? {} : { context }), ...(stack === undefined ? {} : { stack }) },
-      String(message),
-    );
+    const fields = {
+      ...(context === undefined ? {} : { context }),
+      ...(stack === undefined ? {} : { stack }),
+    };
+    // A plain object is a structured line, as in `write`.
+    if (typeof message === 'object' && message !== null && !Array.isArray(message)) {
+      this.pino.error({ ...fields, ...(message as Record<string, unknown>) });
+      return;
+    }
+    this.pino.error(fields, String(message));
   }
 
   warn(message: unknown, ...params: unknown[]): void {

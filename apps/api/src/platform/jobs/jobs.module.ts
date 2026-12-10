@@ -9,6 +9,7 @@ import {
 import { ModuleRef } from '@nestjs/core';
 import { Clock } from '../clock/clock.js';
 import { Db } from '../db/db.js';
+import { MaintenanceModule } from '../maintenance/maintenance.module.js';
 import { MetricsModule } from '../metrics/metrics.module.js';
 import { EventHandlers } from './event-handlers.js';
 import { JobMetrics } from './job-metrics.js';
@@ -61,7 +62,7 @@ export class JobsModule {
     return {
       module: JobsModule,
       global: true,
-      imports: [SweepModule, MetricsModule],
+      imports: [SweepModule, MetricsModule, MaintenanceModule],
       providers: [
         { provide: JOBS_CONFIG, useValue: config },
         { provide: Jobs, inject: [Db], useFactory: (db: Db) => new Jobs(db, config) },
