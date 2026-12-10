@@ -3,6 +3,7 @@ import { ClockModule } from './platform/clock/index.js';
 import { DbModule } from './platform/db/index.js';
 import { JobsModule } from './platform/jobs/index.js';
 import { OutboxModule } from './platform/outbox/index.js';
+import { SweepModule } from './platform/sweep/index.js';
 
 export interface WorkerModuleConfig {
   /** worker_rw connection string (architecture §10.6). */
@@ -25,6 +26,7 @@ export class WorkerModule {
         ClockModule,
         DbModule.forRoot({ url: config.databaseUrl, poolMax: config.dbPoolMax }),
         OutboxModule,
+        SweepModule,
         JobsModule.forRoot({ url: config.databaseUrl, poolMax: config.pgBossPoolMax }),
       ],
     };

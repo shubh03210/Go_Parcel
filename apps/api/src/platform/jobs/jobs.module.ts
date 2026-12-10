@@ -12,6 +12,8 @@ import { Db } from '../db/db.js';
 import { EventHandlers } from './event-handlers.js';
 import { Jobs, type JobsConfig } from './jobs.js';
 import { OutboxRelay } from './relay.js';
+import { Sweepers } from './sweepers.js';
+import { SweepModule } from '../sweep/sweep.module.js';
 
 export interface JobsModuleConfig extends JobsConfig {
   /** Relay poll interval while idle. Default 1 s (platform spec §5.2). */
@@ -29,6 +31,7 @@ class JobsRuntime implements OnApplicationBootstrap, OnApplicationShutdown {
     private readonly jobs: Jobs,
     private readonly handlers: EventHandlers,
     private readonly relay: OutboxRelay,
+    private readonly sweepers: Sweepers,
     @Inject(JOBS_CONFIG) private readonly config: JobsModuleConfig,
   ) {}
 
@@ -36,6 +39,7 @@ class JobsRuntime implements OnApplicationBootstrap, OnApplicationShutdown {
     await this.jobs.start();
     await this.handlers.ensureQueues();
     await this.handlers.start();
+    await this.sweepers.start();
     if (this.config.startRelay !== false) this.relay.start();
   }
 
@@ -52,6 +56,7 @@ export class JobsModule {
     return {
       module: JobsModule,
       global: true,
+      imports: [SweepModule],
       providers: [
         { provide: JOBS_CONFIG, useValue: config },
         { provide: Jobs, inject: [Db], useFactory: (db: Db) => new Jobs(db, config) },
@@ -67,9 +72,10 @@ export class JobsModule {
           useFactory: (db: Db, clock: Clock, jobs: Jobs, moduleRef: ModuleRef) =>
             new EventHandlers(db, clock, jobs, moduleRef),
         },
+        Sweepers,
         JobsRuntime,
       ],
-      exports: [Jobs, OutboxRelay, EventHandlers],
+      exports: [Jobs, OutboxRelay, EventHandlers, Sweepers],
     };
   }
 }
