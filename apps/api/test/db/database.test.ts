@@ -244,7 +244,7 @@ describe('database foundation (P1-05)', () => {
           `INSERT INTO app.plt_switch (id, key, scope_id, state, changed_at) VALUES ($1, $2, $3, 'ON', $4)`,
           [randomUUID(), key, scope, new Date()],
         );
-      expect(await sqlState(insert('SWITCH-PAYOUTS', null))).toBe('ok');
+      // SWITCH-PAYOUTS is seeded (P1-12), so a second row with a NULL scope is a duplicate.
       expect(await sqlState(insert('SWITCH-PAYOUTS', null))).toBe('23505');
       expect(await sqlState(insert('SWITCH-CITY-PAIR', null))).toBe('23514');
       expect(await sqlState(insert('SWITCH-CITY-PAIR', randomUUID()))).toBe('ok');
