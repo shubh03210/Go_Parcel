@@ -115,14 +115,16 @@ describe('logging (P1-16)', () => {
       new Logger('Http').log({ msg: 'request', route: '/t', status: 200 });
       new Logger('Startup').error('refused', 'Error: refused\n    at x', 'Startup');
       nest.error(new Error('as error'), 'Boot');
+      new Logger('Check').error({ msg: 'orphans found', check: 'x.y', count: 2 });
     } finally {
       Logger.overrideLogger(false);
     }
-    const [a, b, c, d] = out.lines();
+    const [a, b, c, d, e] = out.lines();
     expect(a).toMatchObject({ level: 'info', context: 'Config', msg: 'pool 8' });
     expect(b).toMatchObject({ context: 'Http', msg: 'request', route: '/t', status: 200 });
     expect(c).toMatchObject({ level: 'error', context: 'Startup', msg: 'refused' });
     expect(d).toMatchObject({ level: 'error', context: 'Boot', msg: 'as error' });
+    expect(e).toMatchObject({ level: 'error', context: 'Check', msg: 'orphans found', count: 2 });
   });
 });
 

@@ -8,6 +8,7 @@ import { type CryptoKeys, CryptoModule } from './platform/crypto/index.js';
 import { DbModule } from './platform/db/index.js';
 import { type FilesModuleConfig, FilesModule } from './platform/files/index.js';
 import { LoggingModule } from './platform/logging/index.js';
+import { MaintenanceModule } from './platform/maintenance/index.js';
 import { MetricsModule } from './platform/metrics/index.js';
 import { JobsModule } from './platform/jobs/index.js';
 import { OutboxModule } from './platform/outbox/index.js';
@@ -56,6 +57,7 @@ export class WorkerModule {
         FilesModule.forRoot(config.files),
         StageModule.forRoot({ stage: config.appStage, env: config.env }),
         SweepModule,
+        MaintenanceModule,
         JobsModule.forRoot({ url: config.databaseUrl, poolMax: config.pgBossPoolMax }),
       ],
     };
