@@ -13,9 +13,12 @@ import { Test } from '@nestjs/testing';
 import type pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Clock, ClockModule, TestClock } from '../../src/platform/clock/index.js';
+import { AuditModule } from '../../src/platform/audit/index.js';
 import { ConfigModule } from '../../src/platform/config/index.js';
+import { SwitchesModule } from '../../src/platform/switches/index.js';
 import { Db, DbModule, defineSql } from '../../src/platform/db/index.js';
 import { JobsModule } from '../../src/platform/jobs/index.js';
+import { OutboxModule } from '../../src/platform/outbox/index.js';
 import {
   DEFAULT_LEASE_MS,
   Sweep,
@@ -229,6 +232,9 @@ describe('kernel sweep (P1-10)', () => {
         ClockModule,
         DbModule.forRoot({ url: database.urls.worker, poolMax: 4 }),
         ConfigModule.forRoot({ stage: 'alpha' }),
+        AuditModule,
+        SwitchesModule.forRoot(),
+        OutboxModule,
         SweepModule,
         JobsModule.forRoot({ url: database.urls.worker, poolMax: 4, startRelay: false }),
       ],

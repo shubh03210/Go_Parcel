@@ -12,7 +12,9 @@ import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { ClockModule } from '../../src/platform/clock/index.js';
+import { AuditModule } from '../../src/platform/audit/index.js';
 import { ConfigModule } from '../../src/platform/config/index.js';
+import { SwitchesModule } from '../../src/platform/switches/index.js';
 import { Db, DbModule, NoTransactionError, defineSql } from '../../src/platform/db/index.js';
 import {
   EventHandlers,
@@ -119,6 +121,8 @@ describe('kernel outbox and jobs (P1-09)', () => {
         ClockModule,
         DbModule.forRoot({ url: database.urls.worker, poolMax: 6 }),
         ConfigModule.forRoot({ stage: 'alpha' }),
+        AuditModule,
+        SwitchesModule.forRoot(),
         OutboxModule,
         JobsModule.forRoot({
           url: database.urls.worker,
