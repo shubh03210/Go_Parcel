@@ -24,3 +24,6 @@ Thumbs.db
 
 # Written by `next dev` on every run (generic Next.js agent notes, nothing project-specific)
 apps/web/AGENTS.md
+
+# Prisma client, generated from apps/api/prisma/schema.prisma
+apps/api/src/platform/db/generated/

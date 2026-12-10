@@ -2,7 +2,9 @@
   "extends": "@goparcel/config-ts/node.json",
   "compilerOptions": {
     "rootDir": ".",
-    "noEmit": true
+    "noEmit": true,
+    // Tests import the .mts scripts by their real file name (Node runs them without a build step).
+    "allowImportingTsExtensions": true
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "scripts", "prisma.config.ts"]
 }

@@ -1,15 +1,16 @@
 {
   "name": "goparcel",
   "private": true,
-  "description": "GoParcel monorepo (architecture §5). Build only from docs/approved.",
+  "description": "GoParcel monorepo (architecture \u00a75). Build only from docs/approved.",
   "packageManager": "pnpm@12.26.0",
   "engines": {
     "node": ">=26.13.1 <27"
   },
   "scripts": {
     "build": "turbo run build",
-    "dev": "pnpm stack:up && turbo run dev",
+    "dev": "pnpm stack:up && pnpm db:setup && turbo run dev",
     "stack:up": "docker compose up -d --wait db && docker compose up -d --wait --force-recreate --no-deps fake-providers",
+    "db:setup": "pnpm --filter @goparcel/api db:setup",
     "stack:down": "docker compose down",
     "stack:reset": "docker compose down --volumes",
     "stack:logs": "docker compose logs -f",

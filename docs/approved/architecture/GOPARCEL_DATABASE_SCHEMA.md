@@ -3,8 +3,8 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Database Schema (data organisation, authentication data flow, tables, columns, relationships) |
-| Version | **1.1 — APPROVED** by the product owner on 1 December 2026 (v1.0 archived unchanged at `docs/archive/architecture/GOPARCEL_DATABASE_SCHEMA_v1.0.md`) |
-| Date | 1 December 2026 |
+| Version | **1.2 — APPROVED** by the product owner on 10 December 2026, with the platform module specification v1.0 (its open points OP-2 … OP-4). v1.1 archived unchanged at `docs/archive/architecture/GOPARCEL_DATABASE_SCHEMA_v1.1.md` |
+| Date | 10 December 2026 |
 | Product owner | Shubham |
 | Builds on | `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.2 (§6 modules, §7 state machines and locks, §8 domain design, §10 security, §11 data architecture) · `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 (§9 entities, PRIV-003 retention) · `docs/approved/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 |
 | Database | Supabase Postgres 17 + PostGIS (verified 26 Nov 2026) |
@@ -634,7 +634,7 @@ Constraints: partial UNIQUE `(shipment_id) WHERE status IN ('ACCEPTED_AWAITING_P
 
 | Table | Type | Columns | Key constraints |
 |---|---|---|---|
-| `plt_outbox` | — | `id` uuid PK, `event_name`, `aggregate_type`, `aggregate_id`, `payload` jsonb (ids and facts, no PII), `created_at`, `relayed_at`, `attempts` | Index `(created_at) WHERE relayed_at IS NULL` (lag alert) |
+| `plt_outbox` | — | `id` uuid PK, `event_name`, `aggregate_type`, `aggregate_id`, `payload` jsonb (ids and facts, no PII), `created_at`, `relayed_at`, `attempts`, `request_id` NULL (the request that caused the event, carried to its jobs and logs; TRD §3.7) | Index `(created_at) WHERE relayed_at IS NULL` (lag alert) |
 | `plt_processed_event` | — | `event_id`, `handler`, `processed_at` | PK `(event_id, handler)` |
 | `plt_idempotency_record` | — | `actor_type`, `actor_id`, `key` uuid, `request_hash`, `status` CHECK `IN_PROGRESS, COMPLETED`, `response_status`, `response_body_enc` bytea (always encrypted — responses can carry codes or personal data), `created_at`, `expires_at` | PK `(actor_type, actor_id, key)`; 24 h expiry |
 | `plt_rate_limit_bucket` | — | `bucket_key` text PK (built only from HMACs and ids, e.g. `otp:phone:<hmac>`, `otp:ip:<hmac>`; never a raw phone number or IP), `tokens` real, `refilled_at` | One upsert per check |
@@ -745,7 +745,8 @@ Views expose ids and non-personal facts only.
 
 - **Migrations:** Prisma Migrate with committed SQL; every object Prisma cannot express (partial and exclusion indexes, CHECKs, triggers, GiST, grants, deferred constraint triggers, partitions, views) is listed in `prisma/raw-objects.yaml` and verified in CI (architecture §11.5).
 - **Extensions:** `postgis`, `btree_gist`, `pgcrypto` (available on the project; PostGIS and `btree_gist` installed by the first migration).
-- **Roles and grants:** `api_rw` and `worker_rw` get `SELECT/INSERT/UPDATE` on mutable tables and `SELECT/INSERT` only on append-only tables; `owner` runs migrations only (architecture §10.6).
+- **Roles and grants:** `api_rw` and `worker_rw` get `SELECT/INSERT/UPDATE` on mutable tables and `SELECT/INSERT` only on append-only tables; `owner` runs migrations only (architecture §10.6). The only `DELETE` grant is to `worker_rw` on the kernel tables that `platform.cleanup` purges (§11: `plt_idempotency_record`, `plt_sweep_lease`, `plt_outbox`, `plt_processed_event`, `plt_rate_limit_bucket`). Details and the CI check: platform module specification §2.2.
+- **Partition creation:** `worker_rw` cannot run DDL, so `platform.partitions` calls `app.plt_ensure_partitions(table, months)`, a `SECURITY DEFINER` function owned by `owner` that accepts only `plt_audit_log` and `trk_analytics_event`; only `worker_rw` may execute it.
 - **Row Level Security:** not used — the browser never reaches the database and the Data API is disabled (AD-06); access control is in the application.
 - **Partitioning:** `plt_audit_log` and `trk_analytics_event` monthly from the start; other tables are small at pilot scale (NFR-SCALE-01).
 - **Seeds:** cities, places, city-pair distances, distance bands, price table (once set), categories, templates, risk rules, config values, switches (all ON).
@@ -763,3 +764,4 @@ Views expose ids and non-personal facts only.
 | 1.1 Draft | 30 Nov 2026 | Cross-document audit fixes (audit-2, audit-5; fix spec S2, S4, S6, S7, S8), aligned with PRD v2.4 and Architecture v1.2: `idn_restriction` table, RESTRICTED status and `status_reason` rule, appeal subject, cancel deletion and limited session while PENDING_DELETION (S2, S8); sweeper leases moved to `plt_sweep_lease`, "sweep" now means only a due-time partial index (S7, M4); `RELIABILITY_REVIEW` review item with `user_id`, `TRAVELER_CLAIM_TOTAL` rule example (S4); contingent funding after a failed leg rewritten so "funded ≤ dues paid" always holds, reversal-journal rule codes, E23R on an IN_PAYOUT item, E25 outbound once per booking (S6, M1, M2); §1.2 status rule (L3); §1.3 placed before §1.3a; §0 note replaced (refinements aligned in Architecture v1.2). Round-2 re-audit (r2-audit-2, r2-audit-5; fix spec S12): E23R deferred while a netting leg is open; E15 funded by `COMPENSATION_NETTING` PENDING_WINDOW until the dispute is FINAL; E27 netting form held until its leg settles and reversed by E7; written-off dues of either role recovered as E27; release-instruction retry `FAILED → SUBMITTED` up to `CFG-REFUND-RETRIES`, then terminal FAILED, due index `status IN ('UNKNOWN','FAILED')` (L2); `sla_alerted_at` on `dsp_dispute` and `ops_review_item` with due indexes (L4); `rte_trip` due index includes WITHDRAWN (L5); messaging-incident actors in §9.2 (L6); lease claim SQL uses `:now` (L8); "architecture §14.5" reference |
 | 1.1 Draft (round 3) | 1 Dec 2026 | Round-3 final verification: §1.3a E23R / E25R deferral restated with all three conditions (incl. compensation netting not FINAL) and `reversal_decided_at`; E27 netting form through compensation netting; `idn_restriction` wording "lift restriction" vs "reinstate suspended account"; `ops_review_item.type` `VERIFY_DELAY` dropped (no source); `dsp_dispute.appeal_window_ends_at` and its due index (dispute finality) |
 | **1.1** | 1 Dec 2026 | **Approved by the product owner** (together with the other six cross-document audit-fix documents; final verification rounds 1–3 in `docs/archive/reviews/cross-document/`) |
+| **1.2** | 10 Dec 2026 | **Approved by the product owner** with the platform module specification v1.0 (P1-05): `plt_outbox.request_id` (OP-3); `DELETE` for `worker_rw` on the five purged kernel tables (OP-2); `app.plt_ensure_partitions` for partition creation (OP-4) |
