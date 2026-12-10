@@ -1,0 +1,10 @@
+{
+  "extends": "@goparcel/config-ts/library.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    // For the WHATWG URL global (present in Node and browsers alike).
+    "types": ["node"]
+  },
+  "include": ["src"]
+}

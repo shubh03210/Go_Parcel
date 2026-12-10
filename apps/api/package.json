@@ -6,12 +6,12 @@
   "type": "commonjs",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "dev": "tsc -p tsconfig.build.json && concurrently --kill-others --names tsc,http,worker --prefix-colors blue,green,magenta \"tsc -p tsconfig.build.json --watch --preserveWatchOutput\" \"node --watch dist/main.js\" \"node --watch dist/worker.js\"",
+    "dev": "tsc -p tsconfig.build.json && concurrently --kill-others --names tsc,http,worker --prefix-colors blue,green,magenta \"tsc -p tsconfig.build.json --watch --preserveWatchOutput\" \"node --watch --env-file-if-exists=../../.env dist/main.js\" \"node --watch --env-file-if-exists=../../.env dist/worker.js\"",
     "lint": "eslint . && goparcel-boundaries src",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "start": "node dist/main.js",
-    "start:worker": "node dist/worker.js",
+    "start": "node --env-file-if-exists=../../.env dist/main.js",
+    "start:worker": "node --env-file-if-exists=../../.env dist/worker.js",
     "clean": "rm -rf dist .turbo"
   },
   "dependencies": {
