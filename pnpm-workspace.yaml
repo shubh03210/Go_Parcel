@@ -19,6 +19,13 @@ allowBuilds:
 # JavaScript compiler API).
 minimumReleaseAgeExclude:
   - dependency-cruiser@18.9.1
+  - '@sentry/bundler-plugins@11.26.0'
+  - '@sentry/core@11.26.0'
+  - '@sentry/nestjs@11.26.0'
+  - '@sentry/node@11.26.0'
+  - '@sentry/opentelemetry@11.26.0'
+  - '@sentry/server-runtime-injection@11.26.0'
+  - '@sentry/server-utils@11.26.0'
 
 packageExtensions:
   dependency-cruiser:
