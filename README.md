@@ -73,3 +73,21 @@ GitHub settings the pipeline reads (Settings → Secrets and variables → Actio
 
 Dependency updates come from Renovate ([`renovate.json`](renovate.json)): one dependency per PR, no
 pre-releases, Prisma kept on major 7.
+
+## Staging on Render (interim, until the AWS migration)
+
+[`render.yaml`](render.yaml) defines `goparcel-api` and `goparcel-web` (free web services, Singapore, the same
+Docker images). They use the Supabase dev project (Mumbai) with `APP_ENV=dev` and `APP_STAGE=alpha`, and deploy
+only from CI after every check passes (architecture §14.2a). The worker runs on a developer machine against
+the same database:
+
+```bash
+pnpm --filter @goparcel/api build
+pnpm --filter @goparcel/api start:worker:dev   # reads ~/Go_Parcel/.env.supabase-dev (worker_rw)
+```
+
+`.env.supabase-dev` (git-ignored, mode 600) holds the dev project's role URLs and keys. Roles: `owner` only in
+the CI deploy step, `api_rw` on Render, `worker_rw` for the worker (architecture §10.6). New crypto keys for
+an environment come from `pnpm --filter @goparcel/api keys:generate`; every process sharing a database needs
+the same keys. Database connections use `sslmode=verify-full` against Supabase's root CA in
+[`apps/api/certs/`](apps/api/certs/), which the API image trusts through `NODE_EXTRA_CA_CERTS`.

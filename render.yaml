@@ -1,0 +1,89 @@
+# Interim hosting on Render (architecture §14.2a, AD-37; TRD TD-21; Plan P1-19) until the AWS migration
+# (P10-00a). Same Docker images as AWS will run. Region Singapore; database: the Supabase dev project (Mumbai)
+# through the session pooler. APP_STAGE=alpha always: no production environment exists on Render.
+#
+# Deploys are triggered only by CI (deploy hooks, after every check passes), never by a push. Values marked
+# `sync: false` are secrets entered once in the Render dashboard; `.env.example` lists what each one means.
+# The worker runs on a developer machine against the dev database (`pnpm --filter @goparcel/api
+# start:worker:dev`); the optional paid background worker is at the end, commented out.
+services:
+  - type: web
+    name: goparcel-api
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    autoDeployTrigger: 'off'
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: APP_ENV
+        value: dev
+      - key: APP_STAGE
+        value: alpha
+      - key: LOG_LEVEL
+        value: info
+      # api_rw only. The owner credential lives only in the CI deploy step (architecture §10.6).
+      - key: DATABASE_URL
+        sync: false
+      - key: CRYPTO_LOCAL_KEKS
+        sync: false
+      - key: BLIND_INDEX_KEYS
+        sync: false
+      - key: OTP_PEPPER
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+
+  - type: web
+    name: goparcel-web
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    autoDeployTrigger: 'off'
+    dockerfilePath: ./apps/web/Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    envVars:
+      - key: APP_ENV
+        value: dev
+      - key: APP_STAGE
+        value: alpha
+
+  # Optional (paid: background workers have no free plan). Uncomment when deployed jobs are wanted, and stop
+  # the local worker first so the dev database keeps within its connection budget (spike report §4b).
+  # - type: worker
+  #   name: goparcel-worker
+  #   runtime: docker
+  #   plan: starter
+  #   region: singapore
+  #   branch: main
+  #   autoDeployTrigger: 'off'
+  #   dockerfilePath: ./apps/api/Dockerfile
+  #   dockerContext: .
+  #   dockerCommand: node dist/worker.js
+  #   envVars:
+  #     - key: APP_ENV
+  #       value: dev
+  #     - key: APP_STAGE
+  #       value: alpha
+  #     - key: DATABASE_URL # worker_rw
+  #       sync: false
+  #     - key: CRYPTO_LOCAL_KEKS
+  #       sync: false
+  #     - key: BLIND_INDEX_KEYS
+  #       sync: false
+  #     - key: OTP_PEPPER
+  #       sync: false
+  #     - key: SUPABASE_URL
+  #       sync: false
+  #     - key: SUPABASE_SECRET_KEY
+  #       sync: false
+  #     - key: SENTRY_DSN
+  #       sync: false
