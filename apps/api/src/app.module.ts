@@ -1,5 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
+import { ClockModule } from './platform/clock/index.js';
 import { DbModule } from './platform/db/index.js';
+import { PlatformHttpModule } from './platform/http/index.js';
 
 export interface AppModuleConfig {
   /** api_rw connection string (architecture §10.6). */
@@ -17,7 +19,11 @@ export class AppModule {
   static forRoot(config: AppModuleConfig): DynamicModule {
     return {
       module: AppModule,
-      imports: [DbModule.forRoot({ url: config.databaseUrl, poolMax: config.dbPoolMax })],
+      imports: [
+        ClockModule,
+        PlatformHttpModule,
+        DbModule.forRoot({ url: config.databaseUrl, poolMax: config.dbPoolMax }),
+      ],
     };
   }
 }

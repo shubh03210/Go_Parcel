@@ -1,0 +1,62 @@
+// Error codes (architecture §9.1, §19 step 4; platform spec §3.4). The ONLY place error codes are defined.
+// Every error response is problem+json with one of these codes; the web app shows its own translated text
+// keyed by `code`, so `title` is a fixed English sentence for logs, support and API clients.
+//
+// Modules add their domain codes here, in the same pull request as the approved document that names them.
+
+export interface ErrorDefinition {
+  /** HTTP status of the response. */
+  readonly status: number;
+  /** Fixed English sentence; never contains request data. */
+  readonly title: string;
+}
+
+/** Codes raised by the platform kernel (platform spec §3.4; architecture §9.1). */
+export const KERNEL_ERRORS = {
+  VALIDATION_FAILED: { status: 400, title: 'The request is not valid' },
+  IDEMPOTENCY_KEY_REQUIRED: {
+    status: 400,
+    title: 'This request needs an Idempotency-Key header with a UUID',
+  },
+  UNAUTHENTICATED: { status: 401, title: 'Sign-in is required' },
+  FORBIDDEN: { status: 403, title: 'You are not allowed to do this' },
+  NOT_FOUND: { status: 404, title: 'Not found' },
+  IDEMPOTENCY_KEY_REUSED: {
+    status: 409,
+    title: 'This Idempotency-Key was already used for a different request',
+  },
+  SERVICE_PAUSED: { status: 409, title: 'This service is paused' },
+  APPROVAL_REQUIRED: { status: 202, title: 'A second approver must approve this action' },
+  RATE_LIMITED: { status: 429, title: 'Too many requests; try again later' },
+  INTERNAL_ERROR: { status: 500, title: 'Something went wrong' },
+  SERVICE_UNAVAILABLE: { status: 503, title: 'The service is temporarily unavailable' },
+} as const satisfies Record<string, ErrorDefinition>;
+
+export const ERROR_CODES = { ...KERNEL_ERRORS } as const satisfies Record<string, ErrorDefinition>;
+
+export type ErrorCode = keyof typeof ERROR_CODES;
+
+export function isErrorCode(value: string): value is ErrorCode {
+  return Object.hasOwn(ERROR_CODES, value);
+}
+
+/** The `type` member of a problem+json body (RFC 9457). */
+export const problemType = (code: ErrorCode): string => `urn:goparcel:problem:${code}`;
+
+/** One validation issue: where and which rule; never the input value (spike report §5). */
+export interface ProblemIssue {
+  readonly path: string;
+  readonly code: string;
+}
+
+/** Body of every error response (`Content-Type: application/problem+json`). */
+export interface ProblemDetails {
+  readonly type: string;
+  readonly title: string;
+  readonly status: number;
+  readonly code: ErrorCode;
+  readonly requestId: string | null;
+  readonly errors?: readonly ProblemIssue[];
+  /** Safe, non-personal extension members listed with the code (e.g. `restrictionReasons`). */
+  readonly [extension: string]: unknown;
+}

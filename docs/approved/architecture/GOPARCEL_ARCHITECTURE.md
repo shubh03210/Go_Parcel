@@ -3,12 +3,12 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.4 — APPROVED** by the product owner on 9 December 2026 (v1.3 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.3.md`) |
+| Version | **1.5 — APPROVED** by the product owner on 10 December 2026, with the platform module specification v1.0 (its open points OP-1 and OP-7). v1.4 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.4.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
-| Date | 9 December 2026 |
+| Date | 10 December 2026 |
 | Product owner | Shubham |
 | Inputs | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 (decisions PD-01..PD-58 in Appendix C); round-1 audit (AUD-001..049) and round-2 audit (AUD2-001..025) in `docs/archive/reviews/architecture-audits/`; App Flow reviews recorded in `docs/approved/ux/GOPARCEL_APP_FLOW.md` §14; cross-document audit of 30 Nov 2026 (audit-1 F1–F11, audit-2 M1–M4 and L1–L6, audit-3 F3, audit-5 item 10), the round-2 re-audit (r2-audit-1 to r2-audit-5) and its fix specification in `docs/archive/reviews/cross-document/` |
-| Previous versions | v0.1, v0.2, v1.0, v1.1, v1.2 archived unchanged in `docs/archive/architecture/` |
+| Previous versions | v0.1, v0.2, v1.0, v1.1, v1.2, v1.3, v1.4 archived unchanged in `docs/archive/architecture/` |
 | Development status | **No development is authorised by this document.** Development starts only when the product owner says "START DEVELOPMENT". The foundation spike (§14.1) is the first task after "START DEVELOPMENT". |
 
 This document says **how** GoParcel is built. The PRD says **what** is built.
@@ -288,6 +288,7 @@ Go_Parcel/
 │     ├─ app/r/[token]/           recipient page (app host)
 │     ├─ app/(admin)/             staff console (admin host only; middleware enforces)
 │     └─ features/
+│  └─ fake-providers/            local stand-in for payment, SMS, WhatsApp and KYC vendors (development and tests only; never deployed)
 ├─ packages/
 │  ├─ contracts/                  Zod schemas, enums, state names, error codes, event names, permission map, CFG and SWITCH keys
 │  ├─ api-client/                 generated client
@@ -1186,7 +1187,21 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
 
 - REST under `/api/v1`; OpenAPI generated from the Zod contracts and served in non-production only.
 - Commands are explicit actions (`POST /bookings/{id}/accept`), not generic PATCHes of state.
-- Errors: problem+json with a stable `code` from `packages/contracts`.
+- Errors: problem+json with a stable `code` from `packages/contracts`. Body: `type` (`urn:goparcel:problem:<CODE>`), `title`, `status`, `code`, `requestId`, and for validation errors `errors[]` with each field's path and rule only (never the submitted value). Domain modules add their own codes; the kernel codes are:
+
+  | Code | Status | When |
+  |---|---|---|
+  | `VALIDATION_FAILED` | 400 | request body, query or path fails its Zod contract; malformed JSON |
+  | `IDEMPOTENCY_KEY_REQUIRED` | 400 | a mutation without a valid `Idempotency-Key` (§7.4) |
+  | `UNAUTHENTICATED` | 401 | no valid actor |
+  | `FORBIDDEN` | 403 | role or ownership check fails |
+  | `NOT_FOUND` | 404 | unknown route, or an entity the actor may not see (existence is never revealed) |
+  | `IDEMPOTENCY_KEY_REUSED` | 409 | same key, different request (§7.4) |
+  | `SERVICE_PAUSED` | 409 | a kill switch is off (§7.7) |
+  | `APPROVAL_REQUIRED` | 202 | a two-person action waits for the second approver |
+  | `RATE_LIMITED` | 429 | rate limit hit; `Retry-After` is set |
+  | `INTERNAL_ERROR` | 500 | anything unexpected; no detail is returned |
+  | `SERVICE_UNAVAILABLE` | 503 | database unreachable or busy (lock or statement timeout), readiness failing |
 - Cursor pagination on lists.
 - No personal data in URLs. The recipient token is the only path secret; URLs carrying it are redacted in logs.
 - Every mutation requires `Idempotency-Key` (§7.4). `202 PENDING_SYNC` is returned for reports held under PD-27.
@@ -1767,3 +1782,4 @@ None of these change module boundaries, states or tables. Each changes a value, 
 ---
 
 **End of GoParcel Architecture and Technical Design v1.4 (Approved, 9 December 2026).**
+| **1.5** | 10 Dec 2026 | **Approved by the product owner** with the platform module specification v1.0 (its open points OP-1 and OP-7): kernel error codes and problem+json body in §9.1 (OP-1); `apps/fake-providers` in the §5 repository layout (OP-7) |

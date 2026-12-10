@@ -3,10 +3,10 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Technical Requirements Document (TRD) |
-| Version | **1.3 — APPROVED** by the product owner on 9 December 2026 (v1.2 archived unchanged at `docs/archive/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS_v1.2.md`) |
-| Date | 9 December 2026 |
+| Version | **1.4 — APPROVED** by the product owner on 10 December 2026, with the platform module specification v1.0 (its open points OP-1 and OP-7). v1.3 archived unchanged at `docs/archive/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS_v1.3.md` |
+| Date | 10 December 2026 |
 | Product owner | Shubham |
-| Builds on | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 and `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.4 |
+| Builds on | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 and `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.5 |
 | Status | Approved. In force from `docs/approved/technical-decisions/` (see `docs/README.md`). |
 
 ## 0. Scope and precedence
@@ -30,7 +30,7 @@ Every TRD [VERIFY] item was proven by the spike (`docs/approved/technical-decisi
 | Prisma + `@prisma/adapter-pg` | **7** (7.10.1) | npm `latest` pointed at an 8.0 release candidate during the spike: pin the major; Renovate must not follow pre-releases |
 | pg-boss | 12 (12.41.0) | ESM-only; loads through `require()` on Node 26 |
 | Zod / `nestjs-zod` | 4 (4.6.7) / 5 (5.6.0) | `nestjs-zod` peer range lists Nest 10–11: a warning only; works on Nest 12 |
-| TypeScript | 7 (7.0.2) | Decorator metadata emitted for the CommonJS build |
+| TypeScript | 7 (7.0.2) | Decorator metadata emitted for the CommonJS build. The lint toolchain (`packages/config-eslint`) uses its own TypeScript **6.0.3**, because typescript-eslint does not support TypeScript 7 yet; builds and type checks use 7 |
 | Vitest | 5 (5.1.2) | Decorators through its built-in oxc transform; no SWC plugin |
 | Next.js | 16 (16.5.1) | Turbopack builds natively on Linux and WSL2 (§9) |
 | Serwist (`serwist`, `@serwist/turbopack`) | 9 (9.6.0) | |
@@ -255,7 +255,7 @@ Every choice below was tested against these, in this order:
 | Branches | `main` protected; short-lived branches; squash merge. **While there is one engineer:** CI green + an automated Claude code review on the PR. **From the second engineer:** CI green + one human review. |
 | TypeScript | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`; no `any` without a lint-disable comment and a reason |
 | Infrastructure | AWS CDK (TypeScript) in `infra/`, written in the AWS migration (Plan P10-00a); interim Render services defined in `render.yaml` (TD-21); no console-clicked production resources |
-| Local development | Inside **WSL2** (§9). Docker Compose: the `supabase/postgres:17.12.0.006` image (Postgres 17.12, PostGIS 3.3.7; matches the Supabase project; re-pin when Supabase upgrades the project) and a fake-provider stub server; `pnpm dev` starts api, worker and web |
+| Local development | Inside **WSL2** (§9). Docker Compose: the `supabase/postgres:17.12.0.006` image (Postgres 17.12, PostGIS 3.3.7; matches the Supabase project; re-pin when Supabase upgrades the project) and a fake-provider stub server (`apps/fake-providers`); `pnpm dev` starts api, worker and web. The fake-provider container is recreated on every `pnpm stack:up` (Docker Desktop loses its WSL bind mount after a stop) |
 | Environment variables | Validated at startup with a Zod schema per app; the app refuses to start on a missing or invalid value; `.env.example` kept in sync (CI check) |
 
 ---
@@ -350,3 +350,4 @@ Development runs **inside WSL2** (Ubuntu LTS, repository on the Linux file syste
 | **1.2** | 8 Dec 2026 | **Approved by the product owner** (together with Architecture v1.3, TRD v1.2 and Implementation Plan v1.2: interim Render hosting) |
 | 1.3 Draft | 9 Dec 2026 | Foundation-spike outcomes (`docs/approved/technical-decisions/GOPARCEL_SPIKE_REPORT.md` v1.0): new §0.3 with the versions in use; every [VERIFY] resolved (§2 database, §3.1 module format, §3.3 pg-boss with `stately` queues for singleton keys, §3.4 `nestjs-zod` with the error-mapping rule, §4.4 Serwist, §6 and §7 image tag, TD-04, TD-11, TD-16); §9 and new TD-22: development inside WSL2 |
 | **1.3** | 9 Dec 2026 | **Approved by the product owner** (together with Spike Report v1.0, Architecture v1.4, TRD v1.3 and Implementation Plan v1.3: foundation-spike outcomes) |
+| **1.4** | 10 Dec 2026 | **Approved by the product owner** with the platform module specification v1.0 (its open points OP-1 and OP-7): TypeScript 6.0.3 for the lint toolchain (§0.3) and the fake-provider server and container note (§6) (OP-7) |

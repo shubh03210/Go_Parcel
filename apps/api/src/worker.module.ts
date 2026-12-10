@@ -1,4 +1,5 @@
 import { type DynamicModule, Module } from '@nestjs/common';
+import { ClockModule } from './platform/clock/index.js';
 import { DbModule } from './platform/db/index.js';
 
 export interface WorkerModuleConfig {
@@ -16,7 +17,10 @@ export class WorkerModule {
   static forRoot(config: WorkerModuleConfig): DynamicModule {
     return {
       module: WorkerModule,
-      imports: [DbModule.forRoot({ url: config.databaseUrl, poolMax: config.dbPoolMax })],
+      imports: [
+        ClockModule,
+        DbModule.forRoot({ url: config.databaseUrl, poolMax: config.dbPoolMax }),
+      ],
     };
   }
 }
