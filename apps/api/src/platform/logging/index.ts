@@ -15,5 +15,6 @@ export {
   scrubBreadcrumb,
   scrubEvent,
   sentryEnabled,
+  sentryInitOptions,
   type SentryOptions,
 } from './sentry.js';

@@ -145,6 +145,14 @@ const observability = {
     .string()
     .regex(/^[0-9a-f]{7,40}$/, 'must be a git commit SHA')
     .optional(),
+  /**
+   * Set by Render on every deploy (interim hosting, architecture §14.2a): the commit being run. The Sentry
+   * release when SENTRY_RELEASE is empty, so every error on Render names its deploy.
+   */
+  RENDER_GIT_COMMIT: z
+    .string()
+    .regex(/^[0-9a-f]{7,40}$/, 'must be a git commit SHA')
+    .optional(),
 };
 
 function checkStorage(

@@ -12,6 +12,7 @@ import {
   redact,
   REDACTED,
   scrubEvent,
+  sentryInitOptions,
   setPseudonymizer,
 } from '../../src/platform/logging/index.js';
 import { Metrics } from '../../src/platform/metrics/index.js';
@@ -156,6 +157,23 @@ describe('Sentry scrubbing (P1-16)', () => {
     }
     expect(event.request).toMatchObject({ headers: { 'x-request-id': 'r-1' } });
     expect(event.request).not.toHaveProperty('data');
+  });
+
+  it('names the service, never the host, and sets the release only when known (P1-19)', () => {
+    const dsn = 'https://k@o1.ingest.sentry.io/2';
+    const api = sentryInitOptions({ dsn, environment: 'dev', release: 'abc1234', service: 'api' });
+    expect(api.serverName).toBe('api');
+    expect(api.release).toBe('abc1234');
+    expect(api.environment).toBe('dev');
+    expect(api.tracesSampleRate).toBe(0);
+    const worker = sentryInitOptions({
+      dsn,
+      environment: 'dev',
+      release: undefined,
+      service: 'worker',
+    });
+    expect(worker.serverName).toBe('worker');
+    expect(worker).not.toHaveProperty('release');
   });
 });
 
