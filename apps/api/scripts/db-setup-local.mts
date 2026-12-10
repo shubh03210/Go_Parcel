@@ -4,6 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { bootstrapDatabase } from './db-bootstrap.mts';
+import { installPgBoss } from './pgboss-install.mts';
 
 const require = createRequire(import.meta.url);
 
@@ -22,7 +23,10 @@ async function main(): Promise<void> {
     env: { ...process.env, DIRECT_URL: OWNER_URL },
     stdio: 'inherit',
   });
-  process.stdout.write('[db-setup] local database ready (roles, extensions, migrations)\n');
+  await installPgBoss(OWNER_URL);
+  process.stdout.write(
+    '[db-setup] local database ready (roles, extensions, migrations, pg-boss)\n',
+  );
 }
 
 main().catch((error: unknown) => {

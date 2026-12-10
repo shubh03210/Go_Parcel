@@ -2,6 +2,7 @@ import { type DynamicModule, Module } from '@nestjs/common';
 import { ClockModule } from './platform/clock/index.js';
 import { DbModule } from './platform/db/index.js';
 import { PlatformHttpModule } from './platform/http/index.js';
+import { OutboxModule } from './platform/outbox/index.js';
 
 export interface AppModuleConfig {
   /** api_rw connection string (architecture §10.6). */
@@ -23,6 +24,7 @@ export class AppModule {
         ClockModule,
         PlatformHttpModule,
         DbModule.forRoot({ url: config.databaseUrl, poolMax: config.dbPoolMax }),
+        OutboxModule,
       ],
     };
   }

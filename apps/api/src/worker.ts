@@ -1,5 +1,5 @@
 // Worker entry point (architecture §5): outbox relay, sweepers, scheduled jobs, provider polling.
-// Runs without an HTTP server. pg-boss starts here only, from P1-09.
+// Runs without an HTTP server. pg-boss starts here only.
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -17,6 +17,7 @@ async function bootstrap(): Promise<void> {
     WorkerModule.forRoot({
       databaseUrl: env.WORKER_DATABASE_URL ?? env.DATABASE_URL,
       dbPoolMax: env.DB_POOL_MAX,
+      pgBossPoolMax: env.PGBOSS_POOL_MAX,
     }),
   );
   app.enableShutdownHooks();

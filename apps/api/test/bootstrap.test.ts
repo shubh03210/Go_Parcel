@@ -1,18 +1,30 @@
 // P1-01: both processes boot with Nest decorators and dependency injection (oxc in tests, tsc in builds).
+// P1-09: the worker starts pg-boss as worker_rw with migration disabled, supervision and cron on.
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
+import { Jobs } from '../src/platform/jobs/index.js';
 import { WorkerModule } from '../src/worker.module.js';
-
-// Nothing connects in these tests: the pool opens a connection only on the first query.
-const config = { databaseUrl: 'postgresql://nobody@127.0.0.1:1/none', dbPoolMax: 1 };
+import { startMigratedDatabase, type MigratedDatabase } from './support/database';
 
 describe('api bootstrap', () => {
+  let database: MigratedDatabase;
+
+  beforeAll(async () => {
+    database = await startMigratedDatabase();
+  }, 240_000);
+
+  afterAll(async () => {
+    await database.stop();
+  });
+
   it('the HTTP app starts and answers (no routes yet → 404)', async () => {
-    const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(config)] }).compile();
+    const mod = await Test.createTestingModule({
+      imports: [AppModule.forRoot({ databaseUrl: database.urls.api, dbPoolMax: 1 })],
+    }).compile();
     const app = mod.createNestApplication({ logger: false });
     await app.init();
     try {
@@ -24,13 +36,20 @@ describe('api bootstrap', () => {
     }
   });
 
-  it('the worker context starts without an HTTP server', async () => {
-    // A compiled TestingModule is itself an application context (no HTTP adapter).
+  it('the worker starts pg-boss as worker_rw and stops cleanly', async () => {
     const ctx = await Test.createTestingModule({
-      imports: [WorkerModule.forRoot(config)],
+      imports: [
+        WorkerModule.forRoot({ databaseUrl: database.urls.worker, dbPoolMax: 2, pgBossPoolMax: 2 }),
+      ],
     }).compile();
+    ctx.useLogger(false);
     await ctx.init();
-    expect(ctx.get(WorkerModule)).toBeInstanceOf(WorkerModule);
-    await ctx.close();
+    try {
+      const jobs = ctx.get(Jobs);
+      await jobs.ensureQueue({ name: 'platform.bootstrap-check' });
+      expect(await jobs.send('platform.bootstrap-check', { ok: true })).not.toBeNull();
+    } finally {
+      await ctx.close();
+    }
   });
 });

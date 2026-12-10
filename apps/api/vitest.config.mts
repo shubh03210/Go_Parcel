@@ -7,5 +7,7 @@ export default defineConfig({
   test: {
     include: ['test/**/*.test.ts', 'src/**/*.test.ts'],
     testTimeout: 30_000,
+    // Several test files start a Postgres container at once; under that load a setup hook can take minutes.
+    hookTimeout: 240_000,
   },
 });

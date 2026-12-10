@@ -1,0 +1,11 @@
+{
+  "//": "Type-checks the declarations shipped for boundaries.js (lint and typecheck only; nothing is emitted).",
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "module": "nodenext",
+    "moduleResolution": "nodenext"
+  },
+  "include": ["boundaries.d.ts"]
+}
