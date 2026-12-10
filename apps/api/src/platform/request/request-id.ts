@@ -21,6 +21,8 @@ export class RequestIdMiddleware implements NestMiddleware {
     const requestId = requestIdFrom(req.headers['x-request-id']);
     req.requestId = requestId;
     res.setHeader(REQUEST_ID_HEADER, requestId);
+    // Never reveal the framework (platform spec §9.4); Express adds this before any middleware runs.
+    res.removeHeader('X-Powered-By');
     RequestContext.run({ requestId }, next);
   }
 }

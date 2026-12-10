@@ -2,13 +2,19 @@ import { type MiddlewareConsumer, Module, type NestModule, RequestMethod } from 
 import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { ZodValidationPipe } from 'nestjs-zod';
 import { ProblemFilter } from '../errors/problem.filter.js';
+import { MetricsModule } from '../metrics/metrics.module.js';
 import { RequestIdMiddleware } from '../request/request-id.js';
+import { HealthController } from './health.controller.js';
+import { RequestLogMiddleware } from './request-log.js';
 
 /**
- * HTTP cross-cutting concerns of the API process (platform spec §3.3–§3.4): request id on every request,
- * Zod validation of every DTO, problem+json for every error.
+ * HTTP cross-cutting concerns of the API process (platform spec §3.3–§3.4, §9): request id on every request,
+ * one log line and latency metric per request, Zod validation of every DTO, problem+json for every error,
+ * and the health endpoints.
  */
 @Module({
+  imports: [MetricsModule],
+  controllers: [HealthController],
   providers: [
     { provide: APP_PIPE, useClass: ZodValidationPipe },
     { provide: APP_FILTER, useClass: ProblemFilter },
@@ -16,6 +22,8 @@ import { RequestIdMiddleware } from '../request/request-id.js';
 })
 export class PlatformHttpModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(RequestIdMiddleware).forRoutes({ path: '{*path}', method: RequestMethod.ALL });
+    consumer
+      .apply(RequestIdMiddleware, RequestLogMiddleware)
+      .forRoutes({ path: '{*path}', method: RequestMethod.ALL });
   }
 }

@@ -8,6 +8,7 @@ import type { Clock } from '../clock/clock.js';
 import type { Db } from '../db/db.js';
 import { defineSql } from '../db/sql.js';
 import { type EventMeta, type EventSubscription, eventSubscriptions } from '../outbox/on-event.js';
+import { RequestContext } from '../request/request-context.js';
 import type { Jobs } from './jobs.js';
 import type { EventJobData } from './relay.js';
 
@@ -39,7 +40,9 @@ export class EventHandlers {
     for (const sub of eventSubscriptions()) {
       const fn = this.resolve(sub);
       await this.jobs.work<EventJobData>(sub.handler, async (job) => {
-        await this.handle(sub, fn, job.data);
+        // The request that raised the event: its id follows into logs, audit rows and further events.
+        const requestId = job.data.requestId ?? job.id;
+        await RequestContext.run({ requestId }, () => this.handle(sub, fn, job.data));
       });
     }
   }

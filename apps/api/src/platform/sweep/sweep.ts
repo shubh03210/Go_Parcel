@@ -11,6 +11,8 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { Clock } from '../clock/clock.js';
 import { Db } from '../db/db.js';
 import { defineSql } from '../db/sql.js';
+import { reportError } from '../logging/sentry.js';
+import { Metrics } from '../metrics/metrics.js';
 
 export const DEFAULT_LEASE_MS = 2 * 60 * 1000;
 export const DEFAULT_SWEEP_LIMIT = 100;
@@ -60,6 +62,7 @@ export class Sweep {
     private readonly db: Db,
     private readonly clock: Clock,
     @Optional() @Inject(SWEEP_WORKER_ID) workerId?: string,
+    @Optional() @Inject(Metrics) private readonly metrics?: Metrics,
   ) {
     this.workerId = workerId ?? `${hostname()}:${String(process.pid)}`;
   }
@@ -71,6 +74,8 @@ export class Sweep {
     if (this.db.inTransaction())
       throw new Error(`sweep ${spec.name} must run outside a transaction`);
     const ids = await spec.listDue(this.clock.now(), spec.limit ?? DEFAULT_SWEEP_LIMIT);
+    // Due ids read this run (capped at the limit): a backlog that stays at the limit means the sweeper lags.
+    this.metrics?.emit('sweep.backlog', ids.length, 'Count', { sweeper: spec.name });
     let claimed = 0;
     let worked = 0;
     let failed = 0;
@@ -82,6 +87,7 @@ export class Sweep {
         worked += 1;
       } catch (error) {
         failed += 1;
+        reportError(error, { sweeper: spec.name });
         this.logger.error(
           `${spec.name} ${id} failed: ${error instanceof Error ? error.message : String(error)}`,
         );

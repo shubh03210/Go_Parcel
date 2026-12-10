@@ -1,5 +1,6 @@
 import type { ServerResponse } from 'node:http';
 import { type ArgumentsHost, Catch, type ExceptionFilter, Logger } from '@nestjs/common';
+import { reportError } from '../logging/sentry.js';
 import type { RequestWithId } from '../request/request-id.js';
 import { toProblem } from './problem.js';
 import { StoredResponse } from './stored-response.js';
@@ -8,7 +9,7 @@ export const IDEMPOTENT_REPLAYED_HEADER = 'Idempotent-Replayed';
 
 /**
  * Global filter of the HTTP process: every error leaves as problem+json with the request id. 5xx causes are
- * logged (Sentry from P1-16); request bodies are never logged. Stored idempotent responses are written as
+ * logged and reported to Sentry; request bodies are never logged. Stored idempotent responses are written as
  * they were stored.
  */
 @Catch()
@@ -39,6 +40,7 @@ export class ProblemFilter implements ExceptionFilter {
     if (problem.status >= 500) {
       const cause = exception instanceof Error ? (exception.stack ?? exception.name) : 'non-error';
       this.logger.error(`${problem.code} request ${String(problem.requestId)}: ${cause}`);
+      reportError(exception, { code: problem.code });
     }
     res.statusCode = problem.status;
     res.setHeader('Content-Type', 'application/problem+json');

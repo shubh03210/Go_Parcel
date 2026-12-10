@@ -9,6 +9,8 @@ import { type CryptoKeys, CryptoModule } from './platform/crypto/index.js';
 import { DbModule } from './platform/db/index.js';
 import { type FilesModuleConfig, FilesModule } from './platform/files/index.js';
 import { PlatformHttpModule } from './platform/http/index.js';
+import { LoggingModule } from './platform/logging/index.js';
+import { MetricsModule } from './platform/metrics/index.js';
 import { IdempotencyModule } from './platform/idempotency/index.js';
 import { OutboxModule } from './platform/outbox/index.js';
 import { RateLimitModule } from './platform/rate-limit/index.js';
@@ -42,10 +44,12 @@ export class AppModule {
       module: AppModule,
       imports: [
         ClockModule,
+        MetricsModule,
         PlatformHttpModule,
         DbModule.forRoot({ url: config.databaseUrl, poolMax: config.dbPoolMax }),
         OutboxModule,
         CryptoModule.forRoot(config.cryptoKeys),
+        LoggingModule,
         ConfigModule.forRoot({ stage: config.appStage }),
         AuditModule,
         ApprovalsModule.forRoot(),

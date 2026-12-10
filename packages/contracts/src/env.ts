@@ -120,6 +120,33 @@ const storage = {
   STORAGE_BUCKET_REPLICA: BUCKET.default('evidence-replica'),
 };
 
+/**
+ * Observability (platform spec §9). Sentry is off when SENTRY_DSN is empty; the release is the git SHA the
+ * deploy sets. Log level: JSON lines on stdout (pino).
+ */
+export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace'] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+
+const observability = {
+  LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
+  /** Sentry project DSN; empty = error reporting off (local, ci). */
+  SENTRY_DSN: z
+    .string()
+    .refine((value) => {
+      try {
+        return new URL(value).protocol === 'https:';
+      } catch {
+        return false;
+      }
+    }, 'must be an https:// DSN')
+    .optional(),
+  /** Git SHA of the running build, set by the deploy (Sentry `release`). */
+  SENTRY_RELEASE: z
+    .string()
+    .regex(/^[0-9a-f]{7,40}$/, 'must be a git commit SHA')
+    .optional(),
+};
+
 function checkStorage(
   env: StageFields & {
     SUPABASE_URL?: string | undefined;
@@ -197,7 +224,14 @@ export const webEnvSchema = z.object({ ...stage }).superRefine(checkStage);
 
 /** HTTP process (apps/api/src/main.ts). */
 export const apiEnvSchema = z
-  .object({ ...stage, PORT: port.default(3000), ...database(8), ...crypto, ...storage })
+  .object({
+    ...stage,
+    PORT: port.default(3000),
+    ...database(8),
+    ...crypto,
+    ...storage,
+    ...observability,
+  })
   .superRefine((env, ctx) => {
     checkStage(env, ctx);
     checkDatabaseUrls(env, ctx);
@@ -226,6 +260,7 @@ export const workerEnvSchema = z
     PGBOSS_POOL_MAX: poolSize.default(5),
     ...crypto,
     ...storage,
+    ...observability,
   })
   .superRefine((env, ctx) => {
     checkStage(env, ctx);

@@ -9,7 +9,9 @@ import {
 import { ModuleRef } from '@nestjs/core';
 import { Clock } from '../clock/clock.js';
 import { Db } from '../db/db.js';
+import { MetricsModule } from '../metrics/metrics.module.js';
 import { EventHandlers } from './event-handlers.js';
+import { JobMetrics } from './job-metrics.js';
 import { Jobs, type JobsConfig } from './jobs.js';
 import { PlatformJobs } from './platform-jobs.js';
 import { OutboxRelay } from './relay.js';
@@ -59,7 +61,7 @@ export class JobsModule {
     return {
       module: JobsModule,
       global: true,
-      imports: [SweepModule],
+      imports: [SweepModule, MetricsModule],
       providers: [
         { provide: JOBS_CONFIG, useValue: config },
         { provide: Jobs, inject: [Db], useFactory: (db: Db) => new Jobs(db, config) },
@@ -77,9 +79,10 @@ export class JobsModule {
         },
         Sweepers,
         PlatformJobs,
+        JobMetrics,
         JobsRuntime,
       ],
-      exports: [Jobs, OutboxRelay, EventHandlers, Sweepers],
+      exports: [Jobs, OutboxRelay, EventHandlers, Sweepers, JobMetrics],
     };
   }
 }

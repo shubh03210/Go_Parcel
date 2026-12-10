@@ -119,7 +119,7 @@ describe('kernel http (P1-07)', () => {
     });
   });
 
-  it('rejects invalid input with VALIDATION_FAILED, listing paths and rules but never the input', async () => {
+  it('T-ERR-01: rejects invalid input with VALIDATION_FAILED, listing paths and rules but never the input', async () => {
     const res = await request(server)
       .post('/t/things')
       .send({ name: 'Sx-SECRET-VALUE', seats: -3, extra: 'Sx-OTHER' })

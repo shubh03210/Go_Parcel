@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.1 — APPROVED** by the product owner on 10 December 2026 with the P1-15 pull request: four implementation details found while building P1-08, P1-14 and P1-15 (§13). v1.0 (approved 10 December 2026, all seven open points of §12 accepted) archived unchanged at `docs/archive/modules/platform_v1.0.md` |
+| Version | **1.2 — APPROVED** by the product owner on 10 December 2026 with the P1-16 pull request: observability details found while building P1-16 (§9, §13). v1.1 (approved with the P1-15 pull request) and v1.0 archived unchanged in `docs/archive/modules/` |
 | Status | Approved for building P1-05 … P1-17. OP-1 … OP-4 and OP-7 are applied to the approved documents in the pull requests of the tasks that need them (§12) |
 | Date | 10 Dec 2026 |
 | Covers | Implementation Plan v1.3 tasks **P1-05 … P1-17** (the kernel part of P1) |
@@ -385,17 +385,18 @@ New environment variables: `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (server only; o
 
 ### 9.1 Logs
 
-- `pino` via `nestjs-pino`, JSON to stdout. Every line has `requestId`, `actorType`, and a **pseudonymous** actor id (`crypto.blindIndex(PSEUDONYM, id)`), never the raw id with a name or phone.
-- Redaction list (arch §10.3) in `platform/logging/redact.ts`: `req.headers.authorization`, `req.headers.cookie`, `res.headers["set-cookie"]`, `*.phone*`, `*.pnr`, `*.seat`, `*.coach`, `*.token`, `*.code`, `*.otp`, `*.document*`, `*.pan`, `*.recipientName`, `*.email`; and URL paths matching `/recipient/<token>` rewritten to `/recipient/[redacted]`.
+- `pino`, JSON to stdout, behind a small Nest `LoggerService` adapter in `platform/logging` (not `nestjs-pino`: its per-request child logger would duplicate the request context the kernel already carries). Level from `LOG_LEVEL` (default `info`). Every line written inside a request or job has `requestId`, `actorType`, and a **pseudonymous** actor id (`actor`: the first 16 hex characters of `crypto.blindIndex(PSEUDONYM, id)`), never the raw id with a name or phone. Event-handler jobs run under the request id of the request that raised the event, so logs, audit rows and further events keep it.
+- One line per HTTP request from kernel middleware: method, route **pattern** (`unmatched` for unknown routes), status and duration; never the body, query string or headers.
+- Redaction list (arch §10.3) in `platform/logging/redact.ts`: `req.headers.authorization`, `req.headers.cookie`, `res.headers["set-cookie"]`, `*.phone*`, `*.pnr`, `*.seat`, `*.coach`, `*.token`, `*.code`, `*.otp`, `*.document*`, `*.pan`, `*.recipientName`, `*.email`, and also any field ending in `token`, `secret` or `password`; matched by field name at any depth; and URL paths matching `/recipient/<token>` rewritten to `/recipient/[redacted]`.
 - **T-LOG-01** logs an object containing every listed field and a recipient URL, captures the output and asserts none of the values appear.
 
 ### 9.2 Sentry
 
-- `@sentry/nestjs` in API and worker; `sendDefaultPii: false`, request bodies never sent, the same redaction applied in `beforeSend`; `release` = git SHA (NFR-OBS-02); environment = `APP_ENV`. Disabled when `SENTRY_DSN` is empty (local, ci).
+- `@sentry/nestjs` in API and worker; every `dataCollection` category off (Sentry 11 replaced `sendDefaultPii` with per-category settings: user, cookies, headers, bodies, query strings, local variables), request bodies never sent, the same redaction applied in `beforeSend`; `release` = git SHA (NFR-OBS-02); environment = `APP_ENV`. `release` comes from `SENTRY_RELEASE`, set by the deploy. Disabled when `SENTRY_DSN` is empty (local, ci). Reported: 5xx responses, failed jobs, failed sweep items, startup refusals and the interim alerts of §9.3.
 
-### 9.3 Metrics (EMF through pino)
+### 9.3 Metrics (EMF on stdout)
 
-Kernel metrics, namespace `GoParcel`: `http.latency_ms` and `http.errors` (dimensions route, status class); `outbox.lag_seconds` (age of the oldest unrelayed row, every 30 s); `jobs.queue_age_seconds`, `jobs.queue_depth`, `jobs.dead_letters` (per queue, every 60 s); `sweep.backlog` (per sweeper); `db.pool_in_use`; `switch.state` (per key). Alarms from arch §14.5 are defined in CDK at P10-00a; in the interim the same thresholds are Sentry alerts (TD-21), starting with **outbox lag > 2 min**, **queue age > 5 min** and **any dead letter**.
+Kernel metrics, namespace `GoParcel`, one EMF JSON line per value on stdout (separate from the pino lines): `http.latency_ms` and `http.errors` (dimensions route pattern, status class; `http.errors` counts responses ≥ 400); `outbox.lag_seconds` (age of the oldest unrelayed row, every 30 s); `jobs.queue_age_seconds`, `jobs.queue_depth`, `jobs.dead_letters` (per queue, every 60 s); `sweep.backlog` (per sweeper); `db.pool_in_use` (per process, every 60 s; the kernel `db` owns its `pg` pool for this); `switch.state` (per global switch, every 60 s, 1 = ON). Alarms from arch §14.5 are defined in CDK at P10-00a; in the interim the same thresholds are Sentry alerts (TD-21), starting with **outbox lag > 2 min**, **queue age > 5 min** and **any dead letter**, each repeated at most every 15 min per worker.
 
 ### 9.4 Endpoints
 
@@ -405,7 +406,7 @@ Kernel metrics, namespace `GoParcel`: `http.latency_ms` and `http.errors` (dimen
 | `GET /readyz` | none | none at app level | `200 {"status":"ready"}` when the database answers `SELECT 1` within 2 s **and** the config and switch caches are loaded | `503 SERVICE_UNAVAILABLE` (problem+json, no detail) |
 | `GET /api/v1/meta` | none | WAF | `200 {"stage":"alpha"}` | — |
 
-Health paths are outside `/api/v1` (arch §9.2), are excluded from request logging at `info` level, and never reveal versions or dependency names. The worker has no HTTP port; its liveness is the queue-age and dead-letter metrics.
+Health paths are outside `/api/v1` (arch §9.2), are excluded from request logging and HTTP metrics, answer with `Cache-Control: no-store`, and never reveal versions or dependency names (the `X-Powered-By` header is removed on every response). A readiness probe that times out destroys its connection, so a stalled database cannot fill the pool; one probe runs at a time. The worker has no HTTP port; its liveness is the queue-age and dead-letter metrics.
 
 ---
 
@@ -481,4 +482,5 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 |---|---|---|
 | 0.1 | 10 Dec 2026 | First draft for product-owner review |
 | 1.0 | 10 Dec 2026 | **Approved by the product owner**; OP-1 … OP-7 accepted as recommended |
-| **1.1** | 10 Dec 2026 | **Approved with the P1-15 pull request.** Details found while building: after-rollback hooks re-lock the rows they write (§4.2, P1-08); `@Staff(command)` and refusal of undecorated routes (§7.4, P1-14); `app.plt_default_partition_rows` for the DEFAULT-partition alert (§5.7, P1-14); `platform.file.verified`, the `verifyUpload` result and `storage:setup` (§5.6, §8, P1-15) |
+| 1.1 | 10 Dec 2026 | **Approved with the P1-15 pull request.** Details found while building: after-rollback hooks re-lock the rows they write (§4.2, P1-08); `@Staff(command)` and refusal of undecorated routes (§7.4, P1-14); `app.plt_default_partition_rows` for the DEFAULT-partition alert (§5.7, P1-14); `platform.file.verified`, the `verifyUpload` result and `storage:setup` (§5.6, §8, P1-15) |
+| **1.2** | 10 Dec 2026 | **Approved with the P1-16 pull request.** Observability details found while building P1-16 (§9): pino behind a kernel Nest logger adapter instead of `nestjs-pino`; Sentry 11 `dataCollection` instead of `sendDefaultPii`; `LOG_LEVEL`, `SENTRY_RELEASE`; redaction also of `…token` / `…secret` / `…password` fields; request log line and metric dimensions; jobs run under their event's request id; `X-Powered-By` removed; readiness probe limits |

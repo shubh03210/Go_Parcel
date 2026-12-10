@@ -7,6 +7,7 @@
 import { Logger } from '@nestjs/common';
 import { type Db as PgBossDb, type Job, type JobResult, PgBoss, type QueuePolicy } from 'pg-boss';
 import type { Db } from '../db/db.js';
+import { reportError } from '../logging/sentry.js';
 
 export const JOBS_TIME_ZONE = 'Asia/Kolkata';
 
@@ -75,6 +76,11 @@ export class Jobs {
     await this.boss.stop({ graceful: true, timeout: 10_000 });
   }
 
+  /** Queues this process created or checked (not their dead-letter queues); for metrics. */
+  knownQueues(): readonly string[] {
+    return [...this.queues];
+  }
+
   /** Creates the queue and its dead-letter queue if they do not exist yet. */
   async ensureQueue(spec: QueueSpec): Promise<void> {
     if (this.queues.has(spec.name)) return;
@@ -127,6 +133,7 @@ export class Jobs {
             results.push({ id: job.id, status: 'completed' });
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
+            reportError(error, { queue });
             this.logger.warn(`job ${job.id} on ${queue} failed: ${message}`);
             results.push({ id: job.id, status: 'failed', output: { message } });
           }
