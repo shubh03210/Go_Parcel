@@ -1,4 +1,11 @@
-import { Module } from '@nestjs/common';
+import { type DynamicModule, Module } from '@nestjs/common';
+import { DbModule } from './platform/db/index.js';
+
+export interface AppModuleConfig {
+  /** api_rw connection string (architecture §10.6). */
+  readonly databaseUrl: string;
+  readonly dbPoolMax: number;
+}
 
 /**
  * Root module of the HTTP process. Kernel providers (src/platform, architecture §6.4) and the nine
@@ -6,4 +13,11 @@ import { Module } from '@nestjs/common';
  * (architecture §7.5, TRD §3.3); a lint rule enforces that from P1-02.
  */
 @Module({})
-export class AppModule {}
+export class AppModule {
+  static forRoot(config: AppModuleConfig): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [DbModule.forRoot({ url: config.databaseUrl, poolMax: config.dbPoolMax })],
+    };
+  }
+}

@@ -66,11 +66,15 @@ function checkStage(env: StageFields, ctx: z.core.$RefinementCtx): void {
 }
 
 function checkDatabaseUrls(
-  env: StageFields & { DATABASE_URL: string; DIRECT_URL?: string | undefined },
+  env: StageFields & {
+    DATABASE_URL: string;
+    DIRECT_URL?: string | undefined;
+    WORKER_DATABASE_URL?: string | undefined;
+  },
   ctx: z.core.$RefinementCtx,
 ): void {
   const local = LOCAL_DB_ENVS.includes(env.APP_ENV);
-  for (const key of ['DATABASE_URL', 'DIRECT_URL'] as const) {
+  for (const key of ['DATABASE_URL', 'DIRECT_URL', 'WORKER_DATABASE_URL'] as const) {
     const value = env[key];
     // Zod still runs object rules after a field failed; a malformed URL is already reported.
     if (value === undefined || !isPostgresUrl(value)) continue;
@@ -113,7 +117,16 @@ export const apiEnvSchema = z
 
 /** Worker process (apps/api/src/worker.ts). */
 export const workerEnvSchema = z
-  .object({ ...stage, ...database(5), PGBOSS_POOL_MAX: poolSize.default(5) })
+  .object({
+    ...stage,
+    ...database(5),
+    /**
+     * The worker's own role (worker_rw) when one .env serves both processes (local development). Deployed
+     * services each get their own DATABASE_URL and leave this unset.
+     */
+    WORKER_DATABASE_URL: postgresUrl.optional(),
+    PGBOSS_POOL_MAX: poolSize.default(5),
+  })
   .superRefine((env, ctx) => {
     checkStage(env, ctx);
     checkDatabaseUrls(env, ctx);

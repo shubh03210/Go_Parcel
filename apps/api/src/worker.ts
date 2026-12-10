@@ -13,7 +13,12 @@ async function bootstrap(): Promise<void> {
     `${env.APP_ENV}/${env.APP_STAGE}: db pool ${env.DB_POOL_MAX} + pg-boss ${env.PGBOSS_POOL_MAX}, role budget ${env.DB_ROLE_CONNECTION_BUDGET}`,
     'Config',
   );
-  const app = await NestFactory.createApplicationContext(WorkerModule);
+  const app = await NestFactory.createApplicationContext(
+    WorkerModule.forRoot({
+      databaseUrl: env.WORKER_DATABASE_URL ?? env.DATABASE_URL,
+      dbPoolMax: env.DB_POOL_MAX,
+    }),
+  );
   app.enableShutdownHooks();
   Logger.log('worker started', 'Worker');
   // Stay up until the platform stops the process; Nest closes the context on SIGTERM/SIGINT.
