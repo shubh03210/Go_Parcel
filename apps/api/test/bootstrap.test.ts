@@ -23,7 +23,9 @@ describe('api bootstrap', () => {
 
   it('the HTTP app starts and answers (no routes yet → 404)', async () => {
     const mod = await Test.createTestingModule({
-      imports: [AppModule.forRoot({ databaseUrl: database.urls.api, dbPoolMax: 1 })],
+      imports: [
+        AppModule.forRoot({ databaseUrl: database.urls.api, dbPoolMax: 1, appStage: 'alpha' }),
+      ],
     }).compile();
     const app = mod.createNestApplication({ logger: false });
     await app.init();
@@ -39,7 +41,12 @@ describe('api bootstrap', () => {
   it('the worker starts pg-boss as worker_rw and stops cleanly', async () => {
     const ctx = await Test.createTestingModule({
       imports: [
-        WorkerModule.forRoot({ databaseUrl: database.urls.worker, dbPoolMax: 2, pgBossPoolMax: 2 }),
+        WorkerModule.forRoot({
+          databaseUrl: database.urls.worker,
+          dbPoolMax: 2,
+          pgBossPoolMax: 2,
+          appStage: 'alpha',
+        }),
       ],
     }).compile();
     ctx.useLogger(false);

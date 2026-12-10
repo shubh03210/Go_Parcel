@@ -4,6 +4,7 @@
 //
 // Filled from P1-04 onward (env schema), P1-07 (errors), P1-11 (CFG keys), P1-12 (SWITCH keys).
 export * from './actors.js';
+export * from './config.js';
 export * from './env.js';
 export * from './errors.js';
 export * from './events.js';
