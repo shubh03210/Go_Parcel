@@ -137,8 +137,16 @@ export class Jobs {
   }
 
   /** Registers (or updates) a cron schedule in Asia/Kolkata; the queue must exist. */
-  async schedule(queue: string, cron: string, data: object = {}): Promise<void> {
-    await this.boss.schedule(queue, cron, data, { tz: JOBS_TIME_ZONE });
+  async schedule(
+    queue: string,
+    cron: string,
+    data: object = {},
+    options: { readonly singletonKey?: string } = {},
+  ): Promise<void> {
+    await this.boss.schedule(queue, cron, data, {
+      tz: JOBS_TIME_ZONE,
+      ...(options.singletonKey === undefined ? {} : { singletonKey: options.singletonKey }),
+    });
   }
 
   /** Jobs waiting in a queue, from pg-boss statistics (a cache refreshed about every 60 s; metrics). */
