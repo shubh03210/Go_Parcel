@@ -33,3 +33,9 @@ peerDependencyRules:
     eslint-plugin-import>eslint: '10'
     eslint-plugin-jsx-a11y>eslint: '10'
     eslint-plugin-react>eslint: '10'
+
+# Security fixes for transitive dependencies (`pnpm audit` in CI, TD-18). Remove an entry once the parent
+# package ships the fixed version itself.
+overrides:
+  # GHSA-7589-6fvf-x4pw (high, ReDoS); @prisma/config 7.10.1 pins effect 3.20.0. Same major.
+  'effect@<3.22.1': 3.22.6

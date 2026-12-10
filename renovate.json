@@ -1,0 +1,30 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Dependency updates (TRD TD-18): one dependency per PR (Renovate's grouping presets are off), no pre-releases, Prisma pinned to major 7.",
+  "extends": ["config:recommended", ":pinAllExceptPeerDependencies", ":semanticCommits"],
+  "ignorePresets": ["group:monorepos", "group:recommended"],
+  "timezone": "Asia/Kolkata",
+  "schedule": ["before 9am on monday"],
+  "prConcurrentLimit": 5,
+  "minimumReleaseAge": "3 days",
+  "ignoreUnstable": true,
+  "separateMajorMinor": true,
+  "rangeStrategy": "pin",
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "schedule": ["at any time"],
+    "minimumReleaseAge": null
+  },
+  "packageRules": [
+    {
+      "description": "Prisma stays on major 7 (TRD: the 8.0 line is not adopted until it is evaluated).",
+      "matchPackageNames": ["prisma", "@prisma/**"],
+      "allowedVersions": "<8"
+    },
+    {
+      "description": "Node is pinned in .node-version, .nvmrc, engines and the Dockerfiles; it moves in a planned PR.",
+      "matchDepNames": ["node"],
+      "enabled": false
+    }
+  ]
+}

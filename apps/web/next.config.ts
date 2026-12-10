@@ -11,6 +11,11 @@ if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // The Docker image runs the standalone server: apps/web/Dockerfile builds with NEXT_OUTPUT=standalone.
+  // Elsewhere (pnpm dev, CI smoke, bundle budget) `next start` serves the normal build. Tracing starts at
+  // the monorepo root so workspace packages are included.
+  ...(process.env['NEXT_OUTPUT'] === 'standalone' ? { output: 'standalone' as const } : {}),
+  outputFileTracingRoot: resolve(import.meta.dirname, '../..'),
 };
 
 export default nextConfig;

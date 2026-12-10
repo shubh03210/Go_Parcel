@@ -39,7 +39,9 @@ const RUN = Date.now().toString(36);
 const BUCKETS = { primary: `test-evidence-${RUN}`, replica: `test-evidence-replica-${RUN}` };
 
 describe.skipIf(creds === null)('T-FILE-01: signed uploads on Supabase Storage (P1-15)', () => {
-  const { url, key } = creds ?? { url: '', key: '' };
+  // When skipped, vitest still runs this callback to collect the tests: the clients get a placeholder
+  // address that is never called (supabase-js rejects an empty URL).
+  const { url, key } = creds ?? { url: 'https://skipped.invalid', key: 'skipped' };
   const admin = createClient(url, key, { auth: { persistSession: false } });
   const outbox = { emit: () => Promise.resolve('event-id') } as unknown as Outbox;
   const files = new Files(

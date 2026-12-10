@@ -9,6 +9,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "dev": "next dev --port 3001",
     "start": "next start --port 3001",
+    "bundle:budget": "node scripts/bundle-budget.mts",
+    "e2e:smoke": "playwright test",
     "clean": "rm -rf .next .turbo"
   },
   "dependencies": {
@@ -18,8 +20,10 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@goparcel/config-eslint": "workspace:*",
     "@goparcel/config-ts": "workspace:*",
+    "@playwright/test": "1.65.2",
     "@types/node": "26.6.11",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
