@@ -1,0 +1,190 @@
+// GoParcel database schema (Prisma 7). Source of truth for tables: docs/approved/architecture/GOPARCEL_DATABASE_SCHEMA.md;
+// types and indexes: docs/approved/modules/<module>.md.
+//
+// Prisma models tables, columns, primary keys and plain indexes. Everything it cannot express (CHECKs, partial
+// indexes, NULLS NOT DISTINCT, triggers, partitioning, functions, grants) is written in the migration SQL and
+// listed in raw-objects.yaml, which CI checks against pg_catalog (architecture §11.5).
+//
+// Conventions (schema §1.2): ids are UUIDv7 set by the application; times are timestamptz written with the
+// injected clock; "std" tables have created_at (DEFAULT now()), updated_at and version; "append" tables have
+// id and created_at only and reject UPDATE/DELETE (trigger + grants).
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/platform/db/generated/prisma"
+  moduleFormat           = "cjs"
+  importFileExtension    = "js"
+  generatedFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["app"]
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// platform (L0) — schema §8.6, docs/approved/modules/platform.md §2.5
+// ---------------------------------------------------------------------------------------------------------
+
+model PltOutbox {
+  id            String    @id @db.Uuid
+  eventName     String    @map("event_name")
+  aggregateType String    @map("aggregate_type")
+  aggregateId   String    @map("aggregate_id") @db.Uuid
+  payload       Json
+  createdAt     DateTime  @map("created_at") @db.Timestamptz
+  relayedAt     DateTime? @map("relayed_at") @db.Timestamptz
+  attempts      Int       @default(0)
+  requestId     String?   @map("request_id")
+
+  @@map("plt_outbox")
+  @@schema("app")
+}
+
+model PltProcessedEvent {
+  eventId     String   @map("event_id") @db.Uuid
+  handler     String
+  processedAt DateTime @map("processed_at") @db.Timestamptz
+
+  @@id([eventId, handler])
+  @@index([processedAt])
+  @@map("plt_processed_event")
+  @@schema("app")
+}
+
+model PltIdempotencyRecord {
+  actorType       String   @map("actor_type")
+  actorId         String   @map("actor_id") @db.Uuid
+  key             String   @db.Uuid
+  requestHash     Bytes    @map("request_hash")
+  status          String
+  responseStatus  Int?     @map("response_status") @db.SmallInt
+  responseBodyEnc Bytes?   @map("response_body_enc")
+  createdAt       DateTime @map("created_at") @db.Timestamptz
+  expiresAt       DateTime @map("expires_at") @db.Timestamptz
+
+  @@id([actorType, actorId, key])
+  @@index([expiresAt])
+  @@map("plt_idempotency_record")
+  @@schema("app")
+}
+
+model PltRateLimitBucket {
+  bucketKey  String   @id @map("bucket_key")
+  tokens     Float    @db.Real
+  refilledAt DateTime @map("refilled_at") @db.Timestamptz
+
+  @@index([refilledAt])
+  @@map("plt_rate_limit_bucket")
+  @@schema("app")
+}
+
+model PltConfigValue {
+  key       String   @id
+  value     Json
+  version   Int
+  updatedAt DateTime @map("updated_at") @db.Timestamptz
+  updatedBy String   @map("updated_by")
+
+  @@map("plt_config_value")
+  @@schema("app")
+}
+
+/// append-only
+model PltConfigChange {
+  id         String   @id @db.Uuid
+  createdAt  DateTime @map("created_at") @db.Timestamptz
+  key        String
+  oldValue   Json?    @map("old_value")
+  newValue   Json     @map("new_value")
+  changedBy  String   @map("changed_by")
+  approvedBy String   @map("approved_by")
+  reason     String
+
+  @@index([key, createdAt])
+  @@map("plt_config_change")
+  @@schema("app")
+}
+
+model PltSwitch {
+  id               String   @id @db.Uuid
+  key              String
+  scopeId          String?  @map("scope_id") @db.Uuid
+  state            String
+  reason           String?
+  changedByStaffId String?  @map("changed_by_staff_id") @db.Uuid
+  approvalId       String?  @map("approval_id") @db.Uuid
+  changedAt        DateTime @map("changed_at") @db.Timestamptz
+
+  // Created NULLS NOT DISTINCT in the migration (raw-objects.yaml); Prisma cannot express that option.
+  @@unique([key, scopeId])
+  @@map("plt_switch")
+  @@schema("app")
+}
+
+/// append-only
+model PltSwitchChange {
+  id               String   @id @db.Uuid
+  createdAt        DateTime @map("created_at") @db.Timestamptz
+  key              String
+  scopeId          String?  @map("scope_id") @db.Uuid
+  fromState        String   @map("from_state")
+  toState          String   @map("to_state")
+  changedByStaffId String   @map("changed_by_staff_id") @db.Uuid
+  approvalId       String?  @map("approval_id") @db.Uuid
+  reason           String
+
+  @@index([key, scopeId, createdAt])
+  @@map("plt_switch_change")
+  @@schema("app")
+}
+
+model PltMessagingIncident {
+  id        String    @id @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime  @map("updated_at") @db.Timestamptz
+  version   Int       @default(0)
+  cause     String
+  openedAt  DateTime  @map("opened_at") @db.Timestamptz
+  openedBy  String    @map("opened_by")
+  closedAt  DateTime? @map("closed_at") @db.Timestamptz
+  closedBy  String?   @map("closed_by") @db.Uuid
+
+  @@map("plt_messaging_incident")
+  @@schema("app")
+}
+
+model PltSweepLease {
+  sweeper      String
+  entityId     String   @map("entity_id") @db.Uuid
+  claimedBy    String   @map("claimed_by")
+  claimedUntil DateTime @map("claimed_until") @db.Timestamptz
+
+  @@id([sweeper, entityId])
+  @@index([claimedUntil])
+  @@map("plt_sweep_lease")
+  @@schema("app")
+}
+
+/// append-only; partitioned monthly by created_at (migration SQL, raw-objects.yaml)
+model PltAuditLog {
+  id         String   @db.Uuid
+  createdAt  DateTime @map("created_at") @db.Timestamptz
+  actorType  String   @map("actor_type")
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id") @db.Uuid
+  reasonCode String?  @map("reason_code")
+  note       String?
+  before     Json?
+  after      Json?
+  requestId  String?  @map("request_id")
+
+  @@id([id, createdAt])
+  @@index([entityType, entityId, createdAt])
+  @@index([actorType, actorId, createdAt])
+  @@index([action, createdAt])
+  @@map("plt_audit_log")
+  @@schema("app")
+}

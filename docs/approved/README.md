@@ -9,7 +9,7 @@ These are the only documents used for implementation. The lifecycle is in [../RE
 | Technical Requirements and Tech Stack | [technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS.md](technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS.md) | 1.3 | Product owner | 9 Dec 2026 | v1.2 in `archive/technical-decisions/` |
 | App Flow | [ux/GOPARCEL_APP_FLOW.md](ux/GOPARCEL_APP_FLOW.md) | 1.1 | Product owner | 1 Dec 2026 | v1.0 in `archive/ux/` |
 | UI/UX Design Brief | [ux/GOPARCEL_DESIGN_BRIEF.md](ux/GOPARCEL_DESIGN_BRIEF.md) | 1.1 | Product owner | 1 Dec 2026 | v1.0 in `archive/ux/` |
-| Database Schema | [architecture/GOPARCEL_DATABASE_SCHEMA.md](architecture/GOPARCEL_DATABASE_SCHEMA.md) | 1.1 | Product owner | 1 Dec 2026 | v1.0 in `archive/architecture/` |
+| Database Schema | [architecture/GOPARCEL_DATABASE_SCHEMA.md](architecture/GOPARCEL_DATABASE_SCHEMA.md) | 1.2 | Product owner | 10 Dec 2026 | v1.1 in `archive/architecture/` |
 | Implementation Plan | [planning/GOPARCEL_IMPLEMENTATION_PLAN.md](planning/GOPARCEL_IMPLEMENTATION_PLAN.md) | 1.3 | Product owner | 9 Dec 2026 | v1.2 in `archive/planning/` |
 | Foundation Spike Report | [technical-decisions/GOPARCEL_SPIKE_REPORT.md](technical-decisions/GOPARCEL_SPIKE_REPORT.md) | 1.0 | Product owner | 9 Dec 2026 | — (new) |
 | Module spec: platform (kernel) | [modules/platform.md](modules/platform.md) | 1.0 | Product owner | 10 Dec 2026 | — (new) |

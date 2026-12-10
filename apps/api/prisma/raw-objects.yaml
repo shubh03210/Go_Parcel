@@ -1,0 +1,102 @@
+# Raw-SQL registry (architecture §11.5; platform spec §2.4).
+# Every database object written by hand in migration SQL because Prisma cannot model it. Prisma's drift check
+# does not see these objects at all (spike report §4), so CI (test/db/database.test.ts, T-DB-05) checks that
+# each one exists in pg_catalog, and fails if a partial index, CHECK, trigger or function exists in `app`
+# that is not listed here.
+#
+# kinds: extension | function | partitioned_table | partition | partial_index | unique_nulls_not_distinct |
+#        check | trigger
+
+# 20261210120000_foundation
+- kind: extension
+  name: postgis
+  migration: 20261210120000_foundation
+- kind: extension
+  name: btree_gist
+  migration: 20261210120000_foundation
+- kind: extension
+  name: pgcrypto
+  migration: 20261210120000_foundation
+- kind: function
+  name: plt_reject_change
+  migration: 20261210120000_foundation
+
+# 20261210120100_platform_kernel
+- kind: partitioned_table
+  name: plt_audit_log
+  migration: 20261210120100_platform_kernel
+- kind: partition
+  name: plt_audit_log_default
+  table: plt_audit_log
+  migration: 20261210120100_platform_kernel
+- kind: function
+  name: plt_ensure_partitions
+  migration: 20261210120100_platform_kernel
+- kind: partial_index
+  name: plt_outbox_unrelayed_idx
+  table: plt_outbox
+  migration: 20261210120100_platform_kernel
+- kind: partial_index
+  name: plt_outbox_relayed_idx
+  table: plt_outbox
+  migration: 20261210120100_platform_kernel
+- kind: partial_index
+  name: plt_messaging_incident_one_open_key
+  table: plt_messaging_incident
+  migration: 20261210120100_platform_kernel
+- kind: unique_nulls_not_distinct
+  name: plt_switch_key_scope_id_key
+  table: plt_switch
+  migration: 20261210120100_platform_kernel
+- kind: check
+  name: plt_idempotency_record_actor_type_chk
+  table: plt_idempotency_record
+  migration: 20261210120100_platform_kernel
+- kind: check
+  name: plt_idempotency_record_status_chk
+  table: plt_idempotency_record
+  migration: 20261210120100_platform_kernel
+- kind: check
+  name: plt_idempotency_record_response_chk
+  table: plt_idempotency_record
+  migration: 20261210120100_platform_kernel
+- kind: check
+  name: plt_config_change_two_people_chk
+  table: plt_config_change
+  migration: 20261210120100_platform_kernel
+- kind: check
+  name: plt_switch_state_chk
+  table: plt_switch
+  migration: 20261210120100_platform_kernel
+- kind: check
+  name: plt_switch_scope_chk
+  table: plt_switch
+  migration: 20261210120100_platform_kernel
+- kind: check
+  name: plt_switch_change_states_chk
+  table: plt_switch_change
+  migration: 20261210120100_platform_kernel
+- kind: check
+  name: plt_switch_change_resume_approved_chk
+  table: plt_switch_change
+  migration: 20261210120100_platform_kernel
+- kind: check
+  name: plt_messaging_incident_cause_chk
+  table: plt_messaging_incident
+  migration: 20261210120100_platform_kernel
+- kind: check
+  name: plt_audit_log_actor_type_chk
+  table: plt_audit_log
+  migration: 20261210120100_platform_kernel
+- kind: trigger
+  name: plt_config_change_append_only
+  table: plt_config_change
+  migration: 20261210120100_platform_kernel
+- kind: trigger
+  name: plt_switch_change_append_only
+  table: plt_switch_change
+  migration: 20261210120100_platform_kernel
+- kind: trigger
+  name: plt_audit_log_append_only
+  table: plt_audit_log
+  migration: 20261210120100_platform_kernel

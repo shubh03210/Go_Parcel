@@ -1,0 +1,355 @@
+// Database foundation (Plan P1-05; architecture §10.6, §11.5; docs/approved/modules/platform.md §2, §11).
+// One Testcontainers database, prepared like every environment: bootstrap roles, then `prisma migrate deploy`.
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { startMigratedDatabase, type MigratedDatabase } from '../support/database';
+import { checkRegistry, readRegistry } from '../support/raw-objects';
+
+const SCHEMA = readFileSync(resolve(__dirname, '../../prisma/schema.prisma'), 'utf8');
+
+/** Tables whose model carries the `/// append-only` doc comment in schema.prisma (schema §1.2 "append"). */
+const APPEND_ONLY = [
+  ...SCHEMA.matchAll(/\/\/\/ append-only[^\n]*\nmodel \w+ \{[^}]*?@@map\("(\w+)"\)/g),
+].map((m) => m[1] ?? '');
+
+/** Kernel tables purged by `platform.cleanup` (schema §11; platform spec §2.2, OP-2). */
+const PURGED = [
+  'plt_idempotency_record',
+  'plt_sweep_lease',
+  'plt_outbox',
+  'plt_processed_event',
+  'plt_rate_limit_bucket',
+];
+
+const ALL_PRIVILEGES = [
+  'SELECT',
+  'INSERT',
+  'UPDATE',
+  'DELETE',
+  'TRUNCATE',
+  'REFERENCES',
+  'TRIGGER',
+];
+
+async function sqlState(work: Promise<unknown>): Promise<string> {
+  try {
+    await work;
+  } catch (error) {
+    return (error as { code?: string }).code ?? 'no-code';
+  }
+  return 'ok';
+}
+
+/** A valid new row for each append-only table, as `[sql, params]`. */
+function appendRow(table: string): [string, unknown[]] {
+  const now = new Date();
+  switch (table) {
+    case 'plt_config_change':
+      return [
+        `INSERT INTO app.plt_config_change (id, created_at, key, new_value, changed_by, approved_by, reason)
+         VALUES ($1, $2, 'CFG-TEST', '1', 'dev-a', 'po', 'test')`,
+        [randomUUID(), now],
+      ];
+    case 'plt_switch_change':
+      return [
+        `INSERT INTO app.plt_switch_change (id, created_at, key, from_state, to_state, changed_by_staff_id, reason)
+         VALUES ($1, $2, 'SWITCH-PAYOUTS', 'ON', 'PAUSED', $3, 'test')`,
+        [randomUUID(), now, randomUUID()],
+      ];
+    case 'plt_audit_log':
+      return [
+        `INSERT INTO app.plt_audit_log (id, created_at, actor_type, action, entity_type)
+         VALUES ($1, $2, 'SYSTEM', 'TEST', 'test')`,
+        [randomUUID(), now],
+      ];
+    default:
+      throw new Error(`no test row for append-only table ${table}`);
+  }
+}
+
+describe('database foundation (P1-05)', () => {
+  let db: MigratedDatabase;
+  let admin: pg.Client;
+  let owner: pg.Client;
+  let api: pg.Client;
+  let worker: pg.Client;
+
+  beforeAll(async () => {
+    db = await startMigratedDatabase();
+    [admin, owner, api, worker] = await Promise.all([
+      db.connect('admin'),
+      db.connect('owner'),
+      db.connect('api'),
+      db.connect('worker'),
+    ]);
+  }, 240_000);
+
+  afterAll(async () => {
+    await Promise.all([admin, owner, api, worker].map((c) => c.end()));
+    await db.stop();
+  });
+
+  describe('T-DB-05 drift check and raw-SQL registry (architecture §11.5)', () => {
+    const driftStatements = (): string[] =>
+      db
+        .prisma([
+          'migrate',
+          'diff',
+          '--from-config-datasource',
+          '--to-schema',
+          'prisma/schema.prisma',
+          '--script',
+        ])
+        .split(/;\s*\n/)
+        .map((s) => s.replace(/--.*$/gm, '').trim())
+        .filter((s) => s.length > 0);
+
+    it('a freshly migrated database has no Prisma drift', () => {
+      expect(driftStatements()).toEqual([]);
+    });
+
+    it('every registered raw object exists and every raw object is registered', async () => {
+      expect(readRegistry().length).toBeGreaterThan(0);
+      expect(await checkRegistry(admin)).toEqual({ missing: [], unregistered: [] });
+    });
+
+    it('a manual column change shows up in the Prisma drift diff', async () => {
+      await owner.query('ALTER TABLE app.plt_outbox ADD COLUMN manual_x integer');
+      try {
+        expect(driftStatements().join('\n')).toMatch(/DROP COLUMN "manual_x"/);
+      } finally {
+        await owner.query('ALTER TABLE app.plt_outbox DROP COLUMN manual_x');
+      }
+    });
+
+    it('a dropped raw object is invisible to Prisma but caught by the registry check', async () => {
+      await owner.query(
+        'ALTER TABLE app.plt_switch DROP CONSTRAINT plt_switch_state_chk; DROP INDEX app.plt_outbox_unrelayed_idx',
+      );
+      try {
+        expect(driftStatements()).toEqual([]);
+        expect((await checkRegistry(admin)).missing).toEqual([
+          'check:plt_switch_state_chk',
+          'partial_index:plt_outbox_unrelayed_idx',
+        ]);
+      } finally {
+        await owner.query(`
+          ALTER TABLE app.plt_switch ADD CONSTRAINT plt_switch_state_chk CHECK (state IN ('ON', 'PAUSED'));
+          CREATE INDEX plt_outbox_unrelayed_idx ON app.plt_outbox (created_at) WHERE relayed_at IS NULL`);
+      }
+    });
+
+    it('a raw object added by hand without a registry entry fails the check', async () => {
+      await owner.query(
+        'ALTER TABLE app.plt_outbox ADD CONSTRAINT manual_chk CHECK (attempts >= 0)',
+      );
+      try {
+        expect((await checkRegistry(admin)).unregistered).toEqual(['check:manual_chk']);
+      } finally {
+        await owner.query('ALTER TABLE app.plt_outbox DROP CONSTRAINT manual_chk');
+      }
+    });
+  });
+
+  describe('T-DB-03 grant rule for every table (platform spec §2.2)', () => {
+    it('the schema marks the append-only kernel tables', () => {
+      expect(APPEND_ONLY.sort()).toEqual([
+        'plt_audit_log',
+        'plt_config_change',
+        'plt_switch_change',
+      ]);
+    });
+
+    it('runtime roles hold exactly the privileges the rule gives each table', async () => {
+      const { rows } = await admin.query<{ table: string; role: string; privs: string[] }>(
+        `SELECT c.relname AS table, r.role,
+                array(SELECT p FROM unnest($1::text[]) p WHERE has_table_privilege(r.role, c.oid, p)) AS privs
+           FROM pg_class c CROSS JOIN unnest(array['api_rw', 'worker_rw']) AS r(role)
+          WHERE c.relnamespace = 'app'::regnamespace AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+          ORDER BY 1, 2`,
+        [ALL_PRIVILEGES],
+      );
+      const expected = (table: string, role: string): string[] => {
+        if (table === '_prisma_migrations') return [];
+        if (APPEND_ONLY.includes(table)) return ['SELECT', 'INSERT'];
+        if (PURGED.includes(table) && role === 'worker_rw')
+          return ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
+        return ['SELECT', 'INSERT', 'UPDATE'];
+      };
+      expect(rows.length).toBeGreaterThan(20);
+      for (const row of rows) {
+        expect({ table: row.table, role: row.role, privs: row.privs }).toEqual({
+          table: row.table,
+          role: row.role,
+          privs: expected(row.table, row.role),
+        });
+      }
+    });
+
+    it('runtime roles cannot reach partitions directly, only through the parent table', async () => {
+      const { rows } = await admin.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM pg_class c CROSS JOIN unnest(array['api_rw', 'worker_rw']) AS r(role)
+          WHERE c.relnamespace = 'app'::regnamespace AND c.relispartition
+            AND has_table_privilege(r.role, c.oid, 'SELECT')`,
+      );
+      expect(rows[0]?.n).toBe(0);
+    });
+
+    it('runtime roles cannot create objects in app or public', async () => {
+      for (const client of [api, worker]) {
+        expect(await sqlState(client.query('CREATE TABLE app.x_manual (i int)'))).toBe('42501');
+        expect(await sqlState(client.query('CREATE TABLE public.x_manual (i int)'))).toBe('42501');
+      }
+    });
+  });
+
+  describe('T-DB-04 runtime roles cannot modify append-only tables (NFR-DATA-02, arch §10.5)', () => {
+    it.each([
+      ['api_rw', 'api'],
+      ['worker_rw', 'worker'],
+    ] as const)('%s may insert but not update or delete', async (_role, which) => {
+      const client = which === 'api' ? api : worker;
+      for (const table of APPEND_ONLY) {
+        const [sql, params] = appendRow(table);
+        expect(await sqlState(client.query(sql, params)), table).toBe('ok');
+        expect(await sqlState(client.query(`UPDATE app.${table} SET id = id`)), table).toBe(
+          '42501',
+        );
+        expect(await sqlState(client.query(`DELETE FROM app.${table}`)), table).toBe('42501');
+      }
+    });
+
+    it('the trigger rejects changes even for the owner role', async () => {
+      for (const table of APPEND_ONLY) {
+        const [sql, params] = appendRow(table);
+        await owner.query(sql, params);
+        expect(await sqlState(owner.query(`UPDATE app.${table} SET id = id`)), table).toBe('P0001');
+        expect(await sqlState(owner.query(`DELETE FROM app.${table}`)), table).toBe('P0001');
+      }
+    });
+
+    it('only the worker may delete from purged kernel tables', async () => {
+      expect(await sqlState(api.query('DELETE FROM app.plt_outbox'))).toBe('42501');
+      expect(await sqlState(worker.query('DELETE FROM app.plt_outbox'))).toBe('ok');
+    });
+  });
+
+  describe('kernel constraints (schema §8.6)', () => {
+    it('one switch row per key and scope, with NULL scopes equal', async () => {
+      const insert = (key: string, scope: string | null): Promise<unknown> =>
+        api.query(
+          `INSERT INTO app.plt_switch (id, key, scope_id, state, changed_at) VALUES ($1, $2, $3, 'ON', $4)`,
+          [randomUUID(), key, scope, new Date()],
+        );
+      expect(await sqlState(insert('SWITCH-PAYOUTS', null))).toBe('ok');
+      expect(await sqlState(insert('SWITCH-PAYOUTS', null))).toBe('23505');
+      expect(await sqlState(insert('SWITCH-CITY-PAIR', null))).toBe('23514');
+      expect(await sqlState(insert('SWITCH-CITY-PAIR', randomUUID()))).toBe('ok');
+    });
+
+    it('at most one open messaging incident', async () => {
+      const open = (): Promise<unknown> =>
+        api.query(
+          `INSERT INTO app.plt_messaging_incident (id, updated_at, cause, opened_at, opened_by)
+           VALUES ($1, $2, 'BOTH_CHANNELS_FAILING', $2, 'SYSTEM')`,
+          [randomUUID(), new Date()],
+        );
+      expect(await sqlState(open())).toBe('ok');
+      expect(await sqlState(open())).toBe('23505');
+    });
+
+    it('a resumed switch needs an approval and a config change needs two people', async () => {
+      expect(
+        await sqlState(
+          api.query(
+            `INSERT INTO app.plt_switch_change (id, created_at, key, from_state, to_state, changed_by_staff_id, reason)
+             VALUES ($1, $2, 'SWITCH-PAYOUTS', 'PAUSED', 'ON', $3, 'resume')`,
+            [randomUUID(), new Date(), randomUUID()],
+          ),
+        ),
+      ).toBe('23514');
+      expect(
+        await sqlState(
+          api.query(
+            `INSERT INTO app.plt_config_change (id, created_at, key, new_value, changed_by, approved_by, reason)
+             VALUES ($1, $2, 'CFG-TEST', '1', 'same', 'same', 'test')`,
+            [randomUUID(), new Date()],
+          ),
+        ),
+      ).toBe('23514');
+    });
+  });
+
+  describe('audit-log partitions (schema §1.3a; platform spec OP-4)', () => {
+    const partitionCount = async (): Promise<number> => {
+      const { rows } = await admin.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM pg_inherits WHERE inhparent = 'app.plt_audit_log'::regclass`,
+      );
+      return rows[0]?.n ?? 0;
+    };
+
+    it('the migration creates the current month, the next 12 and a DEFAULT partition', async () => {
+      expect(await partitionCount()).toBe(14);
+    });
+
+    it('the worker extends the horizon through the function and a second call is a no-op', async () => {
+      const call = `SELECT app.plt_ensure_partitions('plt_audit_log', 12, (date_trunc('month', CURRENT_DATE) + interval '3 months')::date) AS n`;
+      expect((await worker.query<{ n: number }>(call)).rows[0]?.n).toBe(3);
+      expect((await worker.query<{ n: number }>(call)).rows[0]?.n).toBe(0);
+      expect(await partitionCount()).toBe(17);
+    });
+
+    it('the API cannot call it and it refuses other tables', async () => {
+      expect(
+        await sqlState(api.query(`SELECT app.plt_ensure_partitions('plt_audit_log', 1)`)),
+      ).toBe('42501');
+      expect(
+        await sqlState(worker.query(`SELECT app.plt_ensure_partitions('plt_outbox', 1)`)),
+      ).toBe('22023');
+    });
+
+    it('rows land in their month, and rows beyond the horizon in DEFAULT', async () => {
+      const where = async (createdAt: string): Promise<string> => {
+        const id = randomUUID();
+        await api.query(
+          `INSERT INTO app.plt_audit_log (id, created_at, actor_type, action, entity_type)
+           VALUES ($1, $2, 'SYSTEM', 'TEST', 'test')`,
+          [id, createdAt],
+        );
+        const { rows } = await admin.query<{ part: string }>(
+          `SELECT tableoid::regclass::text AS part FROM app.plt_audit_log WHERE id = $1`,
+          [id],
+        );
+        return rows[0]?.part ?? '';
+      };
+      const now = new Date();
+      const month = String(now.getUTCMonth() + 1).padStart(2, '0');
+      expect(await where(now.toISOString())).toBe(
+        `app.plt_audit_log_y${String(now.getUTCFullYear())}m${month}`,
+      );
+      expect(await where('2100-01-01T00:00:00Z')).toBe('app.plt_audit_log_default');
+    });
+  });
+
+  describe('pg-boss schema (architecture §7.6: the API never uses pg-boss)', () => {
+    it('the worker may use tables the owner creates there; the API may not', async () => {
+      await owner.query('CREATE TABLE pgboss.t_manual (id int)');
+      try {
+        expect(await sqlState(worker.query('INSERT INTO pgboss.t_manual VALUES (1)'))).toBe('ok');
+        expect(await sqlState(worker.query('DELETE FROM pgboss.t_manual'))).toBe('ok');
+        expect(await sqlState(api.query('SELECT * FROM pgboss.t_manual'))).toBe('42501');
+      } finally {
+        await owner.query('DROP TABLE pgboss.t_manual');
+      }
+    });
+  });
+
+  it('bootstrap and migrations are safe to re-run', async () => {
+    await db.bootstrap();
+    expect(db.prisma(['migrate', 'deploy'])).toMatch(/No pending migrations/);
+    expect(await checkRegistry(admin)).toEqual({ missing: [], unregistered: [] });
+  });
+});
