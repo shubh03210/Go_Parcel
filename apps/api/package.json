@@ -6,6 +6,7 @@
   "type": "commonjs",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json && concurrently --kill-others --names tsc,http,worker --prefix-colors blue,green,magenta \"tsc -p tsconfig.build.json --watch --preserveWatchOutput\" \"node --watch dist/main.js\" \"node --watch dist/worker.js\"",
     "lint": "eslint . && goparcel-boundaries src",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
@@ -26,10 +27,15 @@
     "@goparcel/config-ts": "workspace:*",
     "@nestjs/testing": "12.6.3",
     "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
     "@types/supertest": "7.2.1",
+    "concurrently": "10.1.0",
     "eslint": "10.16.0",
+    "pg": "8.23.1",
     "supertest": "7.2.2",
+    "testcontainers": "12.2.2",
     "typescript": "7.0.2",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
   }
 }

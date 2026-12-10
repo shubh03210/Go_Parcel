@@ -1,0 +1,48 @@
+# Local development stack (TRD §6 "Local development", TD-16). Start with `pnpm dev` or `pnpm stack:up`.
+# Everything binds to 127.0.0.1 only. The credentials below are for this machine only and are not secrets.
+name: goparcel
+
+services:
+  db:
+    # The same image and tag as the Supabase project and as Testcontainers (apps/api/test/support/postgres.ts
+    # reads it from this file). Re-pin when Supabase upgrades the project.
+    image: supabase/postgres:17.12.0.006
+    ports:
+      - '127.0.0.1:54322:5432'
+    environment:
+      POSTGRES_PASSWORD: local-dev-only
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -h localhost']
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  fake-providers:
+    # Stands in for payment, messaging, KYC and other vendors in local development (architecture §14.1:
+    # "local → fakes"). Node 26 runs the TypeScript source directly; no build step.
+    image: node:26.13.1-slim
+    user: node
+    working_dir: /app
+    command: ['node', '--watch', 'src/main.ts']
+    environment:
+      PORT: '4010'
+    volumes:
+      - ./apps/fake-providers/src:/app/src:ro
+    ports:
+      - '127.0.0.1:4010:4010'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4010/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db-data:
