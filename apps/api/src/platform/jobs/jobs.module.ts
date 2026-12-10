@@ -11,6 +11,7 @@ import { Clock } from '../clock/clock.js';
 import { Db } from '../db/db.js';
 import { EventHandlers } from './event-handlers.js';
 import { Jobs, type JobsConfig } from './jobs.js';
+import { PlatformJobs } from './platform-jobs.js';
 import { OutboxRelay } from './relay.js';
 import { Sweepers } from './sweepers.js';
 import { SweepModule } from '../sweep/sweep.module.js';
@@ -32,6 +33,7 @@ class JobsRuntime implements OnApplicationBootstrap, OnApplicationShutdown {
     private readonly handlers: EventHandlers,
     private readonly relay: OutboxRelay,
     private readonly sweepers: Sweepers,
+    private readonly platformJobs: PlatformJobs,
     @Inject(JOBS_CONFIG) private readonly config: JobsModuleConfig,
   ) {}
 
@@ -40,6 +42,7 @@ class JobsRuntime implements OnApplicationBootstrap, OnApplicationShutdown {
     await this.handlers.ensureQueues();
     await this.handlers.start();
     await this.sweepers.start();
+    await this.platformJobs.start();
     if (this.config.startRelay !== false) this.relay.start();
   }
 
@@ -73,6 +76,7 @@ export class JobsModule {
             new EventHandlers(db, clock, jobs, moduleRef),
         },
         Sweepers,
+        PlatformJobs,
         JobsRuntime,
       ],
       exports: [Jobs, OutboxRelay, EventHandlers, Sweepers],

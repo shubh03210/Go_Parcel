@@ -42,6 +42,11 @@ export class ProblemFilter implements ExceptionFilter {
     }
     res.statusCode = problem.status;
     res.setHeader('Content-Type', 'application/problem+json');
+    // 429 carries Retry-After from the rate limiter (platform spec §7.5).
+    const retryAfter = (problem as { retryAfterSeconds?: unknown }).retryAfterSeconds;
+    if (problem.code === 'RATE_LIMITED' && typeof retryAfter === 'number') {
+      res.setHeader('Retry-After', String(retryAfter));
+    }
     res.end(JSON.stringify(problem));
   }
 }

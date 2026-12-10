@@ -19,6 +19,7 @@ async function bootstrap(): Promise<void> {
       dbPoolMax: env.DB_POOL_MAX,
       appStage: env.APP_STAGE,
       cryptoKeys: cryptoKeysFromEnv(env),
+      env: process.env,
     }),
   );
   app.enableShutdownHooks();

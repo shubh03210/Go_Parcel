@@ -1,5 +1,6 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import type { AppStage } from '@goparcel/contracts';
+import { ApprovalsModule } from './platform/approvals/index.js';
 import { AuditModule } from './platform/audit/index.js';
 import { ClockModule } from './platform/clock/index.js';
 import { ConfigModule } from './platform/config/index.js';
@@ -7,6 +8,8 @@ import { type CryptoKeys, CryptoModule } from './platform/crypto/index.js';
 import { DbModule } from './platform/db/index.js';
 import { JobsModule } from './platform/jobs/index.js';
 import { OutboxModule } from './platform/outbox/index.js';
+import { RateLimitModule } from './platform/rate-limit/index.js';
+import { type StageEnv, StageModule } from './platform/stage/index.js';
 import { SweepModule } from './platform/sweep/index.js';
 import { SwitchesModule } from './platform/switches/index.js';
 
@@ -18,6 +21,8 @@ export interface WorkerModuleConfig {
   readonly appStage: AppStage;
   /** Key material from CRYPTO_LOCAL_KEKS, BLIND_INDEX_KEYS and OTP_PEPPER (platform spec §7.1). */
   readonly cryptoKeys: CryptoKeys;
+  /** Process environment the provider adapters' live-credential checks read (architecture §14.4). */
+  readonly env: StageEnv;
   /** PGBOSS_POOL_MAX (spike report §4b). */
   readonly pgBossPoolMax: number;
 }
@@ -38,7 +43,10 @@ export class WorkerModule {
         CryptoModule.forRoot(config.cryptoKeys),
         ConfigModule.forRoot({ stage: config.appStage }),
         AuditModule,
+        ApprovalsModule.forRoot(),
         SwitchesModule.forRoot(),
+        RateLimitModule,
+        StageModule.forRoot({ stage: config.appStage, env: config.env }),
         SweepModule,
         JobsModule.forRoot({ url: config.databaseUrl, poolMax: config.pgBossPoolMax }),
       ],
