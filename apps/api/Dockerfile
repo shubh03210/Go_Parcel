@@ -12,10 +12,11 @@ COPY . .
 RUN pnpm install --frozen-lockfile --filter @goparcel/api...
 RUN pnpm exec turbo run build --filter @goparcel/api
 # Production dependencies only, with workspace packages copied in.
-RUN pnpm --filter @goparcel/api deploy --prod /out && cp -r apps/api/dist /out/dist
+RUN pnpm --filter @goparcel/api deploy --prod /out && cp -r apps/api/dist /out/dist && cp -r apps/api/certs /out/certs
 
 FROM node:${NODE_VERSION}-slim
-ENV NODE_ENV=production
+# Supabase's root CA (public), so sslmode=verify-full checks the database certificate (.env.example).
+ENV NODE_ENV=production NODE_EXTRA_CA_CERTS=/app/certs/supabase-root-2021.crt
 WORKDIR /app
 COPY --from=build --chown=node:node /out ./
 USER node

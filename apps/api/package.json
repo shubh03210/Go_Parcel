@@ -12,6 +12,7 @@
     "test": "vitest run",
     "start": "node --env-file-if-exists=../../.env dist/main.js",
     "start:worker": "node --env-file-if-exists=../../.env dist/worker.js",
+    "start:worker:dev": "NODE_EXTRA_CA_CERTS=certs/supabase-root-2021.crt node --env-file=../../.env.supabase-dev dist/worker.js",
     "db:setup": "node scripts/db-setup-local.mts",
     "db:bootstrap": "node scripts/db-bootstrap.mts",
     "db:migrate": "node --env-file-if-exists=../../.env scripts/prisma.mts migrate deploy",
@@ -20,7 +21,8 @@
     "prisma": "node --env-file-if-exists=../../.env scripts/prisma.mts",
     "clean": "rm -rf dist .turbo",
     "generate": "node scripts/prisma.mts generate",
-    "storage:setup": "node --env-file-if-exists=../../.env scripts/storage-setup.mts"
+    "storage:setup": "node --env-file-if-exists=../../.env scripts/storage-setup.mts",
+    "keys:generate": "node scripts/generate-keys.mts"
   },
   "dependencies": {
     "@goparcel/contracts": "workspace:*",
