@@ -25,9 +25,18 @@ export function sentryEnabled(): boolean {
 /** Initialises Sentry once, before the Nest application is created. Returns whether it is on. */
 export function initSentry(options: SentryOptions): boolean {
   if (options.dsn === undefined || options.dsn === '') return false;
-  Sentry.init({
+  Sentry.init(sentryInitOptions({ ...options, dsn: options.dsn }));
+  enabled = true;
+  return true;
+}
+
+/** The options passed to Sentry.init (exported for tests). */
+export function sentryInitOptions(options: SentryOptions & { dsn: string }): Sentry.NodeOptions {
+  return {
     dsn: options.dsn,
     environment: options.environment,
+    // The service, never the host name (a developer's machine or a container id).
+    serverName: options.service,
     ...(options.release === undefined ? {} : { release: options.release }),
     // Sentry 11 replaced `sendDefaultPii` with per-category settings: collect none of them.
     dataCollection: {
@@ -47,9 +56,7 @@ export function initSentry(options: SentryOptions): boolean {
     initialScope: { tags: { service: options.service } },
     beforeSend: (event) => scrubEvent(event),
     beforeBreadcrumb: (crumb) => scrubBreadcrumb(crumb),
-  });
-  enabled = true;
-  return true;
+  };
 }
 
 type SentryEvent = Parameters<NonNullable<Sentry.NodeOptions['beforeSend']>>[0];
