@@ -3,5 +3,6 @@
 // same pull request (architecture §19 step 4); CI fails on a name used in code but not defined here.
 //
 // Filled from P1-04 onward (env schema), P1-07 (errors), P1-11 (CFG keys), P1-12 (SWITCH keys).
+export * from './actors.js';
 export * from './env.js';
 export * from './errors.js';
