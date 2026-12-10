@@ -18,6 +18,8 @@ export const ignores = globalIgnores([
   '**/.turbo/',
   '**/coverage/',
   '**/next-env.d.ts',
+  // Prisma client generated from apps/api/prisma/schema.prisma
+  '**/generated/',
 ]);
 
 /**

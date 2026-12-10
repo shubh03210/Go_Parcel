@@ -12,7 +12,9 @@ async function bootstrap(): Promise<void> {
     `${env.APP_ENV}/${env.APP_STAGE}: db pool ${env.DB_POOL_MAX} + 1 LISTEN, role budget ${env.DB_ROLE_CONNECTION_BUDGET}`,
     'Config',
   );
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(
+    AppModule.forRoot({ databaseUrl: env.DATABASE_URL, dbPoolMax: env.DB_POOL_MAX }),
+  );
   app.enableShutdownHooks();
   await app.listen(env.PORT, '0.0.0.0');
 }
