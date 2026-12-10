@@ -6,6 +6,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
+import { AuditPartitions } from '../src/platform/audit/index.js';
 import { Jobs } from '../src/platform/jobs/index.js';
 import { WorkerModule } from '../src/worker.module.js';
 import { startMigratedDatabase, type MigratedDatabase } from './support/database';
@@ -22,7 +23,7 @@ describe('api bootstrap', () => {
     await database.stop();
   });
 
-  it('the HTTP app starts and answers (no routes yet → 404)', async () => {
+  it('the HTTP app starts: unknown routes 404, GET /api/v1/meta answers without sign-in', async () => {
     const mod = await Test.createTestingModule({
       imports: [
         AppModule.forRoot({
@@ -30,6 +31,7 @@ describe('api bootstrap', () => {
           dbPoolMax: 1,
           appStage: 'alpha',
           cryptoKeys: TEST_CRYPTO_KEYS,
+          env: {},
         }),
       ],
     }).compile();
@@ -39,6 +41,11 @@ describe('api bootstrap', () => {
       await request(app.getHttpServer() as Server)
         .get('/')
         .expect(404);
+      const meta = await request(app.getHttpServer() as Server)
+        .get('/api/v1/meta')
+        .expect(200);
+      expect(meta.body).toEqual({ stage: 'alpha' });
+      expect(meta.headers['cache-control']).toBe('public, max-age=60');
     } finally {
       await app.close();
     }
@@ -53,6 +60,7 @@ describe('api bootstrap', () => {
           pgBossPoolMax: 2,
           appStage: 'alpha',
           cryptoKeys: TEST_CRYPTO_KEYS,
+          env: {},
         }),
       ],
     }).compile();
@@ -62,6 +70,8 @@ describe('api bootstrap', () => {
       const jobs = ctx.get(Jobs);
       await jobs.ensureQueue({ name: 'platform.bootstrap-check' });
       expect(await jobs.send('platform.bootstrap-check', { ok: true })).not.toBeNull();
+      // platform.partitions already ran at start as worker_rw: nothing left to create.
+      expect(await ctx.get(AuditPartitions).run()).toEqual({ created: 0, defaultRows: 0 });
     } finally {
       await ctx.close();
     }

@@ -100,3 +100,8 @@
   name: plt_audit_log_append_only
   table: plt_audit_log
   migration: 20261210120100_platform_kernel
+
+# 20261210140000_default_partition_rows
+- kind: function
+  name: plt_default_partition_rows
+  migration: 20261210140000_default_partition_rows

@@ -13,6 +13,7 @@ import {
 } from '@goparcel/contracts';
 import { Inject, Injectable, Logger, type OnModuleInit, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import { Approvals } from '../approvals/approvals.js';
 import { Audit } from '../audit/audit.js';
 import { Clock } from '../clock/clock.js';
 import { Db } from '../db/db.js';
@@ -108,9 +109,19 @@ export class Switches implements OnModuleInit {
     private readonly outbox: Outbox,
     private readonly audit: Audit,
     @Optional() @Inject(SWITCHES_OPTIONS) private readonly options: SwitchesOptions = {},
+    @Optional() private readonly approvals?: Approvals,
   ) {}
 
   async onModuleInit(): Promise<void> {
+    // Resume is a two-person command (PRD §3.5 ✋): it runs only as an executed approval.
+    this.approvals?.register('SWITCH_RESUME', async (payload, context) => {
+      const { key, scopeId, reason } = payload as {
+        key: SwitchKey;
+        scopeId: string | null;
+        reason: string;
+      };
+      await this.resume(key, scopeId, reason, context);
+    });
     await this.reload();
   }
 

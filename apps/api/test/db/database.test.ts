@@ -309,6 +309,12 @@ describe('database foundation (P1-05)', () => {
       expect(
         await sqlState(worker.query(`SELECT app.plt_ensure_partitions('plt_outbox', 1)`)),
       ).toBe('22023');
+      expect(
+        await sqlState(api.query(`SELECT app.plt_default_partition_rows('plt_audit_log')`)),
+      ).toBe('42501');
+      expect(
+        await sqlState(worker.query(`SELECT app.plt_default_partition_rows('plt_outbox')`)),
+      ).toBe('22023');
     });
 
     it('rows land in their month, and rows beyond the horizon in DEFAULT', async () => {

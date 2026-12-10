@@ -1,4 +1,5 @@
 // Actor types (schema §1.2; platform spec §7.4). Every command and audit row names one actor.
+import type { StaffRole } from './permissions.js';
 
 export const ACTOR_TYPES = ['USER', 'STAFF', 'RECIPIENT', 'SYSTEM', 'PROVIDER'] as const;
 export type ActorType = (typeof ACTOR_TYPES)[number];
@@ -7,6 +8,8 @@ export type ActorType = (typeof ACTOR_TYPES)[number];
 export interface Actor {
   readonly type: ActorType;
   readonly id: string;
+  /** STAFF only: active role grants (from the session; re-read on refresh, schema §5.7). */
+  readonly roles?: readonly StaffRole[];
 }
 
 /** The SYSTEM actor's id (schema §1.3a). */
