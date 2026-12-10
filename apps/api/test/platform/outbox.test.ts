@@ -11,7 +11,7 @@ import { checkSubscriptions } from '@goparcel/config-eslint/boundaries';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
-import { ClockModule } from '../../src/platform/clock/index.js';
+import { ClockModule, SystemClock } from '../../src/platform/clock/index.js';
 import { AuditModule } from '../../src/platform/audit/index.js';
 import { ConfigModule } from '../../src/platform/config/index.js';
 import { SwitchesModule } from '../../src/platform/switches/index.js';
@@ -33,6 +33,8 @@ import {
 } from '../../src/platform/outbox/index.js';
 import { RequestContext } from '../../src/platform/request/index.js';
 import { WorkerModule } from '../../src/worker.module.js';
+import { FilesModule } from '../../src/platform/files/index.js';
+import { InMemoryObjectStorage, TEST_BUCKETS } from '../support/in-memory-storage';
 import { startMigratedDatabase, type MigratedDatabase } from '../support/database';
 
 const countEffect = defineSql<[string]>(
@@ -124,6 +126,10 @@ describe('kernel outbox and jobs (P1-09)', () => {
         AuditModule,
         SwitchesModule.forRoot(),
         OutboxModule,
+        FilesModule.forRoot({
+          storage: new InMemoryObjectStorage(new SystemClock()),
+          buckets: TEST_BUCKETS,
+        }),
         JobsModule.forRoot({
           url: database.urls.worker,
           poolMax: 4,

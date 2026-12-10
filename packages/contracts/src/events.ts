@@ -2,6 +2,7 @@
 // schema is the contract. Payloads carry ids and non-personal facts only: never a token, code, phone
 // number or name (checked by test T-EVT-01 against FORBIDDEN_PAYLOAD_WORDS).
 import { z } from 'zod';
+import { FILE_PURPOSE_NAMES, parseObjectKey, SHA256_HEX } from './files.js';
 
 export const SWITCH_STATES = ['ON', 'PAUSED'] as const;
 export type SwitchState = (typeof SWITCH_STATES)[number];
@@ -13,6 +14,17 @@ export const EVENTS = {
     .strict(),
   'platform.switch.changed': z
     .object({ key: z.string(), scopeId: z.string().nullable(), state: z.enum(SWITCH_STATES) })
+    .strict(),
+  /**
+   * A module verified an uploaded object (platform spec §8); the worker's `files.replicate` copies it to the
+   * replica bucket. The purpose names the bucket pair, so environment-specific bucket names stay out of it.
+   */
+  'platform.file.verified': z
+    .object({
+      purpose: z.enum(FILE_PURPOSE_NAMES),
+      objectKey: z.string().refine((key) => parseObjectKey(key) !== null, 'not an object key'),
+      sha256: z.string().regex(SHA256_HEX),
+    })
     .strict(),
 } as const satisfies Record<string, z.ZodType>;
 

@@ -3,6 +3,7 @@ import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { cryptoKeysFromEnv } from './platform/crypto/index.js';
+import { filesConfigFromEnv } from './platform/files/index.js';
 import { AppModule } from './app.module.js';
 import { loadApiEnv } from './env.js';
 
@@ -20,6 +21,7 @@ async function bootstrap(): Promise<void> {
       appStage: env.APP_STAGE,
       cryptoKeys: cryptoKeysFromEnv(env),
       env: process.env,
+      files: filesConfigFromEnv(env),
     }),
   );
   app.enableShutdownHooks();

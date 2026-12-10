@@ -7,6 +7,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { AuditPartitions } from '../src/platform/audit/index.js';
+import { UnconfiguredStorage } from '../src/platform/files/index.js';
 import { Jobs } from '../src/platform/jobs/index.js';
 import { WorkerModule } from '../src/worker.module.js';
 import { startMigratedDatabase, type MigratedDatabase } from './support/database';
@@ -32,6 +33,10 @@ describe('api bootstrap', () => {
           appStage: 'alpha',
           cryptoKeys: TEST_CRYPTO_KEYS,
           env: {},
+          files: {
+            storage: new UnconfiguredStorage(),
+            buckets: { evidence: { primary: 'evidence', replica: 'evidence-replica' } },
+          },
         }),
       ],
     }).compile();
@@ -61,6 +66,10 @@ describe('api bootstrap', () => {
           appStage: 'alpha',
           cryptoKeys: TEST_CRYPTO_KEYS,
           env: {},
+          files: {
+            storage: new UnconfiguredStorage(),
+            buckets: { evidence: { primary: 'evidence', replica: 'evidence-replica' } },
+          },
         }),
       ],
     }).compile();

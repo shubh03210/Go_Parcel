@@ -9,6 +9,7 @@ export * from './crypto.js';
 export * from './env.js';
 export * from './errors.js';
 export * from './events.js';
+export * from './files.js';
 export * from './permissions.js';
 export * from './phone.js';
 export * from './rate-limits.js';
