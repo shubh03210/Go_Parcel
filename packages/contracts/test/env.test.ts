@@ -34,6 +34,9 @@ const REAL_KEYS = {
     .join(','),
   OTP_PEPPER: key(20),
 };
+/** Object storage, required outside local and ci (platform spec §8). */
+const STORAGE_KEY = `sb_secret_${'k'.repeat(32)}`;
+const STORAGE = { SUPABASE_URL: 'https://abc.supabase.co', SUPABASE_SECRET_KEY: STORAGE_KEY };
 
 function problems(fn: () => unknown): readonly string[] {
   try {
@@ -52,6 +55,8 @@ describe('api environment', () => {
       PORT: 3000,
       DB_POOL_MAX: 8,
       DB_ROLE_CONNECTION_BUDGET: 15,
+      STORAGE_BUCKET_EVIDENCE: 'evidence',
+      STORAGE_BUCKET_REPLICA: 'evidence-replica',
     });
   });
 
@@ -98,7 +103,7 @@ describe('api environment', () => {
   });
 
   it('other environments need verified TLS', () => {
-    const dev = { APP_ENV: 'dev', APP_STAGE: 'alpha', ...REAL_KEYS };
+    const dev = { APP_ENV: 'dev', APP_STAGE: 'alpha', ...REAL_KEYS, ...STORAGE };
     expect(
       problems(() =>
         parseEnv(apiEnvSchema, { ...dev, DATABASE_URL: `${REMOTE_DB}?sslmode=require` }, 'api'),
@@ -148,6 +153,7 @@ describe('crypto keys (platform spec §7.1)', () => {
     APP_ENV: 'dev',
     APP_STAGE: 'alpha',
     DATABASE_URL: `${REMOTE_DB}?sslmode=verify-full`,
+    ...STORAGE,
   };
 
   it('are required in every environment', () => {
@@ -208,6 +214,66 @@ describe('crypto keys (platform spec §7.1)', () => {
       ]),
     );
     expect(found.join('\n')).not.toContain(short);
+  });
+});
+
+describe('object storage (platform spec §8)', () => {
+  const dev = {
+    APP_ENV: 'dev',
+    APP_STAGE: 'alpha',
+    DATABASE_URL: `${REMOTE_DB}?sslmode=verify-full`,
+    ...REAL_KEYS,
+  };
+
+  it('is optional in local and ci, but never half-configured', () => {
+    expect(parseEnv(apiEnvSchema, local, 'api').SUPABASE_URL).toBeUndefined();
+    expect(
+      problems(() =>
+        parseEnv(apiEnvSchema, { ...local, SUPABASE_URL: STORAGE.SUPABASE_URL }, 'api'),
+      ),
+    ).toEqual(['SUPABASE_SECRET_KEY: required']);
+  });
+
+  it('is required everywhere else, for both processes', () => {
+    for (const schema of [apiEnvSchema, workerEnvSchema]) {
+      expect(problems(() => parseEnv(schema, dev, 'x'))).toEqual([
+        'SUPABASE_URL: required',
+        'SUPABASE_SECRET_KEY: required',
+      ]);
+      expect(parseEnv(schema, { ...dev, ...STORAGE }, 'x').STORAGE_BUCKET_REPLICA).toBe(
+        'evidence-replica',
+      );
+    }
+  });
+
+  it('checks the URL and bucket names without quoting the key', () => {
+    const found = problems(() =>
+      parseEnv(
+        apiEnvSchema,
+        {
+          ...dev,
+          ...STORAGE,
+          SUPABASE_URL: 'http://abc.supabase.co',
+          STORAGE_BUCKET_EVIDENCE: 'Evidence',
+          STORAGE_BUCKET_REPLICA: 'evidence',
+        },
+        'api',
+      ),
+    );
+    expect(found).toEqual(
+      expect.arrayContaining([
+        'SUPABASE_URL: must be an https:// URL',
+        'STORAGE_BUCKET_EVIDENCE: must be a lowercase bucket name (a-z, 0-9, -)',
+      ]),
+    );
+    expect(
+      problems(() =>
+        parseEnv(apiEnvSchema, { ...dev, ...STORAGE, STORAGE_BUCKET_REPLICA: 'evidence' }, 'api'),
+      ),
+    ).toEqual([
+      'STORAGE_BUCKET_REPLICA: must differ from STORAGE_BUCKET_EVIDENCE (the replica is the only copy of record)',
+    ]);
+    expect(found.join('\n')).not.toContain(STORAGE_KEY);
   });
 });
 

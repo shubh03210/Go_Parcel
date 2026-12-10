@@ -1,14 +1,20 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AuditPartitions } from '../audit/audit-partitions.js';
+import { FileIntegrity } from '../files/file-integrity.js';
 import { Jobs } from './jobs.js';
 
 export const PARTITIONS_QUEUE = 'platform.partitions';
 /** 1st of each month, 02:00 Asia/Kolkata (platform spec §5.7). */
 export const PARTITIONS_CRON = '0 2 1 * *';
 
+export const INTEGRITY_SWEEP_QUEUE = 'files.integrity-sweep';
+/** Daily 04:00 Asia/Kolkata, after the other nightly jobs (platform spec §8). */
+export const INTEGRITY_SWEEP_CRON = '0 4 * * *';
+
 /**
- * The kernel's own scheduled jobs (platform spec §5.7). `platform.partitions` runs monthly and once at worker
- * start; `platform.cleanup` and `platform.orphan-check` come with P1-17.
+ * The kernel's own scheduled jobs (platform spec §5.7, §8). `platform.partitions` runs monthly and once at
+ * worker start; `files.integrity-sweep` daily (a skeleton until modules register file sources);
+ * `platform.cleanup` and `platform.orphan-check` come with P1-17.
  */
 @Injectable()
 export class PlatformJobs {
@@ -17,18 +23,15 @@ export class PlatformJobs {
   constructor(
     private readonly jobs: Jobs,
     private readonly partitions: AuditPartitions,
+    private readonly integrity: FileIntegrity,
   ) {}
 
   async start(): Promise<void> {
-    await this.jobs.ensureQueue({ name: PARTITIONS_QUEUE, policy: 'stately' });
-    await this.jobs.schedule(
-      PARTITIONS_QUEUE,
-      PARTITIONS_CRON,
-      {},
-      { singletonKey: PARTITIONS_QUEUE },
-    );
-    await this.jobs.work(PARTITIONS_QUEUE, async () => {
+    await this.scheduled(PARTITIONS_QUEUE, PARTITIONS_CRON, async () => {
       await this.partitions.run();
+    });
+    await this.scheduled(INTEGRITY_SWEEP_QUEUE, INTEGRITY_SWEEP_CRON, async () => {
+      await this.integrity.run();
     });
     // Once at start, so a worker that was down on the 1st still keeps 12 months ahead. A failure here is
     // logged, not fatal: the monthly job retries, and 12 months of headroom leave time to fix it.
@@ -39,5 +42,12 @@ export class PlatformJobs {
         `${PARTITIONS_QUEUE} at start failed: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  }
+
+  /** A stately queue with one cron schedule (singletonKey = queue: at most one run queued at a time). */
+  private async scheduled(queue: string, cron: string, run: () => Promise<void>): Promise<void> {
+    await this.jobs.ensureQueue({ name: queue, policy: 'stately' });
+    await this.jobs.schedule(queue, cron, {}, { singletonKey: queue });
+    await this.jobs.work(queue, run);
   }
 }

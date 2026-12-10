@@ -94,6 +94,58 @@ function checkCryptoKeys(
   }
 }
 
+/**
+ * Object storage (platform spec §8): Supabase Storage in the interim. Optional in local and ci, where files
+ * are then unavailable and the integration test T-FILE-01 is skipped; required everywhere else.
+ */
+const BUCKET = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/, 'must be a lowercase bucket name (a-z, 0-9, -)');
+
+const storage = {
+  /** Supabase project URL, e.g. https://<project>.supabase.co. */
+  SUPABASE_URL: z
+    .string()
+    .refine((value) => {
+      try {
+        return new URL(value).protocol === 'https:';
+      } catch {
+        return false;
+      }
+    }, 'must be an https:// URL')
+    .optional(),
+  /** Supabase secret API key (`sb_secret_…`). Server only: never sent to a browser or logged. */
+  SUPABASE_SECRET_KEY: z.string().min(20, 'must be a Supabase secret key').optional(),
+  STORAGE_BUCKET_EVIDENCE: BUCKET.default('evidence'),
+  STORAGE_BUCKET_REPLICA: BUCKET.default('evidence-replica'),
+};
+
+function checkStorage(
+  env: StageFields & {
+    SUPABASE_URL?: string | undefined;
+    SUPABASE_SECRET_KEY?: string | undefined;
+    STORAGE_BUCKET_EVIDENCE: string;
+    STORAGE_BUCKET_REPLICA: string;
+  },
+  ctx: z.core.$RefinementCtx,
+): void {
+  const local = LOCAL_DB_ENVS.includes(env.APP_ENV);
+  for (const key of ['SUPABASE_URL', 'SUPABASE_SECRET_KEY'] as const) {
+    if (env[key] !== undefined) continue;
+    const other = key === 'SUPABASE_URL' ? 'SUPABASE_SECRET_KEY' : 'SUPABASE_URL';
+    // In local and ci both may be absent (no storage); one without the other is always a mistake.
+    if (!local || env[other] !== undefined)
+      ctx.addIssue({ code: 'custom', path: [key], message: 'required' });
+  }
+  if (env.STORAGE_BUCKET_EVIDENCE === env.STORAGE_BUCKET_REPLICA) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['STORAGE_BUCKET_REPLICA'],
+      message: 'must differ from STORAGE_BUCKET_EVIDENCE (the replica is the only copy of record)',
+    });
+  }
+}
+
 interface StageFields {
   APP_ENV: AppEnv;
   APP_STAGE: AppStage;
@@ -145,11 +197,12 @@ export const webEnvSchema = z.object({ ...stage }).superRefine(checkStage);
 
 /** HTTP process (apps/api/src/main.ts). */
 export const apiEnvSchema = z
-  .object({ ...stage, PORT: port.default(3000), ...database(8), ...crypto })
+  .object({ ...stage, PORT: port.default(3000), ...database(8), ...crypto, ...storage })
   .superRefine((env, ctx) => {
     checkStage(env, ctx);
     checkDatabaseUrls(env, ctx);
     checkCryptoKeys(env, ctx);
+    checkStorage(env, ctx);
     // The pool plus the one LISTEN connection of the live-location relay (AD-30, TRD §3.2).
     if (env.DB_POOL_MAX + 1 > env.DB_ROLE_CONNECTION_BUDGET) {
       ctx.addIssue({
@@ -172,11 +225,13 @@ export const workerEnvSchema = z
     WORKER_DATABASE_URL: postgresUrl.optional(),
     PGBOSS_POOL_MAX: poolSize.default(5),
     ...crypto,
+    ...storage,
   })
   .superRefine((env, ctx) => {
     checkStage(env, ctx);
     checkDatabaseUrls(env, ctx);
     checkCryptoKeys(env, ctx);
+    checkStorage(env, ctx);
     // Spike report §4b rule 3: the worker refuses to start over its per-role budget.
     if (env.DB_POOL_MAX + env.PGBOSS_POOL_MAX > env.DB_ROLE_CONNECTION_BUDGET) {
       ctx.addIssue({

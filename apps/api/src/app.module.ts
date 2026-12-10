@@ -7,6 +7,7 @@ import { ClockModule } from './platform/clock/index.js';
 import { ConfigModule } from './platform/config/index.js';
 import { type CryptoKeys, CryptoModule } from './platform/crypto/index.js';
 import { DbModule } from './platform/db/index.js';
+import { type FilesModuleConfig, FilesModule } from './platform/files/index.js';
 import { PlatformHttpModule } from './platform/http/index.js';
 import { IdempotencyModule } from './platform/idempotency/index.js';
 import { OutboxModule } from './platform/outbox/index.js';
@@ -25,6 +26,8 @@ export interface AppModuleConfig {
   readonly cryptoKeys: CryptoKeys;
   /** Process environment the provider adapters' live-credential checks read (architecture §14.4). */
   readonly env: StageEnv;
+  /** Object storage and bucket names (platform spec §8). */
+  readonly files: FilesModuleConfig;
 }
 
 /**
@@ -48,6 +51,7 @@ export class AppModule {
         ApprovalsModule.forRoot(),
         SwitchesModule.forRoot(),
         RateLimitModule,
+        FilesModule.forRoot(config.files),
         StageModule.forRoot({ stage: config.appStage, env: config.env, serveMeta: true }),
         AuthzModule.forRoot(),
         IdempotencyModule,

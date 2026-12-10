@@ -19,7 +19,8 @@
     "db:pgboss": "node --env-file-if-exists=../../.env scripts/pgboss-install.mts",
     "prisma": "node --env-file-if-exists=../../.env scripts/prisma.mts",
     "clean": "rm -rf dist .turbo",
-    "generate": "node scripts/prisma.mts generate"
+    "generate": "node scripts/prisma.mts generate",
+    "storage:setup": "node --env-file-if-exists=../../.env scripts/storage-setup.mts"
   },
   "dependencies": {
     "@goparcel/contracts": "workspace:*",
@@ -28,6 +29,7 @@
     "@nestjs/platform-express": "12.6.3",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "@supabase/supabase-js": "2.120.0",
     "nestjs-zod": "5.6.0",
     "pg": "8.23.1",
     "pg-boss": "12.41.0",

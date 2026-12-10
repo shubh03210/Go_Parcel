@@ -26,6 +26,8 @@ import {
   SweeperRegistry,
   type SweeperSpec,
 } from '../../src/platform/sweep/index.js';
+import { FilesModule } from '../../src/platform/files/index.js';
+import { InMemoryObjectStorage, TEST_BUCKETS } from '../support/in-memory-storage';
 import { startMigratedDatabase, type MigratedDatabase } from '../support/database';
 
 const listDueSql = defineSql<[Date, number], { id: string }>(
@@ -236,6 +238,7 @@ describe('kernel sweep (P1-10)', () => {
         SwitchesModule.forRoot(),
         OutboxModule,
         SweepModule,
+        FilesModule.forRoot({ storage: new InMemoryObjectStorage(clock), buckets: TEST_BUCKETS }),
         JobsModule.forRoot({ url: database.urls.worker, poolMax: 4, startRelay: false }),
       ],
       providers: [TestSweeper],

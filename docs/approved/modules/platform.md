@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.0 — APPROVED** by the product owner on 10 December 2026, with all seven open points (§12) accepted |
+| Version | **1.1 — APPROVED** by the product owner on 10 December 2026 with the P1-15 pull request: four implementation details found while building P1-08, P1-14 and P1-15 (§13). v1.0 (approved 10 December 2026, all seven open points of §12 accepted) archived unchanged at `docs/archive/modules/platform_v1.0.md` |
 | Status | Approved for building P1-05 … P1-17. OP-1 … OP-4 and OP-7 are applied to the approved documents in the pull requests of the tasks that need them (§12) |
 | Date | 10 Dec 2026 |
 | Covers | Implementation Plan v1.3 tasks **P1-05 … P1-17** (the kernel part of P1) |
@@ -200,7 +200,7 @@ Every error response has `Content-Type: application/problem+json` and this body:
 | Record still `IN_PROGRESS` when read | Cannot happen after the blocking insert, except across expiry; treated as `409 IDEMPOTENCY_KEY_REUSED` and logged as a warning |
 | Expired record (> 24 h) | Treated as absent and purged by `platform.cleanup` |
 
-**After-rollback hooks (attempt-counter rule, schema §1.3a).** A use case can register `idempotency.afterRollback(fn)`. On a 4xx the kernel runs these hooks **after** `ROLLBACK TO SAVEPOINT idem` and before storing the response, in the same outer transaction. Access and custody use it so that wrong OTP or code guesses are counted even when the request fails. Hooks may only write rows the use case already locked.
+**After-rollback hooks (attempt-counter rule, schema §1.3a).** A use case can register `idempotency.afterRollback(fn)`. On a 4xx the kernel runs these hooks **after** `ROLLBACK TO SAVEPOINT idem` and before storing the response, in the same outer transaction. Access and custody use it so that wrong OTP or code guesses are counted even when the request fails. The rollback to the savepoint also releases the row locks taken after it, so a hook first locks again (canonical order, arch §7.2) the rows it writes; it writes only rows the use case had locked.
 
 ---
 
@@ -249,6 +249,7 @@ Every error response has `Content-Type: application/problem+json` and this body:
 |---|---|---|---|
 | `platform.config.changed` ✓ | `{ key, version }` | `config` when a value changes (§6.3) | worker: `platform.refresh-config-cache` |
 | `platform.switch.changed` ✓ | `{ key, scopeId, state }` | `switches.pause` / `switches.resume` | worker: `platform.refresh-switch-cache` |
+| `platform.file.verified` ✓ | `{ purpose, objectKey, sha256 }` | `files.scheduleReplication`, called by the owning module after `files.verifyUpload` (§8) | worker: `platform.files-replicate` |
 
 The API never consumes pg-boss jobs (arch §7.6), so **the API refreshes by expiry only**: config cache ≤ 30 s, switch cache ≤ 5 s — the same bounds as arch §7.7 and §12. The worker refreshes at once on the event and otherwise by the same expiry.
 
@@ -256,7 +257,7 @@ The API never consumes pg-boss jobs (arch §7.6), so **the API refreshes by expi
 
 | Job | Schedule | What it does |
 |---|---|---|
-| `platform.partitions` | Monthly, 1st 02:00 IST, and once at worker start | Ensures monthly partitions for the next 12 months for `plt_audit_log` (and `trk_analytics_event` once comms adds it) through `app.plt_ensure_partitions(table, months)` — see **OP-4**. Alerts if the DEFAULT partition has any row |
+| `platform.partitions` | Monthly, 1st 02:00 IST, and once at worker start | Ensures monthly partitions for the next 12 months for `plt_audit_log` (and `trk_analytics_event` once comms adds it) through `app.plt_ensure_partitions(table, months)` — see **OP-4**. Alerts if the DEFAULT partition has any row, counted through `app.plt_default_partition_rows(table)` (same table allow-list), because runtime roles never read a partition directly (§2.2) |
 | `platform.cleanup` | Daily 03:00 IST | Deletes: `plt_idempotency_record` with `expires_at < now`; `plt_sweep_lease` with `claimed_until < now − 1 day` [PROPOSED, schema §11]; `plt_outbox` with `relayed_at < now − 30 days`; `plt_processed_event` with `processed_at < now − 30 days`; `plt_rate_limit_bucket` rows not touched for 1 day (a bucket idle that long is full again, so deleting it changes nothing). Batches of 5 000 rows per transaction |
 | `platform.orphan-check` | Nightly 02:30 IST | Runs every check in the **orphan-check registry**: each module that owns an FK-less reference (schema §9.2) registers `{ name, sql }` returning orphan ids; the kernel runs them read-only and raises one alert per failing check (P2 alert, arch §11.3). P1 registers the kernel's own references |
 | `platform.kms-reencrypt` | On demand | Registry of each module's re-encryption command; batch logic in P10-00a (§1.2) |
@@ -330,8 +331,9 @@ New environment variables (all secrets, never committed; added to the P1-04 env 
 
 ### 7.4 `authz`
 
-- Actor types: `USER`, `RECIPIENT`, `STAFF`, `SYSTEM` (schema §1.2). Guards: `@User()`, `@Recipient()`, `@Staff(role…)`, `@System()`; `@Public()` only for health and webhook routes.
+- Actor types: `USER`, `RECIPIENT`, `STAFF`, `SYSTEM` (schema §1.2). Guards: `@User()`, `@Recipient()`, `@Staff(command)`, `@System()`; `@Public()` only for health and webhook routes.
 - The kernel resolves the actor through the port `ActorResolver`; access implements it in P2 (JWT with `jose`). In P1 a test resolver is used.
+- A route without one of these decorators is refused (`403`), so a forgotten decorator never opens an endpoint. `@Staff(command)` names the staff command; the permitted roles come from the permission map in contracts (arch §10.1), and a refusal records that command name in `AUTHZ_DENIED`.
 - Staff roles and permitted commands come from the permission map in contracts (arch §10.1); the authorisation-matrix test is generated from it once the first staff command exists (P2).
 
 ### 7.5 `rate-limit`
@@ -368,14 +370,14 @@ Supabase Storage in the interim (Spike §4c); the S3 replica with Object Lock in
 | API | Detail |
 |---|---|
 | `files.createUploadUrl({ purpose, objectKey, contentType, maxBytes })` | Signed upload URL for a **private** bucket chosen by `purpose`. Keys are generated by the owning module (`<purpose>/<entity id>/<uuidv7>.<ext>`), never from user input. Upload URLs are write-once (spike: re-upload → 409) |
-| `files.verifyUpload(objectKey, expectedSha256)` | Server downloads the object, computes SHA-256, checks size, MIME type (bucket allow-list, spike: wrong type → 415) and checksum. Returns `{ sha256, bytes }`; mismatch → the object is deleted and the module records the failure |
+| `files.verifyUpload(objectKey, expectedSha256, { maxBytes? })` | Server downloads the object, computes SHA-256, checks size (purpose limit, or the module's smaller `maxBytes`), the real type from the file's first bytes (the bucket allow-list already refuses other declared types, spike: 415) and checksum. Returns `{ ok: true, sha256, bytes }`; otherwise the object is deleted and `{ ok: false, reason }` (`MISSING`, `TOO_LARGE`, `WRONG_TYPE`, `CHECKSUM_MISMATCH`) is returned for the module to record |
 | `files.createDownloadUrl(objectKey, ttlSeconds = 60)` | Signed GET URL |
-| Job `files.replicate` | Emitted by the owning module after a verified upload (payload: bucket, key, sha256 — no personal data). Copies to the replica bucket and re-verifies the checksum |
-| Job `files.integrity-sweep` (skeleton, daily) | Samples objects, re-hashes primary and replica, alerts on mismatch or missing replica |
+| Job `files.replicate` (handler queue `platform.files-replicate`: handler names start with their module, and the kernel's is `platform`) | The owning module calls `files.scheduleReplication(objectKey, sha256)` in the transaction that records the verified upload; it emits `platform.file.verified` (payload: purpose, key, sha256 — no personal data; the purpose names the bucket pair, so environment-specific bucket names stay out of events). The worker handler copies to the replica bucket and re-verifies the checksum; a redelivery re-verifies the existing copy, a bad copy is deleted and retried |
+| Job `files.integrity-sweep` (skeleton, daily 04:00 IST) | Each module that stores files registers a source of verified references (key + recorded SHA-256); the sweep samples them, re-hashes primary and replica, alerts on mismatch or missing copy. No sources exist before P2 |
 
-Buckets (interim): `evidence` (JPEG/WebP, 10 MB) and `evidence-replica`, both private; created by an idempotent setup command run by CD. Database backups do not include objects (spike §4c), so the replica is the only copy of record.
+Buckets (interim): `evidence` (JPEG/WebP, 10 MB) and `evidence-replica`, both private; created or updated by `storage:setup` (`apps/api/scripts/storage-setup.mts`), idempotent, run by CD. Database backups do not include objects (spike §4c), so the replica is the only copy of record.
 
-New environment variables: `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (server only), `STORAGE_BUCKET_EVIDENCE`, `STORAGE_BUCKET_REPLICA`.
+New environment variables: `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (server only; optional in local and ci, where files are then unavailable; required elsewhere), `STORAGE_BUCKET_EVIDENCE`, `STORAGE_BUCKET_REPLICA` (defaults `evidence`, `evidence-replica`; they must differ).
 
 ---
 
@@ -478,4 +480,5 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 10 Dec 2026 | First draft for product-owner review |
-| **1.0** | 10 Dec 2026 | **Approved by the product owner**; OP-1 … OP-7 accepted as recommended |
+| 1.0 | 10 Dec 2026 | **Approved by the product owner**; OP-1 … OP-7 accepted as recommended |
+| **1.1** | 10 Dec 2026 | **Approved with the P1-15 pull request.** Details found while building: after-rollback hooks re-lock the rows they write (§4.2, P1-08); `@Staff(command)` and refusal of undecorated routes (§7.4, P1-14); `app.plt_default_partition_rows` for the DEFAULT-partition alert (§5.7, P1-14); `platform.file.verified`, the `verifyUpload` result and `storage:setup` (§5.6, §8, P1-15) |
