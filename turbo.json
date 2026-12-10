@@ -7,6 +7,7 @@
     },
     "build": {
       "dependsOn": ["^build", "generate"],
+      "env": ["NEXT_OUTPUT"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
     "lint": {

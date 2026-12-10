@@ -12,3 +12,6 @@ coverage/
 next-env.d.ts
 # Prisma client, generated from apps/api/prisma/schema.prisma
 apps/api/src/platform/db/generated/
+playwright-report/
+test-results/
+logs/

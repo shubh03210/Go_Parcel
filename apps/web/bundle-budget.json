@@ -1,0 +1,6 @@
+{
+  "$comment": "First-load JavaScript per route, KB gzip (TRD TD-13: 170 KB on handover and recipient pages). Add each handover and recipient route when it is built; other pages may be listed with their own budget.",
+  "routes": {
+    "/": 170
+  }
+}

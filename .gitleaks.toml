@@ -1,0 +1,6 @@
+# gitleaks configuration (CI `security` job; TRD TD-18). The default rules apply with no exceptions: the full
+# history was clean when this was added (P1-18). Local test keys in .env.example and the tests are not flagged
+# by the default rules; if a future rule flags a known non-secret, allowlist that exact value here with a
+# comment saying why, never a whole file.
+[extend]
+useDefault = true

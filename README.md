@@ -38,3 +38,38 @@ Local roles (architecture §10.6): `owner` (migrations), `api_rw` and `worker_rw
 
 Integration tests start their own throwaway database with Testcontainers, so they need Docker running
 but not `pnpm dev`.
+
+## CI/CD
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and on `main`
+(architecture §14.3):
+
+| Job              | What it checks                                                                                     |
+| ---------------- | -------------------------------------------------------------------------------------------------- |
+| `checks`         | format, lint (with the module boundary rules), types, unit and integration tests, build, JS budget |
+| `security`       | gitleaks over the full history; `pnpm audit` fails on high or critical                             |
+| `images`         | the API/worker and web Docker images build                                                         |
+| `smoke`          | the built apps on a local stack: Playwright (mobile Chrome) and axe                                |
+| `deploy-staging` | `main` only, once `STAGING_DEPLOY=true`: migrations, config and storage, Render deploys, smoke     |
+
+Run the same pieces locally:
+
+```bash
+pnpm --filter @goparcel/web bundle:budget   # after a build; budgets in apps/web/bundle-budget.json
+pnpm --filter @goparcel/web e2e:smoke       # against WEB_URL / API_URL (default: the pnpm dev ports)
+```
+
+GitHub settings the pipeline reads (Settings → Secrets and variables → Actions, and the `staging` environment):
+
+| Name                                                          | Kind     | Used by                                       |
+| ------------------------------------------------------------- | -------- | --------------------------------------------- |
+| `DEV_SUPABASE_URL`, `DEV_SUPABASE_SECRET_KEY`                 | secret   | `checks`: T-FILE-01 (skipped when missing)    |
+| `STAGING_DEPLOY`                                              | variable | turns the deploy job on (set in P1-19)        |
+| `STAGING_DIRECT_URL`                                          | secret   | migrations, pg-boss, config (owner role only) |
+| `STAGING_SUPABASE_URL`, `STAGING_SUPABASE_SECRET_KEY`         | secret   | `storage:setup`                               |
+| `STORAGE_BUCKET_EVIDENCE`, `STORAGE_BUCKET_REPLICA`           | variable | `storage:setup` (defaults when empty)         |
+| `RENDER_API_KEY`, `RENDER_DEPLOY_HOOK_API`, `_WORKER`, `_WEB` | secret   | deploy and wait until live                    |
+| `STAGING_API_URL`, `STAGING_WEB_URL`                          | variable | smoke suite against staging                   |
+
+Dependency updates come from Renovate ([`renovate.json`](renovate.json)): one dependency per PR, no
+pre-releases, Prisma kept on major 7.

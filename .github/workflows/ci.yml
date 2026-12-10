@@ -1,0 +1,177 @@
+# CI/CD pipeline (architecture §14.3 stages 1–8, §14.2a interim Render staging; Plan P1-18).
+#
+#   checks          1 lint + format, 2 types, 3 unit, 4 integration (Testcontainers), 5 migration drift +
+#                   raw-object registry (part of the API tests), 6 build + JS bundle budget (TD-13)
+#   security        gitleaks over the full history, `pnpm audit` high/critical (TD-18)
+#   images          the API/worker and web images build (what Render and, from P10-00a, AWS run)
+#   smoke           8 the built apps against a local stack: Playwright mobile Chrome + axe
+#   deploy-staging  7 on main only, once staging exists (P1-19): migrations, pg-boss, config, storage with the
+#                   owner credential, then the Render deploy hooks, then 8 the smoke suite against staging
+#
+# Stages 9–10 (AWS production, manual promotion) are wired in P10-00a.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CI: 'true'
+  TURBO_TELEMETRY_DISABLED: '1'
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  checks:
+    name: Lint, types, tests, build, bundle budget
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm exec turbo run lint typecheck build
+      # Testcontainers starts the same Postgres + PostGIS image as docker-compose.yml. The Supabase Storage
+      # test (T-FILE-01) runs only when the dev-project secrets are available (never on fork PRs).
+      - run: pnpm exec turbo run test
+        env:
+          SUPABASE_URL: ${{ secrets.DEV_SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.DEV_SUPABASE_SECRET_KEY }}
+      - run: pnpm --filter @goparcel/web bundle:budget
+
+  security:
+    name: Secrets scan and dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: gitleaks (full history)
+        run: >-
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1
+          git /repo --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: pnpm audit (high and critical fail the build)
+        run: pnpm audit --audit-level high
+
+  images:
+    name: Container images build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: docker build -f apps/api/Dockerfile -t goparcel-api:ci .
+      - run: docker build -f apps/web/Dockerfile -t goparcel-web:ci .
+
+  smoke:
+    name: Smoke suite on a local stack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Local stack (database, fake providers) with the .env.example settings
+        run: |
+          cp .env.example .env
+          pnpm stack:up
+          pnpm db:setup
+      - run: pnpm exec turbo run build --filter @goparcel/api --filter @goparcel/web
+      - name: Start API, worker and web
+        run: |
+          mkdir -p logs
+          pnpm --filter @goparcel/api start > logs/api.log 2>&1 &
+          pnpm --filter @goparcel/api start:worker > logs/worker.log 2>&1 &
+          (cd apps/web && APP_ENV=ci APP_STAGE=alpha pnpm start > ../../logs/web.log 2>&1 &)
+          for url in http://127.0.0.1:3000/readyz http://127.0.0.1:3001/; do
+            timeout 60 bash -c "until curl -sf $url > /dev/null; do sleep 1; done" || { echo "$url did not come up"; exit 1; }
+          done
+      - run: pnpm --filter @goparcel/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @goparcel/web e2e:smoke
+      - if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: smoke-local
+          path: |
+            logs/
+            apps/web/playwright-report/
+            apps/web/test-results/
+          retention-days: 7
+
+  deploy-staging:
+    name: Deploy to staging (Render) and smoke it
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.STAGING_DEPLOY == 'true'
+    needs: [checks, security, images, smoke]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: staging
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec turbo run generate --filter @goparcel/api
+      # Expand-first migrations (TD-07) run before the new code starts; the owner role is used only here.
+      - name: Migrations, pg-boss schema, config values
+        env:
+          DIRECT_URL: ${{ secrets.STAGING_DIRECT_URL }}
+        run: |
+          pnpm --filter @goparcel/api db:migrate
+          pnpm --filter @goparcel/api db:pgboss
+          pnpm --filter @goparcel/api config:apply
+      - name: Storage buckets
+        env:
+          SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.STAGING_SUPABASE_SECRET_KEY }}
+          STORAGE_BUCKET_EVIDENCE: ${{ vars.STORAGE_BUCKET_EVIDENCE }}
+          STORAGE_BUCKET_REPLICA: ${{ vars.STORAGE_BUCKET_REPLICA }}
+        run: pnpm --filter @goparcel/api storage:setup
+      - name: Trigger the Render deploys of this commit and wait until they are live
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          HOOKS: |
+            ${{ secrets.RENDER_DEPLOY_HOOK_API }}
+            ${{ secrets.RENDER_DEPLOY_HOOK_WORKER }}
+            ${{ secrets.RENDER_DEPLOY_HOOK_WEB }}
+        run: node apps/api/scripts/render-deploy.mts
+      - run: pnpm --filter @goparcel/web exec playwright install --with-deps chromium
+      - name: Smoke suite against staging
+        env:
+          WEB_URL: ${{ vars.STAGING_WEB_URL }}
+          API_URL: ${{ vars.STAGING_API_URL }}
+        run: pnpm --filter @goparcel/web e2e:smoke
+      - if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: smoke-staging
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          retention-days: 7
