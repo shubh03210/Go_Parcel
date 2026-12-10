@@ -8,8 +8,8 @@
   },
   "scripts": {
     "build": "turbo run build",
-    "dev": "docker compose up -d --wait && turbo run dev",
-    "stack:up": "docker compose up -d --wait",
+    "dev": "pnpm stack:up && turbo run dev",
+    "stack:up": "docker compose up -d --wait db && docker compose up -d --wait --force-recreate --no-deps fake-providers",
     "stack:down": "docker compose down",
     "stack:reset": "docker compose down --volumes",
     "stack:logs": "docker compose logs -f",

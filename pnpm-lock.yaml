@@ -391,12 +391,18 @@ importers:
       '@goparcel/config-ts':
         specifier: workspace:*
         version: link:../config-ts
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
       eslint:
         specifier: 10.16.0
         version: 10.16.0(supports-color@7.2.0)
       typescript:
         specifier: 7.0.2
         version: 7.0.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.2(@types/node@26.6.11)(yaml@2.9.1))
 
   packages/ui:
     dependencies:

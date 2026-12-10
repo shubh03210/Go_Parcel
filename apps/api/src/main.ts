@@ -1,14 +1,20 @@
 // HTTP server entry point (architecture §5). Never starts pg-boss.
 import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
+import { loadApiEnv } from './env.js';
 
 async function bootstrap(): Promise<void> {
+  const env = loadApiEnv();
+  // Spike report §4b rule 3: log the pool sizes that count against the connection budget.
+  Logger.log(
+    `${env.APP_ENV}/${env.APP_STAGE}: db pool ${env.DB_POOL_MAX} + 1 LISTEN, role budget ${env.DB_ROLE_CONNECTION_BUDGET}`,
+    'Config',
+  );
   const app = await NestFactory.create(AppModule);
   app.enableShutdownHooks();
-  // PORT is read directly until the Zod environment schema arrives in P1-04.
-  const port = Number(process.env['PORT'] ?? 3000);
-  await app.listen(port, '0.0.0.0');
+  await app.listen(env.PORT, '0.0.0.0');
 }
 
 void bootstrap();

@@ -1,4 +1,11 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { NextConfig } from 'next';
+
+// Next reads .env files only from apps/web; local development keeps one .env at the repository root.
+// Variables already set (Render, CI) are never overridden, and deployments have no such file.
+const rootEnv = resolve(import.meta.dirname, '../../.env');
+if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
 // Host middleware (app / admin), the /api/v1 proxy, next-intl and Serwist arrive in P1-20 and P1-22.
 const nextConfig: NextConfig = {

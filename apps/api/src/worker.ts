@@ -3,9 +3,16 @@
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { loadWorkerEnv } from './env.js';
 import { WorkerModule } from './worker.module.js';
 
 async function bootstrap(): Promise<void> {
+  // Refuses to start when DB_POOL_MAX + PGBOSS_POOL_MAX exceeds the role budget (spike report §4b).
+  const env = loadWorkerEnv();
+  Logger.log(
+    `${env.APP_ENV}/${env.APP_STAGE}: db pool ${env.DB_POOL_MAX} + pg-boss ${env.PGBOSS_POOL_MAX}, role budget ${env.DB_ROLE_CONNECTION_BUDGET}`,
+    'Config',
+  );
   const app = await NestFactory.createApplicationContext(WorkerModule);
   app.enableShutdownHooks();
   Logger.log('worker started', 'Worker');

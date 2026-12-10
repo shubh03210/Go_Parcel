@@ -1,0 +1,176 @@
+// Environment variables (TRD §6): one Zod schema per process, validated at startup; the process refuses
+// to start on a missing or invalid value. `.env.example` lists every name read here (test: env.test.ts).
+//
+// Error messages name the variable and the rule, never the value: values include database passwords.
+import { z } from 'zod';
+
+/** Where the process runs (architecture §14.2). */
+export const APP_ENVS = ['local', 'dev', 'ci', 'staging', 'production'] as const;
+export type AppEnv = (typeof APP_ENVS)[number];
+
+/**
+ * `alpha`: fakes and sandboxes only, messages to allow-listed staff numbers, SIMULATION banner (§14.4).
+ * `pilot`: production only, after the pilot readiness gate (Plan P11).
+ */
+export const APP_STAGES = ['alpha', 'pilot'] as const;
+export type AppStage = (typeof APP_STAGES)[number];
+
+/** Environments whose database runs on this machine (Docker or Testcontainers). */
+const LOCAL_DB_ENVS: readonly AppEnv[] = ['local', 'ci'];
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+const port = z.coerce.number().int().min(1).max(65_535);
+const poolSize = z.coerce.number().int().min(1).max(50);
+
+function isPostgresUrl(value: string): boolean {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'postgresql:' || protocol === 'postgres:';
+  } catch {
+    return false;
+  }
+}
+
+const postgresUrl = z.string().refine(isPostgresUrl, 'must be a postgresql:// URL');
+
+const stage = {
+  APP_ENV: z.enum(APP_ENVS),
+  APP_STAGE: z.enum(APP_STAGES),
+};
+
+function database(poolDefault: number) {
+  return {
+    DATABASE_URL: postgresUrl,
+    /** Migrations only (Prisma, P1-05). Falls back to DATABASE_URL when unset. */
+    DIRECT_URL: postgresUrl.optional(),
+    /** Prisma pool size per process (spike report §4b rule 1). */
+    DB_POOL_MAX: poolSize.default(poolDefault),
+    /** Connections one database role may hold through the session pooler (15 on Supabase Nano). */
+    DB_ROLE_CONNECTION_BUDGET: z.coerce.number().int().min(1).max(500).default(15),
+  };
+}
+
+interface StageFields {
+  APP_ENV: AppEnv;
+  APP_STAGE: AppStage;
+}
+
+function checkStage(env: StageFields, ctx: z.core.$RefinementCtx): void {
+  if (env.APP_STAGE === 'pilot' && env.APP_ENV !== 'production') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['APP_STAGE'],
+      message: 'pilot is allowed only when APP_ENV=production',
+    });
+  }
+}
+
+function checkDatabaseUrls(
+  env: StageFields & { DATABASE_URL: string; DIRECT_URL?: string | undefined },
+  ctx: z.core.$RefinementCtx,
+): void {
+  const local = LOCAL_DB_ENVS.includes(env.APP_ENV);
+  for (const key of ['DATABASE_URL', 'DIRECT_URL'] as const) {
+    const value = env[key];
+    // Zod still runs object rules after a field failed; a malformed URL is already reported.
+    if (value === undefined || !isPostgresUrl(value)) continue;
+    const url = new URL(value);
+    if (local && !LOCAL_HOSTS.has(url.hostname)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key],
+        message: `APP_ENV=${env.APP_ENV} must use a database on this machine (localhost or 127.0.0.1)`,
+      });
+    }
+    if (!local && url.searchParams.get('sslmode') !== 'verify-full') {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key],
+        message: `APP_ENV=${env.APP_ENV} needs sslmode=verify-full (TLS with the certificate checked)`,
+      });
+    }
+  }
+}
+
+/** Web app (server side). The SIMULATION banner reads APP_STAGE (§14.4). */
+export const webEnvSchema = z.object({ ...stage }).superRefine(checkStage);
+
+/** HTTP process (apps/api/src/main.ts). */
+export const apiEnvSchema = z
+  .object({ ...stage, PORT: port.default(3000), ...database(8) })
+  .superRefine((env, ctx) => {
+    checkStage(env, ctx);
+    checkDatabaseUrls(env, ctx);
+    // The pool plus the one LISTEN connection of the live-location relay (AD-30, TRD §3.2).
+    if (env.DB_POOL_MAX + 1 > env.DB_ROLE_CONNECTION_BUDGET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DB_POOL_MAX'],
+        message: `DB_POOL_MAX + 1 LISTEN connection exceeds DB_ROLE_CONNECTION_BUDGET (${String(env.DB_ROLE_CONNECTION_BUDGET)})`,
+      });
+    }
+  });
+
+/** Worker process (apps/api/src/worker.ts). */
+export const workerEnvSchema = z
+  .object({ ...stage, ...database(5), PGBOSS_POOL_MAX: poolSize.default(5) })
+  .superRefine((env, ctx) => {
+    checkStage(env, ctx);
+    checkDatabaseUrls(env, ctx);
+    // Spike report §4b rule 3: the worker refuses to start over its per-role budget.
+    if (env.DB_POOL_MAX + env.PGBOSS_POOL_MAX > env.DB_ROLE_CONNECTION_BUDGET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PGBOSS_POOL_MAX'],
+        message: `DB_POOL_MAX + PGBOSS_POOL_MAX exceeds DB_ROLE_CONNECTION_BUDGET (${String(env.DB_ROLE_CONNECTION_BUDGET)})`,
+      });
+    }
+  });
+
+export type WebEnv = z.infer<typeof webEnvSchema>;
+export type ApiEnv = z.infer<typeof apiEnvSchema>;
+export type WorkerEnv = z.infer<typeof workerEnvSchema>;
+
+/** Every variable name each process reads; `.env.example` must list exactly their union. */
+export const ENV_KEYS = {
+  web: Object.keys(webEnvSchema.shape),
+  api: Object.keys(apiEnvSchema.shape),
+  worker: Object.keys(workerEnvSchema.shape),
+} as const;
+
+export class EnvError extends Error {
+  readonly problems: readonly string[];
+
+  constructor(processName: string, problems: readonly string[]) {
+    super(
+      `${processName}: invalid environment (${String(problems.length)} problem${problems.length === 1 ? '' : 's'})\n` +
+        problems.map((p) => `  - ${p}`).join('\n'),
+    );
+    this.name = 'EnvError';
+    this.problems = problems;
+  }
+}
+
+/**
+ * Validates `source` (normally `process.env`). Empty strings count as unset, so `.env.example`-style
+ * `NAME=` lines take the default. Throws EnvError listing every problem; values are never included.
+ */
+export function parseEnv<S extends z.ZodType>(
+  schema: S,
+  source: Readonly<Record<string, string | undefined>>,
+  processName: string,
+): z.infer<S> {
+  const present = Object.fromEntries(
+    Object.entries(source).filter(([, value]) => value !== undefined && value !== ''),
+  );
+  const result = schema.safeParse(present);
+  if (result.success) return result.data;
+  const problems = result.error.issues.map((issue) => {
+    const name = issue.path.join('.') || '(environment)';
+    // Zod does not keep the input on its issues, so "missing" is decided from the source itself.
+    const key = issue.path[0];
+    const missing = typeof key === 'string' && !(key in present);
+    return missing ? `${name}: required` : `${name}: ${issue.message}`;
+  });
+  throw new EnvError(processName, problems);
+}
