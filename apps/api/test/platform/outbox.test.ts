@@ -6,10 +6,10 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Injectable, type INestApplicationContext, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import type { EventPayload } from '@goparcel/contracts';
+import { type EventPayload, SWITCH_KEYS } from '@goparcel/contracts';
 import { checkSubscriptions } from '@goparcel/config-eslint/boundaries';
 import type pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { ClockModule, SystemClock } from '../../src/platform/clock/index.js';
 import { AuditModule } from '../../src/platform/audit/index.js';
@@ -18,6 +18,7 @@ import { SwitchesModule } from '../../src/platform/switches/index.js';
 import { Db, DbModule, NoTransactionError, defineSql } from '../../src/platform/db/index.js';
 import {
   EventHandlers,
+  JobMetrics,
   Jobs,
   JobsModule,
   OutboxRelay,
@@ -31,6 +32,7 @@ import {
   OutboxModule,
   eventSubscriptions,
 } from '../../src/platform/outbox/index.js';
+import { Metrics } from '../../src/platform/metrics/index.js';
 import { RequestContext } from '../../src/platform/request/index.js';
 import { WorkerModule } from '../../src/worker.module.js';
 import { FilesModule } from '../../src/platform/files/index.js';
@@ -289,6 +291,40 @@ describe('kernel outbox and jobs (P1-09)', () => {
     );
     expect(rows).toEqual([{ state: 'failed', retry_count: 1 }]);
   }, 60_000);
+
+  it('worker gauges (P1-16): outbox lag, queue depth and age, dead letters, switch state', async () => {
+    const emitted: { name: string; value: number; dims: Readonly<Record<string, string>> }[] = [];
+    const spy = vi
+      .spyOn(app.get(Metrics), 'emit')
+      .mockImplementation((name, value, _unit, dims) => {
+        emitted.push({ name, value, dims: dims ?? {} });
+      });
+    try {
+      const [eventId] = await emit(1);
+      await owner.query(
+        `UPDATE app.plt_outbox SET created_at = created_at - interval '3 minutes' WHERE id = $1::uuid`,
+        [eventId],
+      );
+      const collector = app.get(JobMetrics);
+      expect(await collector.collectOutbox()).toBeGreaterThanOrEqual(180);
+      await collector.collectQueues();
+      await collector.collectSwitches();
+      expect(emitted.find((e) => e.name === 'outbox.lag_seconds')?.value).toBeGreaterThanOrEqual(
+        180,
+      );
+      // T-OUT-04 left one dead-lettered job for platform.test-fail.
+      const dead = emitted.find(
+        (e) => e.name === 'jobs.dead_letters' && e.dims['queue'] === 'platform.test-fail',
+      );
+      expect(dead?.value).toBeGreaterThanOrEqual(1);
+      expect(emitted.some((e) => e.name === 'jobs.queue_depth')).toBe(true);
+      expect(emitted.some((e) => e.dims['queue']?.endsWith('.dead') === true)).toBe(false);
+      expect(emitted.filter((e) => e.name === 'switch.state')).toHaveLength(SWITCH_KEYS.length - 1);
+    } finally {
+      spy.mockRestore();
+      while ((await relay.relayBatch()) > 0);
+    }
+  });
 
   it('a stately queue deduplicates by singleton key', async () => {
     const queue = `platform.test-stately-${randomUUID().slice(0, 8)}`;

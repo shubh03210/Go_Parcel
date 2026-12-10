@@ -57,6 +57,7 @@ describe('api environment', () => {
       DB_ROLE_CONNECTION_BUDGET: 15,
       STORAGE_BUCKET_EVIDENCE: 'evidence',
       STORAGE_BUCKET_REPLICA: 'evidence-replica',
+      LOG_LEVEL: 'info',
     });
   });
 
@@ -274,6 +275,37 @@ describe('object storage (platform spec §8)', () => {
       'STORAGE_BUCKET_REPLICA: must differ from STORAGE_BUCKET_EVIDENCE (the replica is the only copy of record)',
     ]);
     expect(found.join('\n')).not.toContain(STORAGE_KEY);
+  });
+});
+
+describe('observability (platform spec §9)', () => {
+  it('defaults to info logs with Sentry off', () => {
+    const env = parseEnv(apiEnvSchema, local, 'api');
+    expect(env.LOG_LEVEL).toBe('info');
+    expect(env.SENTRY_DSN).toBeUndefined();
+    expect(parseEnv(workerEnvSchema, local, 'worker').LOG_LEVEL).toBe('info');
+  });
+
+  it('checks the level, DSN and release without quoting them', () => {
+    const bad = {
+      ...local,
+      LOG_LEVEL: 'loud',
+      SENTRY_DSN: 'http://secretkey@o1.ingest.sentry.io/2',
+      SENTRY_RELEASE: 'not-a-sha',
+    };
+    for (const schema of [apiEnvSchema, workerEnvSchema]) {
+      const found = problems(() => parseEnv(schema, bad, 'x')).join('\n');
+      expect(found).toMatch(/LOG_LEVEL/);
+      expect(found).toMatch(/SENTRY_DSN: must be an https:\/\/ DSN/);
+      expect(found).toMatch(/SENTRY_RELEASE: must be a git commit SHA/);
+      expect(found).not.toMatch(/secretkey|not-a-sha/);
+    }
+    const ok = parseEnv(
+      apiEnvSchema,
+      { ...local, SENTRY_DSN: 'https://k@o1.ingest.sentry.io/2', SENTRY_RELEASE: 'abc1234' },
+      'api',
+    );
+    expect(ok.SENTRY_RELEASE).toBe('abc1234');
   });
 });
 

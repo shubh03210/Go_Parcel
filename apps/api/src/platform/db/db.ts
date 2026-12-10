@@ -9,6 +9,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { PrismaPg } from '@prisma/adapter-pg';
+import pg from 'pg';
 import { DbUnavailableError, LockOrderViolation, NoTransactionError } from './errors.js';
 import { Prisma, PrismaClient } from './generated/prisma/client.js';
 import { LOCK_ORDER, type LockOrder } from './lock-order.js';
@@ -57,6 +58,9 @@ const quoteIdent = (name: string): string => {
 
 export class Db {
   private readonly prisma: PrismaClient;
+  /** Our own pool, so its use can be measured (db.pool_in_use, platform spec §9.3) and readiness pinged. */
+  private readonly pool: pg.Pool;
+  private pendingPing: Promise<boolean> | undefined;
   private readonly context = new AsyncLocalStorage<TxContext>();
   private readonly statementTimeout: string;
   private readonly lockTimeout: string;
@@ -64,9 +68,15 @@ export class Db {
   private readonly lockOrder: LockOrder;
 
   constructor(config: DbConfig) {
-    this.prisma = new PrismaClient({
-      adapter: new PrismaPg({ connectionString: config.url, max: config.poolMax }),
+    // A connection attempt gives up after 10 s instead of waiting for TCP (stalled database, platform spec §9.4).
+    this.pool = new pg.Pool({
+      connectionString: config.url,
+      max: config.poolMax,
+      connectionTimeoutMillis: 10_000,
     });
+    // An idle client that loses its connection emits 'error'; without a listener that would crash the process.
+    this.pool.on('error', () => undefined);
+    this.prisma = new PrismaClient({ adapter: new PrismaPg(this.pool) });
     this.statementTimeout = `${String(config.statementTimeoutMs ?? 5_000)}ms`;
     this.lockTimeout = `${String(config.lockTimeoutMs ?? 3_000)}ms`;
     this.maxRetries = config.maxRetries ?? 3;
@@ -189,9 +199,66 @@ export class Db {
     ctx.savepoints.delete(name);
   }
 
+  /** Connections of this process's pool currently checked out. */
+  poolInUse(): number {
+    return this.pool.totalCount - this.pool.idleCount;
+  }
+
+  /**
+   * Readiness (platform spec §9.4): true when `SELECT 1` answers within `timeoutMs`. One probe at a time;
+   * a probe that times out destroys its connection, so a stalled database cannot fill the pool.
+   */
+  ping(timeoutMs: number): Promise<boolean> {
+    this.pendingPing ??= this.probe(timeoutMs).finally(() => {
+      this.pendingPing = undefined;
+    });
+    return this.pendingPing;
+  }
+
+  private async probe(timeoutMs: number): Promise<boolean> {
+    let client: pg.PoolClient | undefined;
+    let released = false;
+    let expired = false;
+    const release = (destroy: boolean): void => {
+      if (client === undefined || released) return;
+      released = true;
+      client.release(destroy);
+    };
+    const work = this.pool
+      .connect()
+      .then(async (c) => {
+        client = c;
+        if (expired) {
+          release(true);
+          return false;
+        }
+        await c.query('SELECT 1');
+        release(false);
+        return true;
+      })
+      .catch(() => {
+        release(true);
+        return false;
+      });
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<false>((resolve) => {
+      timer = setTimeout(() => {
+        expired = true;
+        release(true);
+        resolve(false);
+      }, timeoutMs);
+    });
+    try {
+      return await Promise.race([work, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /** Closes the pool (Nest calls this on shutdown). */
   async onModuleDestroy(): Promise<void> {
     await this.prisma.$disconnect();
+    if (!this.pool.ended) await this.pool.end();
   }
 
   private runOnce<T>(work: () => Promise<T>): Promise<T> {

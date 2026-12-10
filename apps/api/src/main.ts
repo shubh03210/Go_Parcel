@@ -2,19 +2,39 @@
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { cryptoKeysFromEnv } from './platform/crypto/index.js';
 import { filesConfigFromEnv } from './platform/files/index.js';
+import {
+  createLogger,
+  flushSentry,
+  initSentry,
+  PinoNestLogger,
+  reportError,
+} from './platform/logging/index.js';
 import { AppModule } from './app.module.js';
 import { loadApiEnv } from './env.js';
 
+// JSON logs from the first line (platform spec §9.1); the level follows LOG_LEVEL once the env is read.
+const pino = createLogger({ service: 'api' });
+const logger = new PinoNestLogger(pino);
+Logger.overrideLogger(logger);
+
 async function bootstrap(): Promise<void> {
   const env = loadApiEnv();
+  pino.level = env.LOG_LEVEL;
+  initSentry({
+    dsn: env.SENTRY_DSN,
+    environment: env.APP_ENV,
+    release: env.SENTRY_RELEASE,
+    service: 'api',
+  });
   // Spike report §4b rule 3: log the pool sizes that count against the connection budget.
   Logger.log(
     `${env.APP_ENV}/${env.APP_STAGE}: db pool ${env.DB_POOL_MAX} + 1 LISTEN, role budget ${env.DB_ROLE_CONNECTION_BUDGET}`,
     'Config',
   );
-  const app = await NestFactory.create(
+  const app = await NestFactory.create<NestExpressApplication>(
     AppModule.forRoot({
       databaseUrl: env.DATABASE_URL,
       dbPoolMax: env.DB_POOL_MAX,
@@ -23,13 +43,19 @@ async function bootstrap(): Promise<void> {
       env: process.env,
       files: filesConfigFromEnv(env),
     }),
+    { logger },
   );
+  // Never reveal the framework or its version (platform spec §9.4).
+  app.disable('x-powered-by');
   app.enableShutdownHooks();
   await app.listen(env.PORT, '0.0.0.0');
 }
 
-bootstrap().catch((error: unknown) => {
+bootstrap().catch(async (error: unknown) => {
   // Startup refusals (config check, database unreachable) name what is wrong, never secret values.
   Logger.error(error instanceof Error ? error.message : String(error), 'Startup');
+  reportError(error, { phase: 'startup' });
+  await flushSentry();
+  pino.flush();
   process.exit(1);
 });
