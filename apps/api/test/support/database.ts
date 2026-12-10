@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import pg from 'pg';
 import { bootstrapDatabase } from '../../scripts/db-bootstrap.mts';
+import { installPgBoss } from '../../scripts/pgboss-install.mts';
 import { startPostgres, type TestPostgres } from './postgres';
 
 export type DbRole = 'admin' | 'owner' | 'api' | 'worker';
@@ -56,6 +57,7 @@ export async function startMigratedDatabase(): Promise<MigratedDatabase> {
 
   await bootstrapDatabase(urls.admin, PASSWORDS);
   prisma(['migrate', 'deploy']);
+  await installPgBoss(urls.owner);
 
   return {
     postgres,
