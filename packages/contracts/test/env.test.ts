@@ -3,6 +3,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  LOCAL_TEST_BLIND_INDEX_KEYS,
+  LOCAL_TEST_CRYPTO_LOCAL_KEKS,
+  LOCAL_TEST_OTP_PEPPER,
+} from '../src/crypto.js';
+import {
   ENV_KEYS,
   EnvError,
   apiEnvSchema,
@@ -14,7 +19,21 @@ import {
 const LOCAL_DB = 'postgresql://postgres:local-dev-only@127.0.0.1:54322/postgres';
 const SECRET = 's3cret-Value';
 const REMOTE_DB = `postgresql://api_rw.abc:${SECRET}@aws-0-ap-south-1.pooler.supabase.com:5432/postgres`;
-const local = { APP_ENV: 'local', APP_STAGE: 'alpha', DATABASE_URL: LOCAL_DB };
+const KEYS = {
+  CRYPTO_LOCAL_KEKS: LOCAL_TEST_CRYPTO_LOCAL_KEKS,
+  BLIND_INDEX_KEYS: LOCAL_TEST_BLIND_INDEX_KEYS,
+  OTP_PEPPER: LOCAL_TEST_OTP_PEPPER,
+};
+const local = { APP_ENV: 'local', APP_STAGE: 'alpha', DATABASE_URL: LOCAL_DB, ...KEYS };
+/** Non-test keys, for environments other than local and ci. */
+const key = (n: number): string => Buffer.alloc(32, n).toString('base64');
+const REAL_KEYS = {
+  CRYPTO_LOCAL_KEKS: `1:${key(1)},2:${key(2)}`,
+  BLIND_INDEX_KEYS: ['PHONE', 'EMAIL', 'REGISTRATION', 'DOCUMENT', 'PSEUDONYM', 'RATE_LIMIT']
+    .map((k, i) => `${k}:${key(10 + i)}`)
+    .join(','),
+  OTP_PEPPER: key(20),
+};
 
 function problems(fn: () => unknown): readonly string[] {
   try {
@@ -79,7 +98,7 @@ describe('api environment', () => {
   });
 
   it('other environments need verified TLS', () => {
-    const dev = { APP_ENV: 'dev', APP_STAGE: 'alpha' };
+    const dev = { APP_ENV: 'dev', APP_STAGE: 'alpha', ...REAL_KEYS };
     expect(
       problems(() =>
         parseEnv(apiEnvSchema, { ...dev, DATABASE_URL: `${REMOTE_DB}?sslmode=require` }, 'api'),
@@ -121,6 +140,74 @@ describe('api environment', () => {
     })();
     expect(err.message).not.toContain(SECRET);
     expect(err.message).not.toContain('pooler.supabase.com');
+  });
+});
+
+describe('crypto keys (platform spec §7.1)', () => {
+  const dev = {
+    APP_ENV: 'dev',
+    APP_STAGE: 'alpha',
+    DATABASE_URL: `${REMOTE_DB}?sslmode=verify-full`,
+  };
+
+  it('are required in every environment', () => {
+    const noKeys = Object.fromEntries(Object.entries(local).filter(([k]) => !(k in KEYS)));
+    expect(problems(() => parseEnv(apiEnvSchema, noKeys, 'api'))).toEqual(
+      expect.arrayContaining([
+        'CRYPTO_LOCAL_KEKS: required',
+        'BLIND_INDEX_KEYS: required',
+        'OTP_PEPPER: required',
+      ]),
+    );
+  });
+
+  it('refuses the published local test keys outside local and ci', () => {
+    for (const k of ['CRYPTO_LOCAL_KEKS', 'BLIND_INDEX_KEYS', 'OTP_PEPPER'] as const) {
+      expect(
+        problems(() => parseEnv(workerEnvSchema, { ...dev, ...REAL_KEYS, [k]: KEYS[k] }, 'worker')),
+      ).toEqual([`${k}: APP_ENV=dev must not use the published local test keys`]);
+    }
+    // One test KEK hidden among real ones is still refused.
+    expect(
+      problems(() =>
+        parseEnv(
+          apiEnvSchema,
+          {
+            ...dev,
+            ...REAL_KEYS,
+            CRYPTO_LOCAL_KEKS: `${REAL_KEYS.CRYPTO_LOCAL_KEKS},${KEYS.CRYPTO_LOCAL_KEKS.replace('1:', '3:')}`,
+          },
+          'api',
+        ),
+      ),
+    ).toEqual(['CRYPTO_LOCAL_KEKS: APP_ENV=dev must not use the published local test keys']);
+    expect(parseEnv(apiEnvSchema, { ...dev, ...REAL_KEYS }, 'api').APP_ENV).toBe('dev');
+  });
+
+  it('validates the formats without quoting key material', () => {
+    const short = Buffer.alloc(16, 9).toString('base64');
+    const found = problems(() =>
+      parseEnv(
+        apiEnvSchema,
+        {
+          ...local,
+          CRYPTO_LOCAL_KEKS: `1:${short},1:${key(1)},x`,
+          BLIND_INDEX_KEYS: `PHONE:${key(1)},PHONE:${key(2)},SECRET:${key(3)}`,
+          OTP_PEPPER: short,
+        },
+        'api',
+      ),
+    );
+    expect(found).toEqual(
+      expect.arrayContaining([
+        'CRYPTO_LOCAL_KEKS: KEK v1 must be 32 bytes, base64',
+        'CRYPTO_LOCAL_KEKS: entry 3 must be <version 1..65535>:<base64 key>',
+        'BLIND_INDEX_KEYS: PHONE is listed twice',
+        'BLIND_INDEX_KEYS: EMAIL key is missing',
+        'OTP_PEPPER: must be base64 of at least 32 bytes',
+      ]),
+    );
+    expect(found.join('\n')).not.toContain(short);
   });
 });
 

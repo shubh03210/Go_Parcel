@@ -3,6 +3,7 @@
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { cryptoKeysFromEnv } from './platform/crypto/index.js';
 import { loadWorkerEnv } from './env.js';
 import { WorkerModule } from './worker.module.js';
 
@@ -19,6 +20,7 @@ async function bootstrap(): Promise<void> {
       dbPoolMax: env.DB_POOL_MAX,
       pgBossPoolMax: env.PGBOSS_POOL_MAX,
       appStage: env.APP_STAGE,
+      cryptoKeys: cryptoKeysFromEnv(env),
     }),
   );
   app.enableShutdownHooks();
