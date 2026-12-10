@@ -26,7 +26,7 @@ async function bootstrap(): Promise<void> {
   initSentry({
     dsn: env.SENTRY_DSN,
     environment: env.APP_ENV,
-    release: env.SENTRY_RELEASE,
+    release: env.SENTRY_RELEASE ?? env.RENDER_GIT_COMMIT,
     service: 'api',
   });
   // Spike report §4b rule 3: log the pool sizes that count against the connection budget.

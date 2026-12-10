@@ -307,6 +307,17 @@ describe('observability (platform spec §9)', () => {
     );
     expect(ok.SENTRY_RELEASE).toBe('abc1234');
   });
+
+  it("accepts Render's commit SHA and rejects anything else (P1-19)", () => {
+    const sha = '5a6bfa6ae09c0f1d2e3b4a5968778695a4b3c2d1';
+    expect(
+      parseEnv(apiEnvSchema, { ...local, RENDER_GIT_COMMIT: sha }, 'api').RENDER_GIT_COMMIT,
+    ).toBe(sha);
+    const found = problems(() =>
+      parseEnv(workerEnvSchema, { ...local, RENDER_GIT_COMMIT: 'main' }, 'worker'),
+    ).join('\n');
+    expect(found).toMatch(/RENDER_GIT_COMMIT: must be a git commit SHA/);
+  });
 });
 
 describe('worker environment', () => {
