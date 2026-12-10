@@ -3,8 +3,8 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel UI/UX Design Brief (brand, visual language, design tokens, components, screen guidance) |
-| Version | **1.1 — APPROVED** by the product owner on 1 December 2026 (v1.0 archived unchanged at `docs/archive/ux/GOPARCEL_DESIGN_BRIEF_v1.0.md`) |
-| Date | 1 December 2026 |
+| Version | **1.2 — APPROVED** by the product owner on 11 December 2026 with the P1-20 pull request: `danger-text` token, because `danger` on `danger-light` fails AA (§4.1, §4.3, §10.2). v1.1 and v1.0 archived unchanged in `docs/archive/ux/` |
+| Date | 11 December 2026 |
 | Product owner | Shubham |
 | Builds on | `GOPARCEL_MASTER_PRD.md` v2.4 · `GOPARCEL_ARCHITECTURE.md` v1.2 · `GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 · `GOPARCEL_APP_FLOW.md` v1.1 (approved together with this one, in `docs/approved/`) |
 | Visual reference | `github.com/shubh03210/Go-Parcel` — **UI layer only** (see §16) |
@@ -111,6 +111,7 @@ Brand and neutrals are taken from the reference UI; semantic text colours are da
 | `warning-text` | `#B45309` | Warning **text** |
 | `warning-light` | `#FEF3C7` | Warning badge/banner background |
 | `danger` | `#DC2626` | Errors, destructive buttons, error text |
+| `danger-text` | `#B91C1C` | Error **text** on `danger-light` (banners, badges) |
 | `danger-light` | `#FEF2F2` | Error banner background |
 | `info-text` | `#00605B` | Info text (= primary) on `primary-light` |
 
@@ -131,6 +132,7 @@ Simulation banner (Stage A): `dark` background, white text, amber left stripe �
 | `muted` on `surface` | 4.8 : 1 | Pass (body text) |
 | `muted` on `bg` | 4.6 : 1 | Pass, minimum — do not lighten |
 | `danger` on `surface` | 4.8 : 1 | Pass |
+| `danger` (#DC2626) on `danger-light` | 4.4 : 1 | **Fail for text** → use `danger-text` (≈ 5.9 : 1) |
 | `success` (#16A34A) on white | 3.3 : 1 | **Fail for text** → use `success-text` (≈ 5.0 : 1) |
 | `warning` (#E88900) on white | 2.9 : 1 | **Fail for text** → use `warning-text` (≈ 5.0 : 1) |
 
@@ -278,7 +280,7 @@ The text and when each banner shows come from App Flow §2.2; this table fixes o
 
 | Variant | Example text | Tone | Icon (lucide) | Action link |
 |---|---|---|---|---|
-| Restricted — dues | "Clear your dues of ₹X to continue" | error (`danger-light`, `danger` text) | `Wallet` | "Pay dues" |
+| Restricted — dues | "Clear your dues of ₹X to continue" | error (`danger-light`, `danger-text`) | `Wallet` | "Pay dues" |
 | Restricted — reliability review | "Your Travel Partner account is under review" | warning (`warning-light`, `warning-text`) | `ShieldAlert` | "See why" |
 | Restricted — other reason | "Your account is restricted — contact support" | error | `ShieldAlert` | "See why" |
 | Dues, not restricted (cash paused or sender dues) | "Dues ₹X — cash bookings paused" | warning | `Wallet` | "Pay dues" |
@@ -736,3 +738,4 @@ From PRD §5.8: visual identity details beyond this brief, coach/seat finding il
 | 1.1 | 30 Nov 2026 | **Draft.** Cross-document audit fixes (`docs/archive/reviews/cross-document/`: audit-3 F4–F7, F11, F13; audit-5 items 5, 8 and 10), aligned with PRD v2.4, Architecture v1.2, TRD v1.1 and App Flow v1.1: W10 mock-up is a bus trip with distance, train variant shows running status (§11.10); variable fonts, 2 files (§5, §14); `/legal/*` mapped, `/kyc/status` mapped once, W8/W11/W12 headings match the map (§11.18); status badge table split into payable items, payout legs and refunds, contingent credits, with returned outcomes both neutral (§10.1); restriction and dues banner variants (§10.2); emoji legend (§11); "Create trip" and "dues" wording aligned with the App Flow (§3.3, §10, §11.2); deliverables renamed DD-1 … DD-7 (§15). Round 2 (`2026-11-30_r2-audit-3-appflow-brief.md` L3, L4; r2-audit-5 L4): W2 hero button **Send a parcel**, W12 dues card **Pay dues**, W13 uses "Clear your dues of ₹X to continue", **Pay dues**, **Appeal** and **Help**, and the App Flow §2.2 reason order (§11.2, §11.12, §11.13); `/login/recycled` mapped only to W1 and `/money` only to W12, with their variants described (§11.18, W3 and W12 headings); header status row points to `docs/README.md` |
 | 1.1 (round 3) | 1 Dec 2026 | Round-3 final verification: W10 labels as App Flow (**Show my code**, **Enter their code instead**, **Quick message**); `/recover` results mapped to W1 only |
 | **1.1** | 1 Dec 2026 | **Approved by the product owner** (together with the other six cross-document audit-fix documents; final verification rounds 1–3 in `docs/archive/reviews/cross-document/`) |
+| **1.2** | 11 Dec 2026 | **Approved with the P1-20 pull request.** Found by the token contrast test while building the tokens (DD-2): `danger` on `danger-light` is 4.4 : 1, below AA for text. New token `danger-text` (`#B91C1C`) for error text on `danger-light`, as `success-text` and `warning-text` already do (§4.1, §4.3); the dues-restriction banner uses it (§10.2). `danger` stays for error text on white, destructive buttons and icons |

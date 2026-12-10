@@ -227,8 +227,54 @@ function checkDatabaseUrls(
   }
 }
 
-/** Web app (server side). The SIMULATION banner reads APP_STAGE (§14.4). */
-export const webEnvSchema = z.object({ ...stage }).superRefine(checkStage);
+/** Where the web app's same-origin `/api/v1/*` proxy forwards (architecture §9.4). Origin only. */
+const API_ORIGIN = z.string().refine((value) => {
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === 'https:' || url.protocol === 'http:') && url.pathname === '/' && !url.search
+    );
+  } catch {
+    return false;
+  }
+}, 'must be an http(s) origin without a path, e.g. https://api.example.com');
+
+/** A bare host name: no scheme, port or path. */
+const HOST_NAME = z
+  .string()
+  .regex(
+    /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/,
+    'must be a lowercase host name',
+  );
+
+/** The API in local and ci when API_ORIGIN is empty: `pnpm dev` and the CI smoke run it on port 3000. */
+export const LOCAL_API_ORIGIN = 'http://127.0.0.1:3000';
+
+/**
+ * Web app (server side). The SIMULATION banner reads APP_STAGE (§14.4); the proxy reads API_ORIGIN and
+ * ADMIN_HOST (architecture §9.4: admin routes are served only on the admin host).
+ */
+export const webEnvSchema = z
+  .object({
+    ...stage,
+    /** Where `/api/v1/*` is forwarded. Empty in local and ci = http://127.0.0.1:3000; required elsewhere. */
+    API_ORIGIN: API_ORIGIN.optional(),
+    /** Host name of the staff console (`admin.<domain>`). Empty = no admin host: admin routes are 404. */
+    ADMIN_HOST: HOST_NAME.optional(),
+  })
+  .superRefine((env, ctx) => {
+    checkStage(env, ctx);
+    const local = LOCAL_DB_ENVS.includes(env.APP_ENV);
+    if (env.API_ORIGIN === undefined) {
+      if (!local) ctx.addIssue({ code: 'custom', path: ['API_ORIGIN'], message: 'required' });
+    } else if (!local && new URL(env.API_ORIGIN).protocol !== 'https:') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['API_ORIGIN'],
+        message: `APP_ENV=${env.APP_ENV} needs an https:// API origin`,
+      });
+    }
+  });
 
 /** HTTP process (apps/api/src/main.ts). */
 export const apiEnvSchema = z

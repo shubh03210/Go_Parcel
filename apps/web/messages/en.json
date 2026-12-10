@@ -1,0 +1,59 @@
+{
+  "meta": {
+    "title": "GoParcel",
+    "description": "Send it with someone already going there."
+  },
+  "brand": {
+    "name": "GoParcel",
+    "promise": "Send it with someone already going there.",
+    "line": "Connect People · Earn Together",
+    "travelInvite": "You're already going there. Earn on the way."
+  },
+  "shell": {
+    "skipToContent": "Skip to content",
+    "mainNav": "Main",
+    "notices": "Notices",
+    "notifications": "Notifications",
+    "account": "Account and more",
+    "goHome": "GoParcel home"
+  },
+  "nav": {
+    "home": "Home",
+    "parcels": "Parcels",
+    "trips": "Trips",
+    "bookings": "Bookings",
+    "more": "More"
+  },
+  "banners": {
+    "simulation": "SIMULATION — no real parcels or money",
+    "offline": "You're offline"
+  },
+  "landing": {
+    "login": "Log in",
+    "loginSoon": "Log in opens soon."
+  },
+  "placeholder": {
+    "home": "Home",
+    "parcels": "My parcels",
+    "trips": "My trips",
+    "bookings": "Bookings",
+    "more": "More",
+    "notifications": "Notifications",
+    "comingSoon": "This screen is being built."
+  },
+  "errors": {
+    "notFoundTitle": "Page not found",
+    "notFoundBody": "This page doesn't exist or has moved.",
+    "goHome": "Go to Home",
+    "genericTitle": "Something went wrong",
+    "genericBody": "Something went wrong (code {code}). Try again.",
+    "tryAgain": "Try again"
+  },
+  "loading": {
+    "label": "Loading"
+  },
+  "admin": {
+    "title": "GoParcel staff console",
+    "comingSoon": "The console is being built."
+  }
+}
