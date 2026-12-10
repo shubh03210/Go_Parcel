@@ -3,6 +3,12 @@
 //
 // Error messages name the variable and the rule, never the value: values include database passwords.
 import { z } from 'zod';
+import {
+  LOCAL_TEST_KEY_MATERIAL,
+  isValidPepper,
+  parseBlindIndexKeys,
+  parseLocalKeks,
+} from './crypto.js';
 
 /** Where the process runs (architecture §14.2). */
 export const APP_ENVS = ['local', 'dev', 'ci', 'staging', 'production'] as const;
@@ -48,6 +54,44 @@ function database(poolDefault: number) {
     /** Connections one database role may hold through the session pooler (15 on Supabase Nano). */
     DB_ROLE_CONNECTION_BUDGET: z.coerce.number().int().min(1).max(500).default(15),
   };
+}
+
+/**
+ * Kernel crypto keys (platform spec §7.1). Required in every environment: in local and ci `.env.example`
+ * provides fixed test keys, which are refused anywhere else.
+ */
+const crypto = {
+  /** `"<version>:<base64 32 bytes>,…"`; the highest version wraps new data keys, older ones still unwrap. */
+  CRYPTO_LOCAL_KEKS: z.string().superRefine((value, ctx) => {
+    const parsed = parseLocalKeks(value);
+    if ('problems' in parsed)
+      for (const message of parsed.problems) ctx.addIssue({ code: 'custom', message });
+  }),
+  /** `"PHONE:<base64>,EMAIL:<base64>,…"`, one key per blind-index kind. */
+  BLIND_INDEX_KEYS: z.string().superRefine((value, ctx) => {
+    const parsed = parseBlindIndexKeys(value);
+    if ('problems' in parsed)
+      for (const message of parsed.problems) ctx.addIssue({ code: 'custom', message });
+  }),
+  /** HMAC key for OTP hashes; base64, at least 32 bytes. */
+  OTP_PEPPER: z.string().refine(isValidPepper, 'must be base64 of at least 32 bytes'),
+};
+
+function checkCryptoKeys(
+  env: StageFields & { CRYPTO_LOCAL_KEKS: string; BLIND_INDEX_KEYS: string; OTP_PEPPER: string },
+  ctx: z.core.$RefinementCtx,
+): void {
+  if (LOCAL_DB_ENVS.includes(env.APP_ENV)) return;
+  for (const key of ['CRYPTO_LOCAL_KEKS', 'BLIND_INDEX_KEYS', 'OTP_PEPPER'] as const) {
+    const value = env[key];
+    if (typeof value === 'string' && LOCAL_TEST_KEY_MATERIAL.some((m) => value.includes(m))) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key],
+        message: `APP_ENV=${env.APP_ENV} must not use the published local test keys`,
+      });
+    }
+  }
 }
 
 interface StageFields {
@@ -101,10 +145,11 @@ export const webEnvSchema = z.object({ ...stage }).superRefine(checkStage);
 
 /** HTTP process (apps/api/src/main.ts). */
 export const apiEnvSchema = z
-  .object({ ...stage, PORT: port.default(3000), ...database(8) })
+  .object({ ...stage, PORT: port.default(3000), ...database(8), ...crypto })
   .superRefine((env, ctx) => {
     checkStage(env, ctx);
     checkDatabaseUrls(env, ctx);
+    checkCryptoKeys(env, ctx);
     // The pool plus the one LISTEN connection of the live-location relay (AD-30, TRD §3.2).
     if (env.DB_POOL_MAX + 1 > env.DB_ROLE_CONNECTION_BUDGET) {
       ctx.addIssue({
@@ -126,10 +171,12 @@ export const workerEnvSchema = z
      */
     WORKER_DATABASE_URL: postgresUrl.optional(),
     PGBOSS_POOL_MAX: poolSize.default(5),
+    ...crypto,
   })
   .superRefine((env, ctx) => {
     checkStage(env, ctx);
     checkDatabaseUrls(env, ctx);
+    checkCryptoKeys(env, ctx);
     // Spike report §4b rule 3: the worker refuses to start over its per-role budget.
     if (env.DB_POOL_MAX + env.PGBOSS_POOL_MAX > env.DB_ROLE_CONNECTION_BUDGET) {
       ctx.addIssue({

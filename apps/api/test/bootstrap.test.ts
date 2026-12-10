@@ -9,6 +9,7 @@ import { AppModule } from '../src/app.module.js';
 import { Jobs } from '../src/platform/jobs/index.js';
 import { WorkerModule } from '../src/worker.module.js';
 import { startMigratedDatabase, type MigratedDatabase } from './support/database';
+import { TEST_CRYPTO_KEYS } from './support/fake-crypto';
 
 describe('api bootstrap', () => {
   let database: MigratedDatabase;
@@ -24,7 +25,12 @@ describe('api bootstrap', () => {
   it('the HTTP app starts and answers (no routes yet → 404)', async () => {
     const mod = await Test.createTestingModule({
       imports: [
-        AppModule.forRoot({ databaseUrl: database.urls.api, dbPoolMax: 1, appStage: 'alpha' }),
+        AppModule.forRoot({
+          databaseUrl: database.urls.api,
+          dbPoolMax: 1,
+          appStage: 'alpha',
+          cryptoKeys: TEST_CRYPTO_KEYS,
+        }),
       ],
     }).compile();
     const app = mod.createNestApplication({ logger: false });
@@ -46,6 +52,7 @@ describe('api bootstrap', () => {
           dbPoolMax: 2,
           pgBossPoolMax: 2,
           appStage: 'alpha',
+          cryptoKeys: TEST_CRYPTO_KEYS,
         }),
       ],
     }).compile();
