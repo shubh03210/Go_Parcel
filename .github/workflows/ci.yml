@@ -92,12 +92,13 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Build first: db:setup imports the built @goparcel/contracts.
+      - run: pnpm exec turbo run build --filter @goparcel/api --filter @goparcel/web
       - name: Local stack (database, fake providers) with the .env.example settings
         run: |
           cp .env.example .env
           pnpm stack:up
           pnpm db:setup
-      - run: pnpm exec turbo run build --filter @goparcel/api --filter @goparcel/web
       - name: Start API, worker and web
         run: |
           mkdir -p logs
@@ -137,7 +138,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec turbo run generate --filter @goparcel/api
+      - run: pnpm exec turbo run build --filter @goparcel/api
       # Expand-first migrations (TD-07) run before the new code starts; the owner role is used only here.
       - name: Migrations, pg-boss schema, config values
         env:
