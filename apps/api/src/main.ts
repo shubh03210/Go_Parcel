@@ -13,10 +13,18 @@ async function bootstrap(): Promise<void> {
     'Config',
   );
   const app = await NestFactory.create(
-    AppModule.forRoot({ databaseUrl: env.DATABASE_URL, dbPoolMax: env.DB_POOL_MAX }),
+    AppModule.forRoot({
+      databaseUrl: env.DATABASE_URL,
+      dbPoolMax: env.DB_POOL_MAX,
+      appStage: env.APP_STAGE,
+    }),
   );
   app.enableShutdownHooks();
   await app.listen(env.PORT, '0.0.0.0');
 }
 
-void bootstrap();
+bootstrap().catch((error: unknown) => {
+  // Startup refusals (config check, database unreachable) name what is wrong, never secret values.
+  Logger.error(error instanceof Error ? error.message : String(error), 'Startup');
+  process.exit(1);
+});

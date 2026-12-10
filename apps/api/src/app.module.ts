@@ -1,5 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
+import type { AppStage } from '@goparcel/contracts';
 import { ClockModule } from './platform/clock/index.js';
+import { ConfigModule } from './platform/config/index.js';
 import { DbModule } from './platform/db/index.js';
 import { PlatformHttpModule } from './platform/http/index.js';
 import { OutboxModule } from './platform/outbox/index.js';
@@ -9,6 +11,8 @@ export interface AppModuleConfig {
   /** api_rw connection string (architecture §10.6). */
   readonly databaseUrl: string;
   readonly dbPoolMax: number;
+  /** APP_STAGE: in `pilot` the config startup check refuses missing keys (platform spec §6.2). */
+  readonly appStage: AppStage;
 }
 
 /**
@@ -26,6 +30,7 @@ export class AppModule {
         PlatformHttpModule,
         DbModule.forRoot({ url: config.databaseUrl, poolMax: config.dbPoolMax }),
         OutboxModule,
+        ConfigModule.forRoot({ stage: config.appStage }),
         SweepModule,
       ],
     };

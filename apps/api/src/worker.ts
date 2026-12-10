@@ -18,6 +18,7 @@ async function bootstrap(): Promise<void> {
       databaseUrl: env.WORKER_DATABASE_URL ?? env.DATABASE_URL,
       dbPoolMax: env.DB_POOL_MAX,
       pgBossPoolMax: env.PGBOSS_POOL_MAX,
+      appStage: env.APP_STAGE,
     }),
   );
   app.enableShutdownHooks();
@@ -29,4 +30,8 @@ async function bootstrap(): Promise<void> {
   });
 }
 
-void bootstrap();
+bootstrap().catch((error: unknown) => {
+  // Startup refusals (config check, database unreachable) name what is wrong, never secret values.
+  Logger.error(error instanceof Error ? error.message : String(error), 'Startup');
+  process.exit(1);
+});

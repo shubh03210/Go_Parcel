@@ -3,6 +3,7 @@
 // match .env.example.
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { applyConfig } from './config-apply.mts';
 import { bootstrapDatabase } from './db-bootstrap.mts';
 import { installPgBoss } from './pgboss-install.mts';
 
@@ -24,8 +25,9 @@ async function main(): Promise<void> {
     stdio: 'inherit',
   });
   await installPgBoss(OWNER_URL);
+  const { changed } = await applyConfig(OWNER_URL);
   process.stdout.write(
-    '[db-setup] local database ready (roles, extensions, migrations, pg-boss)\n',
+    `[db-setup] local database ready (roles, extensions, migrations, pg-boss; ${String(changed.length)} config value(s) applied)\n`,
   );
 }
 

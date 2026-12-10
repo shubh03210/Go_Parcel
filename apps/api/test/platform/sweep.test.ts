@@ -13,6 +13,7 @@ import { Test } from '@nestjs/testing';
 import type pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Clock, ClockModule, TestClock } from '../../src/platform/clock/index.js';
+import { ConfigModule } from '../../src/platform/config/index.js';
 import { Db, DbModule, defineSql } from '../../src/platform/db/index.js';
 import { JobsModule } from '../../src/platform/jobs/index.js';
 import {
@@ -227,6 +228,7 @@ describe('kernel sweep (P1-10)', () => {
       imports: [
         ClockModule,
         DbModule.forRoot({ url: database.urls.worker, poolMax: 4 }),
+        ConfigModule.forRoot({ stage: 'alpha' }),
         SweepModule,
         JobsModule.forRoot({ url: database.urls.worker, poolMax: 4, startRelay: false }),
       ],

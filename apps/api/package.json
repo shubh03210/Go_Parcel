@@ -15,6 +15,7 @@
     "db:setup": "node scripts/db-setup-local.mts",
     "db:bootstrap": "node scripts/db-bootstrap.mts",
     "db:migrate": "node --env-file-if-exists=../../.env scripts/prisma.mts migrate deploy",
+    "config:apply": "node --env-file-if-exists=../../.env scripts/config-apply.mts",
     "db:pgboss": "node --env-file-if-exists=../../.env scripts/pgboss-install.mts",
     "prisma": "node --env-file-if-exists=../../.env scripts/prisma.mts",
     "clean": "rm -rf dist .turbo",
@@ -33,6 +34,7 @@
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
     "uuid": "14.0.3",
+    "yaml": "2.9.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -48,7 +50,6 @@
     "supertest": "7.2.2",
     "testcontainers": "12.2.2",
     "typescript": "7.0.2",
-    "vitest": "5.1.2",
-    "yaml": "2.9.1"
+    "vitest": "5.1.2"
   }
 }

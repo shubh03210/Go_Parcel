@@ -1,0 +1,391 @@
+# Configuration values (architecture §12; platform spec §6.3; PRD Appendix A, ADMIN-007).
+#
+# Applied by `pnpm --filter @goparcel/api config:apply` (CD runs it as `owner` right after migrations).
+# To change a value: edit its entry in a pull request with changedBy, approvedBy (a different person; the
+# product owner approves, ADMIN-007) and reason. Only changed keys get a new version and a history row.
+# Units are in packages/contracts/src/config.ts (paise, basis points, grams, millimetres; durations as named).
+#
+# Not set yet (PRD TBD; the API and worker refuse to start in Stage P until each has a value):
+#   CFG-PAYOUT-RUN-SCHEDULE
+#   CFG-MODE-WEIGHT-CAP
+#   CFG-SIZE-DIMENSIONS
+#   CFG-DISTANCE-BANDS
+#   PRICE_TABLE
+#   CFG-MIN-COMMISSION
+#   CFG-MIN-TRAVELER-EARNING
+#   CFG-SENDER-CANCEL-FEE
+#   CFG-SENDER-LATE-REFUND-PCT
+#   CFG-TRAVELER-COMP-SHARE
+#   CFG-MISSED-HANDOVER-FEE
+#   CFG-MISSED-FEE-TRAVELER-SHARE
+#   CFG-ABANDON-DAYS
+#   CFG-TRAVELER-CUSTODY-VALUE-CAP
+#   CFG-PRIVACY-REQUEST-SLA-DAYS
+
+CFG-OTP-TTL:
+  value: 5
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-OTP-MAX-ATTEMPTS:
+  value: 5
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-OTP-RESEND-COOLDOWN:
+  value: 30
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-OTP-RATE-LIMIT:
+  value:
+    max: 5
+    windowMinutes: 60
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-SESSION-IDLE:
+  value: 30
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-SESSION-MAX:
+  value: 90
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-STAFF-SESSION-IDLE:
+  value: 30
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-MIN-AGE:
+  value: 18
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-KYC-MAX-RETRIES:
+  value: 3
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-KYC-REVIEW-SLA:
+  value: 24
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-RECYCLED-NUMBER-DAYS:
+  value: 90
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A confirmed value (P1-11 seed)
+CFG-DELETION-GRACE-DAYS:
+  value: 15
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-PAYOUT-HOLD-AFTER-PHONE-CHANGE:
+  value: 72
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-PAYOUT-HOLD-AFTER-BENEFICIARY-CHANGE:
+  value: 72
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-PAY-WINDOW:
+  value: 15
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-PAY-WINDOW-MAX-EXTENSION:
+  value: 10
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-PAY-POLL-INTERVAL:
+  value: 2
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-PAY-EXPIRY-MAX-DEFER:
+  value: 15
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A confirmed value (P1-11 seed)
+CFG-UNKNOWN-MONEY-ALERT-MINUTES:
+  value: 60
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-SETTLEMENT-TOLERANCE-DAYS:
+  value: 3
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-REFUND-RETRIES:
+  value: 3
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-REFUND-2P-LIMIT:
+  value: 100000
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-DUES-THROTTLE:
+  value: 50000
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A confirmed value (P1-11 seed)
+CFG-DUES-BLOCK:
+  value: 100000
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A confirmed value (P1-11 seed)
+CFG-DUES-MAX-AGE-DAYS:
+  value: 30
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A confirmed value (P1-11 seed)
+CFG-SENDER-DUES-WRITEOFF-DAYS:
+  value: 180
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-WRITEOFF-AFTER-DAYS:
+  value: 90
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-TDS-ENABLED:
+  value: false
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-MODE-SIZE-CLASSES:
+  value:
+    TRAIN:
+      - S
+      - M
+    BUS:
+      - S
+      - M
+    CAR:
+      - S
+      - M
+      - L
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-TRIP-MIN-LEAD:
+  value: 3
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-SHORT-HALT-WARN-MINUTES:
+  value: 5
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-TRIP-OVERDUE-GRACE:
+  value: 2
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-SEAT-REVEAL-LEAD:
+  value: 2
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-DRAFT-RETENTION-DAYS:
+  value: 30
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-DECLARED-VALUE-CAP:
+  value: 500000
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A confirmed value (P1-11 seed)
+CFG-QUOTE-TTL:
+  value: 30
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-COMMISSION-PCT:
+  value: 1500
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A confirmed value (P1-11 seed)
+CFG-GST-RATE:
+  value: 1800
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-MAX-CONCURRENT-REQUESTS:
+  value: 3
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-REQUEST-TTL:
+  value: 6
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-OFFER-TTL:
+  value: 6
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-MAX-OPEN-OFFERS-PER-PARCEL:
+  value: 5
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-MATCH-ALERT-MAX-PER-DAY:
+  value: 5
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-BOOKING-CUTOFF:
+  value: 2
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-SENDER-LATE-CANCEL-HOURS:
+  value: 6
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-CASH-DISPUTE-MINUTES:
+  value: 30
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-MISSED-CHOICE-WINDOW:
+  value: 1
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-FINAL-DEST-COLLECTION-HOURS:
+  value: 12
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A confirmed value (P1-11 seed)
+CFG-RETURN-PLAN-RESPONSE-HOURS:
+  value: 6
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-RATING-WINDOW-DAYS:
+  value: 7
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-RELIABILITY-SUSPEND-THRESHOLD:
+  value: 3
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-RELIABILITY-WINDOW-DAYS:
+  value: 90
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-DELIVERY-OVERDUE-GRACE:
+  value: 2
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-PACKING-MAX-GAP-MINUTES:
+  value: 15
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-PHOTO-MAX-KB:
+  value: 800
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-UPLOAD-RETRY-MINUTES:
+  value: 10
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A confirmed value (P1-11 seed)
+CFG-HANDOVER-CODE-MAX-ATTEMPTS:
+  value: 5
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-CODE-REGEN-MAX:
+  value: 3
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-OPS-CODE-TTL-MINUTES:
+  value: 30
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-DELIVERY-EARLY-TOLERANCE:
+  value: 60
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-RECIPIENT-LINK-TTL:
+  value: 7
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-HANDOVER-SYNC-MINUTES:
+  value: 30
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-EVIDENCE-RETENTION-DAYS:
+  value: 180
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-DISPUTE-WINDOW:
+  value: 48
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-LOST-CLAIM-GRACE:
+  value: 24
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-PAIR-CLAIM-WINDOW-DAYS:
+  value: 90
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-TRAVELER-CLAIM-TOTAL:
+  value: 500000
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-DISPUTE-SLA-DAYS:
+  value: 5
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-APPEAL-WINDOW-DAYS:
+  value: 7
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-MASKED-CALL-WINDOW-HOURS:
+  value: 24
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-NOTIF-RETRIES:
+  value: 3
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
