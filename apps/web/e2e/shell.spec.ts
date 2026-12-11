@@ -1,10 +1,8 @@
 // Web shell (P1-20): navigation, banners, error pages, host routing, the /api/v1 proxy and the PWA manifest.
-// Runs in the smoke suite against the local stack and against staging. Admin-host checks need ADMIN_URL
-// (CI: http://admin.localhost:3001); staging has no admin host yet, so they are skipped there.
+// Runs in the smoke suite against the local stack and against staging. The admin host is in admin.spec.ts.
 import { expect, test, type Page } from '@playwright/test';
 import { seriousAxe } from './support/axe';
 
-const ADMIN_URL = process.env['ADMIN_URL'];
 const TABS = ['Home', 'Parcels', 'Trips', 'Bookings', 'More'];
 
 async function noHorizontalScroll(page: Page): Promise<boolean> {
@@ -92,14 +90,5 @@ test.describe('web shell', () => {
     }
     const sw = await request.get(`${baseURL}/serwist/sw.js`);
     expect(sw.status()).toBe(200);
-  });
-
-  test('admin host serves only the staff console', async ({ page }) => {
-    test.skip(ADMIN_URL === undefined, 'no admin host in this environment');
-    const res = await page.goto(`${ADMIN_URL}/`);
-    expect(res?.status()).toBe(200);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('GoParcel staff console');
-    const user = await page.goto(`${ADMIN_URL}/home`);
-    expect(user?.status()).toBe(404);
   });
 });

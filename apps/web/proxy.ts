@@ -5,10 +5,16 @@
 //   `/admin/*` is a 404, and on the admin host every user route is a 404.
 // - Each host forwards `/api/v1/*` to the API (API_ORIGIN), so cookies stay first-party. Staff endpoints
 //   (`/api/v1/admin/*`) are forwarded only from the admin host, user endpoints only from the app host.
+// - Admin pages get a stricter CSP with a per-request nonce, plus no-store and anti-framing headers.
 //
 // Values are read at request time, so one image serves every environment (instrumentation.ts has already
 // validated them at startup).
 import { NextResponse, type NextRequest } from 'next/server';
+import {
+  ADMIN_HEADERS,
+  adminContentSecurityPolicy,
+  newNonce,
+} from './features/admin/security-headers';
 
 const LOCAL_API_ORIGIN = 'http://127.0.0.1:3000';
 /** A path no route answers: rewriting to it renders app/not-found.tsx with status 404. */
@@ -28,6 +34,19 @@ function hostOf(request: NextRequest): string {
 
 function notFound(request: NextRequest): NextResponse {
   return NextResponse.rewrite(new URL(NOT_FOUND, request.url));
+}
+
+/** Rewrites to the console route with the admin CSP on the request (for Next's nonces) and response. */
+function withAdminHeaders(request: NextRequest, url: URL): NextResponse {
+  const nonce = newNonce();
+  const csp = adminContentSecurityPolicy(nonce, process.env.NODE_ENV === 'development');
+  const headers = new Headers(request.headers);
+  headers.set('x-nonce', nonce);
+  headers.set('content-security-policy', csp);
+  const response = NextResponse.rewrite(url, { request: { headers } });
+  response.headers.set('Content-Security-Policy', csp);
+  for (const [name, value] of Object.entries(ADMIN_HEADERS)) response.headers.set(name, value);
+  return response;
 }
 
 export function proxy(request: NextRequest): NextResponse {
@@ -51,7 +70,7 @@ export function proxy(request: NextRequest): NextResponse {
     }
     const url = request.nextUrl.clone();
     url.pathname = pathname === '/' ? '/admin' : `/admin${pathname}`;
-    return NextResponse.rewrite(url);
+    return withAdminHeaders(request, url);
   }
 
   if (startsWithSegment(pathname, '/admin')) return notFound(request);
