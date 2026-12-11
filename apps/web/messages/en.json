@@ -54,7 +54,38 @@
   },
   "admin": {
     "title": "GoParcel staff console",
-    "comingSoon": "The console is being built."
+    "badge": "Staff console",
+    "menu": "Console menu",
+    "groups": {
+      "review": "Review",
+      "monitor": "Monitor",
+      "people": "People and money",
+      "controls": "Controls"
+    },
+    "nav": {
+      "dashboard": "Dashboard",
+      "kyc": "KYC review",
+      "tickets": "Ticket review",
+      "routes": "Route distance review",
+      "cancellation-reviews": "Cancellation reviews",
+      "disputes": "Disputes and appeals",
+      "custody": "Custody resolution",
+      "risk": "Risk flags",
+      "deliveries": "Deliveries",
+      "trips": "Trips",
+      "parcels": "Parcels",
+      "users": "Users",
+      "support": "Support cases",
+      "finance": "Finance",
+      "switches": "Emergency switches",
+      "approvals": "Pending approvals",
+      "staff": "Staff and roles"
+    },
+    "dashboardIntro": "Queues and their oldest items. Counts appear as each queue is built.",
+    "noCount": "No count yet",
+    "noData": "No data yet",
+    "emptyTitle": "Nothing here yet",
+    "comingSoon": "This screen is being built."
   },
   "common": {
     "pleaseWait": "Please wait…",

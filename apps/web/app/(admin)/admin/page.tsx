@@ -1,15 +1,51 @@
-// Staff console home (App Flow §11), served only on the admin host (proxy.ts). Placeholder until the
-// console shell (P1-22).
+// Staff console dashboard (ADMIN-002, Design Brief §11.17 dashboard variant): one tile per queue with its
+// count and oldest-item age. Counts come from the queue read models added with each feature (P2–P9); until
+// then every tile shows "—".
+import { Card } from '@goparcel/ui';
 import { getTranslations } from 'next-intl/server';
-import { Logo } from '../../../features/shell/logo';
+import Link from 'next/link';
+import { CONSOLE_ITEMS, consoleHref, navKey } from '../../../features/admin/console-nav';
 
-export default async function AdminHomePage() {
+export async function generateMetadata() {
   const t = await getTranslations('admin');
+  return { title: t('nav.dashboard') };
+}
+
+export default async function AdminDashboardPage() {
+  const t = await getTranslations('admin');
+  const queues = CONSOLE_ITEMS.filter((i) => i.queue === true);
   return (
-    <main id="content" className="mx-auto flex max-w-page flex-col gap-4 px-6 py-10">
-      <Logo />
-      <h1 className="text-h1">{t('title')}</h1>
-      <p className="text-body text-muted">{t('comingSoon')}</p>
-    </main>
+    <div className="flex animate-fade-in flex-col gap-6">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-h1">{t('nav.dashboard')}</h1>
+        <p className="text-body text-muted">{t('dashboardIntro')}</p>
+      </div>
+      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {queues.map(({ slug, icon: Icon }) => (
+          <li key={slug}>
+            <Link
+              href={consoleHref(slug)}
+              className="block rounded-card"
+              data-testid={`queue-${slug}`}
+            >
+              <Card interactive className="flex flex-col gap-3">
+                <span className="flex items-center gap-2 text-body font-semibold text-dark">
+                  <Icon aria-hidden="true" className="size-4.5 text-primary" strokeWidth={2.2} />
+                  {t(`nav.${navKey(slug)}`)}
+                </span>
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="text-amount text-dark" aria-label={t('noCount')}>
+                    —
+                  </span>
+                  <span className="rounded-control bg-border px-2 py-0.5 text-small text-dark">
+                    {t('noData')}
+                  </span>
+                </span>
+              </Card>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
