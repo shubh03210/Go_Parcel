@@ -5,7 +5,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Master PRD |
-| Version | **2.4 — APPROVED** by the product owner on 1 December 2026; decisions PD-01..PD-58 folded into the body |
+| Version | **2.5 — APPROVED** by the product owner on 11 December 2026: PD-59 WhatsApp-only messaging (architecture AD-38). v2.4 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.4.md` |
 | Status | Approved. In force from `docs/approved/product/` (see `docs/README.md`). |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
@@ -27,6 +27,8 @@
 | 2.4 draft | 30 Nov 2026 | Cross-document audit fixes. PD-57 (live location on the website, clarifies D-14) and PD-58 (dues across both roles; automatic `DUES` restriction and automatic lift) added to Appendix C.8. PAY-009, PAY-010, AUTH-005 and §3.2 aligned with PD-58. Reliability threshold wording aligned with RATE-002 (BOOK-006). Per-traveler claim total named (`CFG-TRAVELER-CLAIM-TOTAL`, new Appendix A key); early lost-parcel claim returns `LOST_CLAIM_TOO_EARLY` (DISP-001). §6.3 payable items may start ELIGIBLE and an ELIGIBLE item may be voided (PAY-006). Booking diagram adds ops trip cancel (PD-48); delivery diagram adds ops cause correction (PD-52). Publish-time switches and the effect of `SWITCH-TRAVELER-ONBOARDING` defined (TRIP-001, ADMIN-007). Cancel deletion described (AUTH-006). Appendix E PD-38 / PD-39 row clarified; Architecture reference updated to v1.2. Round-2 re-audit: §6.3 payable-item start states and VOID causes (failed funding leg, appeal reversal) aligned with PAY-006; PAY-010 COD outbound source covers any return or abandonment with sender or recipient fault; written-off dues of either role recovered by payment link or netting (PAY-009); booking diagram adds trip cancelled by traveler and ops trip cancel on CONFIRMED; delivery diagram adds traveler self-report; §3.2 adds RESTRICTED → PENDING_DELETION and SUSPENDED → RESTRICTED, reinstatement by senior admin; WF-A failure codes add `ACCOUNT_RESTRICTED`, `DUES_BLOCKED`, `KYC_REQUIRED`. |
 | 2.4 draft (round 3) | 1 Dec 2026 | Round-3 final verification: ADMIN-003 names "lift restriction (never `DUES`)" and "reinstate suspended account" separately, as §3.5 does |
 | **2.4** | 1 Dec 2026 | **Approved by the product owner** (together with the other six cross-document audit-fix documents; final verification rounds 1–3 in `docs/archive/reviews/cross-document/`) |
+| 2.5 draft | 11 Dec 2026 | PD-59 (Appendix C.9): WhatsApp-only messaging, decided by the product owner (`docs/approved/technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0). Every OTP and every notification goes by WhatsApp (Meta WhatsApp Cloud API, direct) plus on-screen notifications; no SMS channel and no DLT. D-03 superseded; PD-29, PD-40 and PD-45 amended; `SWITCH-OTP-FORCE-SMS` removed. Changed: §1 external providers, AUTH-001, AUTH-004, USER-002, KYC-004, HAND-006, notifications, ADMIN-007, journey table, failure table, INT-01/02, risks, launch checklist, vendors, OQ-19 |
+| **2.5** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
 
 ---
 
@@ -196,7 +198,7 @@ flowchart LR
 - **Web application** (`apps/web`): mobile-first website for senders and travelers; recipient delivery page; admin console [CONFIRMED, D-10; ARCH-02].
 - **API** (`apps/api`): NestJS modular monolith under `/api/v1` [CONFIRMED, ARCH-03, ARCH-05]; the 18 ARCH-10 domains plus Privacy are grouped into nine enforced modules (PD-39; Architecture §6).
 - **Mobile app:** after the website [DEFERRED, D-10].
-- **External providers:** WhatsApp, SMS, KYC, payments, masked calling, train running status, maps, object storage, behind provider ports [CONFIRMED pattern, ARCH-07].
+- **External providers:** WhatsApp, KYC, payments, masked calling, train running status, maps, object storage, behind provider ports [CONFIRMED pattern, ARCH-07].
 
 ---
 
@@ -408,38 +410,38 @@ Module names follow the confirmed domain list (ARCH-10): Identity, Users, Travel
 ## 4.1 Identity and authentication
 
 ### AUTH-001 — Request a login OTP
-Identity · A, P · [CONFIRMED] D-03, PRD v1.0 FR-AUTH-01/02
+Identity · A, P · [CONFIRMED] PD-59, PRD v1.0 FR-AUTH-01/02
 
-**Purpose:** let any person start sign-up or login with only a phone number. There are no passwords and no email login [CONFIRMED, PD-02]. When `SWITCH-OTP-FORCE-SMS` is engaged (switch state PAUSED, meaning WhatsApp OTP is paused; PD-40), codes go by SMS only.
+**Purpose:** let any person start sign-up or login with only a phone number. There are no passwords and no email login [CONFIRMED, PD-02]. Codes are sent only on WhatsApp [CONFIRMED, PD-59].
 
-**Inputs:** mobile number* (Indian +91, 10 digits, starting 6–9); channel preference (WhatsApp default, SMS fallback); consent to terms and privacy notice* (first sign-up only).
+**Inputs:** mobile number* (Indian +91, 10 digits, starting 6–9); consent to terms and privacy notice* (first sign-up only).
 
 **Workflow**
 1. User enters a mobile number and taps "Send code".
 2. System normalises the number to E.164 and validates the format.
 3. System applies rate limits (per number, per device, per IP).
 4. System creates an OTP challenge: 6 digits, hashed at rest, expiry `CFG-OTP-TTL`, max attempts `CFG-OTP-MAX-ATTEMPTS`.
-5. System sends the code by WhatsApp authentication template. If WhatsApp delivery fails or the user taps "Send by SMS instead", system sends by SMS.
+5. System sends the code by WhatsApp authentication template. There is no SMS fallback [CONFIRMED, PD-59].
 6. The screen shows "Code sent" and a resend timer (`CFG-OTP-RESEND-COOLDOWN`).
 
 **Business rules**
 - Known and unknown numbers receive the same response, so the endpoint cannot be used to check whether a number is registered [CONFIRMED, PRD v1.0 WF-1].
 - A new challenge invalidates any older unused challenge for that number.
-- SMS is mandatory (WhatsApp not allowed) for account recovery and payout-detail changes [CONFIRMED, D-03].
+- Account recovery, phone change and payout-detail changes also use a WhatsApp code, always together with a selfie re-match (AUTH-004, KYC-004) [CONFIRMED, PD-59].
 
 **Failures and edge cases**
 - Rate limit hit: generic message "Too many attempts, try again in N minutes". No code sent.
-- Both providers fail: show "We could not send a code right now", log an incident metric, do not reveal which provider failed.
-- User has no WhatsApp: WhatsApp send fails, system offers SMS automatically.
+- WhatsApp send fails: show "We could not send a code right now", log an incident metric; the user may resend after the cooldown.
+- User has no WhatsApp on this number: the code cannot be delivered. The login screen says codes come on WhatsApp and links to support; there is no other channel [CONFIRMED, PD-59].
 - Number reassigned to a new person (Indian carriers recycle numbers): handled at AUTH-004.
 
 **Data:** `otp_challenge` (id, phone hash, channel, code hash, expires_at, attempts, consumed_at, ip, device fingerprint).
 
-**Dependencies:** WhatsApp Business provider (INT-01), SMS provider with DLT registration (INT-02).
+**Dependencies:** WhatsApp Business Platform through Meta's WhatsApp Cloud API (INT-01).
 
 **Acceptance criteria**
 - Given a valid number, when the user requests a code, then exactly one active challenge exists and a code is sent on WhatsApp.
-- Given WhatsApp delivery fails, when the provider reports failure, then the code is sent by SMS without the user retyping the number.
+- Given WhatsApp delivery fails, when the provider reports failure, then the failure is recorded on the challenge, no SMS is sent, and the user can resend after `CFG-OTP-RESEND-COOLDOWN`.
 - Given `CFG-OTP-RATE-LIMIT` requests in the window, when another is made, then no code is sent and the same generic message is shown.
 - Given a registered and an unregistered number, when each requests a code, then the HTTP response body and timing class are identical.
 
@@ -485,7 +487,7 @@ Identity · P · [CONFIRMED] PD-13, PD-42; policies §2
 
 **Workflow (lost number, new number)**
 1. User chooses "I changed my number" and enters the new number.
-2. SMS OTP to the new number (WhatsApp not accepted).
+2. WhatsApp OTP to the new number [CONFIRMED, PD-59].
 3. Fresh selfie liveness, matched to the KYC photo on file.
 4. On match, the phone number is changed, all sessions revoked, payouts held for `CFG-PAYOUT-HOLD-AFTER-PHONE-CHANGE`.
 5. No KYC on file: route to support for manual review (SUP-001).
@@ -494,7 +496,7 @@ Identity · P · [CONFIRMED] PD-13, PD-42; policies §2
 - If a login comes from a number whose account was inactive for longer than `CFG-RECYCLED-NUMBER-DAYS` (90) and the account has a KYC face reference, the OTP alone is not enough: a selfie liveness check is matched against the KYC reference. If it does not match, there is no access to the old account; a support case is opened and ops may offer a fresh account.
 - If the inactive account **never completed KYC**, login by OTP is allowed, but its personal profile fields, saved recipients and drafts are cleared first. Such an account has never had payouts.
 
-**Payout-account change:** requires an SMS OTP **and** a selfie re-match, then starts the payout hold `CFG-PAYOUT-HOLD-AFTER-BENEFICIARY-CHANGE` [CONFIRMED, PD-13].
+**Payout-account change:** requires a WhatsApp OTP **and** a selfie re-match (PD-59), then starts the payout hold `CFG-PAYOUT-HOLD-AFTER-BENEFICIARY-CHANGE` [CONFIRMED, PD-13].
 
 **Acceptance criteria**
 - Given a failed selfie match, when recovery is attempted, then the phone number is not changed and a support case is created.
@@ -558,7 +560,7 @@ Users / Notifications · A, P · [CONFIRMED] D-03, D-13
 
 - WhatsApp opt-in captured explicitly and stored with time and text version.
 - Transactional notifications cannot be switched off (booking, payment, handover, dispute). Marketing messages are off by default.
-- Opt-out of WhatsApp switches transactional messages to SMS.
+- Opt-out of WhatsApp switches transactional messages to on-screen notifications only. OTP codes the user requests are still sent on WhatsApp [CONFIRMED, PD-59].
 
 ### USER-003 — Role dashboard switching
 Users · A, P · [RECOMMENDED]
@@ -616,7 +618,7 @@ Triggers: risk flag, document expiry where known, ops request. A phone change co
 ### KYC-004 — Payout beneficiary verification
 KYC / Payments · P · [CONFIRMED] PRD v1.0 FR-PAY-06
 
-Bank account (IFSC + number) or UPI ID. Verified through the payment provider's account-validation service (penny-drop or equivalent) [RECOMMENDED]. The account holder name must reasonably match the KYC legal name; mismatch → ops review. Changing the beneficiary requires an SMS OTP **and** a selfie re-match, and starts a payout hold `CFG-PAYOUT-HOLD-AFTER-BENEFICIARY-CHANGE` [CONFIRMED, PD-13]. Adding a first account (none verified before) starts no hold [CONFIRMED, PD-56].
+Bank account (IFSC + number) or UPI ID. Verified through the payment provider's account-validation service (penny-drop or equivalent) [RECOMMENDED]. The account holder name must reasonably match the KYC legal name; mismatch → ops review. Changing the beneficiary requires a WhatsApp OTP **and** a selfie re-match (PD-59), and starts a payout hold `CFG-PAYOUT-HOLD-AFTER-BENEFICIARY-CHANGE` [CONFIRMED, PD-13]. Adding a first account (none verified before) starts no hold [CONFIRMED, PD-56].
 
 - **Senders** add a validated UPI ID or bank account only when they need to receive a cash-booking refund or compensation; until they do, the claim waits as "awaiting account" [CONFIRMED, PD-07].
 - **PAN collection** and tax withholding on traveler payouts are decided by the CA under TDS rules; the product supports both through `CFG-TDS-ENABLED` (off until the CA advises) [TBD, CA].
@@ -1263,7 +1265,7 @@ Sender and recipient see status, expected arrival (from running status or travel
 ### HAND-006 — Delivery verification
 Courier · A (simulated), P · [CONFIRMED] D-07, D-16, PD-03, PD-11, PD-12, PD-28, PD-29, PRD v1.0 FR-DLV
 
-1. At confirmation the recipient receives a single-delivery link by WhatsApp (SMS fallback). No account needed. The link is a random, unguessable token scoped to one delivery, valid until `CFG-RECIPIENT-LINK-TTL` after the delivery is terminal [CONFIRMED, BR-14]. Support can re-send the same link.
+1. At confirmation the recipient receives a single-delivery link by WhatsApp (PD-59). No account needed. The link is a random, unguessable token scoped to one delivery, valid until `CFG-RECIPIENT-LINK-TTL` after the delivery is terminal [CONFIRMED, BR-14]. Support can re-send the same link.
 2. **Recipient OTP** [CONFIRMED, PD-12]: the first time the link is opened on a device, a one-time code is sent to the recipient's phone (the number on the parcel); it must be entered before any code or location is shown.
 3. The link then shows: sender first name, expected arrival, coach and seat or meeting point (when revealed), amount due if COD, masked-call button, "Report a problem", and — only after a tap — the delivery code and the traveler code (two-way codes, HAND-004). Messages never contain the codes; the page says "never share your code by phone" (BR-42).
 4. At handover: COD → traveler confirms cash (PAY-004). The traveler enters the recipient's code, or the recipient enters the traveler's code on the link. Attempts rate-limited; offline rules as HAND-004 [CONFIRMED, PRD v1.0 WF-8, PD-11, PD-27].
@@ -1272,7 +1274,7 @@ Courier · A (simulated), P · [CONFIRMED] D-07, D-16, PD-03, PD-11, PD-12, PD-2
 
 **Early-delivery check:** a delivery verified earlier than the expected arrival minus `CFG-DELIVERY-EARLY-TOLERANCE` is accepted but flagged for ops review. For an online booking, payout of that booking's earning is held until review; for cash or COD, a risk hold is placed on the traveler's payouts until review. Either hold is released only by the ops review decision (review SLA `CFG-DISPUTE-SLA-DAYS`).
 
-**Dual messaging outage** [CONFIRMED, PD-29]: if WhatsApp and SMS are both unavailable, ops may verify the recipient by masked call and issue a one-time delivery code for that delivery, valid `CFG-OPS-CODE-TTL-MINUTES`, with reason and audit.
+**Messaging outage** [CONFIRMED, PD-29, PD-59]: if WhatsApp is unavailable, ops may verify the recipient by masked call and issue a one-time delivery code for that delivery, valid `CFG-OPS-CODE-TTL-MINUTES`, with reason and audit.
 
 **Reopening a false delivery** [CONFIRMED, PD-28]: if a recipient disputes "not delivered" and evidence suggests the parcel is still with someone else, ops may move the delivery DELIVERED → EXCEPTION (custody disputed), only under an open dispute, with a reason code and two-person approval. The shipment returns to IN_DELIVERY and recovery follows DISP-005.
 
@@ -1373,7 +1375,7 @@ Every state change of shipment, trip, booking, payment, delivery and payout is s
 ### NOTIF-001 — Event notifications
 Notifications · A, P · [CONFIRMED] D-03, D-13, PRD v1.0 WF-11
 
-Channels: WhatsApp (opt-in, approved templates) → SMS fallback; on-screen notifications for minor updates [CONFIRMED]. Email for receipts only if the user added an email [RECOMMENDED]. Web push [DEFERRED].
+Channels: WhatsApp (opt-in, approved templates) and on-screen notifications; no SMS [CONFIRMED, PD-59]. Email for receipts only if the user added an email [RECOMMENDED]. Web push [DEFERRED].
 
 | Event | Sender | Traveler | Recipient | Channel |
 |---|---|---|---|---|
@@ -1390,7 +1392,7 @@ Channels: WhatsApp (opt-in, approved templates) → SMS fallback; on-screen noti
 | Delay update | ✅ | — | ✅ | WhatsApp |
 | 30 min away / arrived | ✅ (pickup) | — | ✅ (delivery) | WhatsApp |
 | Picked up / delivered | ✅ | ✅ | ✅ | WhatsApp |
-| Missed handover | ✅ | ✅ | ✅ | WhatsApp + SMS |
+| Missed handover | ✅ | ✅ | ✅ | WhatsApp |
 | Booking cancelled | ✅ | ✅ | ✅ | WhatsApp |
 | Refund / payout status | ✅ refund | ✅ payout | — | WhatsApp |
 | Dues threshold reached | ✅ | ✅ | — | WhatsApp |
@@ -1402,7 +1404,7 @@ Channels: WhatsApp (opt-in, approved templates) → SMS fallback; on-screen noti
 ### NOTIF-002 — Delivery, retry and dead letters
 Notifications / Jobs · A, P · [CONFIRMED] PRD v1.0 FR-NTF-03/04, FR-JOB-01..04
 
-Bounded retries with backoff (`CFG-NOTIF-RETRIES`). After the last retry: switch channel (WhatsApp → SMS) for critical events, then dead-letter with an ops alert. All jobs idempotent.
+Bounded retries with backoff (`CFG-NOTIF-RETRIES`). After the last retry: dead-letter with an ops alert, critical events included (no SMS channel, PD-59). All jobs idempotent.
 
 ### NOTIF-003 — Masked calling
 Notifications · P · [CONFIRMED] D-13
@@ -1505,7 +1507,7 @@ Support uses defined commands only (resend recipient link, extend payment window
 | ADMIN-004 | KYC and ticket review queues (KYC-002, TRIP-002) | A, P | [CONFIRMED] |
 | ADMIN-005 | Shipment, trip, booking and delivery monitoring with full event history (TRACK-002) | A, P | [CONFIRMED] |
 | ADMIN-006 | Finance console: ledger by party, dues, payouts (statements and legs) and holds, refunds, UNKNOWN money states, reconciliation items, write-offs, compensation reserve balance and top-up command | P | [CONFIRMED] |
-| ADMIN-007 | Configuration and emergency switches. **Pilot:** every `CFG-*` value in Appendix A is stored with change history, but changed through a reviewed change to versioned configuration with the product owner as the second approver (no config UI). **Emergency switches** (PD-40: `SWITCH-NEW-BOOKINGS`, `SWITCH-MODE-TRAIN`, `SWITCH-MODE-BUS`, `SWITCH-MODE-CAR`, `SWITCH-PAY-ONLINE`, `SWITCH-PAY-CASH-PICKUP`, `SWITCH-PAY-COD`, `SWITCH-CITY-PAIR`, `SWITCH-PAYOUTS`, `SWITCH-TRAVELER-ONBOARDING`, `SWITCH-OTP-FORCE-SMS`) **are in the console**: pause needs one senior administrator, resume needs two; every change audited; switches affect new actions only (BR-44). Publish-time checks: trip publish checks `SWITCH-MODE-<mode>` (TRIP-001); parcel publish checks `SWITCH-NEW-BOOKINGS` and `SWITCH-CITY-PAIR` (SHIP-003); either off → `SERVICE_PAUSED`. **`SWITCH-TRAVELER-ONBOARDING` off** rejects, with `SERVICE_PAUSED`: creating a traveler profile, adding a vehicle, opting into cash for the first time, and publishing a trip by a traveler who has never had a PUBLISHED trip. Existing travelers are unaffected. | A, P | [CONFIRMED] PD-04, PD-40 |
+| ADMIN-007 | Configuration and emergency switches. **Pilot:** every `CFG-*` value in Appendix A is stored with change history, but changed through a reviewed change to versioned configuration with the product owner as the second approver (no config UI). **Emergency switches** (PD-40: `SWITCH-NEW-BOOKINGS`, `SWITCH-MODE-TRAIN`, `SWITCH-MODE-BUS`, `SWITCH-MODE-CAR`, `SWITCH-PAY-ONLINE`, `SWITCH-PAY-CASH-PICKUP`, `SWITCH-PAY-COD`, `SWITCH-CITY-PAIR`, `SWITCH-PAYOUTS`, `SWITCH-TRAVELER-ONBOARDING`) **are in the console**: pause needs one senior administrator, resume needs two; every change audited; switches affect new actions only (BR-44). Publish-time checks: trip publish checks `SWITCH-MODE-<mode>` (TRIP-001); parcel publish checks `SWITCH-NEW-BOOKINGS` and `SWITCH-CITY-PAIR` (SHIP-003); either off → `SERVICE_PAUSED`. **`SWITCH-TRAVELER-ONBOARDING` off** rejects, with `SERVICE_PAUSED`: creating a traveler profile, adding a vehicle, opting into cash for the first time, and publishing a trip by a traveler who has never had a PUBLISHED trip. Existing travelers are unaffected. | A, P | [CONFIRMED] PD-04, PD-40 |
 | ADMIN-008 | Audit log viewer: filter by actor, entity, action, date. **Pilot:** read-only views for the senior administrator | A, P | [CONFIRMED] PD-04 |
 | ADMIN-009 | Reports: daily operations, KPIs (Section 11), finance summaries. **Pilot:** CSV exports of read-only views | P | [CONFIRMED] PD-04 |
 | ADMIN-010 | Master data: stations, cities, city-pair distances, meeting points, distance bands, price table, prohibited categories. **Pilot:** maintained as reviewed seed data, no editing UI | A, P | [CONFIRMED] PD-04 |
@@ -1566,7 +1568,7 @@ This section defines functional UX requirements. Visual design is not finalised 
 
 | Step | User action | Screen | Shown | System response | Failure → recovery |
 |---|---|---|---|---|---|
-| 1 | Opens site, enters phone | Login | Phone field, WhatsApp/SMS choice | Sends OTP | Not received → resend / SMS |
+| 1 | Opens site, enters phone | Login | Phone field (code comes on WhatsApp) | Sends OTP | Not received → resend / support |
 | 2 | Enters code | OTP | Code boxes, timer | Creates account / session | Wrong code → attempts left |
 | 3 | Taps Send | New parcel | Form (SHIP-001), live price | Autosaves draft | Validation errors inline |
 | 4 | Taps Publish | KYC (first time) | Why KYC, methods | Runs KYC | In review → "We'll notify you"; draft kept |
@@ -1741,7 +1743,7 @@ stateDiagram-v2
 | Sender refuses inspection | Sender cancellation | HAND-004 |
 | Traveler declines for mismatch | CANCELLED_AT_PICKUP; online sender refunded immediately; ops decides fault (sender fault → late amount as dues) | HAND-004, PD-30 |
 | Cancellation or no-show reported while a handover may be queued offline | Held as "pending sync" until the sync deadline | BOOK-005, HAND-004, PD-27 |
-| WhatsApp and SMS both down at delivery | Ops verifies recipient by masked call and issues a one-time code | HAND-006, PD-29 |
+| WhatsApp down at delivery | Ops verifies recipient by masked call and issues a one-time code | HAND-006, PD-29 |
 | Recipient proves a "delivered" parcel never arrived | Ops reopens custody under the dispute (two approvers), then custody resolution | HAND-006, DISP-005, PD-28 |
 | Provider unreachable at payment deadline | Reserved up to 15 min, then expired; later capture refunded | BOOK-004, PD-31 |
 | Lost / returned / abandoned money | Follows fault | Appendix C.8.1, PD-33 |
@@ -1796,8 +1798,8 @@ All integrations sit behind provider ports with adapters [CONFIRMED, ARCH-07]. *
 
 | ID | Integration | Purpose | Data exchanged | Failure handling | Status |
 |---|---|---|---|---|---|
-| INT-01 | WhatsApp Business Platform (via a BSP) | OTP and notifications | Phone, template ID, parameters | Fall back to SMS for OTP and critical events; retry; dead-letter | [CONFIRMED channel] vendor [TBD] |
-| INT-02 | SMS gateway with DLT registration | OTP fallback, recovery, critical notifications | Phone, registered template | Retry; alternate route if supported; incident if both channels fail | [CONFIRMED channel] vendor [TBD]; DLT registration lead time is a pilot dependency |
+| INT-01 | WhatsApp Business Platform (Meta WhatsApp Cloud API, direct; PD-59) | OTP and notifications | Phone, template ID, parameters | Retry; dead-letter with ops alert; messaging incident when WhatsApp is down (PD-29) | [CONFIRMED channel] vendor [TBD] |
+| INT-02 | SMS gateway with DLT registration | **Not used** (PD-59) | — | — | Reserved: SMS may be added back by a new PD |
 | INT-03 | KYC provider (DigiLocker / offline e-KYC, document checks, liveness, face match) | KYC-001, KYC-005 | Consent, document data, selfie, results | Queue and retry; manual review fallback | [PROPOSED]; method subject to counsel |
 | INT-04 | Payment provider with escrow / split settlement, payouts, account validation | PAY-001..008, KYC-004 | Orders, payments, webhooks, refunds, transfers, beneficiary checks | Webhook + polling; reconciliation; no confirmation on mismatch | [CONFIRMED model] vendor [TBD] |
 | INT-05 | Masked calling provider | NOTIF-003 | Party numbers, virtual number, call metadata | Show "Calling unavailable"; template messages remain | [CONFIRMED] vendor [TBD] |
@@ -1934,7 +1936,7 @@ Threat model per release; least-privilege staff roles with 2FA; field encryption
 
 | Threat | Mitigation |
 |---|---|
-| OTP abuse / account takeover | Rate limits, equal responses, SMS for recovery, selfie re-match, session revocation |
+| OTP abuse / account takeover | Rate limits, equal responses, selfie re-match for recovery and payout changes, session revocation |
 | Fake traveler / fake trip | KYC, ticket verification with name match, car document checks |
 | Contraband | Sender KYC, declaration, contents and seal photos, traveler right to ask and refuse, reporting process |
 | Content swap after photo | One camera session, booking code on seal, weight check (accepted risk R-02) |
@@ -1986,7 +1988,7 @@ Team: 1–2 engineers; the admin console is cut to essential queues and commands
 
 ## 12.1 Stage A — staff alpha (simulated)
 
-All MVP features (including those whose header says only "P") with: KYC stub, manual ticket checks, sandbox payments, simulated cash, simulated handovers (guards prevent real use), WhatsApp/SMS in test mode. **Purpose:** prove state machines, concurrency, ledger and admin flows.
+All MVP features (including those whose header says only "P") with: KYC stub, manual ticket checks, sandbox payments, simulated cash, simulated handovers (guards prevent real use), WhatsApp in test mode. **Purpose:** prove state machines, concurrency, ledger and admin flows.
 
 ## 12.2 MVP — controlled pilot
 
@@ -2024,7 +2026,7 @@ Bike and air modes after legal review, business accounts and bulk shipments, tra
    - counsel approval of the funds-flow model (PD-07, PD-36);
    - counsel clearance of car carriage before the first real car parcel (PD-22, R-01).
 2. Payment provider integration tested end to end, including refunds, payout legs, netting, UNKNOWN resolution and reconciliation.
-3. DLT registration and WhatsApp templates approved.
+3. Meta business verification and WhatsApp templates approved.
 4. Concurrency and idempotency tests pass.
 5. High-severity penetration-test findings fixed; full threat model done.
 6. Ops runbooks for missed handover, pending-sync conflicts, custody resolution, dual messaging outage (PD-29), disputes, emergency switches and incidents.
@@ -2059,7 +2061,7 @@ Bike and air modes after legal review, business accounts and bulk shipments, tra
 | R-05 | Cash: unpaid fees, cash disputes, COD refusals | Financial | Medium | Opt-in, dues limits, cash confirmation, sender pays refusals, BR-38 |
 | R-06 | Low liquidity on pilot routes | Product | High | Few dense routes, seed travelers, alerts in Phase 2 |
 | R-07 | Off-platform deals between repeat pairs | Business | Medium | Masked numbers, on-platform protection, risk rules |
-| R-08 | WhatsApp or SMS outage blocks login | Technical | High | Dual channels, monitoring |
+| R-08 | WhatsApp outage blocks login (no second channel, PD-59) | Technical | High | Monitoring, messaging incident (PD-29), status message; SMS can be added back through the messaging port |
 | R-09 | Ticket fraud (edited images) | Fraud | Medium | Name match, OCR, ops review, PNR check once vetted |
 | R-10 | Ledger or reconciliation errors | Financial | High | Append-only design, daily reconciliation, tests |
 | R-11 | Personal safety at handover | Safety | High | Public places, share trip, emergency contact, ratings |
@@ -2071,7 +2073,7 @@ Bike and air modes after legal review, business accounts and bulk shipments, tra
 
 ## 13.3 External dependencies
 
-Payment provider, KYC provider, WhatsApp BSP, SMS gateway + DLT, masked calling provider, train data source (schedule with distances, running status), maps/routing provider, Supabase (database, storage), counsel, CA.
+Payment provider, KYC provider, WhatsApp (Meta Cloud API), masked calling provider, train data source (schedule with distances, running status), maps/routing provider, Supabase (database, storage), counsel, CA.
 
 ## 13.4 Unresolved decisions
 
@@ -2203,7 +2205,7 @@ All values are configuration (ADMIN-007). "PROPOSED" values need product-owner a
 | Seat handover | Pickup or delivery at the traveler's coach and seat |
 | GEN coach | Unreserved general coach with no seat numbers |
 | PNR | Railway passenger booking reference; never shown to other users |
-| DLT | Telecom registration required for commercial SMS in India |
+| DLT | Telecom registration required for commercial SMS in India (not needed while there is no SMS, PD-59) |
 
 ---
 
@@ -2217,7 +2219,7 @@ Status values: **Confirmed** · **Provisional** · **Proposed** · **Superseded*
 |---|---|---|---|
 | D-01 | One person, one account, one verified identity for both sender and traveler roles | Confirmed | |
 | D-02 | KYC once, before the first publish of a parcel or trip (not at signup) | Confirmed | Method subject to counsel |
-| D-03 | WhatsApp OTP primary; SMS fallback; SMS required for recovery and payout changes | Confirmed | |
+| D-03 | WhatsApp OTP primary; SMS fallback; SMS required for recovery and payout changes | **Superseded by PD-59** (11 Dec 2026) | WhatsApp only |
 | D-04 | Platform-set price from size class × distance band | Confirmed | Table values TBD |
 | D-05 | Sender may request several travelers; first acceptance locks the parcel and cancels the rest | Confirmed | Limit of 3 proposed |
 | D-06 | S/M/L size classes plus weight cap per mode | Confirmed | Dimensions and caps TBD |
@@ -2342,7 +2344,7 @@ Recorded after the architecture review of 26 November 2026. **Source "PO"** = an
 | PD-26 | PO (+ delegated detail) | A traveler who is not ACTIVE with KYC VERIFIED cannot perform a pickup; ops resolves the booking (DISP-005). A SUSPENDED sender's pickup is also blocked. Delivery and return handovers are never blocked by account status, so a parcel already in transit can always reach its recipient or its sender. | Q6 (Q2-08) | HAND-004, AUTH-005 |
 | PD-27 | PO (+ delegated detail) | Offline handovers: from a handover's scheduled time until its sync deadline (`CFG-HANDOVER-SYNC-MINUTES` after the scheduled or estimated departure from that stop; applies to pickup, delivery and return), cancellation and no-show reports about that handover are held as "pending sync" and applied only if no verification has arrived by the deadline. A code entered offline is kept on the device (persisted, not only in memory) until the server acknowledges it. Either party may tap "Handed over — waiting for network"; the server records this as a claim (not custody) and shows it to ops. | Q7 (Q2-01) | HAND-004, HAND-006, HAND-010, BOOK-005, BOOK-006 |
 | PD-28 | PO | Ops may reopen a DELIVERED delivery to EXCEPTION (custody disputed) only under an open dispute, with a reason code and two-person approval. | Q8 (Q2-05) | HAND-006, DISP-002, delivery state machine |
-| PD-29 | PO | If WhatsApp and SMS are both unavailable, ops may verify the recipient by masked call and issue a one-time delivery code for that delivery (valid `CFG-OPS-CODE-TTL-MINUTES`), with reason and audit. | Q9 (Q2-10) | HAND-006, SUP-002 |
+| PD-29 | PO | If WhatsApp and SMS are both unavailable *(amended by PD-59: "if WhatsApp is unavailable")*, ops may verify the recipient by masked call and issue a one-time delivery code for that delivery (valid `CFG-OPS-CODE-TTL-MINUTES`), with reason and audit. | Q9 (Q2-10) | HAND-006, SUP-002 |
 | PD-30 | PO (+ delegated detail) | Mismatch decline at pickup (RV-03): an online sender is refunded in full immediately; a cash sender owes nothing. If ops later decides sender fault, the late-cancellation amount becomes sender dues and the traveler's compensation share is credited when those dues are paid (BR-38). If ops has not decided within `CFG-DISPUTE-SLA-DAYS`, the review closes as no fault. | Q10 (Q2-09) | HAND-004, BOOK-005 |
 | PD-31 | PO | Amends PD-08. If the payment provider cannot be reached at the payment deadline, the booking stays reserved for at most `CFG-PAY-EXPIRY-MAX-DEFER` (15 min) and then expires. Any capture applied after expiry is refunded automatically and the sender is told why. A capture that GoParcel has already recorded as on time always confirms the booking. | Q11 (Q2-03) | BOOK-004, PAY-002 |
 | PD-32 | PO | Amends PD-09. A daily payout run may send a person up to two transfers, one per funding source (customer funds held at the provider; GoParcel's own balance), each shown on the payout statement. | Q12 (Q2-04) | PAY-006 |
@@ -2353,12 +2355,12 @@ Recorded after the architecture review of 26 November 2026. **Source "PO"** = an
 | PD-37 | PO (+ delegated detail) | Replaces AD-14 and changes PRICE-001's input: the distance band comes from the distance **along the traveler's route** between the pickup and delivery stops. Train: railway schedule distance. Bus and car: road distance between consecutive stops from a routing provider, calculated when the trip is published. If it cannot be calculated, the ops-maintained city-pair distance is used and the trip is flagged for ops review. Consequence: the same parcel can have different prices on different trips; each match result shows its own price, and the parcel draft shows an estimated price from the city-pair distance. | Q18, AD-14, T-5 | PRICE-001, MATCH-001, SHIP-001, TRIP-001 |
 | PD-38 | Delegated | Data access: Prisma (ARCH-04) for schema, migrations and simple reads and writes. Row locks and conditional updates are typed raw SQL inside Prisma interactive transactions, behind the kernel's database interface. If the foundation spike shows Prisma cannot meet the criteria in Architecture §14.1, runtime queries move to Kysely behind the same interface and Prisma stays for migrations; the result is recorded in the architecture change log. | Q19 | Architecture |
 | PD-39 | Delegated | Code organisation: the 18 ARCH-10 domains plus Privacy are kept as named domains, grouped into nine enforced modules (Architecture §6). One Postgres schema, with a table-name prefix per domain. | Q20, AD-10, AD-17 | Architecture |
-| PD-40 | Delegated | Emergency switches, changeable from the admin console with audit: pause new bookings (`SWITCH-NEW-BOOKINGS`); pause a transport mode (`SWITCH-MODE-TRAIN`, `SWITCH-MODE-BUS`, `SWITCH-MODE-CAR`); pause a payment method (`SWITCH-PAY-ONLINE`, `SWITCH-PAY-CASH-PICKUP`, `SWITCH-PAY-COD`); pause a city pair (`SWITCH-CITY-PAIR`); pause payouts (`SWITCH-PAYOUTS`); pause new traveler onboarding (`SWITCH-TRAVELER-ONBOARDING`); send OTP by SMS only (`SWITCH-OTP-FORCE-SMS`). Pausing needs one senior administrator; resuming needs two. Switches affect new actions only; existing bookings continue. | Q21 | ADMIN-007, §12 |
+| PD-40 | Delegated | Emergency switches, changeable from the admin console with audit: pause new bookings (`SWITCH-NEW-BOOKINGS`); pause a transport mode (`SWITCH-MODE-TRAIN`, `SWITCH-MODE-BUS`, `SWITCH-MODE-CAR`); pause a payment method (`SWITCH-PAY-ONLINE`, `SWITCH-PAY-CASH-PICKUP`, `SWITCH-PAY-COD`); pause a city pair (`SWITCH-CITY-PAIR`); pause payouts (`SWITCH-PAYOUTS`); pause new traveler onboarding (`SWITCH-TRAVELER-ONBOARDING`); ~~send OTP by SMS only (`SWITCH-OTP-FORCE-SMS`)~~ *(removed by PD-59)*. Pausing needs one senior administrator; resuming needs two. Switches affect new actions only; existing bookings continue. | Q21 | ADMIN-007, §12 |
 | PD-41 | PO principle (+ delegated rules) | The sender is GoParcel's primary customer. The traveler is a partner, shown in the product as **"Travel Partner"** (`traveler` stays the term in code and documents). Where a rule is unclear: protect the sender's money and parcel first; pay the partner fairly for work done; never pay out money that has not been collected (BR-38). | PO statement, 26 Nov 2026 | All |
 | PD-42 | Delegated | Recycled number without KYC: an account inactive longer than `CFG-RECYCLED-NUMBER-DAYS` that never completed KYC may log in by OTP, but its personal profile fields, saved recipients and drafts are cleared first. Such an account has never had payouts. | AUD2-021 | AUTH-004 |
 | PD-43 | Delegated | Upstream records: F1–F9, ADRs and the full DEC register are treated as not existing; this PRD is the baseline (OQ-01). DEC-052 (resumable exceptions) and DEC-057 (one appeal, decided by a different senior administrator) are adopted as modelled in this PRD (OQ-03). "Courier" means custody and handover (OQ-04). | OQ-01, OQ-03, OQ-04 | HAND-008, DISP-004 |
 | PD-44 | Delegated | The sender cancellation fee (OQ-10) is a fixed amount set in configuration (`CFG-SENDER-CANCEL-FEE`); its value stays with the product owner (OQ-16). | OQ-10 | BOOK-005 |
-| PD-45 | Delegated | A phone change confirmed by SMS OTP and selfie re-match (AUTH-004) counts as re-verification: KYC stays VERIFIED and no restriction cascade runs. | Conflict review, 26 Nov 2026 | KYC-003, AUTH-004 |
+| PD-45 | Delegated | A phone change confirmed by SMS OTP *(WhatsApp OTP since PD-59)* and selfie re-match (AUTH-004) counts as re-verification: KYC stays VERIFIED and no restriction cascade runs. | Conflict review, 26 Nov 2026 | KYC-003, AUTH-004 |
 | PD-46 | Delegated | A COD parcel delivered with damage where the traveler is at fault: the COD cash the recipient paid is paid back to the sender (from the reserve, recovered from the traveler), plus compensation. Extends table C.8.1. | Conflict review | DISP-002, PAY-004 |
 | PD-47 | Delegated | Cash booking late cancellation, sender no-show or inspection refusal: the fee is F = P − P × `CFG-SENDER-LATE-REFUND-PCT` (the amount an online sender would lose), recorded as sender dues; the traveler's share F × `CFG-TRAVELER-COMP-SHARE` is contingent (BR-38). | Conflict review | BOOK-005 |
 | PD-48 | Delegated | A trip cancelled by ops: affected bookings become CANCELLED_BY_SYSTEM (`TRIP_CANCELLED`) with a full refund (online) or nothing owed (cash); a reliability mark only if ops records traveler fault. | Conflict review | TRIP-004 |
@@ -2392,6 +2394,14 @@ The return-leg price applies only when the parcel comes back on the traveler's o
 
 ---
 
+## C.9 Decisions during the build
+
+Recorded after "START DEVELOPMENT". Each one changes the body of this PRD and is listed in E.3.
+
+| ID | Source | Decision | Resolves | Sections affected |
+|---|---|---|---|---|
+| PD-59 | PO | **WhatsApp-only messaging** (11 Dec 2026; supersedes D-03; amends PD-29, PD-40, PD-45). Every OTP (login and sign-up, staff login, recovery, phone change, payout-account change, deletion, code regeneration, recipient OTP) and every notification is sent by WhatsApp through Meta's WhatsApp Cloud API directly (no reseller), plus on-screen notifications. No SMS channel and no DLT registration for now. People without WhatsApp on their number cannot receive codes; support handles exceptions, and the PD-29 masked-call path covers recipients during a WhatsApp outage. Recovery, phone change and payout-account change keep the selfie re-match, the payout holds and the name match, which are now the main control against a hijacked WhatsApp account. `SWITCH-OTP-FORCE-SMS` is removed. SMS may be added back later through the messaging port by a new PD. | Budget; decision note `docs/approved/technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0 | AUTH-001, AUTH-004, USER-002, KYC-004, HAND-006, notifications, ADMIN-007, INT-01, INT-02, R-08 |
+
 # APPENDIX D — OPEN QUESTIONS
 
 Priority: **P1** blocks the pilot or core build · **P2** needed before the affected feature ships · **P3** can wait.
@@ -2416,7 +2426,7 @@ Priority: **P1** blocks the pilot or core build · **P2** needed before the affe
 | OQ-16 | P2 | Late-cancel refund %, traveler compensation share, missed-handover fee and traveler share | Cancellation and fallback flows | — | — | Open |
 | OQ-17 | P1 | Compensation reserve amount for the pilot | GoParcel pays senders before recovery | — | Size from expected parcels × loss rate × ₹5,000 cap | Open |
 | OQ-18 | P1 | Final prohibited-items list | Legal exposure | — | Use PRD baseline, confirm with counsel | Open |
-| OQ-19 | P1 | Vendor choices: payment, KYC, WhatsApp BSP, SMS, masked calling, train data | Integrations and cost | — | Shortlist and compare on capability, cost and terms | Open |
+| OQ-19 | P1 | Vendor choices: payment, KYC, masked calling, train data (WhatsApp decided: Meta Cloud API direct; no SMS, PD-59) | Integrations and cost | — | Shortlist and compare on capability, cost and terms | Open |
 | OQ-20 | P1 | Counsel and CA review of §10.2 topics | Legal and tax viability | — | Single consultation covering all topics | Open |
 | OQ-21 | P2 | Approve review recommendations RV-01 to RV-04 (Appendix C.2) | Affect shipments, cancellations, payouts and pickup declines | Approve / change | Approve all four | Resolved: PD-06 |
 
@@ -2614,6 +2624,7 @@ Every PRD v1.0 functional requirement is carried forward; none was removed.
 | PD-56 | KYC-004 |
 | PD-57 | HAND-002, TRACK-001, PRIV-003 |
 | PD-58 | AUTH-005, §3.2, PAY-009, PAY-010, BR-33 |
+| PD-59 | AUTH-001, AUTH-004, USER-002, KYC-004, HAND-006, notifications, ADMIN-007, INT-01, INT-02 |
 
 ---
 
@@ -2682,7 +2693,7 @@ None of these changes the design; all are values, vendors, legal answers or oper
 | 1 | High | Core numbers: sizes, weight caps, distance bands, price table, minimum commission and traveler earning | OQ-12 |
 | 2 | High | Cancellation and missed-handover amounts and shares | OQ-16 |
 | 3 | High | Compensation reserve size | OQ-17 |
-| 4 | High | Vendors: payment (must meet Architecture §8.5.2 criteria), KYC, WhatsApp BSP, SMS, masked calling, train data, routing | OQ-19 |
+| 4 | High | Vendors: payment (must meet Architecture §8.5.2 criteria), KYC, masked calling, train data, routing (WhatsApp decided, PD-59) | OQ-19 |
 | 5 | High | Counsel and CA: funds-flow model (PD-36), car carriage (PD-22), train/bus carriage, Aadhaar route, TDS/GST, abandoned parcels | OQ-20 |
 | 6 | High | Final prohibited-items list | OQ-18 |
 | 7 | Medium | Pilot cities and routes | OQ-13 |

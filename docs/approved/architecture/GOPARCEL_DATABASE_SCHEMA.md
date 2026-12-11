@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Database Schema (data organisation, authentication data flow, tables, columns, relationships) |
-| Version | **1.2 — APPROVED** by the product owner on 10 December 2026, with the platform module specification v1.0 (its open points OP-2 … OP-4). v1.1 archived unchanged at `docs/archive/architecture/GOPARCEL_DATABASE_SCHEMA_v1.1.md` |
+| Version | **1.3 — APPROVED** by the product owner on 11 December 2026: PD-59 WhatsApp-only messaging (architecture AD-38). v1.2 archived unchanged at `docs/archive/architecture/GOPARCEL_DATABASE_SCHEMA_v1.2.md` |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
 | Builds on | `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.2 (§6 modules, §7 state machines and locks, §8 domain design, §10 security, §11 data architecture) · `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 (§9 entities, PRIV-003 retention) · `docs/approved/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 |
@@ -141,7 +141,7 @@ GoParcel runs its own authentication (AD-06); Supabase Auth is not used. Four ki
 
 | Principal | How they prove who they are | Tables |
 |---|---|---|
-| User (sender / Travel Partner) | Phone OTP (WhatsApp, SMS fallback) → access JWT (memory) + rotating refresh token (cookie) | `idn_user`, `idn_otp_challenge`, `idn_session`, `usr_*` |
+| User (sender / Travel Partner) | Phone OTP (WhatsApp only, PD-59) → access JWT (memory) + rotating refresh token (cookie) | `idn_user`, `idn_otp_challenge`, `idn_session`, `usr_*` |
 | Staff | Phone OTP + TOTP, admin host only | `idn_staff_user`, `idn_staff_role_grant`, `idn_otp_challenge`, `idn_session` |
 | Recipient | Link token + OTP to the recipient phone on the shipment | `cur_delivery`, `cur_recipient_otp`, `cur_recipient_session` |
 | Provider (webhooks) | Signature (+ IP allow-list) | `pay_provider_event`, `plt_outbox` |
@@ -153,7 +153,7 @@ sequenceDiagram
   participant B as Browser
   participant A as API (access module)
   participant DB as Postgres
-  participant M as Messaging (WhatsApp/SMS)
+  participant M as Messaging (WhatsApp)
   B->>A: POST /auth/otp {phone}
   A->>A: normalise E.164; phone_hmac = HMAC(phone)
   A->>DB: rate-limit buckets (number, IP, device, prefix, global)
@@ -229,8 +229,8 @@ sequenceDiagram
 |---|---|
 | Recycled number (inactive > `CFG-RECYCLED-NUMBER-DAYS`), KYC on file | Selfie re-match against `kyc_face_reference`; on success normal session; on failure no session; access emits `access.recovery.rematch_failed` and backoffice opens an `ops_support_case` (higher modules learn of lower ones only through events, architecture §6.3) |
 | Recycled number, no KYC | `usr_profile` personal fields nulled, `usr_saved_recipient` rows deleted, never-published draft `shp_shipment` rows deleted (previously published drafts anonymised), then normal session |
-| Phone change / recovery | New-number SMS OTP (`purpose = RECOVERY` from the logged-out `/recover` flow, `PHONE_CHANGE` from logged-in settings) + selfie re-match → `idn_user.phone_enc/phone_hmac/phone_last4` replaced, `phone_changed_at` set, all sessions revoked; KYC stays VERIFIED (PD-45) |
-| Payout-account change | SMS OTP (`purpose = BENEFICIARY_CHANGE`) + selfie → new `pay_beneficiary`; `idn_user.beneficiary_changed_at` set **only when a verified account is replaced** (PD-56) |
+| Phone change / recovery | New-number WhatsApp OTP (`purpose = RECOVERY` from the logged-out `/recover` flow, `PHONE_CHANGE` from logged-in settings) + selfie re-match → `idn_user.phone_enc/phone_hmac/phone_last4` replaced, `phone_changed_at` set, all sessions revoked; KYC stays VERIFIED (PD-45) |
+| Payout-account change | WhatsApp OTP (`purpose = BENEFICIARY_CHANGE`) + selfie → new `pay_beneficiary`; `idn_user.beneficiary_changed_at` set **only when a verified account is replaced** (PD-56) |
 | Deletion | OTP (`purpose = DELETION`) → `idn_user.status = PENDING_DELETION`, `deletion_requested_at`, `deletion_due_at`; anonymisation job after grace (§10). Sessions stay valid during the grace period, but the guard limits them to `/settings/privacy`, cancel deletion and log-out (architecture §8.1). Open `idn_restriction` rows are kept. |
 | Cancel deletion | `DELETE /me/deletion`, only while PENDING_DELETION and before `deletion_due_at` (otherwise `DELETION_NOT_PENDING`) → `idn_user.status` = RESTRICTED if an `idn_restriction` row is open, else ACTIVE; `deletion_requested_at`, `deletion_due_at` nulled; `idn_state_event` row written |
 
@@ -347,7 +347,7 @@ Partial UNIQUE `(user_id, reason) WHERE lifted_at IS NULL` (one open row per rea
 |---|---|---|
 | phone_hmac | bytea | Target number |
 | purpose | text | CHECK `LOGIN, STAFF_LOGIN, RECOVERY, PHONE_CHANGE, BENEFICIARY_CHANGE, DELETION, CODE_REGEN` |
-| channel | text | CHECK `WHATSAPP, SMS` |
+| channel | text | CHECK `WHATSAPP` (PD-59; the column stays so a channel can be added later) |
 | code_hmac | bytea | HMAC-SHA256 with pepper |
 | expires_at | timestamptz | `CFG-OTP-TTL` |
 | attempts / max_attempts | smallint | `CFG-OTP-MAX-ATTEMPTS` |
@@ -622,7 +622,7 @@ Constraints: partial UNIQUE `(shipment_id) WHERE status IN ('ACCEPTED_AWAITING_P
 
 | Table | Type | Columns | Notes |
 |---|---|---|---|
-| `ntf_template` | std | `code`, `channel` CHECK `WHATSAPP, SMS, EMAIL, IN_APP`, `language`, `provider_template_id`, `dlt_template_id`, `body`, `version`, `active` | UNIQUE `(code, channel, language, version)` |
+| `ntf_template` | std | `code`, `channel` CHECK `WHATSAPP, EMAIL, IN_APP`, `language`, `provider_template_id`, `body`, `version`, `active` | UNIQUE `(code, channel, language, version)` |
 | `ntf_notification` | std | `recipient_type` CHECK `USER, RECIPIENT, STAFF`, `recipient_key` text NOT NULL (`user:<id>`, `recipient:<deliveryId>`, `staff:<id>`), `user_id` NULL, `delivery_id` NULL, `event_id`, `template_code`, `params` jsonb (ids, amounts, dates; no PII — renders in-app text), `channel`, `status` CHECK `QUEUED, SENT, DELIVERED, FAILED, DEAD`, `attempts`, `provider_message_id`, `deep_link_path` (app paths only; **never a recipient token** — recipient links are built at send time from `custody.getRecipientLink` and stored here only as `recipient:<deliveryId>`), `read_at` (in-app), `sent_at` | **No phone number or message body stored**; phone decrypted at send time (architecture §8.13); UNIQUE `(event_id, template_code, channel, recipient_key)` for idempotency; index `(user_id, created_at) WHERE channel = 'IN_APP'` |
 | `ntf_masked_call_session` | std | `booking_id`, `delivery_id`, `parties` text (`SENDER_TRAVELER`, `RECIPIENT_TRAVELER`), `provider_session_ref`, `opened_at`, `closes_at`, `closed_at` | |
 | `ntf_call_record` | append | `session_id`, `initiated_by_party`, `started_at`, `duration_s`, `status` | Metadata only, 180-day retention; no recordings |
@@ -765,3 +765,5 @@ Views expose ids and non-personal facts only.
 | 1.1 Draft (round 3) | 1 Dec 2026 | Round-3 final verification: §1.3a E23R / E25R deferral restated with all three conditions (incl. compensation netting not FINAL) and `reversal_decided_at`; E27 netting form through compensation netting; `idn_restriction` wording "lift restriction" vs "reinstate suspended account"; `ops_review_item.type` `VERIFY_DELAY` dropped (no source); `dsp_dispute.appeal_window_ends_at` and its due index (dispute finality) |
 | **1.1** | 1 Dec 2026 | **Approved by the product owner** (together with the other six cross-document audit-fix documents; final verification rounds 1–3 in `docs/archive/reviews/cross-document/`) |
 | **1.2** | 10 Dec 2026 | **Approved by the product owner** with the platform module specification v1.0 (P1-05): `plt_outbox.request_id` (OP-3); `DELETE` for `worker_rw` on the five purged kernel tables (OP-2); `app.plt_ensure_partitions` for partition creation (OP-4) |
+| 1.3 Draft | 11 Dec 2026 | PD-59 / architecture AD-38 WhatsApp-only messaging (`docs/approved/technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0): §3 auth flows say WhatsApp OTP; `idn_otp_challenge.channel` CHECK `WHATSAPP`; `ntf_template.channel` without `SMS`, `dlt_template_id` dropped (neither table is migrated yet; both arrive in P2) |
+| **1.3** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |

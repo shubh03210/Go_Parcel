@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.5 — APPROVED** by the product owner on 10 December 2026, with the platform module specification v1.0 (its open points OP-1 and OP-7). v1.4 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.4.md` |
+| Version | **1.6 — APPROVED** by the product owner on 11 December 2026: PD-59 WhatsApp-only messaging (architecture AD-38). v1.5 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.5.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
@@ -216,8 +216,7 @@ flowchart LR
     ST[(Storage, private buckets)]
   end
   subgraph Providers["External providers (behind ports)"]
-    WA[WhatsApp BSP]
-    SMS[SMS + DLT]
+    WA[WhatsApp Cloud API]
     KYC[KYC]
     PAY[Payment provider]
     MC[Masked calling]
@@ -234,8 +233,8 @@ flowchart LR
   WEB -.->|signed upload / download URLs| ST
   WRK --> S3
   API & WRK --> KMS & SM & CW & SEN
-  API --> WA & SMS & KYC & PAY & MC
-  WRK --> WA & SMS & PAY & TR & RT & OCR & KYC & MC
+  API --> WA & KYC & PAY & MC
+  WRK --> WA & PAY & TR & RT & OCR & KYC & MC
   PAY -->|webhooks| API
   WA -->|delivery status| API
   KYC -->|callbacks| API
@@ -268,7 +267,7 @@ All choices are [ACCEPTED]. Exact versions are pinned in the lockfile during the
 | Product analytics | Pseudonymous events in Postgres (`trk_analytics_event`), reported with SQL and CSV (AD-23) |
 | Testing and CI | Vitest (unit and integration), Testcontainers PostGIS, concurrency, failure-path and property suites (fast-check), Playwright (E2E + axe); GitHub Actions with OIDC deploy to AWS (AD-08) |
 
-**Why not Supabase Auth or the Data API (AD-06):** the PRD needs WhatsApp-first OTP with SMS fallback, identical responses for known and unknown numbers, refresh-token reuse detection, SMS-only recovery with a selfie re-match, and staff TOTP with role grants. Keeping all of that in one module keeps the rules in one place. The Data API stays disabled and the browser never reaches the database.
+**Why not Supabase Auth or the Data API (AD-06):** the PRD needs WhatsApp OTP for every purpose (PD-59), identical responses for known and unknown numbers, refresh-token reuse detection, recovery with a selfie re-match, and staff TOTP with role grants. Keeping all of that in one module keeps the rules in one place. The Data API stays disabled and the browser never reaches the database.
 
 ---
 
@@ -288,7 +287,7 @@ Go_Parcel/
 │     ├─ app/r/[token]/           recipient page (app host)
 │     ├─ app/(admin)/             staff console (admin host only; middleware enforces)
 │     └─ features/
-│  └─ fake-providers/            local stand-in for payment, SMS, WhatsApp and KYC vendors (development and tests only; never deployed)
+│  └─ fake-providers/            local stand-in for payment, WhatsApp and KYC vendors (development and tests only; never deployed)
 ├─ packages/
 │  ├─ contracts/                  Zod schemas, enums, state names, error codes, event names, permission map, CFG and SWITCH keys
 │  ├─ api-client/                 generated client
@@ -413,7 +412,7 @@ The rule is checked by:
 | `config` | Typed `CFG-*` registry, storage, history, snapshots (§12) |
 | `switches` | Emergency switches (§7.7) |
 | `crypto` | KMS envelope encryption, HMAC blind indexes, code and token generation (CSPRNG) |
-| `messaging` | Ports and adapters for WhatsApp, SMS and masked calling; used by access (OTP), custody (recipient OTP) and comms. Messaging incidents (`plt_messaging_incident`, PD-29): opened by the §14.5 alert or by ops, closed by ops; readable by every module |
+| `messaging` | Ports and adapters for WhatsApp (Meta Cloud API, direct) and masked calling; no SMS adapter (PD-59, AD-38), and the port stays channel-neutral so one can be added later; used by access (OTP), custody (recipient OTP) and comms. Messaging incidents (`plt_messaging_incident`, PD-29): opened by the §14.5 alert or by ops, closed by ops; readable by every module |
 | `files` | Signed URLs, checksum verification, replica copy |
 | `audit` | Append-only audit writer (in the staff command's transaction) |
 | `authz` | Guards: user, recipient, staff role, system |
@@ -730,8 +729,8 @@ Rules:
 ### 7.7 Emergency switches (PD-40)
 
 - Stored in `plt_switch(key, scope_id, state ON|PAUSED, reason, changed_by_staff_id, approval_id, changed_at)` with history in `plt_switch_change`.
-- Keys (in `packages/contracts`): `SWITCH-NEW-BOOKINGS`, `SWITCH-MODE-TRAIN`, `SWITCH-MODE-BUS`, `SWITCH-MODE-CAR`, `SWITCH-PAY-ONLINE`, `SWITCH-PAY-CASH-PICKUP`, `SWITCH-PAY-COD`, `SWITCH-CITY-PAIR` (scope = city-pair ID), `SWITCH-PAYOUTS`, `SWITCH-TRAVELER-ONBOARDING`, `SWITCH-OTP-FORCE-SMS`.
-- Each switch is **ON** (normal) or **PAUSED**. For `SWITCH-OTP-FORCE-SMS`, PAUSED ("engaged") means WhatsApp OTP is paused and every OTP goes by SMS.
+- Keys (in `packages/contracts`): `SWITCH-NEW-BOOKINGS`, `SWITCH-MODE-TRAIN`, `SWITCH-MODE-BUS`, `SWITCH-MODE-CAR`, `SWITCH-PAY-ONLINE`, `SWITCH-PAY-CASH-PICKUP`, `SWITCH-PAY-COD`, `SWITCH-CITY-PAIR` (scope = city-pair ID), `SWITCH-PAYOUTS`, `SWITCH-TRAVELER-ONBOARDING`. (`SWITCH-OTP-FORCE-SMS` was removed by PD-59.)
+- Each switch is **ON** (normal) or **PAUSED**.
 - **Pause:** one senior administrator, reason required, takes effect at once. **Resume:** `PendingApproval` with two different senior administrators.
 - Read through `platform.switches` with a cache of at most 5 s; the accept transaction, the publish commands and the payout run re-read the switch rows directly.
 - **New actions only** (BR-44): a paused mode, payment method or city pair hides matching results and rejects new requests, offers and accepts with `SERVICE_PAUSED`. Existing bookings, handovers, refunds and returns continue. `SWITCH-PAYOUTS` stops the payout run from creating new payouts; legs already submitted are still resolved.
@@ -746,7 +745,7 @@ Rules:
 
 ### 8.1 access: identity, sessions, recovery, restriction (AUTH-001..006, PD-02, PD-13, PD-26, PD-42, PD-58)
 
-- **OTP.** 6 digits from a CSPRNG, stored as HMAC-SHA256 with a pepper. Verification is one atomic `UPDATE … WHERE consumed_at IS NULL AND attempts < max AND expires_at > :now RETURNING`. Known and unknown numbers get the same response body, padded to a constant minimum duration. Sent through `platform/messaging`: WhatsApp first; SMS on a synchronous failure, a failed-delivery webhook, the user's request, or while `SWITCH-OTP-FORCE-SMS` is engaged (§7.7). Recovery and payout-account changes always use SMS (D-03).
+- **OTP.** 6 digits from a CSPRNG, stored as HMAC-SHA256 with a pepper. Verification is one atomic `UPDATE … WHERE consumed_at IS NULL AND attempts < max AND expires_at > :now RETURNING`. Known and unknown numbers get the same response body, padded to a constant minimum duration. Sent through `platform/messaging` by WhatsApp authentication template for every purpose, recovery and payout-account changes included (PD-59, AD-38). There is no fallback channel: a synchronous failure or a failed-delivery webhook is recorded on the challenge and in the provider-error metric, and the user may resend after the cooldown.
 - **OTP budgets.** Per number, per IP, per device, per number prefix per day, and a global daily budget. An exhausted budget stops sending (circuit breaker), shows the generic message, and alerts ops.
 - **Sessions.**
   - Access JWT about 10 min, EdDSA-signed, **held in memory** in the browser.
@@ -757,8 +756,8 @@ Rules:
   - Login from a number inactive longer than `CFG-RECYCLED-NUMBER-DAYS` (90):
     - **Account with KYC:** OTP plus selfie liveness re-matched against the stored KYC face reference. No match → no access; access emits `access.recovery.rematch_failed` and backoffice opens a support case (§7.5); ops may offer a fresh account.
     - **Account without KYC (PD-42):** OTP login allowed, but first the profile's personal fields, saved recipients and drafts are cleared. Such an account has never had payouts.
-  - "I changed my number": SMS OTP to the new number + selfie re-match. On success the phone changes, all sessions are revoked, `phone_changed_at` is set. The successful selfie re-match counts as re-verification: KYC stays VERIFIED and no restriction cascade runs (PD-45).
-  - Payout-account change: SMS OTP **and** selfie re-match; sets `beneficiary_changed_at` only when an existing verified account is replaced (a first account starts no hold, PD-56).
+  - "I changed my number": WhatsApp OTP to the new number + selfie re-match. On success the phone changes, all sessions are revoked, `phone_changed_at` is set. The successful selfie re-match counts as re-verification: KYC stays VERIFIED and no restriction cascade runs (PD-45).
+  - Payout-account change: WhatsApp OTP **and** selfie re-match; sets `beneficiary_changed_at` only when an existing verified account is replaced (a first account starts no hold, PD-56).
   - The payout run refuses to pay a person while `now < phone_changed_at + CFG-PAYOUT-HOLD-AFTER-PHONE-CHANGE` or `beneficiary_changed_at + CFG-PAYOUT-HOLD-AFTER-BENEFICIARY-CHANGE` (money reads access).
 - **Restriction reasons (PD-58; AD-31).** Why an account is restricted is kept in `idn_restriction(user_id, reason DUES|RELIABILITY|RISK|STAFF, opened_at, opened_by_actor_type SYSTEM|STAFF, opened_by_actor_id, note, lifted_at, lifted_by_actor_type, lifted_by_actor_id)`, at most one open row per `(user_id, reason)`. A row is never reopened; a new restriction opens a new row.
   - `access.restrict(userId, reason, actor)` opens the row (idempotent: no-op if one is already open for that reason). If the user was ACTIVE it sets RESTRICTED and emits `access.user.restricted` (payload includes `reason`).
@@ -1110,7 +1109,7 @@ Codes are stored AES-GCM encrypted (for display) plus HMAC (for verification); n
 
 **Code regeneration (AUD-042, AUD2-023.7, HAND-004).** The counterparty can regenerate a stage's codes **only after that stage is locked out** (`locked_at` set), after re-authenticating by OTP, at most `CFG-CODE-REGEN-MAX` times per stage (`REGEN_LIMIT_REACHED`). Before a lockout the request fails with `REGENERATE_NOT_ALLOWED`. Ops can regenerate with a reason code (custody resolution, expired ops-issued code). Regeneration replaces both codes of the stage round, increments `regenerated_count`, resets attempts and the lock, and is audited; repeated lockouts raise a risk flag.
 
-**Ops-issued delivery code (PD-29).** Only while the platform records a messaging incident (an open `plt_messaging_incident` row, opened by the §14.5 alert when health checks or delivery reports show both WhatsApp and SMS failing, or by ops; closed by ops): `custody.issueOpsDeliveryCode(deliveryId, staff, reason=MESSAGING_OUTAGE)`. Ops verifies the recipient on a masked call, reads them a single-use code valid `CFG-OPS-CODE-TTL-MINUTES`, and the recipient gives it to the traveler. Ops role, reason and audit are required, and it counts toward the stage's attempt budget.
+**Ops-issued delivery code (PD-29).** Only while the platform records a messaging incident (an open `plt_messaging_incident` row, opened by the §14.5 alert when health checks or delivery reports show WhatsApp failing, or by ops; closed by ops): `custody.issueOpsDeliveryCode(deliveryId, staff, reason=MESSAGING_OUTAGE)`. Ops verifies the recipient on a masked call, reads them a single-use code valid `CFG-OPS-CODE-TTL-MINUTES`, and the recipient gives it to the traveler. Ops role, reason and audit are required, and it counts toward the stage's attempt budget.
 
 **Plausibility (AUD2-013).**
 - Delivery verified earlier than `expected_arrival_at − CFG-DELIVERY-EARLY-TOLERANCE` (train: running-status estimate) → accepted, flagged `EARLY_DELIVERY`; custody emits `custody.delivery.early_delivered` and backoffice opens an `EARLY_DELIVERY` review item (§6.3 row 15). Online: an `EARLY_DELIVERY` hold on that booking's payable items. Cash and COD: a `RISK` hold on the traveler's payouts until review. The hold is released only by the ops review decision (no-issue or after the follow-up action); the review has SLA `CFG-DISPUTE-SLA-DAYS` and appears in the delivery monitor.
@@ -1161,7 +1160,7 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
 
 - Notifications consumes outbox events. It composes messages from read contracts. For phone numbers it calls `getContactForNotification(subject)`, and for the recipient link `custody.getRecipientLink(deliveryId)` (§9.3). Every decryption is logged with the notification ID.
 - **Messages never contain handover codes** (BR-42).
-- Channels: WhatsApp (opt-in, approved templates) → SMS fallback; on-screen notifications. Retries `CFG-NOTIF-RETRIES`, then channel switch for critical events, then dead letter with an ops alert. Templates in English and Hindi with DLT IDs in config.
+- Channels: WhatsApp (opt-in, approved templates) and on-screen notifications; no SMS (PD-59). Retries `CFG-NOTIF-RETRIES`, then dead letter with an ops alert, critical events included. Templates in English and Hindi with their Meta template names in config.
 - Masked calling: a session opens when a booking is CONFIRMED (sender ↔ traveler, recipient ↔ traveler) and closes `CFG-MASKED-CALL-WINDOW-HOURS` after the delivery is terminal.
 - Timeline (TRACK-001): built from events into `trk_timeline_event`, shown to the parties.
 - Analytics (NFR-OBS-03): `trk_analytics_event(event_name, actor_pseudo = HMAC(user_id), entity refs, properties without free text, occurred_at)`. Reports by SQL views and CSV.
@@ -1245,7 +1244,7 @@ All mutations require `Idempotency-Key`. "Own" = the use case checks ownership. 
 | GET/PATCH /me; GET/PATCH /me/preferences; POST /me/deletion; GET /me/export | user | USER-001/002, AUTH-006, PRIV-002. `GET /me` returns `restrictionReasons[]` (every open `idn_restriction` reason, §8.1) | DELETION_BLOCKED |
 | DELETE /me/deletion | user (PENDING_DELETION) | AUTH-006: cancel deletion before `deletion_due_at`; account → ACTIVE, or RESTRICTED if restriction rows are open (§7.1, §8.1) | DELETION_NOT_PENDING |
 | POST /kyc/sessions; GET /kyc/status | user | KYC-001 | KYC_UNAVAILABLE |
-| POST /me/beneficiaries | user | KYC-004 (SMS OTP + selfie) | BENEFICIARY_INVALID |
+| POST /me/beneficiaries | user | KYC-004 (WhatsApp OTP + selfie) | BENEFICIARY_INVALID |
 | POST /vehicles; POST /vehicles/{id}/documents | traveler | KYC-005; adding a vehicle checks `SWITCH-TRAVELER-ONBOARDING` (§7.7) | VEHICLE_INSURANCE_EXPIRED, SERVICE_PAUSED |
 | POST /trips; PATCH /trips/{id}; POST /trips/{id}/publish \| /cancel \| /delay; POST /trips/{id}/ticket | traveler (own) | TRIP-001..005; publish checks `SWITCH-MODE-<mode>` and, for a first trip, `SWITCH-TRAVELER-ONBOARDING` (§7.7) | TICKET_REQUIRED, TRIP_TOO_SOON, ROUTE_NOT_SUPPORTED, TRIP_LOCKED, TRIP_OVERLAP, VEHICLE_INSURANCE_EXPIRED, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
 | GET /trips/{id}/open-parcels; POST /trips/{id}/offers | traveler (own) | MATCH-006, BOOK-008 | OFFER_LIMIT_REACHED, NO_LONGER_MATCHES, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
@@ -1343,7 +1342,7 @@ A full STRIDE document per trust boundary (browser, recipient link, admin host, 
 | Threat (STRIDE) | Mitigation |
 |---|---|
 | Account takeover via recycled number (S) | 90-day rule, selfie re-match, no-KYC reset, payout cooling periods (§8.1) |
-| Payout redirection (T/E) | SMS OTP + selfie for payout-account change, cooling period, name match (KYC-004) |
+| Payout redirection (T/E) | WhatsApp OTP + selfie re-match (the main control since PD-59) for payout-account change, cooling period, name match (KYC-004) |
 | Fake traveler or trip (S) | KYC, ticket name match, car documents, custody cap (PD-10/25) |
 | False delivery, code phishing (S/R) | Encrypted, attempt-limited codes; never in messages; recipient OTP; plausibility holds incl. cash/COD; reopen custody (§8.9) |
 | Forwarded recipient link (I) | Recipient OTP, no-store, no-referrer (§9.3) |
@@ -1617,7 +1616,7 @@ Dependency and secret scanning on every PR. Releases are tagged; Sentry release 
 
 - **Logs:** structured, request ID, pseudonymous actor.
 - **Metrics:** latency and errors per route; outbox lag; queue age and depth; dead letters; sweeper backlog; provider errors per adapter; webhook failures; OTP budget use; notification failure rate; overdue, pending-sync and unverified-at-sync-deadline handovers; reconciliation items; payout leg failures by class; money items in UNKNOWN by age; ledger balance-proof result; switch states; database connections and CPU.
-- **Alerts (minimum), via SNS to on-call:** outbox lag > 2 min; any queue age > 5 min; payment webhook failures; both OTP channels failing (also opens the PD-29 messaging incident); OTP budget tripped; balance-proof mismatch; reconciliation or payout run failed; money UNKNOWN older than `CFG-UNKNOWN-MONEY-ALERT-MINUTES`; orphan check failed; database saturation.
+- **Alerts (minimum), via SNS to on-call:** outbox lag > 2 min; any queue age > 5 min; payment webhook failures; the WhatsApp channel failing (also opens the PD-29 messaging incident); OTP budget tripped; balance-proof mismatch; reconciliation or payout run failed; money UNKNOWN older than `CFG-UNKNOWN-MONEY-ALERT-MINUTES`; orphan check failed; database saturation.
 - On-call hours match support hours (OQ-14) [EXTERNAL]; outside them, P1 alerts page the engineer on call.
 
 ### 14.6 Cost model
@@ -1625,7 +1624,7 @@ Dependency and secret scanning on every PR. Releases are tagged; Sentry release 
 | Fixed monthly | Per booking |
 |---|---|
 | Supabase plan + compute + PITR | Payment gateway fee (online share) |
-| ECS Fargate (2 web, 2 api, 2 worker), ALB, CloudFront, WAF | WhatsApp templates (about 8–12 per booking, plus match alerts) and SMS fallbacks |
+| ECS Fargate (2 web, 2 api, 2 worker), ALB, CloudFront, WAF | WhatsApp templates (about 8–12 per booking, plus match alerts), billed per message by Meta; no SMS (PD-59) |
 | S3 replica, KMS, Secrets Manager, CloudWatch | Masked-call minutes |
 | Sentry; domain; SES | KYC check per new user (amortised); routing calls per new segment (cached) |
 | — | Payout and transfer fees (up to two legs per person per run) |
@@ -1727,6 +1726,7 @@ Confirmed decisions applied, not changed: ARCH-01..12, D-xx, DEC-051, DEC-052, D
 | AD-35 | Release-instruction state machine with UNKNOWN resolution by `fetchTransferByRef`, retry `FAILED → SUBMITTED` as a new attempt ref up to `CFG-REFUND-RETRIES`, then terminal FAILED to finance, sweeper `money.sweep-release-instructions`, lock rank 14 (§7.1, §8.7) |
 | AD-36 | Reversal journals: E7, E23R, E25R keep their codes; every other compensating journal reuses the reversed entry's rule code with `reverses_entry_id`. COD outbound E25 at most once per booking (`e25:outbound:<bookingId>`) (§8.5.4, §8.8) |
 | AD-37 | Interim hosting: until the AWS migration (Plan P10-00a, before Stage A and before any real person uses the system) the same Docker images run on Render with the §14.2a substitutes; AD-09 and AD-16 apply from the migration; no production on Render and no real personal data (product-owner decision, 8 Dec 2026) |
+| AD-38 | WhatsApp-only messaging (PD-59): `platform/messaging` has one OTP and notification channel, WhatsApp through Meta's Cloud API directly, plus masked calling; no SMS adapter and no DLT; `SWITCH-OTP-FORCE-SMS` removed; failed deliveries are recorded and dead-lettered, never re-routed; the messaging incident opens when the WhatsApp channel fails. The port stays channel-neutral so SMS can return by a new PD (§6, §7.7, §8.1, §8.9, §13, §14.5) |
 
 There are no separate ADR files for v1.0. This table is the record. Later changes follow §19 and are added here.
 
@@ -1739,7 +1739,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | # | Item | Affects | Owner / when |
 |---|---|---|---|
 | X-1 | Payment vendor meeting the §8.5.2 hard criteria | money adapter | Product owner, OQ-19, before step 5 goes live in staging |
-| X-2 | WhatsApp BSP, SMS + DLT, masked calling, KYC (incl. re-match by reference), train data (schedule km + running status), routing, OCR vendors | adapters | OQ-19, before Stage A for sandboxes; before Stage P for live |
+| X-2 | WhatsApp (decided: Meta Cloud API direct, PD-59), masked calling, KYC (incl. re-match by reference), train data (schedule km + running status), routing, OCR vendors | adapters | OQ-19, before Stage A for sandboxes; before Stage P for live |
 | X-3 | Counsel: funds-flow model (PD-36), car carriage (PD-22), railway/bus luggage rules, Aadhaar handling and hashing, face-reference retention, recipient data retention, abandoned-parcel process, call recording | gates, retention values | OQ-20, before Stage P |
 | X-4 | CA: GST on fees, revenue timing, TDS/194-O applicability, PAN requirement, review of E1–E29 | tax lines, `CFG-TDS-ENABLED`, rates | OQ-20, before Stage P |
 | X-5 | Numbers: price table, bands, sizes, weight caps, minimum commission, fees and shares, reserve, custody cap tiers, all PROPOSED config values | config seed | Product owner, OQ-12/16/17, before Stage P (startup check enforces) |
@@ -1778,6 +1778,8 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.3** | 8 Dec 2026 | **Approved by the product owner** (together with Architecture v1.3, TRD v1.2 and Implementation Plan v1.2: interim Render hosting) |
 | 1.4 draft | 9 Dec 2026 | Foundation-spike outcomes (`docs/approved/technical-decisions/GOPARCEL_SPIKE_REPORT.md` v1.0): **PD-38 decision rule → keep Prisma** (runtime stays on Prisma + typed raw SQL; no move to Kysely); §11.5 drift mechanism (empty Prisma diff + registry existence check); §14.1 item 1 connection budget per role and during rolling deploys, pool sizes from configuration; §14.1 outcome paragraph; item 6 (routing and train data) moved to a gate before Plan P3; pg-boss [VERIFY] tags in §4 and §7 resolved; dev database now in Mumbai (§14.2, §14.2a); X-8 resolved |
 | **1.4** | 9 Dec 2026 | **Approved by the product owner** (together with Spike Report v1.0, Architecture v1.4, TRD v1.3 and Implementation Plan v1.3: foundation-spike outcomes) |
+| 1.6 Draft | 11 Dec 2026 | PD-59 / **AD-38** WhatsApp-only messaging (`docs/approved/technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0): no SMS adapter or DLT; WhatsApp through Meta's Cloud API directly; `SWITCH-OTP-FORCE-SMS` removed (§7.7); OTP for every purpose by WhatsApp (§8.1); messaging incident opens when the WhatsApp channel fails (§8.9, §14.5); notifications without SMS fallback (§13); §3 diagram, §4 AD-06 rationale, §6 `messaging`, §9 API table, §12 threat table, §15 cost, X-2 |
+| **1.6** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
 
 ---
 

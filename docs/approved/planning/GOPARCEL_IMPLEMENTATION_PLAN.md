@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Implementation Plan (exact build sequence, tasks, gates, definition of done) |
-| Version | **1.3 — APPROVED** by the product owner on 9 December 2026 (v1.2 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.2.md`) |
+| Version | **1.4 — APPROVED** by the product owner on 11 December 2026: PD-59 WhatsApp-only messaging (architecture AD-38). v1.3 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.3.md` |
 | Date | 9 December 2026 |
 | Product owner | Shubham |
 | Builds on | PRD v2.4 · Architecture v1.4 (§14.1 spike and its outcome, §14.2a interim hosting, §16 build sequence, §19 change control) · TRD v1.3 · Spike Report v1.0 · App Flow v1.1 (§12 phase mapping) · UI/UX Design Brief v1.1 · Database Schema v1.1 |
@@ -108,7 +108,7 @@ flowchart LR
 | Sentry projects (api, web) | P1 | Engineer | CLI signed in |
 | Design DD-1 (logo SVG, favicon/PWA icons) and DD-2 (tokens) | **P1** (shell, PWA manifest) | Designer / engineer | Pending |
 | Design DD-4 / DD-5 mock-ups for each phase's screens (schedule in §6); DD-6 copy file (English first) | **Before the phase that builds the screen** | Designer / product owner | Pending |
-| SMS + WhatsApp **sandbox** accounts | P2 (real OTP to staff phones) | Product owner | Pending (DLT and Meta verification are long-lead) |
+| WhatsApp Cloud API test number (Meta developer app) | P2 (real OTP to staff phones) | Product owner | Pending (Meta business verification is long-lead) |
 | Pilot cities, places, city-pair distances | P3 | Product owner / ops | Pending (OQ-13) |
 | Draft values: sizes, weight caps, bands, price table, minimum commission, fees | P3 (draft values enough for Stage A) | Product owner | Pending (OQ-12, OQ-16) |
 | **Payment vendor sandbox** meeting architecture §8.5.2 | **P5** | Product owner | Pending (OQ-19) |
@@ -117,7 +117,7 @@ flowchart LR
 | Support and on-call hours and channels (architecture §18 X-7, OQ-14) | P10 (runbooks and alert routing) | Product owner | Pending |
 | KYC and OCR vendor sandboxes (architecture §18 X-2) | P10 (before Stage A) | Product owner | Pending |
 | **Live** accounts for all vendors | P11 | Product owner | Pending |
-| Business entity, GST, current account, website policies, DLT, Meta verification | Pilot gate | Product owner | Pending — start now (2–4 weeks lead) |
+| Business entity, GST, current account, website policies, Meta business verification | Pilot gate | Product owner | Pending — start now (2–4 weeks lead) |
 | Counsel (funds flow PD-36, car R-01, railway rules, retention) and CA (GST/TDS, postings) | Pilot gate | Product owner | Pending |
 | All Stage P config values (Appendix A); reserve funded | Pilot gate | Product owner | Pending |
 
@@ -178,7 +178,7 @@ flowchart LR
 | ID | Task | Tag |
 |---|---|---|
 | P2-01 | Tables: `idn_user`, `idn_otp_challenge`, `idn_session`, `idn_staff_user`, `idn_staff_role_grant`, `idn_sensitive_access`, `usr_profile`, `usr_consent`, `usr_saved_recipient`, `kyc_record`, `kyc_attempt`, `kyc_face_reference`, `kyc_dedup_signal`, `idn_state_event`, `idn_restriction`, `kyc_state_event`; views `idn_v_user_status`, `kyc_v_kyc_status` | [BE] |
-| P2-02 | `platform/messaging`: WhatsApp + SMS adapters (fake + sandbox), fallback, OTP budgets, circuit breaker; **alpha allow-list** — in `APP_STAGE=alpha` messages go only to allow-listed staff numbers (architecture §14.4); opens a `plt_messaging_incident` when both OTP channels fail (architecture §14.5); **`SWITCH-OTP-FORCE-SMS`** engaged (PAUSED) → every OTP goes by SMS (architecture §7.7, §8.1); **messaging webhooks** on `POST /webhooks/{provider}` for WhatsApp/SMS delivery reports (store + outbox), which trigger the SMS fallback (NOTIF-002) | [BE] |
+| P2-02 | `platform/messaging`: WhatsApp adapter (Meta Cloud API direct; fake + test number), OTP budgets, circuit breaker; no SMS adapter (PD-59, architecture AD-38); **alpha allow-list** — in `APP_STAGE=alpha` messages go only to allow-listed staff numbers (architecture §14.4); opens a `plt_messaging_incident` when the WhatsApp channel fails (architecture §14.5); **messaging webhook** on `POST /webhooks/{provider}` for WhatsApp delivery reports (signature checked; store + outbox), which record failed OTPs and notifications (NOTIF-002); **remove `SWITCH-OTP-FORCE-SMS`** seeded in P1: `packages/contracts` switch keys, web messages, and a new migration deleting its row | [BE] |
 | P2-03 | OTP request/verify (constant response, atomic consume, attempts after rollback) | [BE] |
 | P2-04 | Sessions: EdDSA JWT, rotating refresh, reuse detection, logout, logout-all, revocation guard | [BE] |
 | P2-05 | Staff login (OTP + TOTP); **`adm_pending_approval`** table (**backoffice-owned**, rank 0, created early here — §10) + seed of the first senior administrators; role grants through two-person approvals using the kernel approval mechanism | [BE] |
@@ -186,10 +186,10 @@ flowchart LR
 | P2-07 | KYC stub adapter, KYC states, resume-after-KYC (`returnTo`, `resume`); **`access.requireReverify(userId, reason, actor)`** (VERIFIED → REVERIFY_REQUIRED, emits `access.kyc.reverify_required`; KYC-003) and `access.kyc.verified` on (re-)verification | [BE] |
 | P2-08 | Recovery and recycled numbers (selfie re-match stub, no-KYC reset, phone release; a failed re-match emits `access.recovery.rematch_failed`), phone change, suspend command + events | [BE] |
 | P2-08a | **Account restriction model (architecture §8.1):** `access.restrict(userId, reason, actor)` opens an `idn_restriction` row (reasons `DUES`, `RELIABILITY`, `RISK`, `STAFF`; actor `SYSTEM` or `STAFF`; idempotent per open `(user_id, reason)`) and, if the user was ACTIVE, sets RESTRICTED and emits `access.user.restricted` (payload includes `reason`); `access.liftRestriction(userId, reason, actor)` closes the row and, when none remains open, sets ACTIVE and emits `access.user.reinstated`; `idn_user.status_reason` = oldest open reason; staff **lift a restriction** closes a `STAFF`, `RISK` or `RELIABILITY` row (Ops and Senior admin ⚠, one person, with reason) and **reinstate a suspended account** is a separate Senior-admin ✋ command (PRD v2.4 §3.5; screens and console wiring in P9-07b) — **`DUES` is lifted only by the system**; RESTRICTED never overrides SUSPENDED, PENDING_DELETION or DELETED. **`GET /me` returns `restrictionReasons[]`** (every open reason). Tests: two reasons open → lifting one keeps RESTRICTED; staff lift of `DUES` rejected; `restrictionReasons[]` lists all open reasons | [BE] |
-| P2-09 | **Notification core (M4):** comms consumer, `ntf_template`, `ntf_notification` (incl. in-app rows), WhatsApp/SMS sending with fallback and dead letters, deep-link rule; templates added by each later phase | [BE] |
+| P2-09 | **Notification core (M4):** comms consumer, `ntf_template`, `ntf_notification` (incl. in-app rows), WhatsApp sending with retries and dead letters (no SMS, PD-59), deep-link rule; templates added by each later phase | [BE] |
 | P2-10 | Screens: `/`, `/login*`, `/recover`, `/onboarding/profile`, **`/home` (Send/Travel tabs, USER-003)**, **`/more`**, `/settings*` (except `/settings/travel`, see stubs), `/account/status`, `/kyc*`, **`/legal/*` (PRIV-001)**, `/admin/login` (M9); restriction banner names the reason (App Flow v1.1: dues → `/money/dues`, reliability "under review", other reasons "contact support"); with several open reasons, the banner and `/account/status` order them from `GET /me` `restrictionReasons[]`: **`DUES` first, then `RELIABILITY`, then the others** | [FE] |
 | P2-11 | OTP/code input component | [FE] |
-| P2-12 | Tests: AUTH-001..005, concurrent OTP verify, refresh reuse, enumeration-safe timing, admin host isolation, CSRF; restriction open/lift (P2-08a); banner order with `DUES` + `RISK` open (DUES shown first); messaging delivery-report webhook → SMS fallback; `SWITCH-OTP-FORCE-SMS` engaged → OTP sent by SMS only; OTP send-to-delivery time recorded per channel (input to NFR-PERF-04, checked in P10-03) | [ALL] |
+| P2-12 | Tests: AUTH-001..005, concurrent OTP verify, refresh reuse, enumeration-safe timing, admin host isolation, CSRF; restriction open/lift (P2-08a); banner order with `DUES` + `RISK` open (DUES shown first); messaging delivery-report webhook → failure recorded, no re-route; OTP send-to-delivery time recorded (input to NFR-PERF-04, checked in P10-03) | [ALL] |
 
 **Stubs →** account-status "Pay dues" shows no dues until **P5-07**; the account-status **Appeal** button is hidden until **P8-03**; `/settings/privacy` **Download my data**, **Delete account** and **Cancel deletion** are hidden until **P9-06** (AUTH-006 and PRIV-002 are tested there); **`/settings/travel` is hidden** until **P3-05** builds `PATCH /me/travel-settings` and `trv_traveler_profile`.
 
@@ -250,7 +250,7 @@ flowchart LR
 | P5-06a | **Release-instruction state machine (architecture §7.1):** `pay_release_instruction` `PLANNED → SUBMITTED → DONE \| FAILED \| UNKNOWN`, `UNKNOWN → DONE \| FAILED` resolved by `fetchTransferByRef`, `FAILED → SUBMITTED` as a new attempt with ref `…:<attempt_no>` **up to `CFG-REFUND-RETRIES`**; after that the row stays FAILED and a `pay_reconciliation_item` goes to finance; sweeper **`money.sweep-release-instructions`** (on `plt_sweep_lease`; due index `status IN ('UNKNOWN','FAILED')`); lock rank next to `pay_payout_leg` (architecture §7.2) | [BE] |
 | P5-07 | Dues: items, allocations oldest-first, one open link, overpayment refund (E14, E15 — DUES_FUNDED items funded by a LINK payment are ELIGIBLE at once), contingent credits, **`money.dues-age`** (daily; also emits `money.dues.changed` for the age trigger), **`money.writeoff-candidates`**, write-off commands (E21, E26) and revival (E27). **Written-off dues of either role** — sender (E26) and traveler (E21) — are recovered by a link payment as **E27** (cash in to `provider_merchant_balance`); for written-off traveler dues the revived share is **s = 0**, and they are **never** posted through E14 against the receivable already cleared (the netting form of E27 is in **P8-02c**). Any unpaid sender dues → `DUES_BLOCKED` on parcel publish, request and accept (PAY-010). **Completes** the P3/P4 dues stubs. | [BE] |
 | P5-07a | **Dues policy (PD-58, architecture §8.6):** every posting that changes a person's outstanding dues (new dues item, allocation, reversal, E7 restore) emits **`money.dues.changed`**; the money-owned handler **`money.dues-policy`** computes total outstanding dues across **both roles**, incl. written-off dues of **either role** that are still unpaid (a write-off is not a payment); if total ≥ `CFG-DUES-BLOCK` or any unpaid item is older than `CFG-DUES-MAX-AGE-DAYS` it calls `access.restrict(userId, 'DUES', SYSTEM)`, otherwise `access.liftRestriction(userId, 'DUES', SYSTEM)` (no-op without an open row). `money.dues.paid` keeps its consumers (re-enable cash, comms); `CFG-DUES-THROTTLE` unchanged | [BE] |
-| P5-08 | Beneficiaries for senders and Travel Partners (validation, payee registration, SMS OTP + selfie, hold only on replacement) | [BE] |
+| P5-08 | Beneficiaries for senders and Travel Partners (validation, payee registration, WhatsApp OTP + selfie, hold only on replacement) | [BE] |
 | P5-09 | Reconciliation job **`money.reconcile`** (item types, reconciliation holds, E24, E22 reserve commands) | [BE] |
 | P5-10 | Screens: `/bookings/:id/pay*`, `/money/dues`, `/money/payout-account` | [FE] |
 | P5-11 | Ledger property tests; failure paths (timeouts → UNKNOWN, duplicate and out-of-order webhooks, FAILED-then-SUCCEEDED, capture after expiry, webhook with DB down, provider unreachable at the payment deadline — PD-31; **release instruction UNKNOWN → resolved by `fetchTransferByRef`, FAILED → SUBMITTED with a new attempt ref, and after `CFG-REFUND-RETRIES` attempts stays FAILED with one reconciliation item**); written-off traveler dues paid by link post E27 with s = 0 and no E14; concurrency: capture vs expiry. **Dues policy (P5-07a):** restriction by the amount trigger and by the age trigger (both roles); written-off dues still unpaid keep counting (e.g. written-off traveler recovery dues keep the `DUES` restriction open); **auto-lift** when both conditions clear by payment, by reversal (seeded through the posting API here; end to end with E23R/E25R in P7-09) and (from P8) by netting; staff cannot lift `DUES` (`access.liftRestriction(…, 'DUES', STAFF)` rejected); handler idempotent on redelivery. (Dues payment vs netting is tested in **P8-07**.) | [BE] |
@@ -353,8 +353,8 @@ flowchart LR
 
 | ID | Task | Tag |
 |---|---|---|
-| P11-01 | Live adapters behind config: payment, KYC, WhatsApp, SMS, masked calling, train data, routing, OCR | [BE] |
-| P11-02 | **Live payment provider end-to-end test**: orders, refunds, payout legs, netting, UNKNOWN resolution, release instructions, reconciliation (PRD §12.5 item 2); NFR-PERF-04 OTP timing on live WhatsApp/SMS | [ALL] |
+| P11-01 | Live adapters behind config: payment, KYC, WhatsApp, masked calling, train data, routing, OCR | [BE] |
+| P11-02 | **Live payment provider end-to-end test**: orders, refunds, payout legs, netting, UNKNOWN resolution, release instructions, reconciliation (PRD §12.5 item 2); NFR-PERF-04 OTP timing on live WhatsApp | [ALL] |
 | P11-03 | Full STRIDE threat model; **OWASP ASVS Level 2 checklist (NFR-SEC-03)** completed with evidence per requirement; penetration test; fix high findings (§12.5 item 5) | [ALL] |
 | P11-04 | Drills: PITR restore + provider replay; worker outage with payments due (§12.5 item 7); dual messaging outage (PD-29; its runbook is §12.5 item 6); data-key rotation with re-encryption (P9-05a). (The automated versions of these failure paths run in P5-11, P8-07 and P9-03.) | [OPS] |
 | P11-05 | Production: Supabase **Mumbai** production, AWS production stack, secrets, alarms, on-call routing; runbooks final (§12.5 item 6) | [OPS] |
@@ -362,7 +362,7 @@ flowchart LR
 
 ### Pilot readiness gate (PRD §12.5)
 
-All ten items signed off — including counsel's funds-flow approval and car clearance, DLT and WhatsApp templates, pen test fixed, drills passed, reserve funded, Stage P config set, and the product owner's written approval. Then `APP_STAGE=pilot` in production.
+All ten items signed off — including counsel's funds-flow approval and car clearance, Meta business verification and WhatsApp templates, pen test fixed, drills passed, reserve funded, Stage P config set, and the product owner's written approval. Then `APP_STAGE=pilot` in production.
 
 ---
 
@@ -384,7 +384,7 @@ All ten items signed off — including counsel's funds-flow approval and car cle
 | Track | Starts | Delivers by |
 |---|---|---|
 | Business setup (entity, GST, bank, website policies) | Now | Pilot gate |
-| DLT registration and WhatsApp/Meta verification | Now | Sandbox by P2; templates approved by P11 |
+| Meta business verification (WhatsApp) | Now | Test number by P2; templates approved by P11 |
 | Vendor selection (payments first) | Now | Sandboxes per §3; live by P11 |
 | Counsel and CA reviews | Now | Pilot gate |
 | Design pass: DD-1, DD-2 → before P1; DD-3 component library → with P1-21; DD-4 login, home, settings → before P2; trips, parcels → before P3; matches, offers, booking → before P4; payment, dues, payout account → before P5; pack, handover, recipient page → before P6; outcomes, tracking, notifications → before P7; money, claims, help → before P8. DD-5 console: queue/detail pattern → before P3; full console → before P9. DD-7 → P10 | P0 | As listed |
@@ -406,7 +406,7 @@ With one engineer, run each phase's backend tasks before its screens; the order 
 | Phase | PRD features | App Flow screens | Database Schema |
 |---|---|---|---|
 | P1 | NFRs, ADMIN-007 (switches), stage guards | Shell, banners, errors, staff shell | §8.6 platform |
-| P2 | AUTH-001..005, USER-001..003, KYC-001..003 (stub; KYC-002 manual review backend in P3-10a), NOTIF-001 core, NOTIF-002 (incl. delivery-report webhooks), PRIV-001, ADMIN-001; account restriction model (architecture §8.1) incl. `GET /me` `restrictionReasons[]` and banner order; ADMIN-007 `SWITCH-OTP-FORCE-SMS` | Step 2 + `/`, `/home`, `/more`, `/legal/*` (`/settings/travel` from P3-05) | §5 access incl. `idn_restriction`; `adm_pending_approval` (backoffice); `ntf_template`, `ntf_notification` |
+| P2 | AUTH-001..005, USER-001..003, KYC-001..003 (stub; KYC-002 manual review backend in P3-10a), NOTIF-001 core, NOTIF-002 (incl. delivery-report webhooks), PRIV-001, ADMIN-001; account restriction model (architecture §8.1) incl. `GET /me` `restrictionReasons[]` and banner order; ADMIN-007 `SWITCH-OTP-FORCE-SMS` removed (PD-59) | Step 2 + `/`, `/home`, `/more`, `/legal/*` (`/settings/travel` from P3-05) | §5 access incl. `idn_restriction`; `adm_pending_approval` (backoffice); `ntf_template`, `ntf_notification` |
 | P3 | TRIP-001..006 (TRIP-006 completion finished in P4-05 and P6-02), ROUTE-001/002, KYC-005, SHIP-001..006 (SHIP-005 expiry sweep in P4-05), PRICE-001..003, KYC-002 (manual review backend, P3-10a), ADMIN-007 publish-time switches, `ACCOUNT_RESTRICTED` / `ACCOUNT_SUSPENDED` on publish | Step 3 + `/parcels`, `/trips`, `/settings/travel` | §7; `ops_review_item` |
 | P4 | MATCH-001..006, BOOK-001..003, BOOK-007, BOOK-008, RATE-002 (marks) and the reliability threshold; SHIP-005 expiry and TRIP-006 progress sweeps; ADMIN-007 switches at matching, request, offer and accept (BR-44); restriction cascade on restrict, suspend and re-verify, and resume publish on reinstatement or re-verification | Step 4 | §8.2 bookings, reputation |
 | P5 | PAY-001..005, PAY-008..010, LEDGER-001, BOOK-004, **KYC-004**, PD-58 dues restriction | Step 5 | §6 (all money tables except payouts; incl. `pay_person_fy_gross`) |
@@ -423,7 +423,7 @@ Posting rules by phase: E1, E4, E4f, E10, E11, E14, E15, E21, E22, E24, E26, E27
 | Risk | Effect | Mitigation |
 |---|---|---|
 | Payment vendor cannot meet architecture §8.5.2 | P5 blocked or money design changes | Vendor talks now; P5 on the sandbox adapter; decision before P5 |
-| DLT / Meta verification delay | No real OTP for staff tests | Fake adapters until approved; start now |
+| Meta verification delay | No real OTP for staff tests | Fake adapters until approved; start now |
 | Spike changes a platform choice | P1 rework | Spike first; decisions before P1 |
 | Stubs left in place | Features silently incomplete | Every stub named with its completing task (§4); stub list reviewed at each phase demo |
 | Scope creep | Delays | Changes only through draft documents (architecture §19) |
@@ -457,3 +457,5 @@ Posting rules by phase: E1, E4, E4f, E10, E11, E14, E15, E21, E22, E24, E26, E27
 | **1.2** | 8 Dec 2026 | **Approved by the product owner** (together with Architecture v1.3, TRD v1.2 and Implementation Plan v1.2: interim Render hosting) |
 | 1.3 Draft | 9 Dec 2026 | Foundation-spike outcomes (`docs/approved/technical-decisions/GOPARCEL_SPIKE_REPORT.md` v1.0): P0 exit met; P0-09 (routing and train data) moved to a gate before P3; prerequisites updated (Mumbai dev project, Docker, Render, Storage keys) |
 | **1.3** | 9 Dec 2026 | **Approved by the product owner** (together with Spike Report v1.0, Architecture v1.4, TRD v1.3 and Implementation Plan v1.3: foundation-spike outcomes) |
+| 1.4 Draft | 11 Dec 2026 | PD-59 / architecture AD-38 WhatsApp-only messaging (`docs/approved/technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0): prerequisites (Meta test number and business verification instead of SMS sandbox and DLT); P2-02 WhatsApp adapter only, plus removing `SWITCH-OTP-FORCE-SMS` from code seeded in P1; P2-09, P2-12, P5-08, P11-01, P11-02, Stage P gate, long-lead table, P2 phase map, risks |
+| **1.4** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |

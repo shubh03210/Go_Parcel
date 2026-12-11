@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel App Flow (navigation, screens, button destinations, journeys, phase mapping) |
-| Version | **1.1 — APPROVED** by the product owner on 1 December 2026 (v1.0 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.0.md`) |
+| Version | **1.2 — APPROVED** by the product owner on 11 December 2026: PD-59 WhatsApp-only messaging (architecture AD-38). v1.1 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.1.md` |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
 | Builds on | `GOPARCEL_MASTER_PRD.md` v2.4 · `GOPARCEL_ARCHITECTURE.md` v1.2 · `GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 (approved together with this one, in `docs/approved/`) |
@@ -221,10 +221,10 @@ flowchart LR
 |---|---|---|
 | `/login` | Phone field (+91) | Inline check: 10 digits starting 6–9 |
 | | Notice shown to **everyone**: "By continuing you agree to the Terms and Privacy Notice" (links) | Same for registered and unregistered numbers (AUTH-001); consent version recorded when the account is created (AUTH-002, PRIV-001) |
-| | **Send code** | ⇢ `POST /auth/otp` → `/login/verify` (WhatsApp; SMS if `SWITCH-OTP-FORCE-SMS` is engaged or WhatsApp fails) |
+| | **Send code** | ⇢ `POST /auth/otp` → `/login/verify` (code sent on WhatsApp; no SMS, PD-59) |
 | | "I changed my number" | → `/recover` |
 | `/login/verify` | 6-digit code (`one-time-code` autofill) | Auto-submits ⇢ `POST /auth/otp/verify` |
-| | **Resend** (after 30 s) · **Send by SMS instead** | ⟳ |
+| | **Resend** (after 30 s) · hint "Codes come on WhatsApp" with a support link | ⟳ |
 | | Wrong code | ⟳ "N attempts left"; at the limit "Request a new code" |
 | `/login/recycled` | Selfie liveness | ⇢ `POST /auth/recovery/selfie`. Match → `returnTo` or `/home`. No match → result page "We couldn't confirm it's you. We've opened a case and support will contact you on this number." No access, stays logged out. |
 | Re-consent screen | New terms summary | **Agree** ⇢ `PATCH /me {consentVersion}` → continue; **Log out** → `/` |
@@ -234,8 +234,8 @@ flowchart LR
 
 | Flow | Steps | Endpoint |
 |---|---|---|
-| `/recover` (logged out, lost number) | New number → SMS OTP → selfie re-match → success: number changed, all sessions ended, payout hold 72 h → `/login`. **No KYC on file:** "We'll help you through support" → support case created, result page. No match → no change, case created. | ⇢ `POST /auth/phone-change` + ⇢ `POST /auth/recovery/selfie` |
-| `/settings/phone` (logged in) | New number → SMS OTP → selfie re-match → success: all sessions ended → `/login` | ⇢ `POST /auth/phone-change` |
+| `/recover` (logged out, lost number) | New number → WhatsApp OTP → selfie re-match → success: number changed, all sessions ended, payout hold 72 h → `/login`. **No KYC on file:** "We'll help you through support" → support case created, result page. No match → no change, case created. | ⇢ `POST /auth/phone-change` + ⇢ `POST /auth/recovery/selfie` |
+| `/settings/phone` (logged in) | New number → WhatsApp OTP → selfie re-match → success: all sessions ended → `/login` | ⇢ `POST /auth/phone-change` |
 
 ### 3.3 Gates (checked before any page or action)
 
@@ -523,7 +523,7 @@ Errors: `TICKET_REQUIRED` → step 3 · `TRIP_TOO_SOON` → step 2 · `ROUTE_NOT
 | Payouts (everyone who receives money: Travel Partner earnings, sender compensation and cash-booking refunds) | List ⇢ `GET /me/payouts` | Tap → `/money/payouts/:id` |
 | `/money/payouts/:id` | One line per delivery or credit, dues netted, tax withheld, up to two transfers (PD-32/34) | ⇢* `GET /me/payouts/:id` |
 | `/money/dues` | Breakdown | **Pay ₹X** ⇢ `POST /me/dues/payment-link` → provider → back to `/money/dues` |
-| `/money/payout-account` | UPI or bank, SMS OTP, selfie re-match; 72 h hold notice only when replacing an existing account (a first account starts no hold, PD-56); **PAN** field only when `CFG-TDS-ENABLED` is on (§8.15 of the architecture) | ⇢ `POST /me/beneficiaries` → `returnTo` or `/money` |
+| `/money/payout-account` | UPI or bank, WhatsApp OTP, selfie re-match; 72 h hold notice only when replacing an existing account (a first account starts no hold, PD-56); **PAN** field only when `CFG-TDS-ENABLED` is on (§8.15 of the architecture) | ⇢ `POST /me/beneficiaries` → `returnTo` or `/money` |
 
 ---
 
@@ -533,7 +533,7 @@ One page; sections appear by state. No login, no third-party scripts. A short pr
 
 ```mermaid
 flowchart TD
-  A[Link from WhatsApp/SMS] --> B{Verified on this device?}
+  A[Link from WhatsApp] --> B{Verified on this device?}
   B -->|no| C[Privacy notice + OTP to recipient phone]
   C --> D[Delivery status]
   B -->|yes| D
@@ -570,7 +570,7 @@ flowchart TD
 |---|---|---|
 | `/more` | Money · Claims · Help · Profile & settings · Language · Log out | Routes (Claims → `/disputes`); **Log out** ⇢ `POST /auth/logout` → `/` |
 | `/settings` | Name, email, emergency contact | **Save** ⇢ `PATCH /me` ⟳ |
-| `/settings/notifications` | WhatsApp opt-in (off → SMS), marketing | ⇢ `PATCH /me/preferences` ⟳ |
+| `/settings/notifications` | WhatsApp opt-in (off → on-screen notifications only; requested codes still come on WhatsApp), marketing | ⇢ `PATCH /me/preferences` ⟳ |
 | `/settings/travel` | Accept cash bookings | ⇢* `PATCH /me/travel-settings` ⟳ (first opt-in while `SWITCH-TRAVELER-ONBOARDING` is paused → `SERVICE_PAUSED`, §6.1) |
 | `/settings/phone` | §3.2 | — |
 | `/settings/sessions` | **Log out of all devices** ▣ | ⇢ `POST /auth/logout-all` → `/login` |
@@ -830,3 +830,5 @@ For v1.1, the cross-document audit fixes are made in parallel drafts of all seve
 | 1.1 | 30 Nov 2026 | **Draft.** Cross-document audit fixes (§14.4), aligned with PRD v2.4, Architecture v1.2, TRD v1.1 and Design Brief v1.1; §14 subsections reordered. Round 2 (r2-audit-3 M1, M2, L1, L2, L5; r2-audit-5 L4): restriction banner order, lift-restriction and reinstate rows split, `KYC_REQUIRED` at accept and recipient lost-parcel gate, profile creation endpoint, `/settings/travel` in step 3, header points to `docs/README.md` (§14.4) |
 | 1.1 (round 3) | 1 Dec 2026 | Round-3 final verification: `DELETION_NOT_PENDING` → `/home` in §8; address-meeting **Withdraw** endpoint (§5.7); `DUES` lifts once paid, netted or reversed; §12.2 step 4 narrowed to `/bookings`, `/bookings/:id` |
 | **1.1** | 1 Dec 2026 | **Approved by the product owner** (together with the other six cross-document audit-fix documents; final verification rounds 1–3 in `docs/archive/reviews/cross-document/`) |
+| 1.2 Draft | 11 Dec 2026 | PD-59 WhatsApp-only messaging (`docs/approved/technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0): `/login` without SMS option; `/recover`, `/settings/phone`, `/money/payout-account` use a WhatsApp OTP; recipient link from WhatsApp; WhatsApp opt-out → on-screen notifications only |
+| **1.2** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
