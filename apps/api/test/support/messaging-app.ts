@@ -1,0 +1,88 @@
+// The HTTP app (AppModule) with a given messaging configuration, a test clock, captured logs and captured
+// metrics, for the messaging integration tests (platform spec §14).
+import { Global, type INestApplication, Module } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import {
+  LOCAL_TEST_WHATSAPP_API_KEY,
+  LOCAL_TEST_WHATSAPP_APP_SECRET,
+  LOCAL_TEST_WHATSAPP_PHONE_NUMBER_ID,
+  LOCAL_TEST_WHATSAPP_WEBHOOK_VERIFY_TOKEN,
+} from '@goparcel/contracts';
+import { AppModule } from '../../src/app.module.js';
+import { Clock, type TestClock } from '../../src/platform/clock/index.js';
+import { UnconfiguredStorage } from '../../src/platform/files/index.js';
+import { createLogger, PinoNestLogger } from '../../src/platform/logging/index.js';
+import {
+  captureWebhookRawBody,
+  type MessagingOptions,
+  WhatsAppCloudMessagingAdapter,
+} from '../../src/platform/messaging/index.js';
+import { METRICS_SINK } from '../../src/platform/metrics/index.js';
+import type { CapturedLogs } from './capture-logs';
+import { TEST_CRYPTO_KEYS } from './fake-crypto';
+
+export const TEST_WEBHOOK_SECRETS = {
+  appSecret: LOCAL_TEST_WHATSAPP_APP_SECRET,
+  verifyToken: LOCAL_TEST_WHATSAPP_WEBHOOK_VERIFY_TOKEN,
+} as const;
+
+/** The WhatsApp adapter against the fake server, with short timeouts. */
+export function fakeWhatsApp(graphUrl: string, timeoutMs = 300): WhatsAppCloudMessagingAdapter {
+  return new WhatsAppCloudMessagingAdapter({
+    graphUrl,
+    apiKey: LOCAL_TEST_WHATSAPP_API_KEY,
+    phoneNumberId: LOCAL_TEST_WHATSAPP_PHONE_NUMBER_ID,
+    authTimeoutMs: timeoutMs,
+    templateTimeoutMs: timeoutMs,
+  });
+}
+
+export interface MessagingAppOptions {
+  readonly databaseUrl: string;
+  readonly messaging: MessagingOptions;
+  readonly clock: TestClock;
+  readonly logs: CapturedLogs;
+  readonly metricLines: string[];
+}
+
+export async function startMessagingApp(options: MessagingAppOptions): Promise<INestApplication> {
+  @Global()
+  @Module({
+    providers: [
+      { provide: METRICS_SINK, useValue: (line: string) => options.metricLines.push(line) },
+    ],
+    exports: [METRICS_SINK],
+  })
+  class TestMetricsModule {}
+
+  const mod = await Test.createTestingModule({
+    imports: [
+      TestMetricsModule,
+      AppModule.forRoot({
+        databaseUrl: options.databaseUrl,
+        dbPoolMax: 4,
+        appStage: 'alpha',
+        cryptoKeys: TEST_CRYPTO_KEYS,
+        env: {},
+        files: {
+          storage: new UnconfiguredStorage(),
+          buckets: { evidence: { primary: 'evidence', replica: 'evidence-replica' } },
+        },
+        messaging: options.messaging,
+      }),
+    ],
+  })
+    .overrideProvider(Clock)
+    .useValue(options.clock)
+    .compile();
+  const app = mod.createNestApplication({
+    logger: new PinoNestLogger(createLogger({ service: 'api', destination: options.logs.stream })),
+  });
+  captureWebhookRawBody(app);
+  await app.init();
+  return app;
+}
+
+/** Parsed EMF lines of one metric. */
+export const metricsNamed = (lines: readonly string[], name: string): Record<string, unknown>[] =>
+  lines.map((l) => JSON.parse(l) as Record<string, unknown>).filter((m) => name in m);

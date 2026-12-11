@@ -5,6 +5,7 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { cryptoKeysFromEnv } from './platform/crypto/index.js';
 import { filesConfigFromEnv } from './platform/files/index.js';
+import { messagingConfigFromEnv } from './platform/messaging/index.js';
 import {
   createLogger,
   flushSentry,
@@ -43,6 +44,7 @@ async function bootstrap(): Promise<void> {
       cryptoKeys: cryptoKeysFromEnv(env),
       env: process.env,
       files: filesConfigFromEnv(env),
+      messaging: messagingConfigFromEnv(env),
     }),
     { logger },
   );

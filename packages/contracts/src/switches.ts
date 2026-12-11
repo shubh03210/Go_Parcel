@@ -1,6 +1,5 @@
 // Emergency switches (architecture §7.7, PD-40; platform spec §6.4) and messaging-incident causes (§6.5).
-// Switches are not configuration: each is ON (normal) or PAUSED. For SWITCH-OTP-FORCE-SMS, PAUSED means
-// "engaged": WhatsApp OTP is paused and every OTP goes by SMS.
+// Switches are not configuration: each is ON (normal) or PAUSED.
 // SWITCH_STATES (ON, PAUSED) is defined with the switch event in events.ts.
 
 export const SWITCH_KEYS = [
@@ -14,7 +13,6 @@ export const SWITCH_KEYS = [
   'SWITCH-CITY-PAIR',
   'SWITCH-PAYOUTS',
   'SWITCH-TRAVELER-ONBOARDING',
-  'SWITCH-OTP-FORCE-SMS',
 ] as const;
 export type SwitchKey = (typeof SWITCH_KEYS)[number];
 
@@ -30,5 +28,6 @@ export function isSwitchKey(value: string): value is SwitchKey {
   return (SWITCH_KEYS as readonly string[]).includes(value);
 }
 
-export const MESSAGING_INCIDENT_CAUSES = ['BOTH_CHANNELS_FAILING'] as const;
+/** `plt_messaging_incident.cause` (PD-29): the WhatsApp channel is failing (PD-59; platform spec OP-13). */
+export const MESSAGING_INCIDENT_CAUSES = ['WHATSAPP_FAILING'] as const;
 export type MessagingIncidentCause = (typeof MESSAGING_INCIDENT_CAUSES)[number];

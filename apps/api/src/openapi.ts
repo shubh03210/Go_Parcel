@@ -8,6 +8,7 @@ import { AppModule } from './app.module.js';
 import type { CryptoKeys } from './platform/crypto/index.js';
 import { objectStorageFromEnv } from './platform/files/index.js';
 import { buildOpenApiDocument } from './platform/http/openapi.js';
+import { ConsoleMessagingAdapter } from './platform/messaging/index.js';
 
 async function main(): Promise<void> {
   const out = process.argv[2];
@@ -33,6 +34,7 @@ async function main(): Promise<void> {
         }),
         buckets: { evidence: { primary: unused, replica: unused } },
       },
+      messaging: { adapter: new ConsoleMessagingAdapter(false), allowList: [] },
     }),
     { preview: true, logger: false, abortOnError: false },
   );

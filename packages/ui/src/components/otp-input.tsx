@@ -2,7 +2,7 @@
 // Six-box code entry for the login OTP and handover codes (Design Brief §10, §12). One group label
 // ("6-digit code"); each box announces "digit N of 6"; digits only; typing moves forward, Backspace moves
 // back, arrows move, and pasting fills every box. The first box carries autocomplete="one-time-code" so
-// phones offer the SMS code.
+// phones can offer a received code (WhatsApp's copy-code button puts it on the clipboard; PD-59).
 import { useId, useRef, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { cn } from './cn.js';
 

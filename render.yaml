@@ -39,6 +39,23 @@ services:
         sync: false
       - key: SENTRY_DSN
         sync: false
+      # WhatsApp Cloud API (platform spec §14.12; P2-02): the Meta test number. Outside local and ci the API
+      # refuses to start without these. In alpha the allow-list (staff numbers) must not be empty, or the
+      # Stage A guard refuses to start (§14.5).
+      - key: MESSAGING_ADAPTER
+        value: whatsapp-cloud
+      - key: WHATSAPP_API_KEY
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_WABA_ID
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_WEBHOOK_VERIFY_TOKEN
+        sync: false
+      - key: MESSAGING_ALPHA_ALLOWLIST
+        sync: false
 
   - type: web
     name: goparcel-web
@@ -90,4 +107,14 @@ services:
   #     - key: SUPABASE_SECRET_KEY
   #       sync: false
   #     - key: SENTRY_DSN
+  #       sync: false
+  #     - key: MESSAGING_ADAPTER
+  #       value: whatsapp-cloud
+  #     - key: WHATSAPP_API_KEY
+  #       sync: false
+  #     - key: WHATSAPP_PHONE_NUMBER_ID
+  #       sync: false
+  #     - key: WHATSAPP_WABA_ID
+  #       sync: false
+  #     - key: MESSAGING_ALPHA_ALLOWLIST
   #       sync: false

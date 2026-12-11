@@ -269,14 +269,16 @@ describe('kernel switches (P1-12)', () => {
 
   it('messaging incidents: one open at a time, close, direct reads', async () => {
     expect(await incidents.isOpen()).toBe(false);
-    const id = await incidents.open('BOTH_CHANNELS_FAILING', 'SYSTEM');
+    const id = await incidents.open('WHATSAPP_FAILING', 'SYSTEM');
     expect(id).not.toBeNull();
-    expect(await incidents.open('BOTH_CHANNELS_FAILING', ADMIN_A)).toBeNull();
+    expect(await incidents.open('WHATSAPP_FAILING', ADMIN_A)).toBeNull();
+    expect(await incidents.current()).toBe(id);
     expect(await incidents.isOpen()).toBe(true);
     expect(await incidents.close(ADMIN_A)).toBe(true);
     expect(await incidents.close(ADMIN_A)).toBe(false);
     expect(await incidents.isOpen()).toBe(false);
-    expect(await incidents.open('BOTH_CHANNELS_FAILING', 'SYSTEM')).not.toBeNull();
+    expect(await incidents.current()).toBeNull();
+    expect(await incidents.open('WHATSAPP_FAILING', 'SYSTEM')).not.toBeNull();
     const rows = await owner.query('SELECT count(*)::int AS n FROM app.plt_messaging_incident');
     expect(rows.rows).toEqual([{ n: 2 }]);
   });

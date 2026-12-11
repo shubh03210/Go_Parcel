@@ -1,8 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { AuditPartitions } from '../audit/audit-partitions.js';
 import { FileIntegrity } from '../files/file-integrity.js';
 import { Cleanup } from '../maintenance/cleanup.js';
 import { OrphanChecks } from '../maintenance/orphan-checks.js';
+import { MessagingHealth } from '../messaging/messaging-health.js';
 import { Jobs } from './jobs.js';
 
 export const PARTITIONS_QUEUE = 'platform.partitions';
@@ -16,6 +17,10 @@ export const ORPHAN_CHECK_CRON = '30 2 * * *';
 export const CLEANUP_QUEUE = 'platform.cleanup';
 /** Daily 03:00 Asia/Kolkata (platform spec §5.7). */
 export const CLEANUP_CRON = '0 3 * * *';
+
+export const MESSAGING_HEALTH_QUEUE = 'platform.messaging-health';
+/** Every minute (platform spec §14.9). */
+export const MESSAGING_HEALTH_CRON = '* * * * *';
 
 export const INTEGRITY_SWEEP_QUEUE = 'files.integrity-sweep';
 /** Daily 04:00 Asia/Kolkata, after the other nightly jobs (platform spec §8). */
@@ -36,6 +41,8 @@ export class PlatformJobs {
     private readonly integrity: FileIntegrity,
     private readonly cleanup: Cleanup,
     private readonly orphans: OrphanChecks,
+    /** Absent only when a test worker runs without MessagingModule. */
+    @Optional() private readonly messagingHealth?: MessagingHealth,
   ) {}
 
   async start(): Promise<void> {
@@ -48,6 +55,12 @@ export class PlatformJobs {
     await this.scheduled(CLEANUP_QUEUE, CLEANUP_CRON, async () => {
       await this.cleanup.run();
     });
+    const health = this.messagingHealth;
+    if (health !== undefined) {
+      await this.scheduled(MESSAGING_HEALTH_QUEUE, MESSAGING_HEALTH_CRON, async () => {
+        await health.run();
+      });
+    }
     await this.scheduled(INTEGRITY_SWEEP_QUEUE, INTEGRITY_SWEEP_CRON, async () => {
       await this.integrity.run();
     });

@@ -20,6 +20,9 @@ const EXACT = new Set([
   'email',
   'password',
   'secret',
+  // WhatsApp Graph API and webhook fields that hold the phone number (platform spec §14.11)
+  'wa_id',
+  'recipient_id',
 ]);
 
 /** `*.phone*` and `*.document*` in the spec; also any `…token` / `…secret` / `…password` field. */

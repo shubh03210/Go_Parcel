@@ -9,6 +9,18 @@ import {
   parseBlindIndexKeys,
   parseLocalKeks,
 } from './crypto.js';
+import {
+  LOCAL_TEST_WHATSAPP_API_KEY,
+  LOCAL_TEST_WHATSAPP_APP_SECRET,
+  LOCAL_TEST_WHATSAPP_GRAPH_URL,
+  LOCAL_TEST_WHATSAPP_PHONE_NUMBER_ID,
+  LOCAL_TEST_WHATSAPP_WABA_ID,
+  LOCAL_TEST_WHATSAPP_WEBHOOK_VERIFY_TOKEN,
+  MESSAGING_ADAPTERS,
+  type MessagingAdapterName,
+  WHATSAPP_GRAPH_URL_DEFAULT,
+  parseAlphaAllowList,
+} from './messaging.js';
 
 /** Where the process runs (architecture §14.2). */
 export const APP_ENVS = ['local', 'dev', 'ci', 'staging', 'production'] as const;
@@ -181,6 +193,143 @@ function checkStorage(
   }
 }
 
+/**
+ * Messaging (platform spec §14.12): the adapter and its WhatsApp Cloud API settings, in both processes. In
+ * local and ci `.env.example` gives fixed fake values (pointing at the fake-provider server), which are
+ * refused anywhere else.
+ */
+const WHATSAPP_ID = z.string().regex(/^\d{5,30}$/, 'must be a numeric WhatsApp id');
+
+const messaging = {
+  /** `console` (local and ci only; their default) or `whatsapp-cloud` (required everywhere else). */
+  MESSAGING_ADAPTER: z.enum(MESSAGING_ADAPTERS).optional(),
+  /** System-user permanent access token (decision record §5). Required with whatsapp-cloud. */
+  WHATSAPP_API_KEY: z.string().min(16, 'must be a WhatsApp access token').optional(),
+  WHATSAPP_PHONE_NUMBER_ID: WHATSAPP_ID.optional(),
+  /** Not used for sending; kept for template management (decision record §5). */
+  WHATSAPP_WABA_ID: WHATSAPP_ID.optional(),
+  /** Graph API base URL; local and ci point it at the fake-provider server. */
+  WHATSAPP_GRAPH_URL: z
+    .string()
+    .refine((value) => {
+      try {
+        const url = new URL(value);
+        return (url.protocol === 'https:' || url.protocol === 'http:') && !url.search;
+      } catch {
+        return false;
+      }
+    }, 'must be an http(s) URL without a query')
+    .default(WHATSAPP_GRAPH_URL_DEFAULT),
+  /** Comma-separated E.164 staff numbers: in alpha, messages go only to these (§14.5). Empty in pilot. */
+  MESSAGING_ALPHA_ALLOWLIST: z
+    .string()
+    .superRefine((value, ctx) => {
+      const parsed = parseAlphaAllowList(value);
+      if ('problems' in parsed)
+        for (const message of parsed.problems) ctx.addIssue({ code: 'custom', message });
+    })
+    .optional(),
+};
+
+/** The delivery-report webhook's secrets (platform spec §14.8): HTTP process only. */
+const messagingWebhook = {
+  /** Meta app secret: HMAC key of `X-Hub-Signature-256`. Required with whatsapp-cloud. */
+  WHATSAPP_APP_SECRET: z.string().min(16, 'must be the Meta app secret').optional(),
+  /** Subscription handshake token. Required with whatsapp-cloud. */
+  WHATSAPP_WEBHOOK_VERIFY_TOKEN: z.string().min(32, 'must be at least 32 characters').optional(),
+};
+
+const LOCAL_TEST_WHATSAPP: Readonly<Record<string, string>> = {
+  WHATSAPP_API_KEY: LOCAL_TEST_WHATSAPP_API_KEY,
+  WHATSAPP_PHONE_NUMBER_ID: LOCAL_TEST_WHATSAPP_PHONE_NUMBER_ID,
+  WHATSAPP_WABA_ID: LOCAL_TEST_WHATSAPP_WABA_ID,
+  WHATSAPP_APP_SECRET: LOCAL_TEST_WHATSAPP_APP_SECRET,
+  WHATSAPP_WEBHOOK_VERIFY_TOKEN: LOCAL_TEST_WHATSAPP_WEBHOOK_VERIFY_TOKEN,
+  WHATSAPP_GRAPH_URL: LOCAL_TEST_WHATSAPP_GRAPH_URL,
+};
+
+type MessagingFields = StageFields & {
+  MESSAGING_ADAPTER?: MessagingAdapterName | undefined;
+  WHATSAPP_API_KEY?: string | undefined;
+  WHATSAPP_PHONE_NUMBER_ID?: string | undefined;
+  WHATSAPP_WABA_ID?: string | undefined;
+  WHATSAPP_GRAPH_URL: string;
+  MESSAGING_ALPHA_ALLOWLIST?: string | undefined;
+  WHATSAPP_APP_SECRET?: string | undefined;
+  WHATSAPP_WEBHOOK_VERIFY_TOKEN?: string | undefined;
+};
+
+/** The adapter a process runs: MESSAGING_ADAPTER, or `console` in local and ci when it is empty. */
+export function messagingAdapterOf(env: {
+  readonly APP_ENV: AppEnv;
+  readonly MESSAGING_ADAPTER?: MessagingAdapterName | undefined;
+}): MessagingAdapterName {
+  if (env.MESSAGING_ADAPTER !== undefined) return env.MESSAGING_ADAPTER;
+  if (LOCAL_DB_ENVS.includes(env.APP_ENV)) return 'console';
+  throw new Error('MESSAGING_ADAPTER is required outside local and ci');
+}
+
+function checkMessaging(
+  env: MessagingFields,
+  ctx: z.core.$RefinementCtx,
+  webhookKeys: readonly ('WHATSAPP_APP_SECRET' | 'WHATSAPP_WEBHOOK_VERIFY_TOKEN')[],
+): void {
+  const local = LOCAL_DB_ENVS.includes(env.APP_ENV);
+  if (!local && env.MESSAGING_ADAPTER === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['MESSAGING_ADAPTER'], message: 'required' });
+  }
+  if (!local && env.MESSAGING_ADAPTER === 'console') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['MESSAGING_ADAPTER'],
+      message: `APP_ENV=${env.APP_ENV} must use whatsapp-cloud (console is for local and ci only)`,
+    });
+  }
+  if (env.MESSAGING_ADAPTER === 'whatsapp-cloud') {
+    for (const key of [
+      'WHATSAPP_API_KEY',
+      'WHATSAPP_PHONE_NUMBER_ID',
+      'WHATSAPP_WABA_ID',
+      ...webhookKeys,
+    ] as const) {
+      if (env[key] === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: 'required with MESSAGING_ADAPTER=whatsapp-cloud',
+        });
+      }
+    }
+  }
+  if (!local) {
+    for (const [key, fake] of Object.entries(LOCAL_TEST_WHATSAPP)) {
+      if (key === 'WHATSAPP_GRAPH_URL') continue;
+      if ((env as unknown as Record<string, unknown>)[key] === fake) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: `APP_ENV=${env.APP_ENV} must not use the local fake WhatsApp settings`,
+        });
+      }
+    }
+    if (env.WHATSAPP_GRAPH_URL !== WHATSAPP_GRAPH_URL_DEFAULT) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['WHATSAPP_GRAPH_URL'],
+        message: `APP_ENV=${env.APP_ENV} must use ${WHATSAPP_GRAPH_URL_DEFAULT} (leave it empty)`,
+      });
+    }
+  }
+  // A leftover list must never silence production (platform spec §14.5).
+  if (env.APP_STAGE === 'pilot' && env.MESSAGING_ALPHA_ALLOWLIST !== undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['MESSAGING_ALPHA_ALLOWLIST'],
+      message: 'must be empty when APP_STAGE=pilot',
+    });
+  }
+}
+
 interface StageFields {
   APP_ENV: AppEnv;
   APP_STAGE: AppStage;
@@ -285,12 +434,15 @@ export const apiEnvSchema = z
     ...crypto,
     ...storage,
     ...observability,
+    ...messaging,
+    ...messagingWebhook,
   })
   .superRefine((env, ctx) => {
     checkStage(env, ctx);
     checkDatabaseUrls(env, ctx);
     checkCryptoKeys(env, ctx);
     checkStorage(env, ctx);
+    checkMessaging(env, ctx, ['WHATSAPP_APP_SECRET', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN']);
     // The pool plus the one LISTEN connection of the live-location relay (AD-30, TRD §3.2).
     if (env.DB_POOL_MAX + 1 > env.DB_ROLE_CONNECTION_BUDGET) {
       ctx.addIssue({
@@ -315,12 +467,14 @@ export const workerEnvSchema = z
     ...crypto,
     ...storage,
     ...observability,
+    ...messaging,
   })
   .superRefine((env, ctx) => {
     checkStage(env, ctx);
     checkDatabaseUrls(env, ctx);
     checkCryptoKeys(env, ctx);
     checkStorage(env, ctx);
+    checkMessaging(env, ctx, []);
     // Spike report §4b rule 3: the worker refuses to start over its per-role budget.
     if (env.DB_POOL_MAX + env.PGBOSS_POOL_MAX > env.DB_ROLE_CONNECTION_BUDGET) {
       ctx.addIssue({

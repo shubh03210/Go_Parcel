@@ -22,6 +22,7 @@ const PURGED = [
   'plt_outbox',
   'plt_processed_event',
   'plt_rate_limit_bucket',
+  'plt_message_dispatch',
 ];
 
 /** Tables the API may delete rows from (platform spec §2.2): saved recipients (access spec OP-7). */
@@ -295,7 +296,7 @@ describe('database foundation (P1-05)', () => {
       const open = (): Promise<unknown> =>
         api.query(
           `INSERT INTO app.plt_messaging_incident (id, updated_at, cause, opened_at, opened_by)
-           VALUES ($1, $2, 'BOTH_CHANNELS_FAILING', $2, 'SYSTEM')`,
+           VALUES ($1, $2, 'WHATSAPP_FAILING', $2, 'SYSTEM')`,
           [randomUUID(), new Date()],
         );
       expect(await sqlState(open())).toBe('ok');

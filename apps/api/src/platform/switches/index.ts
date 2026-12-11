@@ -1,4 +1,4 @@
-export { MessagingIncidents } from './messaging-incidents.js';
+export { INCIDENT_CACHE_MS, MessagingIncidents } from './messaging-incidents.js';
 export {
   SWITCH_CACHE_MS,
   Switches,
