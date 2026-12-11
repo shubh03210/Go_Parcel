@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Technical Requirements Document (TRD) |
-| Version | **1.4 — APPROVED** by the product owner on 10 December 2026, with the platform module specification v1.0 (its open points OP-1 and OP-7). v1.3 archived unchanged at `docs/archive/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS_v1.3.md` |
+| Version | **1.5 — APPROVED** by the product owner with the P1-23 pull request (generated API client). v1.4 archived unchanged at `docs/archive/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS_v1.4.md` |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
 | Builds on | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 and `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.5 |
@@ -30,7 +30,7 @@ Every TRD [VERIFY] item was proven by the spike (`docs/approved/technical-decisi
 | Prisma + `@prisma/adapter-pg` | **7** (7.10.1) | npm `latest` pointed at an 8.0 release candidate during the spike: pin the major; Renovate must not follow pre-releases |
 | pg-boss | 12 (12.41.0) | ESM-only; loads through `require()` on Node 26 |
 | Zod / `nestjs-zod` | 4 (4.6.7) / 5 (5.6.0) | `nestjs-zod` peer range lists Nest 10–11: a warning only; works on Nest 12 |
-| TypeScript | 7 (7.0.2) | Decorator metadata emitted for the CommonJS build. The lint toolchain (`packages/config-eslint`) uses its own TypeScript **6.0.3**, because typescript-eslint does not support TypeScript 7 yet; builds and type checks use 7 |
+| TypeScript | 7 (7.0.2) | Decorator metadata emitted for the CommonJS build. The lint toolchain (`packages/config-eslint`) uses its own TypeScript **6.0.3**, because typescript-eslint does not support TypeScript 7 yet; builds and type checks use 7. `packages/api-client` also uses **6.0.3**: openapi-typescript prints the generated types with the TypeScript compiler API, which TypeScript 7 does not ship, and pnpm gives a package's peer the package's own TypeScript (P1-23). The client is generated types plus a thin wrapper |
 | Vitest | 5 (5.1.2) | Decorators through its built-in oxc transform; no SWC plugin |
 | Next.js | 16 (16.5.1) | Turbopack builds natively on Linux and WSL2 (§9) |
 | Serwist (`serwist`, `@serwist/turbopack`) | 9 (9.6.0) | |
@@ -135,7 +135,7 @@ Every choice below was tested against these, in this order:
 |---|---|
 | Schemas | `zod`, current major, defined once in `packages/contracts` |
 | Nest integration | `nestjs-zod` (validation pipe, DTOs, OpenAPI from Zod), spike-confirmed with Zod 4 on Nest 12. Its default 400 body includes raw Zod issues: the exception filter maps validation errors into problem+json and never passes them through |
-| OpenAPI | Generated at build; served only outside production |
+| OpenAPI | Generated from the controllers and the `packages/contracts` Zod schemas (`@nestjs/swagger` + `nestjs-zod`), `/api/v1` only. Committed as `packages/api-client/openapi.json` by `pnpm api:generate`; served only outside production at `GET /api/v1/openapi.json` (404 in production) |
 | Errors | problem+json with codes from `packages/contracts` |
 | Phone numbers | `libphonenumber-js` (E.164 normalisation, Indian mobile rules) |
 | Webhooks | Raw-body capture on `/api/v1/webhooks/*` for signature checks |
@@ -236,7 +236,7 @@ Every choice below was tested against these, in this order:
 | Package | Contents | Rule |
 |---|---|---|
 | `packages/contracts` | Zod schemas, enums, state names, error codes, event names, permission map, `CFG-*` and `SWITCH-*` keys | The **only** place these names are defined (architecture §19) |
-| `packages/api-client` | Generated OpenAPI types + `openapi-fetch` client | Regenerated in CI; a diff fails the build |
+| `packages/api-client` | Generated OpenAPI types + `openapi-fetch` client | Regenerated in CI (`pnpm api:check`); a diff fails the build |
 | `packages/ui` | Design tokens, components, handover widgets, camera pipeline | No business rules |
 | `packages/config-eslint`, `config-ts` | Shared lint and TypeScript configs, dependency rules | — |
 
@@ -351,3 +351,4 @@ Development runs **inside WSL2** (Ubuntu LTS, repository on the Linux file syste
 | 1.3 Draft | 9 Dec 2026 | Foundation-spike outcomes (`docs/approved/technical-decisions/GOPARCEL_SPIKE_REPORT.md` v1.0): new §0.3 with the versions in use; every [VERIFY] resolved (§2 database, §3.1 module format, §3.3 pg-boss with `stately` queues for singleton keys, §3.4 `nestjs-zod` with the error-mapping rule, §4.4 Serwist, §6 and §7 image tag, TD-04, TD-11, TD-16); §9 and new TD-22: development inside WSL2 |
 | **1.3** | 9 Dec 2026 | **Approved by the product owner** (together with Spike Report v1.0, Architecture v1.4, TRD v1.3 and Implementation Plan v1.3: foundation-spike outcomes) |
 | **1.4** | 10 Dec 2026 | **Approved by the product owner** with the platform module specification v1.0 (its open points OP-1 and OP-7): TypeScript 6.0.3 for the lint toolchain (§0.3) and the fake-provider server and container note (§6) (OP-7) |
+| **1.5** | 11 Dec 2026 | **Approved by the product owner** with the P1-23 pull request: TypeScript 6.0.3 for `packages/api-client` (§0.3), how the OpenAPI document is generated, committed and served (§3.4), and the `pnpm api:check` drift check (§5) |

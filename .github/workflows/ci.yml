@@ -44,6 +44,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm exec turbo run lint typecheck build
+      # The committed OpenAPI document and generated client must match the API (P1-23).
+      - run: pnpm api:check
       # Testcontainers starts the same Postgres + PostGIS image as docker-compose.yml. The Supabase Storage
       # test (T-FILE-01) runs only when the dev-project secrets are available (never on fork PRs).
       - run: pnpm exec turbo run test

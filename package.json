@@ -1,7 +1,7 @@
 {
   "name": "goparcel",
   "private": true,
-  "description": "GoParcel monorepo (architecture \u00a75). Build only from docs/approved.",
+  "description": "GoParcel monorepo (architecture §5). Build only from docs/approved.",
   "packageManager": "pnpm@12.26.0",
   "engines": {
     "node": ">=26.13.1 <27"
@@ -11,6 +11,8 @@
     "dev": "pnpm stack:up && pnpm db:setup && turbo run dev",
     "stack:up": "docker compose up -d --wait db && docker compose up -d --wait --force-recreate --no-deps fake-providers",
     "db:setup": "pnpm --filter @goparcel/api db:setup",
+    "api:generate": "turbo run build --filter @goparcel/api && node apps/api/dist/openapi.js packages/api-client/openapi.json && pnpm --filter @goparcel/api-client generate && prettier --write --log-level warn packages/api-client/openapi.json packages/api-client/src/schema.ts",
+    "api:check": "pnpm api:generate && git diff --exit-code -- packages/api-client/openapi.json packages/api-client/src/schema.ts && test -z \"$(git ls-files --others --exclude-standard -- packages/api-client/openapi.json packages/api-client/src/schema.ts)\"",
     "stack:down": "docker compose down",
     "stack:reset": "docker compose down --volumes",
     "stack:logs": "docker compose logs -f",

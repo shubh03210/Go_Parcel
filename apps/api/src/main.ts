@@ -4,6 +4,7 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { cryptoKeysFromEnv } from './platform/crypto/index.js';
+import { buildOpenApiDocument, OpenApiDocument } from './platform/http/index.js';
 import { filesConfigFromEnv } from './platform/files/index.js';
 import {
   createLogger,
@@ -48,6 +49,8 @@ async function bootstrap(): Promise<void> {
   // Never reveal the framework or its version (platform spec §9.4).
   app.disable('x-powered-by');
   app.enableShutdownHooks();
+  // The OpenAPI document, outside production only (TRD §3.4). Public and static: no personal data.
+  if (env.APP_ENV !== 'production') app.get(OpenApiDocument).publish(buildOpenApiDocument(app));
   await app.listen(env.PORT, '0.0.0.0');
 }
 

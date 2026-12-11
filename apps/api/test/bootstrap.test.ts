@@ -1,13 +1,16 @@
 // P1-01: both processes boot with Nest decorators and dependency injection (oxc in tests, tsc in builds).
 // P1-09: the worker starts pg-boss as worker_rw with migration disabled, supervision and cron on.
 import 'reflect-metadata';
+import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
+import { resolve } from 'node:path';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { AuditPartitions } from '../src/platform/audit/index.js';
 import { UnconfiguredStorage } from '../src/platform/files/index.js';
+import { buildOpenApiDocument, OpenApiDocument } from '../src/platform/http/index.js';
 import { Jobs } from '../src/platform/jobs/index.js';
 import { WorkerModule } from '../src/worker.module.js';
 import { startMigratedDatabase, type MigratedDatabase } from './support/database';
@@ -51,6 +54,21 @@ describe('api bootstrap', () => {
         .expect(200);
       expect(meta.body).toEqual({ stage: 'alpha' });
       expect(meta.headers['cache-control']).toBe('public, max-age=60');
+
+      // OpenAPI (P1-23): 404 until main.ts publishes it (never in production), then the same document as
+      // the committed copy the client is generated from.
+      const missing = await request(app.getHttpServer() as Server)
+        .get('/api/v1/openapi.json')
+        .expect(404);
+      expect(missing.body).toMatchObject({ code: 'NOT_FOUND' });
+      app.get(OpenApiDocument).publish(buildOpenApiDocument(app));
+      const served = await request(app.getHttpServer() as Server)
+        .get('/api/v1/openapi.json')
+        .expect(200);
+      const committed: unknown = JSON.parse(
+        readFileSync(resolve(__dirname, '../../../packages/api-client/openapi.json'), 'utf8'),
+      );
+      expect(served.body).toEqual(committed);
     } finally {
       await app.close();
     }

@@ -1,0 +1,112 @@
+{
+  "components": {
+    "schemas": {
+      "Meta": {
+        "description": "Deployment stage, for the SIMULATION banner.",
+        "properties": {
+          "stage": {
+            "enum": ["alpha", "pilot"],
+            "type": "string"
+          }
+        },
+        "required": ["stage"],
+        "type": "object"
+      },
+      "Problem": {
+        "description": "Error response (application/problem+json).",
+        "properties": {
+          "code": {
+            "enum": [
+              "VALIDATION_FAILED",
+              "IDEMPOTENCY_KEY_REQUIRED",
+              "UNAUTHENTICATED",
+              "FORBIDDEN",
+              "NOT_FOUND",
+              "IDEMPOTENCY_KEY_REUSED",
+              "SERVICE_PAUSED",
+              "APPROVAL_REQUIRED",
+              "RATE_LIMITED",
+              "INTERNAL_ERROR",
+              "SERVICE_UNAVAILABLE"
+            ],
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": ["path", "code"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "requestId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "maximum": 599,
+            "minimum": 100,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "example": "urn:goparcel:problem:NOT_FOUND",
+            "type": "string"
+          }
+        },
+        "required": ["type", "title", "status", "code", "requestId"],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "contact": {},
+    "description": "REST API under /api/v1 (architecture §9). Errors are application/problem+json; every mutation needs an Idempotency-Key header (BR-16).",
+    "title": "GoParcel API",
+    "version": "1"
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/meta": {
+      "get": {
+        "operationId": "getMeta",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meta"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Deployment stage",
+        "tags": ["meta"]
+      }
+    }
+  },
+  "servers": [],
+  "tags": []
+}

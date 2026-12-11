@@ -1,0 +1,10 @@
+{
+  "extends": "@goparcel/config-ts/library.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    // fetch, Request and Response (Node 26 globals; the same in browsers).
+    "types": ["node"]
+  },
+  "include": ["src"]
+}

@@ -2,29 +2,38 @@
   "name": "@goparcel/api-client",
   "version": "0.0.0",
   "private": true,
-  "description": "Typed client generated from the API's OpenAPI document (openapi-typescript + openapi-fetch; generation pipeline in P1-23).",
-  "type": "commonjs",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "description": "Typed client for /api/v1, generated from the API OpenAPI document (openapi-typescript + openapi-fetch).",
+  "type": "module",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
+      "import": "./dist/index.js"
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "openapi.json"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
+    "generate": "openapi-typescript openapi.json --output src/schema.ts",
     "lint": "eslint . && goparcel-boundaries src",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
     "clean": "rm -rf dist .turbo"
   },
   "devDependencies": {
     "@goparcel/config-eslint": "workspace:*",
     "@goparcel/config-ts": "workspace:*",
+    "@goparcel/contracts": "workspace:*",
+    "@types/node": "26.6.11",
     "eslint": "10.16.0",
-    "typescript": "7.0.2"
-  }
+    "openapi-typescript": "7.13.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "sideEffects": false
 }
