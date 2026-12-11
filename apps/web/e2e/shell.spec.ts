@@ -1,20 +1,11 @@
 // Web shell (P1-20): navigation, banners, error pages, host routing, the /api/v1 proxy and the PWA manifest.
 // Runs in the smoke suite against the local stack and against staging. Admin-host checks need ADMIN_URL
 // (CI: http://admin.localhost:3001); staging has no admin host yet, so they are skipped there.
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { seriousAxe } from './support/axe';
 
 const ADMIN_URL = process.env['ADMIN_URL'];
 const TABS = ['Home', 'Parcels', 'Trips', 'Bookings', 'More'];
-
-async function seriousAxe(page: Page): Promise<string[]> {
-  const axe = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  return axe.violations
-    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-    .map((v) => v.id);
-}
 
 async function noHorizontalScroll(page: Page): Promise<boolean> {
   return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);

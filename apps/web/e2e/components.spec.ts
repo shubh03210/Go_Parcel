@@ -1,7 +1,7 @@
 // Base components (P1-21) on the alpha-only preview page: accessibility, code entry, dialog and field states.
 // Runs in the smoke suite locally and against staging (both alpha).
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { seriousAxe } from './support/axe';
 
 test.describe('component preview', () => {
   test.beforeEach(async ({ page }) => {
@@ -12,13 +12,7 @@ test.describe('component preview', () => {
   test('has no serious accessibility problems and no horizontal scroll at 320 px', async ({
     page,
   }) => {
-    const axe = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-      .analyze();
-    const serious = axe.violations
-      .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-      .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
-    expect(serious).toEqual([]);
+    expect(await seriousAxe(page)).toEqual([]);
     await page.setViewportSize({ width: 320, height: 800 });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
