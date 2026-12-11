@@ -1,13 +1,15 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { withSerwist } from '@serwist/turbopack';
 import type { NextConfig } from 'next';
+import createNextIntlPlugin from 'next-intl/plugin';
 
 // Next reads .env files only from apps/web; local development keeps one .env at the repository root.
 // Variables already set (Render, CI) are never overridden, and deployments have no such file.
 const rootEnv = resolve(import.meta.dirname, '../../.env');
 if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
-// Host middleware (app / admin), the /api/v1 proxy, next-intl and Serwist arrive in P1-20 and P1-22.
+// Host routing and the /api/v1 proxy are in proxy.ts (architecture §9.4).
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
@@ -18,4 +20,7 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: resolve(import.meta.dirname, '../..'),
 };
 
-export default nextConfig;
+const withNextIntl = createNextIntlPlugin('./i18n/request.ts');
+
+// Serwist (TD-11): static-asset-only service worker, served by app/serwist/[path]/route.ts.
+export default withSerwist(withNextIntl(nextConfig));

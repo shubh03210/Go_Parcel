@@ -1,0 +1,168 @@
+/*
+ * GoParcel design tokens (DD-2) as a Tailwind CSS v4 theme. Design Brief §4–§9, light theme only (TD-08).
+ * Import after `@import "tailwindcss";`. Colour values are checked against src/tokens.ts by test/tokens.test.ts:
+ * change the Design Brief first, then both files.
+ *
+ * The default palette, type scale and radii are removed on purpose, so only the brief's tokens exist.
+ */
+
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-primary: #00605b;
+  --color-primary-dark: #004a46;
+  --color-primary-light: #d5efed;
+  --color-accent: #f2a51a;
+  --color-dark: #0f172a;
+  --color-muted: #64748b;
+  --color-bg: #f8fafc;
+  --color-surface: #ffffff;
+  --color-border: #e2e8f0;
+  --color-success: #16a34a;
+  --color-success-text: #15803d;
+  --color-success-light: #dcfce7;
+  --color-warning: #e88900;
+  --color-warning-text: #b45309;
+  --color-warning-light: #fef3c7;
+  --color-danger: #dc2626;
+  --color-danger-text: #b91c1c;
+  --color-danger-light: #fef2f2;
+  --color-info-text: #00605b;
+  --color-hero-end: #115e59;
+
+  /* §5: one Manrope variable file + one Noto Sans Devanagari variable file, set by next/font in the app. */
+  --font-sans: var(--font-manrope), var(--font-devanagari), ui-sans-serif, system-ui, sans-serif;
+
+  /*
+   * §5 type scale, mobile-first. rem so 200 % text zoom works (§12). Hindi adds 4 px of line height
+   * through --leading-extra (§5, §13).
+   */
+  --text-*: initial;
+  --text-display: 1.875rem;
+  --text-display--line-height: calc(2.25rem + var(--leading-extra));
+  --text-display--font-weight: 800;
+  --text-h1: 1.5rem;
+  --text-h1--line-height: calc(2rem + var(--leading-extra));
+  --text-h1--font-weight: 800;
+  --text-h2: 1.125rem;
+  --text-h2--line-height: calc(1.625rem + var(--leading-extra));
+  --text-h2--font-weight: 700;
+  --text-h3: 1rem;
+  --text-h3--line-height: calc(1.5rem + var(--leading-extra));
+  --text-h3--font-weight: 700;
+  --text-body: 0.875rem;
+  --text-body--line-height: calc(1.375rem + var(--leading-extra));
+  --text-body-lg: 1rem;
+  --text-body-lg--line-height: calc(1.5rem + var(--leading-extra));
+  --text-body-lg--font-weight: 500;
+  --text-small: 0.75rem;
+  --text-small--line-height: calc(1.125rem + var(--leading-extra));
+  --text-small--font-weight: 500;
+  --text-overline: 0.6875rem;
+  --text-overline--line-height: calc(1rem + var(--leading-extra));
+  --text-overline--letter-spacing: 0.08em;
+  --text-overline--font-weight: 700;
+  --text-code: 2.5rem;
+  --text-code--line-height: 3rem;
+  --text-code--letter-spacing: 0.2em;
+  --text-code--font-weight: 800;
+  --text-amount: 1.75rem;
+  --text-amount--line-height: 2.125rem;
+  --text-amount--font-weight: 800;
+
+  /* §7 shape and elevation. */
+  --radius-*: initial;
+  --radius-control: 0.75rem;
+  --radius-card: 1rem;
+  --shadow-primary: 0 4px 14px 0 rgb(0 96 91 / 0.2);
+
+  /* §6 layout. */
+  --container-page: 64rem;
+  --container-task: 28rem;
+  --spacing-header: 3.5rem;
+  --spacing-sidebar: 15rem;
+
+  /* §9 motion. */
+  --animate-fade-in: fade-in 350ms ease-out both;
+  --animate-scale-in: scale-in 400ms ease-out both;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes scale-in {
+    from {
+      opacity: 0;
+      transform: scale(0.94);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@layer base {
+  :root {
+    --leading-extra: 0px;
+    color-scheme: light;
+  }
+
+  :root:lang(hi) {
+    --leading-extra: 4px;
+  }
+
+  html {
+    background-color: var(--color-bg);
+    color: var(--color-dark);
+    font-family: var(--font-sans);
+    font-size: 100%;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+
+  /* §12: 2 px focus ring, primary at 40 %, 2 px offset, on every interactive element. */
+  :focus-visible {
+    outline: 2px solid rgb(0 96 91 / 0.4);
+    outline-offset: 2px;
+  }
+
+  /* Hindi is never uppercase (§5). */
+  :lang(hi) .uppercase {
+    text-transform: none;
+  }
+}
+
+/* §9: reduced motion turns every animation and transition off. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* §9 press feedback: every button scales to 0.98 while pressed. */
+@utility press {
+  transition: transform 100ms ease-out;
+
+  &:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+}

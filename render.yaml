@@ -55,6 +55,10 @@ services:
         value: dev
       - key: APP_STAGE
         value: alpha
+      # The web app's /api/v1 proxy target (architecture §9.4). No admin host on Render yet (ADMIN_HOST unset:
+      # admin routes are 404); it arrives with a custom domain.
+      - key: API_ORIGIN
+        value: https://goparcel-api.onrender.com
 
   # Optional (paid: background workers have no free plan). Uncomment when deployed jobs are wanted, and stop
   # the local worker first so the dev database keeps within its connection budget (spike report §4b).

@@ -340,7 +340,7 @@ describe('worker environment', () => {
 });
 
 describe('web environment', () => {
-  it('needs the environment and stage only', () => {
+  it('needs the environment and stage only in local and ci', () => {
     expect(
       parseEnv(webEnvSchema, { APP_ENV: 'local', APP_STAGE: 'alpha', OTHER: 'x' }, 'web'),
     ).toEqual({
@@ -348,7 +348,58 @@ describe('web environment', () => {
       APP_STAGE: 'alpha',
     });
   });
+
+  it('requires an https API origin outside local and ci (architecture §9.4)', () => {
+    expect(
+      problems(() => parseEnv(webEnvSchema, { APP_ENV: 'dev', APP_STAGE: 'alpha' }, 'web')),
+    ).toEqual(['API_ORIGIN: required']);
+    expect(
+      problems(() =>
+        parseEnv(
+          webEnvSchema,
+          { APP_ENV: 'dev', APP_STAGE: 'alpha', API_ORIGIN: 'http://api.example.com' },
+          'web',
+        ),
+      ),
+    ).toEqual(['API_ORIGIN: APP_ENV=dev needs an https:// API origin']);
+    expect(
+      parseEnv(
+        webEnvSchema,
+        { APP_ENV: 'dev', APP_STAGE: 'alpha', API_ORIGIN: 'https://goparcel-api.onrender.com' },
+        'web',
+      ).API_ORIGIN,
+    ).toBe('https://goparcel-api.onrender.com');
+  });
+
+  it('accepts only a bare origin and a bare admin host name', () => {
+    const bad = parseEnvProblems({
+      API_ORIGIN: 'https://api.example.com/api/v1',
+      ADMIN_HOST: 'https://admin.x',
+    });
+    expect(bad).toEqual([
+      'API_ORIGIN: must be an http(s) origin without a path, e.g. https://api.example.com',
+      'ADMIN_HOST: must be a lowercase host name',
+    ]);
+    expect(
+      parseEnv(
+        webEnvSchema,
+        {
+          APP_ENV: 'local',
+          APP_STAGE: 'alpha',
+          API_ORIGIN: 'http://localhost:3000',
+          ADMIN_HOST: 'admin.localhost',
+        },
+        'web',
+      ),
+    ).toMatchObject({ API_ORIGIN: 'http://localhost:3000', ADMIN_HOST: 'admin.localhost' });
+  });
 });
+
+function parseEnvProblems(extra: Record<string, string>): readonly string[] {
+  return problems(() =>
+    parseEnv(webEnvSchema, { APP_ENV: 'local', APP_STAGE: 'alpha', ...extra }, 'web'),
+  );
+}
 
 describe('.env.example', () => {
   const text = readFileSync(resolve(__dirname, '../../../.env.example'), 'utf8');

@@ -1,0 +1,5 @@
+@import 'tailwindcss';
+@import '@goparcel/ui/tokens.css';
+
+/* Classes used by @goparcel/ui components (P1-21) are generated too. */
+@source '../../../packages/ui/src';
