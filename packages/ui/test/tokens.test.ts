@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { colors, contrastRatio, failingPairs, fillOnly, textPairs } from '../src/tokens.js';
 
-const css = readFileSync(resolve(__dirname, '../src/tokens.css'), 'utf8');
+const css = readFileSync(resolve(import.meta.dirname, '../src/tokens.css'), 'utf8');
 
 /** `--color-x: #hex;` declarations of the theme, lower-cased. */
 function cssColors(): Map<string, string> {

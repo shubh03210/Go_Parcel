@@ -45,7 +45,7 @@ export const viewport: Viewport = {
 };
 
 /** Message groups client components read; the rest stays on the server (JavaScript budget, TD-13). */
-const CLIENT_MESSAGES = ['nav', 'shell', 'errors'] as const;
+const CLIENT_MESSAGES = ['nav', 'shell', 'errors', 'common'] as const;
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const locale = await getLocale();

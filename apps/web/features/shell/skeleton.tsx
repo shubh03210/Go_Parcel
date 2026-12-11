@@ -1,10 +1,5 @@
-// Loading skeleton (PRD §5.7 loading state, Design Brief §9: progress within 300 ms). Static blocks with a
-// gentle pulse that reduced motion turns off.
-export function Skeleton({ className = '' }: { className?: string }) {
-  return (
-    <div aria-hidden="true" className={`animate-pulse rounded-control bg-border ${className}`} />
-  );
-}
+// Page loading skeleton (PRD §5.7 loading state, Design Brief §9: progress within 300 ms).
+import { Skeleton } from '@goparcel/ui';
 
 export function PageSkeleton({ label }: { label: string }) {
   return (

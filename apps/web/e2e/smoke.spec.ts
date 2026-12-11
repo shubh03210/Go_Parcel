@@ -1,8 +1,8 @@
 // Smoke suite (architecture §14.3 stage 8): the deployed web and API answer, the API is ready, the stage is
 // alpha (§14.4), and the home page loads without errors or serious accessibility violations.
 // WEB_URL and API_URL point at the stack under test (defaults: the local `pnpm dev` ports).
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { seriousAxe } from './support/axe';
 
 const API_URL = process.env['API_URL'] ?? 'http://127.0.0.1:3000';
 
@@ -37,11 +37,7 @@ test.describe('smoke', () => {
     await expect(page.locator('main')).toBeVisible();
     expect(res?.headers()['x-powered-by']).toBeUndefined();
 
-    const axe = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-      .analyze();
-    const serious = axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
-    expect(serious.map((v) => v.id)).toEqual([]);
+    expect(await seriousAxe(page)).toEqual([]);
     expect(errors).toEqual([]);
   });
 });
