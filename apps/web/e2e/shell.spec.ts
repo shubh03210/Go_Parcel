@@ -70,7 +70,7 @@ test.describe('web shell', () => {
   }) => {
     const meta = await request.get(`${baseURL}/api/v1/meta`);
     expect(meta.status()).toBe(200);
-    expect(await meta.json()).toEqual({ stage: 'alpha' });
+    expect(await meta.json()).toEqual({ stage: 'alpha', messagingIncident: false });
     expect(meta.headers()['x-request-id']).toMatch(/.+/);
     // Staff endpoints are not reachable from the app host.
     expect((await request.get(`${baseURL}/api/v1/admin/anything`)).status()).toBe(404);

@@ -11,7 +11,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Deployment stage */
+    /** Deployment stage and messaging status */
     get: operations['getMeta'];
     put?: never;
     post?: never;
@@ -25,8 +25,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
-    /** @description Deployment stage, for the SIMULATION banner. */
+    /** @description Deployment stage, for the SIMULATION banner, and whether a messaging incident is open. */
     Meta: {
+      /** @description A messaging incident is open (WhatsApp channel failing, PD-29): the login page shows a status message. */
+      messagingIncident: boolean;
       /** @enum {string} */
       stage: 'alpha' | 'pilot';
     };

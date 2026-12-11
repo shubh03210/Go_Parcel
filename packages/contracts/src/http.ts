@@ -20,9 +20,19 @@ export const problemDetailsSchema = z
   .catchall(z.unknown())
   .meta({ id: 'Problem', description: 'Error response (application/problem+json).' });
 
-/** `GET /api/v1/meta` (platform spec §7.6). */
+/** `GET /api/v1/meta` (platform spec §7.6, §14.9). */
 export const metaResponseSchema = z
-  .object({ stage: z.enum(APP_STAGES) })
-  .meta({ id: 'Meta', description: 'Deployment stage, for the SIMULATION banner.' });
+  .object({
+    stage: z.enum(APP_STAGES),
+    messagingIncident: z.boolean().meta({
+      description:
+        'A messaging incident is open (WhatsApp channel failing, PD-29): the login page shows a status message.',
+    }),
+  })
+  .meta({
+    id: 'Meta',
+    description:
+      'Deployment stage, for the SIMULATION banner, and whether a messaging incident is open.',
+  });
 
 export type MetaResponse = z.infer<typeof metaResponseSchema>;

@@ -11,10 +11,19 @@ import {
   ENV_KEYS,
   EnvError,
   apiEnvSchema,
+  messagingAdapterOf,
   parseEnv,
   webEnvSchema,
   workerEnvSchema,
 } from '../src/env.js';
+import {
+  LOCAL_TEST_WHATSAPP_API_KEY,
+  LOCAL_TEST_WHATSAPP_APP_SECRET,
+  LOCAL_TEST_WHATSAPP_GRAPH_URL,
+  LOCAL_TEST_WHATSAPP_PHONE_NUMBER_ID,
+  LOCAL_TEST_WHATSAPP_WABA_ID,
+  LOCAL_TEST_WHATSAPP_WEBHOOK_VERIFY_TOKEN,
+} from '../src/messaging.js';
 
 const LOCAL_DB = 'postgresql://postgres:local-dev-only@127.0.0.1:54322/postgres';
 const SECRET = 's3cret-Value';
@@ -37,6 +46,17 @@ const REAL_KEYS = {
 /** Object storage, required outside local and ci (platform spec §8). */
 const STORAGE_KEY = `sb_secret_${'k'.repeat(32)}`;
 const STORAGE = { SUPABASE_URL: 'https://abc.supabase.co', SUPABASE_SECRET_KEY: STORAGE_KEY };
+/** Messaging, whatsapp-cloud with non-fake values: required outside local and ci (platform spec §14.12). */
+const WA_TOKEN = `EAAG${'t'.repeat(40)}`;
+const WHATSAPP = {
+  MESSAGING_ADAPTER: 'whatsapp-cloud',
+  WHATSAPP_API_KEY: WA_TOKEN,
+  WHATSAPP_PHONE_NUMBER_ID: '123456789012345',
+  WHATSAPP_WABA_ID: '223456789012345',
+  WHATSAPP_APP_SECRET: 'a'.repeat(32),
+  WHATSAPP_WEBHOOK_VERIFY_TOKEN: 'v'.repeat(40),
+  MESSAGING_ALPHA_ALLOWLIST: '+919876543210',
+};
 
 function problems(fn: () => unknown): readonly string[] {
   try {
@@ -58,6 +78,7 @@ describe('api environment', () => {
       STORAGE_BUCKET_EVIDENCE: 'evidence',
       STORAGE_BUCKET_REPLICA: 'evidence-replica',
       LOG_LEVEL: 'info',
+      WHATSAPP_GRAPH_URL: 'https://graph.facebook.com',
     });
   });
 
@@ -104,7 +125,7 @@ describe('api environment', () => {
   });
 
   it('other environments need verified TLS', () => {
-    const dev = { APP_ENV: 'dev', APP_STAGE: 'alpha', ...REAL_KEYS, ...STORAGE };
+    const dev = { APP_ENV: 'dev', APP_STAGE: 'alpha', ...REAL_KEYS, ...STORAGE, ...WHATSAPP };
     expect(
       problems(() =>
         parseEnv(apiEnvSchema, { ...dev, DATABASE_URL: `${REMOTE_DB}?sslmode=require` }, 'api'),
@@ -155,6 +176,7 @@ describe('crypto keys (platform spec §7.1)', () => {
     APP_STAGE: 'alpha',
     DATABASE_URL: `${REMOTE_DB}?sslmode=verify-full`,
     ...STORAGE,
+    ...WHATSAPP,
   };
 
   it('are required in every environment', () => {
@@ -224,6 +246,7 @@ describe('object storage (platform spec §8)', () => {
     APP_STAGE: 'alpha',
     DATABASE_URL: `${REMOTE_DB}?sslmode=verify-full`,
     ...REAL_KEYS,
+    ...WHATSAPP,
   };
 
   it('is optional in local and ci, but never half-configured', () => {
@@ -317,6 +340,122 @@ describe('observability (platform spec §9)', () => {
       parseEnv(workerEnvSchema, { ...local, RENDER_GIT_COMMIT: 'main' }, 'worker'),
     ).join('\n');
     expect(found).toMatch(/RENDER_GIT_COMMIT: must be a git commit SHA/);
+  });
+});
+
+describe('messaging (platform spec §14.12)', () => {
+  const dev = {
+    APP_ENV: 'dev',
+    APP_STAGE: 'alpha',
+    DATABASE_URL: `${REMOTE_DB}?sslmode=verify-full`,
+    ...REAL_KEYS,
+    ...STORAGE,
+  };
+  const FAKES = {
+    WHATSAPP_API_KEY: LOCAL_TEST_WHATSAPP_API_KEY,
+    WHATSAPP_PHONE_NUMBER_ID: LOCAL_TEST_WHATSAPP_PHONE_NUMBER_ID,
+    WHATSAPP_WABA_ID: LOCAL_TEST_WHATSAPP_WABA_ID,
+    WHATSAPP_APP_SECRET: LOCAL_TEST_WHATSAPP_APP_SECRET,
+    WHATSAPP_WEBHOOK_VERIFY_TOKEN: LOCAL_TEST_WHATSAPP_WEBHOOK_VERIFY_TOKEN,
+    WHATSAPP_GRAPH_URL: LOCAL_TEST_WHATSAPP_GRAPH_URL,
+  };
+
+  it('defaults to the console adapter in local and ci only', () => {
+    expect(messagingAdapterOf(parseEnv(apiEnvSchema, local, 'api'))).toBe('console');
+    expect(
+      messagingAdapterOf(parseEnv(workerEnvSchema, { ...local, APP_ENV: 'ci' }, 'worker')),
+    ).toBe('console');
+    expect(problems(() => parseEnv(apiEnvSchema, dev, 'api'))).toEqual([
+      'MESSAGING_ADAPTER: required',
+    ]);
+  });
+
+  it('T-MSG-01: refuses the console adapter outside local and ci', () => {
+    for (const schema of [apiEnvSchema, workerEnvSchema]) {
+      expect(
+        problems(() =>
+          parseEnv(schema, { ...dev, ...WHATSAPP, MESSAGING_ADAPTER: 'console' }, 'x'),
+        ),
+      ).toEqual([
+        'MESSAGING_ADAPTER: APP_ENV=dev must use whatsapp-cloud (console is for local and ci only)',
+      ]);
+    }
+    expect(parseEnv(apiEnvSchema, { ...dev, ...WHATSAPP }, 'api').MESSAGING_ADAPTER).toBe(
+      'whatsapp-cloud',
+    );
+  });
+
+  it('whatsapp-cloud needs its settings; the webhook secrets only in the API', () => {
+    const bare = { ...dev, MESSAGING_ADAPTER: 'whatsapp-cloud' };
+    expect(problems(() => parseEnv(apiEnvSchema, bare, 'api'))).toEqual([
+      'WHATSAPP_API_KEY: required',
+      'WHATSAPP_PHONE_NUMBER_ID: required',
+      'WHATSAPP_WABA_ID: required',
+      'WHATSAPP_APP_SECRET: required',
+      'WHATSAPP_WEBHOOK_VERIFY_TOKEN: required',
+    ]);
+    expect(problems(() => parseEnv(workerEnvSchema, bare, 'worker'))).toEqual([
+      'WHATSAPP_API_KEY: required',
+      'WHATSAPP_PHONE_NUMBER_ID: required',
+      'WHATSAPP_WABA_ID: required',
+    ]);
+    // In local and ci the fake values point it at the fake-provider server.
+    expect(
+      parseEnv(apiEnvSchema, { ...local, MESSAGING_ADAPTER: 'whatsapp-cloud', ...FAKES }, 'api')
+        .WHATSAPP_GRAPH_URL,
+    ).toBe(LOCAL_TEST_WHATSAPP_GRAPH_URL);
+  });
+
+  it('refuses the fake values and another Graph URL outside local and ci, without quoting values', () => {
+    const found = problems(() => parseEnv(apiEnvSchema, { ...dev, ...WHATSAPP, ...FAKES }, 'api'));
+    expect(found).toEqual([
+      'WHATSAPP_API_KEY: APP_ENV=dev must not use the local fake WhatsApp settings',
+      'WHATSAPP_PHONE_NUMBER_ID: APP_ENV=dev must not use the local fake WhatsApp settings',
+      'WHATSAPP_WABA_ID: APP_ENV=dev must not use the local fake WhatsApp settings',
+      'WHATSAPP_APP_SECRET: APP_ENV=dev must not use the local fake WhatsApp settings',
+      'WHATSAPP_WEBHOOK_VERIFY_TOKEN: APP_ENV=dev must not use the local fake WhatsApp settings',
+      'WHATSAPP_GRAPH_URL: APP_ENV=dev must use https://graph.facebook.com (leave it empty)',
+    ]);
+    const short = problems(() =>
+      parseEnv(
+        apiEnvSchema,
+        {
+          ...dev,
+          ...WHATSAPP,
+          WHATSAPP_WEBHOOK_VERIFY_TOKEN: 'short-SECRET',
+          WHATSAPP_WABA_ID: 'x',
+        },
+        'api',
+      ),
+    );
+    expect(short).toEqual([
+      'WHATSAPP_WABA_ID: must be a numeric WhatsApp id',
+      'WHATSAPP_WEBHOOK_VERIFY_TOKEN: must be at least 32 characters',
+    ]);
+    expect([...found, ...short].join('\n')).not.toMatch(/short-SECRET|EAAG|local-fake/);
+  });
+
+  it('T-MSG-03: the alpha allow-list is E.164 numbers, and must be empty in pilot', () => {
+    const list = problems(() =>
+      parseEnv(
+        apiEnvSchema,
+        { ...local, MESSAGING_ALPHA_ALLOWLIST: '+919876543210, 98765 43210' },
+        'api',
+      ),
+    );
+    expect(list).toEqual([
+      'MESSAGING_ALPHA_ALLOWLIST: entry 2 must be an E.164 number (+<country code><number>)',
+    ]);
+    expect(list.join('\n')).not.toContain('98765');
+    const prod = { ...dev, ...WHATSAPP, APP_ENV: 'production', APP_STAGE: 'pilot' };
+    for (const schema of [apiEnvSchema, workerEnvSchema]) {
+      expect(problems(() => parseEnv(schema, prod, 'x'))).toEqual([
+        'MESSAGING_ALPHA_ALLOWLIST: must be empty when APP_STAGE=pilot',
+      ]);
+      expect(parseEnv(schema, { ...prod, MESSAGING_ALPHA_ALLOWLIST: '' }, 'x').APP_STAGE).toBe(
+        'pilot',
+      );
+    }
   });
 });
 

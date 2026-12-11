@@ -2,14 +2,18 @@
   "components": {
     "schemas": {
       "Meta": {
-        "description": "Deployment stage, for the SIMULATION banner.",
+        "description": "Deployment stage, for the SIMULATION banner, and whether a messaging incident is open.",
         "properties": {
+          "messagingIncident": {
+            "description": "A messaging incident is open (WhatsApp channel failing, PD-29): the login page shows a status message.",
+            "type": "boolean"
+          },
           "stage": {
             "enum": ["alpha", "pilot"],
             "type": "string"
           }
         },
-        "required": ["stage"],
+        "required": ["stage", "messagingIncident"],
         "type": "object"
       },
       "Problem": {
@@ -102,7 +106,7 @@
             "description": "Error (problem+json)"
           }
         },
-        "summary": "Deployment stage",
+        "summary": "Deployment stage and messaging status",
         "tags": ["meta"]
       }
     }

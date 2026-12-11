@@ -9,6 +9,7 @@ import { DbModule } from './platform/db/index.js';
 import { type FilesModuleConfig, FilesModule } from './platform/files/index.js';
 import { LoggingModule } from './platform/logging/index.js';
 import { MaintenanceModule } from './platform/maintenance/index.js';
+import { type MessagingOptions, MessagingModule } from './platform/messaging/index.js';
 import { MetricsModule } from './platform/metrics/index.js';
 import { JobsModule } from './platform/jobs/index.js';
 import { OutboxModule } from './platform/outbox/index.js';
@@ -29,6 +30,8 @@ export interface WorkerModuleConfig {
   readonly env: StageEnv;
   /** Object storage and bucket names (platform spec §8). */
   readonly files: FilesModuleConfig;
+  /** Messaging adapter, alpha allow-list and (API) webhook secrets (platform spec §14). */
+  readonly messaging: MessagingOptions;
   /** PGBOSS_POOL_MAX (spike report §4b). */
   readonly pgBossPoolMax: number;
 }
@@ -58,6 +61,7 @@ export class WorkerModule {
         StageModule.forRoot({ stage: config.appStage, env: config.env }),
         SweepModule,
         MaintenanceModule,
+        MessagingModule.forRoot(config.messaging),
         JobsModule.forRoot({ url: config.databaseUrl, poolMax: config.pgBossPoolMax }),
       ],
     };
