@@ -16,6 +16,8 @@ allowBuilds:
   cpu-features: false
   protobufjs: false
   ssh2: false
+  # swagger-ui-dist (via @nestjs/swagger) pulls in Scarf, whose install script only sends usage telemetry.
+  '@scarf/scarf': false
 
 # dependency-cruiser loads `typescript` if it can find one but does not declare it. Declaring it as a peer
 # makes pnpm give it the TypeScript 6 that @goparcel/config-eslint depends on (TypeScript 7 has no

@@ -1,6 +1,7 @@
 // Liveness and readiness (platform spec §9.4). Outside /api/v1; public; never cached; never reveal versions
 // or which dependency failed.
 import { Controller, Get, Header, Inject, Optional } from '@nestjs/common';
+import { ApiExcludeController } from '@nestjs/swagger';
 import { Public } from '../authz/access.decorators.js';
 import { Config } from '../config/config.js';
 import { Db } from '../db/db.js';
@@ -10,6 +11,8 @@ import { Switches } from '../switches/switches.js';
 /** How long readiness waits for `SELECT 1`. */
 export const READY_DB_TIMEOUT_MS = 2_000;
 
+// Not part of the client API (P1-23): absent from the OpenAPI document.
+@ApiExcludeController()
 @Controller()
 export class HealthController {
   constructor(
