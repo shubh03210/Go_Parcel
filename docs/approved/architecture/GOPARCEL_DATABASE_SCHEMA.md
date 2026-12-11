@@ -3,8 +3,8 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Database Schema (data organisation, authentication data flow, tables, columns, relationships) |
-| Version | **1.3 — APPROVED** by the product owner on 11 December 2026: PD-59 WhatsApp-only messaging (architecture AD-38). v1.2 archived unchanged at `docs/archive/architecture/GOPARCEL_DATABASE_SCHEMA_v1.2.md` |
-| Date | 10 December 2026 |
+| Version | **1.4 — APPROVED** by the product owner with the P2-01 pull request (access tables; access specification OP-5, OP-6, OP-7, OP-14, approved 11 December 2026). v1.3 archived unchanged at `docs/archive/architecture/GOPARCEL_DATABASE_SCHEMA_v1.3.md` |
+| Date | 11 December 2026 |
 | Product owner | Shubham |
 | Builds on | `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.2 (§6 modules, §7 state machines and locks, §8 domain design, §10 security, §11 data architecture) · `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 (§9 entities, PRIV-003 retention) · `docs/approved/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 |
 | Database | Supabase Postgres 17 + PostGIS (verified 26 Nov 2026) |
@@ -313,7 +313,7 @@ Partial UNIQUE `(user_id, reason) WHERE lifted_at IS NULL` (one open row per rea
 | Column | Type | Notes |
 |---|---|---|
 | user_id | uuid | PK, FK → `idn_user` |
-| display_first_name | text | 2–40 chars; replaced by KYC first name after KYC |
+| display_first_name | text NULL | 2–40 chars; replaced by KYC first name after KYC. NULL until the user completes the profile, and again after a PD-42 reset ("profile incomplete", App Flow §3.3; access specification OP-6) |
 | last_name_initial | text NULL | From KYC legal name; shown as "Rahul S." |
 | language | text | CHECK `en, hi` |
 | email_enc, email_hmac | bytea NULL | Receipts only |
@@ -352,6 +352,7 @@ Partial UNIQUE `(user_id, reason) WHERE lifted_at IS NULL` (one open row per rea
 | expires_at | timestamptz | `CFG-OTP-TTL` |
 | attempts / max_attempts | smallint | `CFG-OTP-MAX-ATTEMPTS` |
 | consumed_at, locked_at, superseded_at | timestamptz NULL | |
+| delivery_failed_at | timestamptz NULL | WhatsApp refused the code or reported it failed (AUTH-001 AC 2: "the failure is recorded on the challenge"). Send and delivery times live in `plt_message_dispatch` (platform specification §14.4; access specification OP-5) |
 | ip_hmac, device_hash | bytea NULL | Rate limiting and fraud rules |
 | user_id | uuid NULL | FK → `idn_user`: the account the challenge authorises (RECOVERY, PHONE_CHANGE, BENEFICIARY_CHANGE, DELETION, CODE_REGEN); NULL for LOGIN |
 | context_ref | text NULL | What it authorises, e.g. `delivery:<id>:<stage>` (CODE_REGEN), `beneficiary:<id>`, `new_phone_hmac:<hex>` (PHONE_CHANGE) |
@@ -380,7 +381,7 @@ Indexes: `(user_id) WHERE revoked_at IS NULL`, `(family_id)`.
 | Table | Columns |
 |---|---|
 | `idn_staff_user` | `name` text, `phone_enc`/`phone_hmac` (UNIQUE), `email_enc`, `totp_secret_enc` bytea, `totp_enrolled_at`, `totp_last_step` bigint, `status` CHECK `ACTIVE, DISABLED`, `last_login_at` |
-| `idn_staff_role_grant` | `staff_user_id` FK, `role` CHECK `SUPPORT, OPS, FINANCE, SENIOR_ADMIN`, `granted_by` / `approved_by` (staff ids), `approval_id` (→ `adm_pending_approval`, no FK: higher module), `granted_at`, `revoked_at`, `revoked_by`. Partial UNIQUE `(staff_user_id, role) WHERE revoked_at IS NULL`. |
+| `idn_staff_role_grant` | `staff_user_id` FK, `role` CHECK `SUPPORT, OPS, FINANCE, SENIOR_ADMIN`, `granted_by` / `approved_by` (staff ids; both NULL only for the seeded first senior administrators, access specification OP-14), `approval_id` (→ `adm_pending_approval`, no FK: higher module), `granted_at`, `revoked_at`, `revoked_by`. Partial UNIQUE `(staff_user_id, role) WHERE revoked_at IS NULL`. |
 
 ### 5.8 `kyc_record` (std) — one per user
 
@@ -745,7 +746,7 @@ Views expose ids and non-personal facts only.
 
 - **Migrations:** Prisma Migrate with committed SQL; every object Prisma cannot express (partial and exclusion indexes, CHECKs, triggers, GiST, grants, deferred constraint triggers, partitions, views) is listed in `prisma/raw-objects.yaml` and verified in CI (architecture §11.5).
 - **Extensions:** `postgis`, `btree_gist`, `pgcrypto` (available on the project; PostGIS and `btree_gist` installed by the first migration).
-- **Roles and grants:** `api_rw` and `worker_rw` get `SELECT/INSERT/UPDATE` on mutable tables and `SELECT/INSERT` only on append-only tables; `owner` runs migrations only (architecture §10.6). The only `DELETE` grant is to `worker_rw` on the kernel tables that `platform.cleanup` purges (§11: `plt_idempotency_record`, `plt_sweep_lease`, `plt_outbox`, `plt_processed_event`, `plt_rate_limit_bucket`). Details and the CI check: platform module specification §2.2.
+- **Roles and grants:** `api_rw` and `worker_rw` get `SELECT/INSERT/UPDATE` on mutable tables and `SELECT/INSERT` only on append-only tables; `owner` runs migrations only (architecture §10.6). `DELETE` is granted only to `worker_rw` on the kernel tables that `platform.cleanup` purges (§11: `plt_idempotency_record`, `plt_sweep_lease`, `plt_outbox`, `plt_processed_event`, `plt_rate_limit_bucket`). Also `api_rw` on `usr_saved_recipient`, whose rows the PD-42 reset and account deletion remove (§3.5; access specification OP-7). Details and the CI check: platform module specification §2.2.
 - **Partition creation:** `worker_rw` cannot run DDL, so `platform.partitions` calls `app.plt_ensure_partitions(table, months)`, a `SECURITY DEFINER` function owned by `owner` that accepts only `plt_audit_log` and `trk_analytics_event`; only `worker_rw` may execute it.
 - **Row Level Security:** not used — the browser never reaches the database and the Data API is disabled (AD-06); access control is in the application.
 - **Partitioning:** `plt_audit_log` and `trk_analytics_event` monthly from the start; other tables are small at pilot scale (NFR-SCALE-01).
@@ -767,3 +768,4 @@ Views expose ids and non-personal facts only.
 | **1.2** | 10 Dec 2026 | **Approved by the product owner** with the platform module specification v1.0 (P1-05): `plt_outbox.request_id` (OP-3); `DELETE` for `worker_rw` on the five purged kernel tables (OP-2); `app.plt_ensure_partitions` for partition creation (OP-4) |
 | 1.3 Draft | 11 Dec 2026 | PD-59 / architecture AD-38 WhatsApp-only messaging (`docs/approved/technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0): §3 auth flows say WhatsApp OTP; `idn_otp_challenge.channel` CHECK `WHATSAPP`; `ntf_template.channel` without `SMS`, `dlt_template_id` dropped (neither table is migrated yet; both arrive in P2) |
 | **1.3** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
+| **1.4** | 11 Dec 2026 | **Approved with the P2-01 pull request** (access specification 1.0 open points): `usr_profile.display_first_name` nullable (OP-6); `idn_otp_challenge.delivery_failed_at` (OP-5); seeded staff role grants without grantor and approver (OP-14); `DELETE` on `usr_saved_recipient` for `api_rw` (OP-7) |

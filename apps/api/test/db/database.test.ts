@@ -24,6 +24,9 @@ const PURGED = [
   'plt_rate_limit_bucket',
 ];
 
+/** Tables the API may delete rows from (platform spec §2.2): saved recipients (access spec OP-7). */
+const API_DELETES = ['usr_saved_recipient'];
+
 const ALL_PRIVILEGES = [
   'SELECT',
   'INSERT',
@@ -64,6 +67,37 @@ function appendRow(table: string): [string, unknown[]] {
         `INSERT INTO app.plt_audit_log (id, created_at, actor_type, action, entity_type)
          VALUES ($1, $2, 'SYSTEM', 'TEST', 'test')`,
         [randomUUID(), now],
+      ];
+    // Access tables (P2-01): the parent rows are created in the same statement.
+    case 'idn_sensitive_access':
+    case 'usr_consent':
+      return [
+        `WITH u AS (INSERT INTO app.idn_user (id, updated_at, status, phone_hmac)
+                    VALUES ($1, $2, 'ACTIVE', gen_random_bytes(32)) RETURNING id)
+         ${
+           table === 'usr_consent'
+             ? `INSERT INTO app.usr_consent (id, created_at, user_id, kind, version, accepted)
+                SELECT $3, $2, id, 'TERMS', '1', true FROM u`
+             : `INSERT INTO app.idn_sensitive_access (id, created_at, user_id, kind, field, viewer_actor_type, purpose)
+                SELECT $3, $2, id, 'CONTACT_DECRYPT', 'phone', 'SYSTEM', 'notification:test' FROM u`
+         }`,
+        [randomUUID(), now, randomUUID()],
+      ];
+    case 'kyc_dedup_signal':
+      return [
+        `WITH u AS (INSERT INTO app.idn_user (id, updated_at, status, phone_hmac)
+                    VALUES ($1, $2, 'ACTIVE', gen_random_bytes(32)) RETURNING id),
+              k AS (INSERT INTO app.kyc_record (id, updated_at, user_id) SELECT $3, $2, id FROM u RETURNING id)
+         INSERT INTO app.kyc_dedup_signal (id, created_at, kyc_record_id, signal_type, signal_hmac)
+         SELECT $4, $2, id, 'DOC_HMAC', gen_random_bytes(32) FROM k`,
+        [randomUUID(), now, randomUUID(), randomUUID()],
+      ];
+    case 'idn_state_event':
+    case 'kyc_state_event':
+      return [
+        `INSERT INTO app.${table} (id, created_at, aggregate_type, aggregate_id, to_status, cause, actor_type, request_id)
+         VALUES ($1, $2, 'user', $3, 'ACTIVE', 'SIGN_UP', 'SYSTEM', 'req-test')`,
+        [randomUUID(), now, randomUUID()],
       ];
     default:
       throw new Error(`no test row for append-only table ${table}`);
@@ -157,9 +191,14 @@ describe('database foundation (P1-05)', () => {
   describe('T-DB-03 grant rule for every table (platform spec §2.2)', () => {
     it('the schema marks the append-only kernel tables', () => {
       expect(APPEND_ONLY.sort()).toEqual([
+        'idn_sensitive_access',
+        'idn_state_event',
+        'kyc_dedup_signal',
+        'kyc_state_event',
         'plt_audit_log',
         'plt_config_change',
         'plt_switch_change',
+        'usr_consent',
       ]);
     });
 
@@ -176,6 +215,8 @@ describe('database foundation (P1-05)', () => {
         if (table === '_prisma_migrations') return [];
         if (APPEND_ONLY.includes(table)) return ['SELECT', 'INSERT'];
         if (PURGED.includes(table) && role === 'worker_rw')
+          return ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
+        if (API_DELETES.includes(table) && role === 'api_rw')
           return ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
         return ['SELECT', 'INSERT', 'UPDATE'];
       };
