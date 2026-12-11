@@ -36,6 +36,12 @@ export const OTP_PURPOSES = [
 ] as const;
 export type OtpPurpose = (typeof OTP_PURPOSES)[number];
 
+/**
+ * Minimum duration of every OTP request response (access spec §4.1, §15): known and unknown numbers, sent or
+ * refused, all answer after at least this long, so timing reveals nothing (AUTH-001) [PROPOSED].
+ */
+export const OTP_REQUEST_MIN_MS = 600;
+
 /** `idn_otp_challenge.channel`: WhatsApp only (PD-59, AD-38); the column stays so a channel can be added. */
 export const OTP_CHANNELS = ['WHATSAPP'] as const;
 export type OtpChannel = (typeof OTP_CHANNELS)[number];

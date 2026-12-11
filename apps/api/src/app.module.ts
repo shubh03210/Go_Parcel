@@ -1,5 +1,6 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import type { AppStage } from '@goparcel/contracts';
+import { AccessModule } from './modules/access/access.module.js';
 import { ApprovalsModule } from './platform/approvals/index.js';
 import { AuditModule } from './platform/audit/index.js';
 import { AuthzModule } from './platform/authz/index.js';
@@ -66,6 +67,8 @@ export class AppModule {
         SweepModule,
         MaintenanceModule,
         MessagingModule.forRoot(config.messaging, { serveWebhook: true }),
+        // Domain modules (architecture §6.1), lowest layer first.
+        AccessModule.forRoot({ serveHttp: true }),
       ],
     };
   }

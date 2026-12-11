@@ -38,3 +38,9 @@ export const OTP_BUDGETS = {
   /** `otp:global`: 3 000 per day in pilot, 300 in alpha. */
   global: { pilot: per(3_000, DAY_SECONDS), alpha: per(300, DAY_SECONDS) },
 } as const;
+
+/**
+ * `otp-verify:ip:<blindIndex(RATE_LIMIT, ip)>` (access spec §4.6, OP-11): 30 per 10 minutes [PROPOSED] on
+ * `POST /auth/otp/verify` and `POST /admin/auth/verify`.
+ */
+export const OTP_VERIFY_IP_RATE_LIMIT = per(30, 10 * 60);
