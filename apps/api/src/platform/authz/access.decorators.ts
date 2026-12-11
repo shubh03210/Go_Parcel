@@ -22,7 +22,10 @@ export const ACCESS_RULE = 'goparcel:access-rule';
 const rule = (value: AccessRule): MethodDecorator & ClassDecorator =>
   SetMetadata(ACCESS_RULE, value);
 
-/** No sign-in. Only health, meta and provider-webhook routes (webhooks verify their own signature). */
+/**
+ * No sign-in. Only health, meta and provider-webhook routes (webhooks verify their own signature), and the
+ * access auth routes listed in the access specification §11 (platform spec §7.4; access spec OP-1).
+ */
 export const Public = (): MethodDecorator & ClassDecorator => rule({ kind: 'PUBLIC' });
 
 /** A signed-in user (sender or traveler). */

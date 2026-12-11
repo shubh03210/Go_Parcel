@@ -11,6 +11,7 @@ import { checkSubscriptions } from '@goparcel/config-eslint/boundaries';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
+import { RecordOtpDelivery } from '../../src/modules/access/application/record-otp-delivery.js';
 import { ClockModule, SystemClock } from '../../src/platform/clock/index.js';
 import { AuditModule } from '../../src/platform/audit/index.js';
 import { ConfigModule } from '../../src/platform/config/index.js';
@@ -141,7 +142,9 @@ describe('kernel outbox and jobs (P1-09)', () => {
           relayIdleMs: 200,
         }),
       ],
-      providers: [TestHandlers],
+      // Importing AppModule / WorkerModule registers every module's @OnEvent subscription, and the jobs runtime
+      // starts a worker for each, so the module handlers' providers must exist here too (P2-03: access).
+      providers: [TestHandlers, RecordOtpDelivery],
     })
     class TestWorkerModule {}
 

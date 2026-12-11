@@ -32,7 +32,22 @@ export const KERNEL_ERRORS = {
   SERVICE_UNAVAILABLE: { status: 503, title: 'The service is temporarily unavailable' },
 } as const satisfies Record<string, ErrorDefinition>;
 
-export const ERROR_CODES = { ...KERNEL_ERRORS } as const satisfies Record<string, ErrorDefinition>;
+/**
+ * Codes raised by `access` (access spec §12, OP-3; architecture §9.1). Safe extension members: `OTP_INVALID`
+ * carries `attemptsLeft` (a wrong code); `OTP_NOT_SENT` carries `resendAfterSeconds`.
+ */
+export const ACCESS_ERRORS = {
+  OTP_INVALID: { status: 401, title: 'The code is not valid' },
+  OTP_EXPIRED: { status: 401, title: 'The code has expired' },
+  OTP_LOCKED: { status: 401, title: 'Too many wrong codes; ask for a new code' },
+  OTP_ALREADY_USED: { status: 409, title: 'This code was already used' },
+  OTP_NOT_SENT: { status: 503, title: 'The code could not be sent right now' },
+} as const satisfies Record<string, ErrorDefinition>;
+
+export const ERROR_CODES = { ...KERNEL_ERRORS, ...ACCESS_ERRORS } as const satisfies Record<
+  string,
+  ErrorDefinition
+>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;
 

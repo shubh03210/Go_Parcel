@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+  '/api/v1/auth/otp': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send a sign-in code by WhatsApp (same answer for every number) */
+    post: operations['requestOtp'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/meta': {
     parameters: {
       query?: never;
@@ -32,6 +49,25 @@ export interface components {
       /** @enum {string} */
       stage: 'alpha' | 'pilot';
     };
+    /** @description A code was sent (or the request looks the same as if it was). */
+    OtpChallenge: {
+      /** Format: uuid */
+      challengeId: string;
+      /** Format: date-time */
+      expiresAt: string;
+      resendAfterSeconds: number;
+    };
+    /** @description Ask for a sign-in code by WhatsApp. */
+    OtpRequest: {
+      /**
+       * @description Language of the WhatsApp message when the number has no account yet.
+       * @enum {string}
+       */
+      language: 'en' | 'hi';
+      phone: string;
+      /** @enum {string} */
+      purpose: 'LOGIN';
+    };
     /** @description Error response (application/problem+json). */
     Problem: {
       /** @enum {string} */
@@ -46,7 +82,12 @@ export interface components {
         | 'APPROVAL_REQUIRED'
         | 'RATE_LIMITED'
         | 'INTERNAL_ERROR'
-        | 'SERVICE_UNAVAILABLE';
+        | 'SERVICE_UNAVAILABLE'
+        | 'OTP_INVALID'
+        | 'OTP_EXPIRED'
+        | 'OTP_LOCKED'
+        | 'OTP_ALREADY_USED'
+        | 'OTP_NOT_SENT';
       errors?: {
         code: string;
         path: string;
@@ -66,6 +107,38 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  requestOtp: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OtpRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OtpChallenge'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
   getMeta: {
     parameters: {
       query?: never;

@@ -1,5 +1,6 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import type { AppStage } from '@goparcel/contracts';
+import { AccessModule } from './modules/access/access.module.js';
 import { ApprovalsModule } from './platform/approvals/index.js';
 import { AuditModule } from './platform/audit/index.js';
 import { ClockModule } from './platform/clock/index.js';
@@ -62,6 +63,8 @@ export class WorkerModule {
         SweepModule,
         MaintenanceModule,
         MessagingModule.forRoot(config.messaging),
+        // Domain modules (architecture §6.1): their event handlers and contracts.
+        AccessModule.forRoot(),
         JobsModule.forRoot({ url: config.databaseUrl, poolMax: config.pgBossPoolMax }),
       ],
     };

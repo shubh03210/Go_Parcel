@@ -97,6 +97,38 @@ export class Idempotency {
     hooks.push(hook);
   }
 
+  /**
+   * For an idempotency-exempt route whose use case counts failed attempts (access spec §4.2: "the kernel's
+   * savepoint is used the same way"; schema §1.3a). One transaction with `SAVEPOINT idem` and the
+   * after-rollback hooks exactly as `run`, but no record is claimed or stored. On a deterministic 4xx the
+   * savepoint is rolled back, the hooks run, the transaction commits, and the error is thrown. A 5xx or 429
+   * rolls back everything. Inside an idempotent request (hooks already collected), `work` simply joins it.
+   */
+  async runExempt<T>(work: () => Promise<T>): Promise<T> {
+    if (scope.getStore() !== undefined) return work();
+    const outcome = await this.db.tx(
+      async (): Promise<
+        { readonly ok: true; readonly result: T } | { readonly ok: false; readonly error: unknown }
+      > => {
+        await this.db.savepoint(SAVEPOINT);
+        const hooks: AfterRollbackHook[] = [];
+        try {
+          return { ok: true, result: await scope.run(hooks, work) };
+        } catch (error) {
+          const problem = toProblem(error, undefined);
+          if (problem.status < 400 || problem.status >= 500 || problem.code === 'RATE_LIMITED') {
+            throw error;
+          }
+          await this.db.rollbackToSavepoint(SAVEPOINT);
+          for (const hook of hooks) await hook();
+          return { ok: false, error };
+        }
+      },
+    );
+    if (outcome.ok) return outcome.result;
+    throw outcome.error;
+  }
+
   /** Runs `work` once per (actor, key); returns its result or throws a StoredResponse to send instead. */
   async run<T>(request: IdempotentRequest, work: () => Promise<T>): Promise<T> {
     const { type, id } = request.actor;
