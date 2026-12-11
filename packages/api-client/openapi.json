@@ -16,6 +16,49 @@
         "required": ["stage", "messagingIncident"],
         "type": "object"
       },
+      "OtpChallenge": {
+        "description": "A code was sent (or the request looks the same as if it was).",
+        "properties": {
+          "challengeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "resendAfterSeconds": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["challengeId", "expiresAt", "resendAfterSeconds"],
+        "type": "object"
+      },
+      "OtpRequest": {
+        "additionalProperties": false,
+        "description": "Ask for a sign-in code by WhatsApp.",
+        "properties": {
+          "language": {
+            "description": "Language of the WhatsApp message when the number has no account yet.",
+            "enum": ["en", "hi"],
+            "type": "string"
+          },
+          "phone": {
+            "maxLength": 32,
+            "type": "string"
+          },
+          "purpose": {
+            "enum": ["LOGIN"],
+            "type": "string"
+          }
+        },
+        "required": ["phone", "purpose", "language"],
+        "type": "object"
+      },
       "Problem": {
         "description": "Error response (application/problem+json).",
         "properties": {
@@ -31,7 +74,12 @@
               "APPROVAL_REQUIRED",
               "RATE_LIMITED",
               "INTERNAL_ERROR",
-              "SERVICE_UNAVAILABLE"
+              "SERVICE_UNAVAILABLE",
+              "OTP_INVALID",
+              "OTP_EXPIRED",
+              "OTP_LOCKED",
+              "OTP_ALREADY_USED",
+              "OTP_NOT_SENT"
             ],
             "type": "string"
           },
@@ -80,6 +128,46 @@
   },
   "openapi": "3.0.0",
   "paths": {
+    "/api/v1/auth/otp": {
+      "post": {
+        "operationId": "requestOtp",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OtpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtpChallenge"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Send a sign-in code by WhatsApp (same answer for every number)",
+        "tags": ["auth"]
+      }
+    },
     "/api/v1/meta": {
       "get": {
         "operationId": "getMeta",
