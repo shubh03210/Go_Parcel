@@ -13,7 +13,8 @@ export type RawKind =
   | 'partial_index'
   | 'unique_nulls_not_distinct'
   | 'check'
-  | 'trigger';
+  | 'trigger'
+  | 'view';
 
 export interface RawObject {
   kind: RawKind;
@@ -62,6 +63,9 @@ export async function presentRawObjects(client: pg.Client): Promise<Set<string>>
     UNION ALL
     SELECT 'trigger', t.tgname FROM pg_trigger t JOIN pg_class tc ON tc.oid = t.tgrelid
       WHERE tc.relnamespace = 'app'::regnamespace AND NOT t.tgisinternal AND t.tgparentid = 0
+    UNION ALL
+    SELECT 'view', c.relname FROM pg_class c
+      WHERE c.relnamespace = 'app'::regnamespace AND c.relkind IN ('v', 'm')
   `);
   return new Set(rows.map((r) => key(r.kind, r.name)));
 }

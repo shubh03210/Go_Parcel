@@ -188,3 +188,392 @@ model PltAuditLog {
   @@map("plt_audit_log")
   @@schema("app")
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// access (L1) — schema §5, docs/approved/modules/access.md §2 (P2-01). Partial unique indexes and CHECKs are
+// in the migration SQL (raw-objects.yaml); value lists are packages/contracts/src/access.ts.
+// ---------------------------------------------------------------------------------------------------------
+
+model IdnUser {
+  id                   String    @id @db.Uuid
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime  @map("updated_at") @db.Timestamptz
+  version              Int       @default(0)
+  phoneEnc             Bytes?    @map("phone_enc")
+  // Partial UNIQUE WHERE status <> 'DELETED' (migration SQL)
+  phoneHmac            Bytes?    @map("phone_hmac")
+  phoneLast4           String?   @map("phone_last4")
+  status               String
+  statusReason         String?   @map("status_reason")
+  lastSeenAt           DateTime? @map("last_seen_at") @db.Timestamptz
+  phoneChangedAt       DateTime? @map("phone_changed_at") @db.Timestamptz
+  beneficiaryChangedAt DateTime? @map("beneficiary_changed_at") @db.Timestamptz
+  deletionRequestedAt  DateTime? @map("deletion_requested_at") @db.Timestamptz
+  deletionDueAt        DateTime? @map("deletion_due_at") @db.Timestamptz
+  deletedAt            DateTime? @map("deleted_at") @db.Timestamptz
+  phoneReleasedAt      DateTime? @map("phone_released_at") @db.Timestamptz
+
+  restrictions    IdnRestriction[]
+  profile         UsrProfile?
+  sensitiveAccess IdnSensitiveAccess[]
+  consents        UsrConsent[]
+  savedRecipients UsrSavedRecipient[]
+  otpChallenges   IdnOtpChallenge[]
+  sessions        IdnSession[]
+  kycRecord       KycRecord?
+
+  @@map("idn_user")
+  @@schema("app")
+}
+
+model IdnRestriction {
+  id                String    @id @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @map("updated_at") @db.Timestamptz
+  version           Int       @default(0)
+  userId            String    @map("user_id") @db.Uuid
+  reason            String
+  openedAt          DateTime  @map("opened_at") @db.Timestamptz
+  openedByActorType String    @map("opened_by_actor_type")
+  openedByActorId   String?   @map("opened_by_actor_id") @db.Uuid
+  note              String?
+  liftedAt          DateTime? @map("lifted_at") @db.Timestamptz
+  liftedByActorType String?   @map("lifted_by_actor_type")
+  liftedByActorId   String?   @map("lifted_by_actor_id") @db.Uuid
+
+  user IdnUser @relation(fields: [userId], references: [id])
+
+  // Partial UNIQUE (user_id, reason) WHERE lifted_at IS NULL (migration SQL)
+  @@index([userId])
+  @@map("idn_restriction")
+  @@schema("app")
+}
+
+model UsrProfile {
+  userId                   String    @id @map("user_id") @db.Uuid
+  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                DateTime  @map("updated_at") @db.Timestamptz
+  version                  Int       @default(0)
+  displayFirstName         String?   @map("display_first_name")
+  lastNameInitial          String?   @map("last_name_initial")
+  language                 String    @default("en")
+  emailEnc                 Bytes?    @map("email_enc")
+  emailHmac                Bytes?    @map("email_hmac")
+  emailVerifiedAt          DateTime? @map("email_verified_at") @db.Timestamptz
+  emergencyContactNameEnc  Bytes?    @map("emergency_contact_name_enc")
+  emergencyContactPhoneEnc Bytes?    @map("emergency_contact_phone_enc")
+  whatsappOptIn            Boolean   @default(false) @map("whatsapp_opt_in")
+  whatsappOptInAt          DateTime? @map("whatsapp_opt_in_at") @db.Timestamptz
+  whatsappOptInVersion     String?   @map("whatsapp_opt_in_version")
+  marketingOptIn           Boolean   @default(false) @map("marketing_opt_in")
+
+  user IdnUser @relation(fields: [userId], references: [id])
+
+  @@index([emailHmac])
+  @@map("usr_profile")
+  @@schema("app")
+}
+
+/// append-only
+model IdnSensitiveAccess {
+  id              String   @id @db.Uuid
+  createdAt       DateTime @map("created_at") @db.Timestamptz
+  userId          String   @map("user_id") @db.Uuid
+  kind            String
+  field           String
+  viewerActorType String   @map("viewer_actor_type")
+  viewerActorId   String?  @map("viewer_actor_id") @db.Uuid
+  purpose         String
+
+  user IdnUser @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@map("idn_sensitive_access")
+  @@schema("app")
+}
+
+/// append-only
+model UsrConsent {
+  id        String   @id @db.Uuid
+  createdAt DateTime @map("created_at") @db.Timestamptz
+  userId    String   @map("user_id") @db.Uuid
+  kind      String
+  version   String
+  accepted  Boolean
+  ipHmac    Bytes?   @map("ip_hmac")
+
+  user IdnUser @relation(fields: [userId], references: [id])
+
+  @@index([userId, kind, createdAt])
+  @@map("usr_consent")
+  @@schema("app")
+}
+
+model UsrSavedRecipient {
+  id         String    @id @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime  @map("updated_at") @db.Timestamptz
+  version    Int       @default(0)
+  userId     String    @map("user_id") @db.Uuid
+  nameEnc    Bytes     @map("name_enc")
+  phoneEnc   Bytes     @map("phone_enc")
+  phoneHmac  Bytes     @map("phone_hmac")
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz
+
+  user IdnUser @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([phoneHmac])
+  @@map("usr_saved_recipient")
+  @@schema("app")
+}
+
+model IdnOtpChallenge {
+  id               String    @id @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @map("updated_at") @db.Timestamptz
+  version          Int       @default(0)
+  phoneHmac        Bytes     @map("phone_hmac")
+  purpose          String
+  channel          String    @default("WHATSAPP")
+  codeHmac         Bytes     @map("code_hmac")
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz
+  attempts         Int       @default(0) @db.SmallInt
+  maxAttempts      Int       @map("max_attempts") @db.SmallInt
+  consumedAt       DateTime? @map("consumed_at") @db.Timestamptz
+  lockedAt         DateTime? @map("locked_at") @db.Timestamptz
+  supersededAt     DateTime? @map("superseded_at") @db.Timestamptz
+  // Set when WhatsApp refused the code or reported it failed (access spec OP-5, platform spec OP-10)
+  deliveryFailedAt DateTime? @map("delivery_failed_at") @db.Timestamptz
+  ipHmac           Bytes?    @map("ip_hmac")
+  deviceHash       Bytes?    @map("device_hash")
+  userId           String?   @map("user_id") @db.Uuid
+  contextRef       String?   @map("context_ref")
+
+  user IdnUser? @relation(fields: [userId], references: [id])
+
+  // Partial UNIQUE (phone_hmac, purpose) for the one open challenge (migration SQL)
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("idn_otp_challenge")
+  @@schema("app")
+}
+
+model IdnSession {
+  id                String    @id @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @map("updated_at") @db.Timestamptz
+  version           Int       @default(0)
+  subjectType       String    @map("subject_type")
+  userId            String?   @map("user_id") @db.Uuid
+  staffUserId       String?   @map("staff_user_id") @db.Uuid
+  familyId          String    @map("family_id") @db.Uuid
+  parentSessionId   String?   @map("parent_session_id") @db.Uuid
+  refreshTokenHmac  Bytes     @unique @map("refresh_token_hmac")
+  idleExpiresAt     DateTime  @map("idle_expires_at") @db.Timestamptz
+  absoluteExpiresAt DateTime  @map("absolute_expires_at") @db.Timestamptz
+  lastUsedAt        DateTime? @map("last_used_at") @db.Timestamptz
+  rotatedAt         DateTime? @map("rotated_at") @db.Timestamptz
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz
+  revokeReason      String?   @map("revoke_reason")
+  deviceLabel       String?   @map("device_label")
+  userAgentHash     Bytes?    @map("user_agent_hash")
+  ipHmac            Bytes?    @map("ip_hmac")
+
+  user          IdnUser?      @relation(fields: [userId], references: [id])
+  staffUser     IdnStaffUser? @relation(fields: [staffUserId], references: [id])
+  parentSession IdnSession?   @relation("SessionRotation", fields: [parentSessionId], references: [id], onDelete: SetNull)
+  rotations     IdnSession[]  @relation("SessionRotation")
+
+  // Partial indexes (user_id) and (staff_user_id) WHERE revoked_at IS NULL (migration SQL)
+  @@index([familyId])
+  @@index([parentSessionId])
+  @@map("idn_session")
+  @@schema("app")
+}
+
+model IdnStaffUser {
+  id             String    @id @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @map("updated_at") @db.Timestamptz
+  version        Int       @default(0)
+  name           String
+  phoneEnc       Bytes     @map("phone_enc")
+  phoneHmac      Bytes     @unique @map("phone_hmac")
+  emailEnc       Bytes?    @map("email_enc")
+  totpSecretEnc  Bytes?    @map("totp_secret_enc")
+  totpEnrolledAt DateTime? @map("totp_enrolled_at") @db.Timestamptz
+  totpLastStep   BigInt?   @map("totp_last_step")
+  status         String    @default("ACTIVE")
+  lastLoginAt    DateTime? @map("last_login_at") @db.Timestamptz
+
+  sessions       IdnSession[]
+  roleGrants     IdnStaffRoleGrant[] @relation("GrantHolder")
+  grantsGranted  IdnStaffRoleGrant[] @relation("GrantGrantedBy")
+  grantsApproved IdnStaffRoleGrant[] @relation("GrantApprovedBy")
+  grantsRevoked  IdnStaffRoleGrant[] @relation("GrantRevokedBy")
+  kycDecisions   KycRecord[]
+
+  @@map("idn_staff_user")
+  @@schema("app")
+}
+
+model IdnStaffRoleGrant {
+  id          String    @id @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @map("updated_at") @db.Timestamptz
+  version     Int       @default(0)
+  staffUserId String    @map("staff_user_id") @db.Uuid
+  role        String
+  // NULL only for seeded grants (access spec OP-14)
+  grantedBy   String?   @map("granted_by") @db.Uuid
+  approvedBy  String?   @map("approved_by") @db.Uuid
+  // → adm_pending_approval, no FK (higher module; schema §9.2)
+  approvalId  String?   @map("approval_id") @db.Uuid
+  grantedAt   DateTime  @map("granted_at") @db.Timestamptz
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz
+  revokedBy   String?   @map("revoked_by") @db.Uuid
+
+  staffUser       IdnStaffUser  @relation("GrantHolder", fields: [staffUserId], references: [id])
+  grantedByStaff  IdnStaffUser? @relation("GrantGrantedBy", fields: [grantedBy], references: [id])
+  approvedByStaff IdnStaffUser? @relation("GrantApprovedBy", fields: [approvedBy], references: [id])
+  revokedByStaff  IdnStaffUser? @relation("GrantRevokedBy", fields: [revokedBy], references: [id])
+
+  // Partial UNIQUE (staff_user_id, role) WHERE revoked_at IS NULL (migration SQL)
+  @@index([staffUserId])
+  @@index([grantedBy])
+  @@index([approvedBy])
+  @@index([revokedBy])
+  @@map("idn_staff_role_grant")
+  @@schema("app")
+}
+
+model KycRecord {
+  id                  String    @id @db.Uuid
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime  @map("updated_at") @db.Timestamptz
+  version             Int       @default(0)
+  userId              String    @unique @map("user_id") @db.Uuid
+  status              String    @default("NOT_STARTED")
+  method              String?
+  legalNameEnc        Bytes?    @map("legal_name_enc")
+  dobEnc              Bytes?    @map("dob_enc")
+  docType             String?   @map("doc_type")
+  docLast4            String?   @map("doc_last4")
+  provider            String?
+  providerRef         String?   @map("provider_ref")
+  faceScoreBp         Int?      @map("face_score_bp")
+  // Partial UNIQUE WHERE status = 'VERIFIED' (migration SQL)
+  dedupKeyHmac        Bytes?    @map("dedup_key_hmac")
+  panEnc              Bytes?    @map("pan_enc")
+  panLast4            String?   @map("pan_last4")
+  retriesUsed         Int       @default(0) @map("retries_used") @db.SmallInt
+  outcomeReason       String?   @map("outcome_reason")
+  decidedByStaffId    String?   @map("decided_by_staff_id") @db.Uuid
+  verifiedAt          DateTime? @map("verified_at") @db.Timestamptz
+  reverifyRequestedAt DateTime? @map("reverify_requested_at") @db.Timestamptz
+
+  user           IdnUser           @relation(fields: [userId], references: [id])
+  decidedByStaff IdnStaffUser?     @relation(fields: [decidedByStaffId], references: [id])
+  attempts       KycAttempt[]
+  faceReference  KycFaceReference?
+  dedupSignals   KycDedupSignal[]  @relation("SignalOwner")
+  dedupMatches   KycDedupSignal[]  @relation("SignalMatch")
+
+  @@index([decidedByStaffId])
+  @@map("kyc_record")
+  @@schema("app")
+}
+
+model KycAttempt {
+  id                 String    @id @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime  @map("updated_at") @db.Timestamptz
+  version            Int       @default(0)
+  kycRecordId        String    @map("kyc_record_id") @db.Uuid
+  purpose            String
+  contextRef         String?   @map("context_ref")
+  providerSessionRef String?   @unique @map("provider_session_ref")
+  status             String    @default("STARTED")
+  faceScoreBp        Int?      @map("face_score_bp")
+  failureReason      String?   @map("failure_reason")
+  completedAt        DateTime? @map("completed_at") @db.Timestamptz
+
+  kycRecord KycRecord @relation(fields: [kycRecordId], references: [id])
+
+  @@index([kycRecordId, createdAt])
+  @@map("kyc_attempt")
+  @@schema("app")
+}
+
+model KycFaceReference {
+  id                  String    @id @db.Uuid
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime  @map("updated_at") @db.Timestamptz
+  version             Int       @default(0)
+  kycRecordId         String    @unique @map("kyc_record_id") @db.Uuid
+  kind                String
+  providerTemplateRef String?   @map("provider_template_ref")
+  imageObjectKey      String?   @map("image_object_key")
+  retainedUntil       DateTime? @map("retained_until") @db.Timestamptz
+
+  kycRecord KycRecord @relation(fields: [kycRecordId], references: [id])
+
+  @@map("kyc_face_reference")
+  @@schema("app")
+}
+
+/// append-only
+model KycDedupSignal {
+  id                 String   @id @db.Uuid
+  createdAt          DateTime @map("created_at") @db.Timestamptz
+  kycRecordId        String   @map("kyc_record_id") @db.Uuid
+  signalType         String   @map("signal_type")
+  signalHmac         Bytes    @map("signal_hmac")
+  matchedKycRecordId String?  @map("matched_kyc_record_id") @db.Uuid
+
+  kycRecord        KycRecord  @relation("SignalOwner", fields: [kycRecordId], references: [id])
+  matchedKycRecord KycRecord? @relation("SignalMatch", fields: [matchedKycRecordId], references: [id])
+
+  @@index([kycRecordId])
+  @@index([matchedKycRecordId])
+  @@index([signalType, signalHmac])
+  @@map("kyc_dedup_signal")
+  @@schema("app")
+}
+
+/// append-only
+model IdnStateEvent {
+  id            String   @id @db.Uuid
+  createdAt     DateTime @map("created_at") @db.Timestamptz
+  aggregateType String   @map("aggregate_type")
+  aggregateId   String   @map("aggregate_id") @db.Uuid
+  fromStatus    String?  @map("from_status")
+  toStatus      String   @map("to_status")
+  cause         String
+  actorType     String   @map("actor_type")
+  actorId       String?  @map("actor_id") @db.Uuid
+  requestId     String   @map("request_id")
+
+  @@index([aggregateId, createdAt])
+  @@map("idn_state_event")
+  @@schema("app")
+}
+
+/// append-only
+model KycStateEvent {
+  id            String   @id @db.Uuid
+  createdAt     DateTime @map("created_at") @db.Timestamptz
+  aggregateType String   @map("aggregate_type")
+  aggregateId   String   @map("aggregate_id") @db.Uuid
+  fromStatus    String?  @map("from_status")
+  toStatus      String   @map("to_status")
+  cause         String
+  actorType     String   @map("actor_type")
+  actorId       String?  @map("actor_id") @db.Uuid
+  requestId     String   @map("request_id")
+
+  @@index([aggregateId, createdAt])
+  @@map("kyc_state_event")
+  @@schema("app")
+}
