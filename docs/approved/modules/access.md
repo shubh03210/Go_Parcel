@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Version | **0.1 — DRAFT for product-owner review** |
-| Status | Draft. Nothing in this document is built until it is approved (Implementation Plan §2.1 spec gate). OP-1 … OP-24 (§18) need an answer at approval |
+| Version | **1.0 — APPROVED** by the product owner on 11 December 2026 (P2 spec gate, Implementation Plan §2.1), together with platform specification v1.5 |
+| Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-24 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 11 Dec 2026 |
 | Covers | Implementation Plan v1.4 tasks **P2-01, P2-03, P2-04, P2-05, P2-06, P2-07, P2-08, P2-08a**, and the backend side of **P2-10** (endpoints the screens call) and **P2-12** (tests) |
 | Sources | PRD v2.5 §3.1, §3.2, §3.4, §3.5, AUTH-001 … AUTH-006, USER-001 … USER-003, KYC-001 … KYC-004, PRIV-001, PRIV-003, ADMIN-001, ADMIN-003, admin common acceptance criteria (§4.18), BR-01, BR-16, BR-18 … BR-21, BR-33, BR-41, NFR-PERF-04, NFR-SEC-02/05, NFR-PRIV-02, Appendix A (`CFG-OTP-*`, `CFG-SESSION-*`, `CFG-STAFF-SESSION-IDLE`, `CFG-MIN-AGE`, `CFG-KYC-*`, `CFG-RECYCLED-NUMBER-DAYS`, `CFG-DELETION-GRACE-DAYS`, `CFG-PAYOUT-HOLD-AFTER-PHONE-CHANGE`), PD-02, PD-13, PD-26, PD-42, PD-45, PD-56, PD-58, PD-59, R-08; Architecture v1.6 §4 (AD-06), §6.1, §6.3, §6.4, §7.1, §7.2, §7.4, §7.5, §8.1, §8.12, §8.13, §9.1, §9.2, §9.4, §9.5, §10.1–§10.4, §10.7, §11.3, §11.4, §11.7, §13.4, §16 step 2, AD-31, AD-38; Database Schema v1.3 §1.2, §1.3, §1.3a, §2, §3.1–§3.3, §3.5, §5.1–§5.9, §8.4, §9, §10, §11, §12; App Flow v1.2 §0.1, §2.2, §2.4, §3.1–§3.3, §8, §9, §10, §11; Implementation Plan v1.4 §2, P2, §5, §10; TRD §3.5; Decision record `GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0; platform specification v1.4; code read for exact names: `packages/contracts/src/{errors,events,config,permissions,actors,rate-limits,phone,crypto,switches}.ts`, `apps/api/src/platform/{authz,approvals}/` |
@@ -757,3 +757,5 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 11 Dec 2026 | First draft for product-owner review, against PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4 (PD-59 WhatsApp-only messaging) |
+| 0.2 | 11 Dec 2026 | Aligned with platform specification v1.5 §14 before approval: messaging port and `SendResult`, `platform.message.delivery_reported`, webhook path, OTP budgets owned by platform, notification contracts with access |
+| **1.0** | 11 Dec 2026 | **Approved by the product owner**; every open point accepted as recommended |

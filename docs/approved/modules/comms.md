@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Version | **0.1 — DRAFT for product-owner review** |
-| Status | Draft. Nothing is built from it until it is approved and moved to `docs/approved/modules/` (Plan §2.1). The open points in §15 need an answer at approval |
+| Version | **1.0 — APPROVED** by the product owner on 11 December 2026 (P2 spec gate, Implementation Plan §2.1), together with platform specification v1.5 |
+| Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-16 (§15) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 11 Dec 2026 |
 | Covers | Implementation Plan v1.4 task **P2-09** (notification core, M4); the comms side of **P2-02** (WhatsApp delivery reports, NOTIF-002) and of **P2-12** (tests); the detail of the in-app endpoints built in **P7-07**; the mechanism every later phase uses to add its templates |
 | Sources | PRD v2.5 §4.2 USER-001, USER-002; §4.13 NOTIF-001, NOTIF-002; MATCH-005; HAND-006 (acceptance criteria); §6 NFR-REL-02, NFR-PRIV-02, NFR-OBS-01; §12.1 Stage A; Appendix A `CFG-NOTIF-RETRIES`; PD-12, PD-29, PD-59. Architecture v1.6 §6.1, §6.3, §7.2, §7.5, §7.6, §8.13, §9.1, §9.3, §9.5, §11.3, §14.4, §14.5, §19, AD-38. Database Schema v1.3 §1.2, §1.3a, §5.2, §5.2a, §8.5, §9.2, §10, §12. App Flow v1.2 §2.1, §2.4, §2.5, §8, §10. Implementation Plan v1.4 §2, §5, P2-02, P2-09, P2-12, P7-07. Platform specification v1.4 §5, §6, §7.4, §7.5, §9. Decision `GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0 (PD-59 / AD-38) |
@@ -499,3 +499,5 @@ No new config key. Constants of §3.2 live in contracts.
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 11 Dec 2026 | First draft for product-owner review (P2-09 notification core; follows PD-59 / AD-38 WhatsApp-only messaging) |
+| 0.2 | 11 Dec 2026 | Aligned with platform specification v1.5 §14 before approval: messaging port and `SendResult`, `platform.message.delivery_reported`, webhook path, OTP budgets owned by platform, notification contracts with access |
+| **1.0** | 11 Dec 2026 | **Approved by the product owner**; every open point accepted as recommended |

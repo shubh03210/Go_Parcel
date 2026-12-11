@@ -3,10 +3,10 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Technical Requirements Document (TRD) |
-| Version | **1.5 — APPROVED** by the product owner with the P1-23 pull request (generated API client). v1.4 archived unchanged at `docs/archive/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS_v1.4.md` |
-| Date | 10 December 2026 |
+| Version | **1.6 — APPROVED** by the product owner on 11 December 2026 with the P2 module specifications. v1.5 archived unchanged at `docs/archive/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS_v1.5.md` |
+| Date | 11 December 2026 |
 | Product owner | Shubham |
-| Builds on | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 and `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.5 |
+| Builds on | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.5 and `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.6 |
 | Status | Approved. In force from `docs/approved/technical-decisions/` (see `docs/README.md`). |
 
 ## 0. Scope and precedence
@@ -157,7 +157,7 @@ Every choice below was tested against these, in this order:
 
 | Port | Approach |
 |---|---|
-| Payments, KYC, WhatsApp, SMS, masked calling, train data, routing, OCR | One adapter per vendor behind the architecture's ports; **thin HTTP clients using native `fetch`** with timeouts, retries and recorded-response contract tests. Use an official vendor SDK only where it is required, for example for webhook signature verification helpers. |
+| Payments, KYC, WhatsApp, masked calling, train data, routing, OCR | One adapter per vendor behind the architecture's ports; **thin HTTP clients using native `fetch`** with timeouts, retries and recorded-response contract tests. Use an official vendor SDK only where it is required, for example for webhook signature verification helpers. |
 | AWS | Modular AWS SDK v3 clients only (`client-kms`, `client-s3`, `client-ses`, `client-secrets-manager`) |
 | Supabase Storage | `@supabase/storage-js` server-side only, with the service-role key; signed upload and download URLs. The browser never gets a Supabase key. |
 
@@ -352,3 +352,5 @@ Development runs **inside WSL2** (Ubuntu LTS, repository on the Linux file syste
 | **1.3** | 9 Dec 2026 | **Approved by the product owner** (together with Spike Report v1.0, Architecture v1.4, TRD v1.3 and Implementation Plan v1.3: foundation-spike outcomes) |
 | **1.4** | 10 Dec 2026 | **Approved by the product owner** with the platform module specification v1.0 (its open points OP-1 and OP-7): TypeScript 6.0.3 for the lint toolchain (§0.3) and the fake-provider server and container note (§6) (OP-7) |
 | **1.5** | 11 Dec 2026 | **Approved by the product owner** with the P1-23 pull request: TypeScript 6.0.3 for `packages/api-client` (§0.3), how the OpenAPI document is generated, committed and served (§3.4), and the `pnpm api:check` drift check (§5) |
+| 1.6 Draft | 11 Dec 2026 | PD-59 / AD-38 follow-up: "SMS" removed from the vendor-adapter list (§3.6); "Builds on" updated to PRD v2.5 and Architecture v1.6. No other change |
+| **1.6** | 11 Dec 2026 | **Approved by the product owner** with the P2 module specifications (access 1.0, comms 1.0, platform 1.5) |

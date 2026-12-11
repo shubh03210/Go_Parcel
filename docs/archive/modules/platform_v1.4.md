@@ -2,21 +2,20 @@
 
 | | |
 |---|---|
-| Version | **1.5 — DRAFT for product-owner review** (adds §14 `messaging`, for Plan task P2-02). Based on v1.4, approved by the product owner on 11 December 2026 (PD-59 WhatsApp-only messaging, architecture AD-38); v1.3 archived unchanged at `docs/archive/modules/platform_v1.3.md` |
-| Status | §0–§11 and OP-1 … OP-7: approved (v1.4) for building P1-05 … P1-17; OP-1 … OP-4 and OP-7 are applied to the approved documents in the pull requests of the tasks that need them (§15). §14: **draft** for P2-02; not to be built until approved (OP-8 … OP-17 need an answer) |
-| Date | 10 Dec 2026 (v1.4); 11 Dec 2026 (v1.5 draft) |
-| Covers | Implementation Plan v1.3 tasks **P1-05 … P1-17** (the kernel part of P1); Implementation Plan v1.4 task **P2-02** (`platform/messaging`, §14) |
-| Sources | Architecture v1.4 §6.4, §7.2, §7.4–§7.7, §9.1–§9.2, §10, §11.4–§11.5, §12, §14.4–§14.5, §15; Database Schema v1.1 §1, §8.6, §9.2, §10–§12; TRD v1.3 §3; Spike Report v1.0 §3–§7; PRD v2.4 ADMIN-007, ADMIN-008, BR-16, BR-19, BR-44, §6 NFRs. **For §14:** Decision record `GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0 (PD-59, AD-38) §1, §3, §5, §6; Architecture v1.6 §3, §6.3, §6.4, §7.7, §8.1, §8.9, §8.13, §9.2, §9.3, §10.3, §10.4, §14.2, §14.4, §14.5, AD-38; PRD v2.5 AUTH-001, NOTIF-001, NOTIF-002, NOTIF-003, PD-29, PD-59, INT-01, INT-02, INT-05, R-08, NFR-PERF-04, Appendix A `CFG-OTP-*`, `CFG-NOTIF-RETRIES`; Database Schema v1.3 §3.1, §5.5, §8.1, §8.5, §8.6; Implementation Plan v1.4 P2-02, P2-09, P2-12, P6-07, P7-06, P9-03; TRD v1.5 §3.4, §3.6, §6; code read for exact names: `packages/contracts/src/{env,switches,config,events,errors,rate-limits}.ts`, `apps/api/src/platform/{stage,switches,rate-limit}/`, `apps/fake-providers/src/server.ts`, `apps/api/prisma/migrations/20261210130000_seed_switches/` |
+| Version | **1.4 — APPROVED** by the product owner on 11 December 2026: PD-59 WhatsApp-only messaging (architecture AD-38). v1.3 archived unchanged at `docs/archive/modules/platform_v1.3.md` |
+| Status | Approved for building P1-05 … P1-17. OP-1 … OP-4 and OP-7 are applied to the approved documents in the pull requests of the tasks that need them (§12) |
+| Date | 10 Dec 2026 |
+| Covers | Implementation Plan v1.3 tasks **P1-05 … P1-17** (the kernel part of P1) |
+| Sources | Architecture v1.4 §6.4, §7.2, §7.4–§7.7, §9.1–§9.2, §10, §11.4–§11.5, §12, §14.4–§14.5, §15; Database Schema v1.1 §1, §8.6, §9.2, §10–§12; TRD v1.3 §3; Spike Report v1.0 §3–§7; PRD v2.4 ADMIN-007, ADMIN-008, BR-16, BR-19, BR-44, §6 NFRs |
 
 ---
 
 ## 0. How to read this specification
 
 - This document **only adds detail** to the approved documents (architecture §19 step 1). Where the approved documents already say something, this spec cites them and does not repeat the rule.
-- Anything that would **change** an approved document is not decided here. It is listed in **§15 Open points**, each with a recommendation, for the product owner to accept or reject at approval. Accepted open points are applied to the approved documents through the normal change process, in the same pull request as the code that needs them (architecture §19 steps 3–4).
+- Anything that would **change** an approved document is not decided here. It is listed in **§12 Open points**, each with a recommendation, for the product owner to accept or reject at approval. Accepted open points are applied to the approved documents through the normal change process, in the same pull request as the code that needs them (architecture §19 steps 3–4).
 - "Kernel" = `apps/api/src/platform/`. It is layer 0: it may not import any module (enforced by the `platform-calls-no-module` lint rule from P1-02).
 - Names in `code` that are states, errors, events, config keys or switch keys are defined **only** in `packages/contracts` (architecture §19 step 4).
-- Numbering: from v1.5 the Open points are §15 and the Change log §16 (they were §12 and §13 up to v1.4). Numbers 12 and 13 are left unused, so an older reference such as "platform spec §12 OP-1" cannot point at different content; the OP numbers themselves never change.
 
 ---
 
@@ -44,7 +43,7 @@
 
 | Item | Where it is built |
 |---|---|
-| `messaging` adapters (WhatsApp, masked calling; no SMS, PD-59) and the WhatsApp-channel alert that opens a messaging incident | P2-02, specified in **§14** (added in v1.5). Masked calling is not part of P2-02: it is built in P7-06 and its section is added to this spec before then |
+| `messaging` adapters (WhatsApp, masked calling; no SMS, PD-59) and the WhatsApp-channel alert that opens a messaging incident | P2-02 (its own section is added to this spec before P2-02, as v0.x of this document) |
 | `platform.kms-reencrypt` batch logic | Registry only in P1-13; the job runs in P10-00a with the KMS migration (spike §6) |
 | Admin endpoints for switches, messaging incidents, audit viewer | backoffice specification (ADMIN-007, ADMIN-008; architecture §13.4) |
 | Token issuing and verification | access specification (P2) |
@@ -456,293 +455,12 @@ Every test runs in CI (P1-18). "Int" = integration test against Testcontainers P
 | Event payloads without personal data (arch §7.5) | **T-EVT-01** every event schema against the forbidden-field list | Unit |
 | Health endpoints | **T-HLT-01** `/healthz` 200 without database; `/readyz` 503 with database stopped, 200 when back | Int |
 | Cleanup and orphan check | **T-JOB-01** cleanup deletes only rows past their retention; **T-JOB-02** an orphan registered by a test check raises the alert | Int |
-| **P2-02** port and adapters (§14.2, §14.3; PD-59, AD-38) | **T-MSG-01** `whatsapp-cloud` against the fake server: request URL, bearer token, `to` without `+`, authentication template with the code in body and button, `en` and `hi`; result carries the wamid; recorded Graph errors map to `RECIPIENT` / `PROVIDER` / `CONFIGURATION`; `console` refused by the env check outside `local` and `ci`, records the code in `sent()` and marks the row DELIVERED | Unit / Int |
-| Dispatch record (§14.4) | **T-MSG-02** a send writes `REQUESTED` before the provider call and `SENT` after; a provider timeout leaves `FAILED / PROVIDER`; the row holds no number, code or parameters | Int |
-| Alpha allow-list (arch §14.4, Plan P2-02) | **T-MSG-03** alpha: a listed number is sent, an unlisted one is `SUPPRESSED` with no request reaching the fake server (OTP and template); pilot with a non-empty `MESSAGING_ALPHA_ALLOWLIST` refuses to start | Int |
-| Stage A live-credential guard (arch §14.4, §7.6) | **T-MSG-04** alpha + `whatsapp-cloud` + empty allow-list → process exits 1 naming `messaging.whatsapp-cloud`; with an allow-list it starts | Unit |
-| OTP budgets (arch §8.1, AUTH-001 AC 3) | **T-MSG-05** per-number budget follows `CFG-OTP-RATE-LIMIT`; IP, device, prefix budgets refuse at their size; global budget refuses inside `sendAuthCode` with `BUDGET_EXHAUSTED` and raises "OTP budget tripped" once per 15 min; 50 parallel takes on a 10-token budget → exactly 10 pass | Int |
-| Circuit breaker (§14.7) | **T-MSG-06** 5 consecutive `PROVIDER` failures → OPEN, no provider call for 30 s (`TestClock`), `FAILED / CIRCUIT_OPEN` rows; HALF_OPEN lets one probe through; success closes; `RECIPIENT` failures never open it | Unit |
-| Webhook handshake and signature (§14.8, arch §9.2) | **T-MSG-07** `GET` with the right verify token echoes `hub.challenge`, wrong token → 403; `POST` with a valid `X-Hub-Signature-256` → 200; missing or wrong signature → 401, nothing stored, `webhook.failures` counted | Int |
-| **P2-12:** delivery report → failure recorded, no re-route (AUTH-001 AC 2, NOTIF-002) | **T-MSG-08** `failed` status → row `FAILED` with class, one `platform.message.delivery_reported` event, and the fake server saw exactly one send (nothing re-sent); the same status twice → one event; `read` before `delivered` → one DELIVERED event; `failed` after `delivered` ignored | Int |
-| Webhook edge cases (§14.8; arch §15 "webhook with database down") | **T-MSG-09** unknown wamid < 2 min old → 503, then accepted after the send commits; older → 200 and dropped; database stopped → 503 | Int |
-| Messaging incident on channel failure (arch §14.5, PD-29) | **T-MSG-10** failing send and delivery thresholds each open exactly one incident (`opened_by = SYSTEM`) and alert; a second run opens none; recovery alerts but does not close; below the minimum volume nothing opens; `GET /api/v1/meta` shows `messagingIncident` | Int |
-| `SWITCH-OTP-FORCE-SMS` removed (Plan P2-02, PD-59) | **T-MSG-11** migration deletes the row; `SWITCH_KEYS` equals the architecture §7.7 list (test ignores the removal note); T-SW-04 still passes | Unit / Int |
-| **P2-12:** OTP send-to-delivery time (NFR-PERF-04 input) | **T-MSG-12** a `delivered` report for an `AUTH` row emits `messaging.otp_delivery_seconds` = `delivered_at − requested_at`; none for notifications | Int |
-| NFR-PRIV-02 no phone or code in logs (arch §10.3) | **T-MSG-13** a full send, a provider error and a webhook, with log capture: neither the number, its last 10 digits nor the code appear (except the `console` stdout line in `local`); T-LOG-01 covers `wa_id` and `recipient_id` | Unit |
 
 The PRD Section 4 features this module serves directly are ADMIN-007 and ADMIN-008 (storage and mechanisms; screens are backoffice). Their remaining acceptance criteria are mapped in the backoffice specification.
 
 ---
 
-## 14. `messaging` (P2-02)
-
-**Draft in v1.5.** Everything in this section adds detail to the decision record (PD-59, AD-38) and Plan P2-02. Where it needs something the approved documents do not have, it says so and points at an open point (§15).
-
-### 14.1 Scope and boundary
-
-`platform/messaging` owns the **transport** only: it puts a message on WhatsApp and reports what happened to it. It does not decide who gets which message, when, or what happens to a business record when a message fails.
-
-| Owned here (P2-02) | Owned elsewhere |
-|---|---|
-| The port and its result types (§14.2) | OTP challenge: code generation, hashing, expiry, attempts, supersede, the constant response, resend cooldown, what the screen shows — **access specification** (P2-03); recipient OTP — custody (P6-07) |
-| Adapters `console` and `whatsapp-cloud`; the `whatsapp` routes of `apps/fake-providers` (§14.3) | Notification templates (`ntf_template`), what to send per event, opt-in (USER-002), retries `CFG-NOTIF-RETRIES`, dead letters, `ntf_notification` status — **comms specification** (P2-09, NOTIF-001, NOTIF-002) |
-| The dispatch record of every message and its delivery status (§14.4) | Recording a failed OTP on the challenge (AUTH-001 acceptance criterion) — access, from the event of §14.8 (see **OP-10**) |
-| Alpha allow-list and the live-credential check (§14.5) | |
-| OTP budgets and the circuit breaker (§14.6, §14.7) | Per-endpoint rate limits of access and custody (their specifications; kernel `rate-limit`, §7.5) |
-| Delivery-report webhook (§14.8) | |
-| Channel health, the automatic opening of a messaging incident and its alert (§14.9) | Ops open and close commands and screens — backoffice (P9-03, P9-07); the ops-issued delivery code — custody (arch §8.9) |
-| Removal of `SWITCH-OTP-FORCE-SMS` (§14.10) | |
-
-Callers: access (OTP), custody (recipient OTP) and comms (notifications), as arch §6.4 says. comms is a consumer and may call `platform (messaging)` (arch §6.3).
-
-**Not in P2-02:** masked calling. Architecture §6.4 puts its port in `messaging`, but the Plan builds it in **P7-06** after the masked-calling sandbox gate (Plan P7 "Gate", PRD NOTIF-003, INT-05). Its section is added to this spec before P7-06. No SMS adapter (PD-59, AD-38); the port stays channel-neutral so one can be added later by a new PD (decision record Q2).
-
-### 14.2 The port
-
-One injectable service, `Messaging`, used by every caller. Adapters sit behind it and only do transport; the service does everything else (allow-list, breaker, global budget, dispatch record, metrics), so a future SMS adapter gets the same guards without any change to callers.
-
-```ts
-type MessageSubject = { type: MessageSubjectType; id: string };   // e.g. { type: 'idn_otp_challenge', id }
-type Language = 'en' | 'hi';                                      // PRD NOTIF-001: English and Hindi
-
-interface Messaging {
-  /** One-time code by the WhatsApp authentication template (copy-code button). */
-  sendAuthCode(input: { to: E164; code: string; language: Language; subject: MessageSubject }): Promise<SendResult>;
-  /** Any other approved template (comms). `template` is the provider template name from ntf_template. */
-  sendTemplate(input: {
-    to: E164; template: string; language: Language;
-    bodyParams: readonly string[]; urlButtonParam?: string;   // e.g. the recipient-link path suffix
-    subject: MessageSubject;
-  }): Promise<SendResult>;
-}
-
-type SendResult =
-  | { ok: true; messageId: string; providerMessageId: string }          // accepted by the provider (SENT)
-  | { ok: false; messageId: string | null; failure: MessageFailure };   // nothing was delivered
-```
-
-| Rule | Detail |
-|---|---|
-| `to` | E.164 string, already normalised by the caller (`packages/contracts/src/phone.ts`). The service never stores it (§14.4) |
-| `subject` | Which business record the message is for. Comes back on the delivery event (§14.8), so the caller can update its own row. Types: `idn_otp_challenge`, `cur_recipient_otp`, `ntf_notification` |
-| `messageId` | Id of the dispatch row (§14.4). `null` only when no row was written (global budget refused) |
-| `providerMessageId` | WhatsApp message id (`wamid…`) from Graph API; `console:<uuid>` from the console adapter. comms stores it in `ntf_notification.provider_message_id` (schema §8.5) |
-| Failures (`MessageFailure`) | `SUPPRESSED_ALPHA` (not on the alpha allow-list, §14.5), `BUDGET_EXHAUSTED` (global OTP budget, §14.6), `CIRCUIT_OPEN` (§14.7), `RECIPIENT` (provider refused this number), `PROVIDER` (timeout, 5xx, throttling), `CONFIGURATION` (bad token, unknown template, permission) |
-| No exceptions for provider problems | Every provider outcome is a result. Exceptions are only programming errors (invalid input) |
-| Transactions | Never called inside a business transaction: OTP after commit (schema §3.1 "send code (after commit, via platform messaging)"), notifications from comms jobs (NOTIF-001 "after the business transaction commits"). The service writes its own rows in its own short transactions (§14.4) |
-| No retry inside the call | One provider attempt per call. Timeout 5 s for `sendAuthCode`, 10 s for `sendTemplate` [PROPOSED]. The user resends after `CFG-OTP-RESEND-COOLDOWN` (AUTH-001); comms retries through its jobs (`CFG-NOTIF-RETRIES`, NOTIF-002) |
-| No re-routing | A failure is returned or reported; the service never tries another channel (AD-38) |
-| Content | The service never stores or logs `code`, `bodyParams` or `urlButtonParam`. BR-42 (no handover codes in messages) is the caller's rule; comms enforces it |
-
-The decision record §5 names `ConsoleOtpAdapter` and `WhatsAppCloudOtpAdapter`. Because one adapter carries both OTP and notifications, the classes are `ConsoleMessagingAdapter` and `WhatsAppCloudMessagingAdapter`; behaviour is as the record says.
-
-### 14.3 Adapters and the fake-provider server
-
-Adapter interface (internal to the kernel): `deliverAuthCode(to, code, language)` and `deliverTemplate(to, template, language, params)` → `{ accepted: true, providerMessageId } | { accepted: false, failure, providerErrorCode? }`, plus a `LiveCredentialCheck` (§7.6). Chosen at start by `MESSAGING_ADAPTER` (§14.12).
-
-| Adapter | Where | Behaviour |
-|---|---|---|
-| `console` | `APP_ENV` `local` and `ci` only. The env check refuses it anywhere else, so it can never run in dev, staging or production (decision record §5: "local/test") | Sends nothing. Keeps the last 100 messages in memory (`sent()`, for tests). In `local` it writes one line per message straight to stdout, **outside pino** (the redaction of §9.1 would hide the code): `[console-messaging] ****1234 LOGIN code 123456`. In `ci` it prints nothing. It marks the dispatch row SENT and then DELIVERED at once and emits the delivery event (§14.8), so local flows behave like production |
-| `whatsapp-cloud` | dev, staging and production; also `ci` integration tests against the fake-provider server | `POST {WHATSAPP_GRAPH_URL}/{version}/{WHATSAPP_PHONE_NUMBER_ID}/messages` with `Authorization: Bearer {WHATSAPP_API_KEY}`, native `fetch` with the timeout of §14.2 (TRD §3.6: thin HTTP client, no vendor SDK). Body `{ messaging_product: "whatsapp", to: <E.164 without "+">, type: "template", template: { name, language: { code }, components } }`. Graph API version is a constant in the adapter, changed only by a reviewed PR |
-| — authentication template | | Category AUTHENTICATION with copy-code button, `en` and `hi` (decision record §5). Components: one body parameter (the code) and one `button` component (`sub_type: "url"`, `index: "0"`) with the code. Template names: **OP-16** |
-| — other templates | | Name and language from the caller; body parameters in order; optional URL-button parameter |
-| — result | | 200 with `messages[0].id` → accepted. Otherwise classified from the HTTP status and the Graph error code: network error, timeout, 5xx, 429 or throttling codes (e.g. `130429`) → `PROVIDER`; 401/403, expired or invalid token (`190`), unknown or unapproved template → `CONFIGURATION`; a refused recipient → `RECIPIENT`. The full code map lives in the adapter, covered by recorded-response contract tests (TRD §3.6). A number without WhatsApp is usually accepted first and reported `failed` later on the webhook (§14.8) |
-
-**Fake-provider server (`apps/fake-providers`, P1-03).** It already records every `/<provider>/…` request and answers a canned success, and its header comment says each adapter task adds realistic responses there. P2-02 adds, for provider `whatsapp`:
-
-- `POST /whatsapp/<version>/<phone-number-id>/messages` → a Graph-shaped 200 (`messaging_product`, `contacts`, `messages: [{ id: "wamid.fake_<seq>" }]`). The request is still recorded, so tests and local E2E read the code from `GET /__requests?provider=whatsapp`.
-- `POST /__whatsapp/next-responses` → queue the next responses (HTTP status + Graph error body), for breaker and classification tests.
-- Tests build signed delivery webhooks with one shared test helper (Meta's body shape, `X-Hub-Signature-256` with the test `WHATSAPP_APP_SECRET`).
-
-The fake server never runs outside local and ci (its own header comment; arch §14.2 "local → fakes"). Dev and staging use the Meta test number (Plan prerequisites; decision record §5 "Meta test number with up to 5 verified recipient phones in staging").
-
-### 14.4 Dispatch record (`plt_message_dispatch`, see **OP-9**)
-
-The approved schema has a place for the provider message id of notifications (`ntf_notification.provider_message_id`, status `QUEUED, SENT, DELIVERED, FAILED, DEAD`, schema §8.5) but none for OTP messages (`idn_otp_challenge`, schema §5.5; `cur_recipient_otp`, schema §8.1), and no kernel table that maps a WhatsApp message id back to the record it was sent for. Plan P2-02 asks the webhook to "store + outbox", and P2-12 asks for the OTP send-to-delivery time. This needs one new kernel table (**OP-9**). Proposed shape (std columns as schema §1.2):
-
-| Column | Type | Notes |
-|---|---|---|
-| `kind` | `text NOT NULL` | CHECK `AUTH, NOTIFICATION` |
-| `subject_type` | `text NOT NULL` | CHECK `idn_otp_challenge, cur_recipient_otp, ntf_notification` |
-| `subject_id` | `uuid NOT NULL` | No FK (kernel, arch §11.3) |
-| `channel` | `text NOT NULL` | CHECK `WHATSAPP` (same rule as `idn_otp_challenge.channel`: the column stays so a channel can be added later) |
-| `adapter` | `text NOT NULL` | CHECK `console, whatsapp-cloud` |
-| `template` | `text NOT NULL` | Provider template name. Never the parameters |
-| `language` | `text NOT NULL` | CHECK `en, hi` |
-| `status` | `text NOT NULL` | CHECK `REQUESTED, SENT, DELIVERED, READ, FAILED, SUPPRESSED` |
-| `failure_class` | `text NULL` | CHECK `RECIPIENT, PROVIDER, CONFIGURATION, CIRCUIT_OPEN`; set only with `FAILED` |
-| `provider_error_code` | `integer NULL` | Graph error code, when given |
-| `provider_message_id` | `text NULL` | UNIQUE |
-| `requested_at` | `timestamptz NOT NULL` | When the service was called |
-| `sent_at`, `delivered_at`, `read_at`, `failed_at` | `timestamptz NULL` | Webhook times are the provider's `timestamp` |
-
-Indexes: UNIQUE `(provider_message_id)`; `(requested_at)` for channel health and the purge; `(subject_type, subject_id)`. `CHECK ((status = 'FAILED') = (failure_class IS NOT NULL))`.
-
-**Not stored:** the phone number (no `to`, no HMAC), the code, parameters, message body, webhook bodies. The row says only that a message of a template was sent for a record.
-
-| Step | Transaction |
-|---|---|
-| 1 | Allow-list check (§14.5). Not listed → insert the row as `SUPPRESSED`, return `SUPPRESSED_ALPHA` |
-| 2 | `sendAuthCode` only: take the global OTP budget (§14.6). Refused → return `BUDGET_EXHAUSTED`, no row |
-| 3 | Breaker open (§14.7) → insert the row as `FAILED / CIRCUIT_OPEN`, return `CIRCUIT_OPEN` |
-| 4 | Insert the row as `REQUESTED` and **commit** before calling the provider, so a crash during the call leaves a trace |
-| 5 | Provider call (no transaction open) |
-| 6 | Update to `SENT` with `provider_message_id`, or to `FAILED` with the class, in one statement guarded by `status = 'REQUESTED'` (a fast webhook may already have moved the row, §14.8) |
-
-Grants (§2.2): `api_rw` and `worker_rw` SELECT, INSERT, UPDATE; `worker_rw` also DELETE, because `platform.cleanup` purges rows with `requested_at` older than **30 days** [PROPOSED; same as `idn_otp_challenge`, schema §10]. Rows are written only in their own short transactions that lock nothing else, so the table takes no rank in the canonical lock order (as `plt_sweep_lease`, arch §7.2).
-
-### 14.5 Alpha allow-list and live credentials (arch §14.4, G-8)
-
-**Allow-list.** Architecture §14.4: "Recipient messages go only to allow-listed staff numbers"; Plan P2-02: "in `APP_STAGE=alpha` messages go only to allow-listed staff numbers". No document says where the list lives (**OP-14**). Proposed:
-
-- Environment variable `MESSAGING_ALPHA_ALLOWLIST`: comma-separated E.164 numbers, a secret like the other variables (TRD §3.5). At start each number is normalised and turned into `crypto.blindIndex(PHONE, …)`; the plain list is not kept.
-- When `APP_STAGE = alpha`, every send (OTP and notification, every caller) to a number whose HMAC is not in the list is **not sent**: the row is `SUPPRESSED`, the result is `SUPPRESSED_ALPHA`, one info log line with the dispatch id. Callers treat it like a sent message; for OTP the response is unchanged anyway (AUTH-001 constant response).
-- It applies to `whatsapp-cloud`. The `console` adapter delivers to nobody, so it is not filtered (local and ci tests can use any number).
-- In `APP_STAGE = pilot` the variable must be empty; the env check refuses to start otherwise, so a leftover list can never silence production.
-
-**Live credentials.** The kernel already refuses to start in alpha when any adapter's `isLiveCredential` is true (§7.6, `apps/api/src/platform/stage/stage.ts`; a check that throws counts as live). Meta access tokens carry no test or live marker, and the Meta test number uses an ordinary token, so "live" cannot be read from the key (**OP-15**). Proposed rule for `messaging.whatsapp-cloud`: `isLiveCredential` is **true when `APP_STAGE = alpha` and `MESSAGING_ALPHA_ALLOWLIST` is empty**. With a non-empty allow-list nothing can reach a number outside the staff list, which is what the guard protects. `console` never reports live. Startup in alpha with `whatsapp-cloud` and no allow-list therefore exits 1 naming `messaging.whatsapp-cloud` (test T-STG-01 pattern).
-
-### 14.6 OTP budgets (arch §8.1, §10.4; schema §3.1)
-
-Architecture §8.1: budgets "per number, per IP, per device, per number prefix per day, and a global daily budget"; "an exhausted budget stops sending (circuit breaker), shows the generic message, and alerts ops". Schema §3.1 takes them **before** the challenge is created. All use the kernel token bucket (§7.5): one upsert each, in its own short transaction, keys built only from HMACs (schema §8.6, `otp:phone:<hmac>`).
-
-| Budget | Bucket key | Size | Taken by |
-|---|---|---|---|
-| Per number | `otp:phone:<blindIndex(PHONE)>` | `CFG-OTP-RATE-LIMIT` (`{ max: 5, windowMinutes: 60 }`, PROPOSED in PRD Appendix A): capacity `max`, refill `max / (windowMinutes × 60)` per second | `messaging.otpBudget.take()` |
-| Per IP | `otp:ip:<blindIndex(RATE_LIMIT, ip)>` | 60 per hour [PROPOSED, **OP-11**; mobile carriers put many users behind one IP, and the WAF is the first line] | `messaging.otpBudget.take()` |
-| Per device | `otp:device:<device hash>` (access computes it from its `gp_did` cookie, access spec §4.6; schema §5.5 `device_hash`) | 10 per hour [PROPOSED, **OP-11**] | `messaging.otpBudget.take()` |
-| Per number prefix per day | `otp:prefix:<blindIndex(RATE_LIMIT, first 5 digits of the national number)>` | 200 per day [PROPOSED, **OP-11**] | `messaging.otpBudget.take()` |
-| Global per day | `otp:global` | 3 000 per day in pilot, 300 in alpha [PROPOSED, **OP-11**] | inside `sendAuthCode` (step 2 of §14.4), so no caller can bypass it |
-
-- `messaging.otpBudget.take({ phone, ipHmac?, deviceHash? })` takes the buckets in the table's order and stops at the first refusal; it returns `{ ok: true }` or `{ ok: false, scope, retryAfterSeconds }`. Tokens taken before a refusal stay taken (fail-safe). Callers (access P2-03, custody P6-07) call it before they create a challenge and map a refusal to their own generic response (AUTH-001: "no code is sent and the same generic message is shown"); the response itself is the access specification's.
-- Budgets apply to `sendAuthCode` only. Notifications have no OTP budget (comms has its own caps, e.g. `CFG-MATCH-ALERT-MAX-PER-DAY`).
-- **Budget tripped** = the global bucket refuses. That is the circuit breaker of arch §8.1: every OTP send stops until the bucket refills, `sendAuthCode` returns `BUDGET_EXHAUSTED`, and the alert "OTP budget tripped" (arch §14.5) fires, at most every 15 min. Refusals of the other budgets are counted in a metric and do not alert.
-
-### 14.7 Circuit breaker on provider failures
-
-PRD Section 8 (integrations, "Security for all integrations") asks for "circuit breaking on repeated failure"; Plan P2-02 lists a circuit breaker. This is separate from the budget stop of §14.6.
-
-| State | Rule [numbers PROPOSED, **OP-12**] |
-|---|---|
-| CLOSED | Normal. **5 consecutive** results of class `PROVIDER` or `CONFIGURATION` → OPEN. A success resets the count. `RECIPIENT` failures neither count nor reset it (one person without WhatsApp must not stop everyone) |
-| OPEN | For **30 s** no provider call is made: each send records `FAILED / CIRCUIT_OPEN` and returns `CIRCUIT_OPEN`. Then HALF_OPEN |
-| HALF_OPEN | One send is let through; others still get `CIRCUIT_OPEN`. Accepted → CLOSED; failed → OPEN again |
-
-- State is **per process and per adapter**, in memory. Every API and worker instance finds a broken provider on its own within a few calls; no shared state or extra table is needed.
-- When open, callers behave as for any failure: access shows "We could not send a code right now" and the user may resend after the cooldown (AUTH-001); comms retries through its jobs and dead-letters after `CFG-NOTIF-RETRIES` (NOTIF-002). Nothing is re-routed.
-- The breaker does not open a messaging incident by itself; channel health does (§14.9), and `CIRCUIT_OPEN` rows count there as channel failures.
-
-### 14.8 Delivery-report webhook
-
-| Item | Detail |
-|---|---|
-| Path | `api.<domain>/api/v1/webhooks/whatsapp`. Architecture §9.2 puts provider callbacks at `api.<domain>/api/v1/webhooks/{provider}` and TRD §3.4 captures the raw body on `/api/v1/webhooks/*`; the decision record §5 writes `/webhooks/whatsapp` and Plan P2-02 `POST /webhooks/{provider}`. This spec uses the architecture path (**OP-8**) |
-| Auth | `@Public()` (§7.4: allowed for webhook routes, which verify their own signature); `@IdempotencyExempt('provider webhook')` (§4.1). No `Idempotency-Key`; duplicates are handled as below |
-| `GET` (subscription handshake) | Query `hub.mode`, `hub.verify_token`, `hub.challenge`. If `hub.mode = subscribe` and `hub.verify_token` equals `WHATSAPP_WEBHOOK_VERIFY_TOKEN` (`crypto.safeEqual`) → `200 text/plain` with `hub.challenge` echoed (at most 100 characters). Otherwise `403 FORBIDDEN` |
-| `POST` signature | Header `X-Hub-Signature-256: sha256=<hex>` = HMAC-SHA256 of the **raw body** with `WHATSAPP_APP_SECRET`, compared with `crypto.safeEqual`. Missing or wrong → `401 UNAUTHENTICATED`, nothing parsed or stored, warn log without the body, `webhook.failures` metric (`reason = signature`) |
-| `POST` body | Zod-parsed. Only `entry[].changes[].value.statuses[]` is used: `id` (wamid), `status`, `timestamp`, `errors[].code`. Inbound user messages (`value.messages`) and every other field (`recipient_id`, pricing, conversation) are ignored and never stored or logged. A body that fails the schema after a valid signature → `200` (Meta must not retry it), `webhook.failures` (`reason = parse`) |
-| Status mapping | `sent` → `SENT`, `delivered` → `DELIVERED`, `read` → `READ` (also sets `delivered_at` if still empty), `failed` → `FAILED` with the class from the error code (§14.3). Other values are ignored |
-| What is stored | One conditional `UPDATE plt_message_dispatch … WHERE provider_message_id = $1` per status, in one `db.tx` with its outbox event. Order: `REQUESTED < SENT < DELIVERED < READ`; a status is applied only if it moves the row forward. `FAILED` is applied only from `REQUESTED` or `SENT`; a `failed` after `DELIVERED` is ignored and logged |
-| Idempotency | The conditional update **is** the deduplication: a repeated or late status changes no row and emits nothing. Out-of-order statuses (`read` before `delivered`) end in the same row |
-| Event | When a row **first** reaches `DELIVERED` (directly or through `READ`) or `FAILED`, emit `platform.message.delivery_reported` `{ messageId, providerMessageId, subjectType, subjectId, status, failureClass }` (status `DELIVERED` or `FAILED`; `failureClass` null unless failed; `providerMessageId` lets a caller that sends several attempts for one subject, such as comms, ignore a report for an older attempt). Ids and facts only (§5.1 payload rule, T-EVT-01). Subscribers: access (failed OTP on the challenge, **OP-10**), custody (recipient OTP, P6-07), comms (`ntf_notification.status`, P2-09) — their handlers are in their specifications. Layer rule: modules may subscribe to the kernel's events (arch §6.3) |
-| Failure handling | A failed delivery is recorded and reported, never re-sent on another channel (AD-38; PRD AUTH-001 AC "no SMS is sent"). The user-facing text ("couldn't deliver — check WhatsApp on this number", decision record §5) belongs to access and the web app |
-| Unknown message id | The provider can report before step 6 of §14.4 commits. If no row matches and the status `timestamp` is less than 2 min old → `503` so Meta delivers it again; older → `200` and dropped (debug log with the wamid only) |
-| Database down | `503 SERVICE_UNAVAILABLE`; Meta delivers again (arch §15 "webhook with database down (503)") |
-| Response | `200` with an empty body after the transaction commits. Body limit 1 MB. No app-level rate limit (WAF, as §9.4) |
-
-### 14.9 Channel health and the messaging incident (arch §8.9, §14.5; PRD PD-29)
-
-Architecture §14.5 alerts on "the WhatsApp channel failing (also opens the PD-29 messaging incident)"; §8.9 says it is opened "when health checks or delivery reports show WhatsApp failing, or by ops; closed by ops". The documents give no measure, so this spec defines it (**OP-12**).
-
-Worker cron job **`platform.messaging-health`**, every minute, `stately` singleton (§5.4). It reads `plt_message_dispatch` rows of adapter `whatsapp-cloud`, excluding `SUPPRESSED`:
-
-| Signal | Failing when [PROPOSED, **OP-12**] |
-|---|---|
-| Send failures | In the last 10 min at least **10** messages were requested and **≥ 50 %** of them are `FAILED` with class `PROVIDER`, `CONFIGURATION` or `CIRCUIT_OPEN` |
-| Delivery reports | Of the messages sent 5–15 min ago, at least **10**, and **< 20 %** reached `DELIVERED` or `READ` |
-
-`RECIPIENT` failures never count. With less traffic than these minimums the job decides nothing; ops can still open an incident by hand.
-
-| Event | Action |
-|---|---|
-| Failing, no incident open | `messagingIncidents.open(cause, 'SYSTEM')` (§6.5; no-op if one is open) and the alert "WhatsApp channel failing — messaging incident opened" (Sentry in the interim, §9.3; SNS later, arch §14.5) |
-| Still failing | Alert repeated at most every 15 min |
-| No longer failing while an incident is open | One alert "WhatsApp channel looks healthy again — close the incident when confirmed". The job **never closes** an incident: closing is an ops command (arch §6.4, §8.9; backoffice P9-03) |
-| `CONFIGURATION` failure (token, template) | Alert at once, whatever the counts: nothing will be delivered until someone fixes it |
-
-The incident's `cause` value is `BOTH_CHANNELS_FAILING` in schema §8.6 and contracts, a name from before PD-59 (**OP-13**).
-
-**Status message on login** (PRD R-08, decision record R3: "status message on login"). `GET /api/v1/meta` (§7.6, §9.4) adds `messagingIncident: boolean`, read through a cache of at most 30 s. The web login page shows the message from it; the copy is the access/web specification's.
-
-### 14.10 Removal of `SWITCH-OTP-FORCE-SMS` (Plan P2-02)
-
-| Where | Change |
-|---|---|
-| `packages/contracts/src/switches.ts` | Remove `'SWITCH-OTP-FORCE-SMS'` from `SWITCH_KEYS` and the header comment about it. `switch.state` metrics (`apps/api/src/platform/jobs/job-metrics.ts`) follow `SWITCH_KEYS` and need no change |
-| New migration `…_remove_switch_otp_force_sms` | `DELETE FROM app.plt_switch WHERE key = 'SWITCH-OTP-FORCE-SMS' AND scope_id IS NULL;` (runs as `owner`, §2.1). The seed migration `20261210130000_seed_switches` is **not** edited: applied migrations never change. `plt_switch_change` rows for the key, if any, stay as history (append-only, §2.3) |
-| `packages/contracts/test/switches.test.ts` | It compares `SWITCH_KEYS` with every backticked `SWITCH-*` on the architecture §7.7 line "- Keys (in `packages/contracts`)…". That line also carries "(`SWITCH-OTP-FORCE-SMS` was removed by PD-59.)", so after the removal the test would fail. P2-02 makes the test read only the list before that note. Contracts and architecture §7.7 then agree without a document change |
-| `apps/api/test/platform/switches.test.ts` (T-SW-04 "all switches seeded ON") | Reads `SWITCH_KEYS`; still passes, and now also proves the row is gone |
-| Web messages | No web message names the switch. `apps/web/messages/en.json` `codeHint` still says "SMS code"; P2-02 changes it to WhatsApp (PD-59) |
-| `.env.example` | The comment "Added by the tasks that use them: … `SMS_*` …" drops `SMS_*`. `SMS_API_KEY` and `SMS_DLT_ENTITY_ID` (decision record §5 "remove") were never added to `packages/contracts/src/env.ts`, so there is no code to remove |
-
-### 14.11 Logging, privacy and metrics
-
-**Logs (arch §10.3; §9.1).**
-- No phone number and no code in any log line, Sentry event or metric. Lines name the dispatch id, `subjectType`/`subjectId`, adapter, template and outcome. The only exception is the `console` adapter's stdout line in `local` (§14.3).
-- The adapter never logs Graph request or response bodies: requests hold the number and the code, responses hold `contacts[].input` and `wa_id`. Errors are logged with HTTP status, Graph error code and class only.
-- The webhook never logs its body (it holds `recipient_id`, the number).
-- The redaction list (§9.1) also gets `*.wa_id` and `*.recipient_id`; T-LOG-01 is extended with them.
-- `MESSAGING_ALPHA_ALLOWLIST`, `WHATSAPP_API_KEY`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN` are never logged; env errors name the variable, not the value (`parseEnv`).
-
-**Metrics** (EMF, §9.3; the arch §14.5 list names "provider errors per adapter; webhook failures; OTP budget use; notification failure rate"):
-
-| Metric | Dimensions | Source |
-|---|---|---|
-| `messaging.sends` | adapter, kind, outcome (`SENT`, `SUPPRESSED`, failure) | every call |
-| `messaging.provider_errors` | adapter, failure class | every provider failure |
-| `messaging.delivery_reports` | status | webhook |
-| `messaging.otp_delivery_seconds` | adapter | when an `AUTH` row first reaches `DELIVERED`: `delivered_at − requested_at`. Input to NFR-PERF-04 ("OTP delivered within 30 s for 95 %"), recorded from P2 (Plan P2-12), checked in P10-03 and on live WhatsApp in P11-02 |
-| `messaging.otp_budget_refusals` | scope (`phone`, `ip`, `device`, `prefix`, `global`) | §14.6 |
-| `messaging.circuit_open` | adapter | 1 while a process's breaker is OPEN (every 60 s) |
-| `messaging.incident_open` | — | 1 while a `plt_messaging_incident` row is open (every 60 s) |
-| `webhook.failures` | provider, reason (`signature`, `parse`) | §14.8 |
-
-**Alerts** (interim Sentry, §9.3; each at most every 15 min): WhatsApp channel failing / incident opened (§14.9); OTP budget tripped (§14.6); `CONFIGURATION` failure (§14.9); more than 10 webhook signature failures in 15 min [PROPOSED].
-
-### 14.12 Environment variables
-
-Added to the env schema and `.env.example` (P1-04 rules: Zod at start, names not values in errors). In `local` and `ci`, `.env.example` gives fixed fake values, which the env check refuses anywhere else (as for the crypto keys, §7.1).
-
-| Variable | Processes | Rule |
-|---|---|---|
-| `MESSAGING_ADAPTER` | api, worker | `console` or `whatsapp-cloud`. Default `console` in `local` and `ci`; must be `whatsapp-cloud` in dev, staging and production |
-| `WHATSAPP_API_KEY` | api, worker | System-user permanent token (decision record §5). Required when the adapter is `whatsapp-cloud` |
-| `WHATSAPP_PHONE_NUMBER_ID` | api, worker | Required with `whatsapp-cloud` |
-| `WHATSAPP_WABA_ID` | api, worker | Required with `whatsapp-cloud` (decision record §5). Not used for sending; kept for template management |
-| `WHATSAPP_APP_SECRET` | api | Webhook signature (§14.8). Required with `whatsapp-cloud` |
-| `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | api | Subscription handshake (§14.8). Required with `whatsapp-cloud`; at least 32 characters |
-| `WHATSAPP_GRAPH_URL` | api, worker | Optional; default `https://graph.facebook.com`. In `local` and `ci` it points at the fake server (`http://127.0.0.1:4010/whatsapp`); outside them it must be the default |
-| `MESSAGING_ALPHA_ALLOWLIST` | api, worker | §14.5 (**OP-14**). Must be empty in `pilot` |
-
-Removed by PD-59 (decision record §5): `SMS_API_KEY`, `SMS_DLT_ENTITY_ID` — never added (§14.10).
-
-### 14.13 New names for `packages/contracts`
-
-| Kind | Name |
-|---|---|
-| Event | `platform.message.delivery_reported` (§14.8) |
-| States and values | `MESSAGE_KINDS` (`AUTH`, `NOTIFICATION`); `MESSAGE_SUBJECT_TYPES` (`idn_otp_challenge`, `cur_recipient_otp`, `ntf_notification`); `MESSAGE_STATUSES` (`REQUESTED`, `SENT`, `DELIVERED`, `READ`, `FAILED`, `SUPPRESSED`); `MESSAGE_FAILURES` (`SUPPRESSED_ALPHA`, `BUDGET_EXHAUSTED`, `CIRCUIT_OPEN`, `RECIPIENT`, `PROVIDER`, `CONFIGURATION`); `MESSAGING_ADAPTERS` (`console`, `whatsapp-cloud`) |
-| Rate limits (`rate-limits.ts`) | `OTP_BUDGETS` for IP, device, prefix and global (**OP-11**); the per-number budget reads `CFG-OTP-RATE-LIMIT` |
-| Constants | Authentication template names per language (**OP-16**); breaker and channel-health thresholds (**OP-12**) |
-| Messaging-incident cause | `WHATSAPP_FAILING` replacing `BOTH_CHANNELS_FAILING` if **OP-13** is accepted |
-| Environment variables | as §14.12 |
-| Removed | `SWITCH-OTP-FORCE-SMS` (§14.10) |
-| Error codes | None. No new HTTP error code: the webhook uses `UNAUTHENTICATED`, `FORBIDDEN` and `SERVICE_UNAVAILABLE` (§3.4); send failures are results, not HTTP errors |
-| Config keys | None (see **OP-11**) |
-
----
-
-## 15. Open points for approval
+## 12. Open points for approval
 
 Each point needs an answer at approval. "Accept" means the recommendation is applied; items marked **doc change** are then written into the named approved document in the same pull request as the code (architecture §19 steps 3–4).
 
@@ -755,20 +473,10 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **OP-5** | Config values change through a reviewed PR (arch §12), but no document says which credential applies them | Accept: CD applies `config.yaml` with the `owner` credential right after migrations (it is versioned data, like seed migrations, arch §11.5). No doc change (detail) |
 | **OP-6** | NFR-SEC-05 asks for rate limits on all write endpoints, but no number exists | Accept: 30 burst, 1 per second per actor [PROPOSED], as a constant in contracts until real traffic data. No new config key. Tune before Stage P |
 | **OP-7** | Notes for the next revision of the approved documents, from P1-02 and P1-03 (no behaviour change): the lint toolchain uses TypeScript 6.0.3 because typescript-eslint does not support TypeScript 7 yet (TRD §0.3); the fake-provider server lives in `apps/fake-providers` (architecture §5 layout); `pnpm dev` recreates the fake-provider container on every start (Docker Desktop bind-mount issue) | Accept: add with OP-1..OP-4 in one doc revision (Architecture v1.5, Schema v1.2, TRD v1.4) |
-| **OP-8** | Webhook path differs between documents: architecture §9.2 `api.<domain>/api/v1/webhooks/{provider}` and TRD §3.4 raw body on `/api/v1/webhooks/*`; decision record §5 `/webhooks/whatsapp`; Plan P2-02 `POST /webhooks/{provider}` (and the handshake needs a `GET`) | Accept: `GET` and `POST` `api.<domain>/api/v1/webhooks/whatsapp` (§14.8), the architecture form. **Doc change:** Plan P2-02 wording to `GET`/`POST /api/v1/webhooks/whatsapp`; decision-record §5 note in its next revision |
-| **OP-9** | No table maps a WhatsApp message id to the OTP or notification it was sent for, or keeps OTP delivery status and times; Plan P2-02 asks the webhook to "store + outbox" and P2-12 needs send-to-delivery time | Accept: new kernel table `plt_message_dispatch` (std) as §14.4, no personal data, purged after 30 days by `platform.cleanup` with `DELETE` for `worker_rw`. **Doc change:** schema §8.6 (table), §10 (retention), §12 (grant); architecture §6.1 L0 table list |
-| **OP-10** | PRD AUTH-001 AC: "the failure is recorded on the challenge", but `idn_otp_challenge` (schema §5.5) and `cur_recipient_otp` (schema §8.1) have no column for it | Accept: access (and custody in P6-07) record it from `platform.message.delivery_reported`; column `delivery_failed_at timestamptz NULL` on both tables (access specification OP-5 agrees; delivery times stay in `plt_message_dispatch`, and the OTP delivery-time metric is emitted here, §14.11). **Doc change:** schema §5.5 and §8.1 (one column each) |
-| **OP-11** | Architecture §8.1 names budgets per IP, per device, per number prefix per day and a global daily budget; only the per-number one has a value (`CFG-OTP-RATE-LIMIT`) | Accept: constants in `packages/contracts` (`OTP_BUDGETS`), [PROPOSED]: IP 60/h, device 10/h, prefix (first 5 national digits) 200/day, global 3 000/day in pilot and 300/day in alpha. No new `CFG-*` key (same approach as OP-6); tune before Stage P. If ops must change them without a release, add `CFG-*` keys to PRD Appendix A instead |
-| **OP-12** | No document defines when "the WhatsApp channel is failing" (arch §8.9, §14.5) or the breaker numbers (PRD Section 8 "circuit breaking on repeated failure") | Accept the [PROPOSED] values of §14.7 and §14.9 as contracts constants: breaker opens after 5 consecutive provider/configuration failures for 30 s; channel failing at ≥ 10 sends in 10 min with ≥ 50 % channel failures, or ≥ 10 sends 5–15 min old with < 20 % delivered. No doc change (detail); review after Stage A |
-| **OP-13** | `plt_messaging_incident.cause` CHECK `BOTH_CHANNELS_FAILING` (schema §8.6; contracts `MESSAGING_INCIDENT_CAUSES`) still names two channels after PD-59 | Accept: rename to `WHATSAPP_FAILING` in P2-02 (migration replaces the CHECK and updates any row; contracts and `messaging-incidents.ts` defaults follow). **Doc change:** schema §8.6, this spec §2.5 |
-| **OP-14** | Architecture §14.4 and Plan P2-02 allow-list "staff numbers" in alpha, but no document says where the list lives; the kernel may not read access tables (`idn_staff_user`) | Accept: secret environment variable `MESSAGING_ALPHA_ALLOWLIST` (E.164 list, held as phone HMACs at start), applied to `whatsapp-cloud`, refused non-empty in pilot (§14.5). No doc change (detail) |
-| **OP-15** | Architecture §14.4 / §7.6 refuse "live credentials" in alpha, but Meta tokens have no test or live marker (the test number uses an ordinary token) | Accept: `messaging.whatsapp-cloud` reports live in alpha exactly when `MESSAGING_ALPHA_ALLOWLIST` is empty (§14.5). **Doc change:** one sentence in architecture §14.4 ("for WhatsApp, the allow-list is the guard") |
-| **OP-16** | The decision record fixes the authentication template (copy-code button, `en` + `hi`) but no document names it | Accept: one constant per language in contracts, equal to the Meta-approved template name, set when the templates are submitted (Plan: templates approved by P11; test number from P2). No doc change |
-| **OP-17** | Wording from before PD-59 is left in approved documents: "dual messaging outage" / "both OTP channels" in architecture §9.3 step 7, §14.7 drills, §15 failure paths, §0.3 and §1 rows for PD-29; PRD §3.5 permission row, SUP-002 and §12.5 item 6 (review history in Appendix F stays as written); App Flow §11.2 ("when both OTP channels fail"); Plan P9-03 test ("both OTP channels down"), P10-05, P11-04 | Accept: wording-only fix ("WhatsApp messaging outage", "WhatsApp channel down") in the next revision of each document; behaviour unchanged. P9-03's test then reads "WhatsApp channel down → incident open → …" |
 
 ---
 
-## 16. Change log
+## 13. Change log
 
 | Version | Date | Change |
 |---|---|---|
@@ -779,4 +487,3 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **1.3** | 10 Dec 2026 | **Approved with the P1-17 pull request.** `platform.orphan-check` (§5.7): checks run in `READ ONLY` transactions, alert content, a failing check does not stop the others; the kernel's own references are registered with the tasks that create their target tables. `platform.cleanup`: unrelayed outbox rows are never purged |
 | 1.4 Draft | 11 Dec 2026 | PD-59 / architecture AD-38 (`docs/approved/technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0): `messaging` adapters are WhatsApp and masked calling, and the incident opens when the WhatsApp channel fails; `SWITCH-OTP-FORCE-SMS` removed; its code removal is in Plan P2-02 |
 | **1.4** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
-| 1.5 Draft | 11 Dec 2026 | For Plan P2-02: new §14 `messaging` (port, `console` and `whatsapp-cloud` adapters, fake-provider routes, dispatch record, alpha allow-list and live-credential rule, OTP budgets, circuit breaker, delivery webhook, channel health and automatic messaging incident, `SWITCH-OTP-FORCE-SMS` removal, logging and metrics, environment variables, new contracts names); tests T-MSG-01 … T-MSG-13 (§11); open points OP-8 … OP-17. Open points and Change log renumbered §15 and §16 (§12, §13 left unused); §1.2 points to §14. §0–§11 unchanged |
