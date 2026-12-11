@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.3 — APPROVED** by the product owner on 10 December 2026 with the P1-17 pull request: maintenance-job details found while building P1-17 (§5.7, §13). v1.2, v1.1 and v1.0 archived unchanged in `docs/archive/modules/` |
+| Version | **1.4 — APPROVED** by the product owner on 11 December 2026: PD-59 WhatsApp-only messaging (architecture AD-38). v1.3 archived unchanged at `docs/archive/modules/platform_v1.3.md` |
 | Status | Approved for building P1-05 … P1-17. OP-1 … OP-4 and OP-7 are applied to the approved documents in the pull requests of the tasks that need them (§12) |
 | Date | 10 Dec 2026 |
 | Covers | Implementation Plan v1.3 tasks **P1-05 … P1-17** (the kernel part of P1) |
@@ -43,7 +43,7 @@
 
 | Item | Where it is built |
 |---|---|
-| `messaging` adapters (WhatsApp, SMS, masked calling) and the dual-channel alert that opens a messaging incident | P2-02 (its own section is added to this spec before P2-02, as v0.x of this document) |
+| `messaging` adapters (WhatsApp, masked calling; no SMS, PD-59) and the WhatsApp-channel alert that opens a messaging incident | P2-02 (its own section is added to this spec before P2-02, as v0.x of this document) |
 | `platform.kms-reencrypt` batch logic | Registry only in P1-13; the job runs in P10-00a with the KMS migration (spike §6) |
 | Admin endpoints for switches, messaging incidents, audit viewer | backoffice specification (ADMIN-007, ADMIN-008; architecture §13.4) |
 | Token issuing and verification | access specification (P2) |
@@ -291,7 +291,7 @@ At API and worker start, after the database is reachable: if `APP_STAGE = pilot`
 | `switches.pause(key, scopeId, reason, staff)` | One senior administrator; writes `plt_switch`, `plt_switch_change`, `plt_audit_log`, emits `platform.switch.changed`, all in one transaction |
 | `switches.resume(key, scopeId, reason, approval)` | Only through an executed approval (§7.2) with two different senior administrators; same writes |
 
-`SWITCH-OTP-FORCE-SMS` follows the same storage; PAUSED means "engaged" (arch §7.7).
+`SWITCH-OTP-FORCE-SMS` was removed by PD-59 (WhatsApp-only messaging); its seed row and key are deleted in Plan P2-02.
 
 ### 6.5 Messaging incidents
 
@@ -485,3 +485,5 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | 1.1 | 10 Dec 2026 | **Approved with the P1-15 pull request.** Details found while building: after-rollback hooks re-lock the rows they write (§4.2, P1-08); `@Staff(command)` and refusal of undecorated routes (§7.4, P1-14); `app.plt_default_partition_rows` for the DEFAULT-partition alert (§5.7, P1-14); `platform.file.verified`, the `verifyUpload` result and `storage:setup` (§5.6, §8, P1-15) |
 | 1.2 | 10 Dec 2026 | **Approved with the P1-16 pull request.** Observability details found while building P1-16 (§9): pino behind a kernel Nest logger adapter instead of `nestjs-pino`; Sentry 11 `dataCollection` instead of `sendDefaultPii`; `LOG_LEVEL`, `SENTRY_RELEASE`; redaction also of `…token` / `…secret` / `…password` fields; request log line and metric dimensions; jobs run under their event's request id; `X-Powered-By` removed; readiness probe limits |
 | **1.3** | 10 Dec 2026 | **Approved with the P1-17 pull request.** `platform.orphan-check` (§5.7): checks run in `READ ONLY` transactions, alert content, a failing check does not stop the others; the kernel's own references are registered with the tasks that create their target tables. `platform.cleanup`: unrelayed outbox rows are never purged |
+| 1.4 Draft | 11 Dec 2026 | PD-59 / architecture AD-38 (`docs/approved/technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0): `messaging` adapters are WhatsApp and masked calling, and the incident opens when the WhatsApp channel fails; `SWITCH-OTP-FORCE-SMS` removed; its code removal is in Plan P2-02 |
+| **1.4** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
