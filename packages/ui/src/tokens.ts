@@ -49,6 +49,10 @@ export const textPairs: readonly { text: ColorToken; on: ColorToken; min: number
   { text: 'warning-text', on: 'warning-light', min: 4.5 },
   { text: 'info-text', on: 'primary-light', min: 4.5 },
   { text: 'primary', on: 'primary-light', min: 4.5 },
+  // Status badges (§10.1) and banners (§10.2) as built in components/badge.tsx and banner.tsx.
+  { text: 'dark', on: 'border', min: 4.5 },
+  { text: 'danger-text', on: 'surface', min: 4.5 },
+  { text: 'danger', on: 'bg', min: 4.5 },
 ];
 
 /** Fills that must never carry text on white (Design Brief §4.3: use the `-text` token instead). */

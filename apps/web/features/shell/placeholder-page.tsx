@@ -1,6 +1,6 @@
 // Stand-in for screens built in later phases (P2–P9), so the shell's navigation works on staging.
 import { getTranslations } from 'next-intl/server';
-import { EmptyState } from './empty-state';
+import { EmptyState } from '@goparcel/ui';
 
 type Screen = 'home' | 'parcels' | 'trips' | 'bookings' | 'more' | 'notifications';
 
