@@ -293,6 +293,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/kyc/sessions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start identity verification: records the KYC purpose notice and returns where the provider flow continues */
+    post: operations['startKycSession'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/kyc/sessions/{id}/stub-result': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Stage A only: apply the outcome a tester picked on the KYC stub panel */
+    post: operations['postKycStubResult'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/kyc/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Identity verification status */
+    get: operations['getKycStatus'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/me': {
     parameters: {
       query?: never;
@@ -379,6 +430,62 @@ export interface components {
       kind: 'TERMS' | 'PRIVACY' | 'WHATSAPP' | 'KYC_PURPOSE';
       /** @description The version shown (`LEGAL_DOCUMENTS[kind].current`); at least `minimumAccepted` and at most `current`. */
       version: string;
+    };
+    /** @description A KYC attempt was started. */
+    KycSession: {
+      /** Format: uuid */
+      attemptId: string;
+      provider: {
+        /** @description Where the verification continues: the provider page, or the web stub panel (`/kyc/verify`) in Stage A. */
+        url: string;
+      };
+    };
+    /** @description Start identity verification. */
+    KycSessionRequest: {
+      /** @description Version of the KYC purpose notice shown (`LEGAL_DOCUMENTS.KYC_PURPOSE.current`); recorded as the KYC_PURPOSE consent (PRIV-001). */
+      kycPurposeVersion: string;
+      /** @enum {string} */
+      method: 'DIGILOCKER' | 'OFFLINE_EKYC' | 'DRIVING_LICENCE' | 'VOTER_ID' | 'PASSPORT';
+      /** @description The action that sent the user to KYC (App Flow §3.3); it resumes on VERIFIED (`access.kyc.verified`). */
+      resume?: {
+        /** @enum {string} */
+        action:
+          'PUBLISH_PARCEL' | 'PUBLISH_TRIP' | 'REQUEST' | 'SEND_OFFER' | 'ACCEPT' | 'ACCEPT_OFFER';
+        /** Format: uuid */
+        entityId: string;
+      };
+    };
+    /** @description Identity verification of the signed-in user. */
+    KycStatus: {
+      /**
+       * @description The reason category of the last rejection; null otherwise.
+       * @enum {string|null}
+       */
+      outcomeReason:
+        | 'DOCUMENT_UNREADABLE'
+        | 'FACE_MISMATCH'
+        | 'LIVENESS_FAILED'
+        | 'UNDER_AGE'
+        | 'PROVIDER_REJECTED'
+        | null;
+      /** @description Self-service attempts left after a rejection (`CFG-KYC-MAX-RETRIES`). */
+      retriesLeft: number;
+      /** @enum {string} */
+      status:
+        'NOT_STARTED' | 'PENDING' | 'IN_REVIEW' | 'VERIFIED' | 'REJECTED' | 'REVERIFY_REQUIRED';
+      /** Format: date-time */
+      verifiedAt: string | null;
+    };
+    /** @description The KYC status after the stub result. */
+    KycStubResult: {
+      /** @enum {string} */
+      status:
+        'NOT_STARTED' | 'PENDING' | 'IN_REVIEW' | 'VERIFIED' | 'REJECTED' | 'REVERIFY_REQUIRED';
+    };
+    /** @description The outcome a tester picked on the Stage A stub panel. */
+    KycStubResultRequest: {
+      /** @enum {string} */
+      outcome: 'PASS' | 'INCONCLUSIVE' | 'FAIL' | 'DUPLICATE' | 'UNDER_AGE' | 'PROVIDER_DOWN';
     };
     /** @description The signed-in user: account, profile, preferences and KYC. */
     Me: {
@@ -539,7 +646,9 @@ export interface components {
         | 'OTP_NOT_SENT'
         | 'ACCOUNT_SUSPENDED'
         | 'TOTP_INVALID'
-        | 'STATE_CONFLICT';
+        | 'STATE_CONFLICT'
+        | 'KYC_UNAVAILABLE'
+        | 'KYC_SESSION_NOT_ALLOWED';
       errors?: {
         code: string;
         path: string;
@@ -1160,6 +1269,101 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['AccessToken'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  startKycSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KycSessionRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KycSession'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  postKycStubResult: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The attempt id from POST /kyc/sessions */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KycStubResultRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KycStubResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getKycStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KycStatus'];
         };
       };
       /** @description Error (problem+json) */

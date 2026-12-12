@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.3 — APPROVED** by the product owner with the P2-06 pull request: profile details found while building P2-06 (§7.1–§7.4 field rules, `consents[]` rules, the marketing consent version, `GET /me` fields; §2.4 profile locks and ranks, arch v1.10; §9.5 and §14 contract shapes; §11.1, §11.3 `PATCH /me` statuses; §15 names). v1.2 archived unchanged at `docs/archive/modules/access_v1.2.md`; v1.1 at `docs/archive/modules/access_v1.1.md`; v1.0 at `docs/archive/modules/access_v1.0.md` |
+| Version | **1.4 — APPROVED** by the product owner with the P2-07 pull request: KYC details found while building P2-07 (§8.1–§8.6 "Detail (v1.4)": adapter selection `KYC_ADAPTER`, stub outcomes, session start, result rules, duplicate signals, name from the legal name, re-verification and re-match shapes; §11.1 stub-route errors; §15 names; KYC events and codes in architecture v1.11). v1.3 archived unchanged at `docs/archive/modules/access_v1.3.md`; v1.2 at `docs/archive/modules/access_v1.2.md`; v1.1 at `docs/archive/modules/access_v1.1.md`; v1.0 at `docs/archive/modules/access_v1.0.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-24 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 12 Dec 2026 |
 | Covers | Implementation Plan v1.4 tasks **P2-01, P2-03, P2-04, P2-05, P2-06, P2-07, P2-08, P2-08a**, and the backend side of **P2-10** (endpoints the screens call) and **P2-12** (tests) |
@@ -443,12 +443,19 @@ Port `KycProvider`: `startSession({ method, purpose, userRef, returnUrl })`, `ge
 
 Stage A uses `StubKycAdapter` (in-process). `startSession` returns a URL to the web stub panel at `/kyc/verify`; the tester picks an outcome (pass, inconclusive, fail, duplicate, under-age, provider down), which the web posts to an alpha-only route (**OP-16**). The adapter reports `isLiveCredential = false` and refuses to load when `APP_STAGE = pilot` (platform spec §7.6). Stub results include a fake 12-digit Aadhaar number in the raw payload, so T-KYC-03 can prove it is never stored.
 
+**Detail (v1.4).**
+- **Adapter selection.** Env `KYC_ADAPTER` (API process only): `stub`, the default when `APP_STAGE = alpha`. The env check refuses `stub` with `APP_STAGE = pilot`, and `AccessModule` refuses to load an alpha-only adapter in pilot; with no adapter in pilot the API refuses to start until the real adapter exists (OP-17). The stub's live-credential check is registered as `access.kyc-stub` and always reports false.
+- **Port.** `startSession` also receives `attemptRef` (the new attempt's id), so the stub panel URL is `/kyc/verify?attemptId=<id>`; `returnUrl` is `/kyc/status`; `userRef` is the KYC record id (never personal data). `getResult` and `getRematchResult` return nothing while a session is unfinished. An unreachable provider raises a typed error that the use cases turn into `503 KYC_UNAVAILABLE`, rolling the request back. The stub is in-process, so the provider call runs inside the request transaction; the real adapter revisits this with its retry job (OP-17).
+- **Stub outcomes** (`KYC_STUB_OUTCOMES`): `PASS`; `INCONCLUSIVE`; `FAIL` (reason `FACE_MISMATCH`); `DUPLICATE` (one fixed shared identity: the first account to verify with it passes, every later account is a duplicate); `UNDER_AGE` (birth date 16 years before today); `PROVIDER_DOWN` (`503 KYC_UNAVAILABLE`, nothing changes). Other identities differ per session (legal name `Asha <letters>`, provider token per session), so testers never collide. The session ref carries the method, so a result needs no memory of the start. Re-match sessions match unless a test chooses otherwise; the tester control for them arrives with P2-08.
+
 ### 8.2 Start a session
 
 `POST /kyc/sessions { method, kycPurposeVersion, resume? }`:
 - Allowed from NOT_STARTED, PENDING, REVERIFY_REQUIRED, and REJECTED while `retries_used < CFG-KYC-MAX-RETRIES`; otherwise `409 KYC_SESSION_NOT_ALLOWED` (new) with safe extra `{ kycStatus, retriesLeft }`. Refused for SUSPENDED accounts (`ACCOUNT_SUSPENDED`).
 - Records `KYC_PURPOSE` consent; sets the record PENDING (state event); marks any open attempt ERROR; inserts a `kyc_attempt` (purpose `KYC`, STARTED). `resume` (`{ action, entityId }`, App Flow §3.3) is kept in `kyc_attempt.context_ref` (**OP-12**).
 - Provider down → `503 KYC_UNAVAILABLE` ✓; the record stays as it was; the user keeps drafting (KYC-001).
+
+**Detail (v1.4).** `kycPurposeVersion` follows the `consents[]` version rule of §7.3: outside `minimumAccepted` … `current` → `VALIDATION_FAILED` with path `kycPurposeVersion` (`outdated`, `unknown_version`) and nothing recorded. Every start inserts one `KYC_PURPOSE` row (`accepted = true`, `ip_hmac`). Locks: user(share) → kyc_record(update); the account status is re-read under the lock (SUSPENDED → `ACCOUNT_SUSPENDED`, PENDING_DELETION → `FORBIDDEN`), as in §7.1. Open `KYC` attempts become ERROR with `failure_reason = 'ABANDONED'`. The state event (cause `SESSION_STARTED`, actor USER) is written only when the status changes, so not for a restart from PENDING. `resume.action` is one of `KYC_RESUME_ACTIONS` (the App Flow §3.3 actions: `PUBLISH_PARCEL`, `PUBLISH_TRIP`, `REQUEST`, `SEND_OFFER`, `ACCEPT`, `ACCEPT_OFFER`), `entityId` a UUID. The `kyc:user` bucket is taken after the account-status guard, before the request transaction.
 
 ### 8.3 Apply a result
 
@@ -458,6 +465,15 @@ Stage A uses `StubKycAdapter` (in-process). `startSession` returns a URL to the 
 3. Otherwise: auto-pass → VERIFIED (`verified_at`, display name from the legal name, `kyc_face_reference` stored); inconclusive or name unreadable → IN_REVIEW; fail → REJECTED, `retries_used + 1`.
 4. State event, attempt status, event (§13).
 
+**Detail (v1.4).**
+- **Locks:** user(share) → kyc_record(update) → usr_profile(update) (arch §7.2 rank 1, v1.10). The attempt must be the open (`STARTED` or `SUBMITTED`) `KYC` attempt and the record PENDING; otherwise `STATE_CONFLICT` (`currentStatus`).
+- **Duplicate signals:** `PROVIDER_TOKEN` = `blindIndex(DOCUMENT, "PROVIDER_TOKEN:<provider>:<token>")` when the provider gives an identity token; `NAME_DOB_FACE` = `blindIndex(DOCUMENT, "NAME_DOB:<canonical legal name, lower case>:<YYYY-MM-DD>")` — the face comparison of that signal is the reviewer's (KYC-002), because no provider offers a face-cluster reference yet. `DOC_HMAC` is not produced: no adapter returns a document number, and for Aadhaar counsel must allow it first (arch §8.12). Each signal row carries the earliest other record with the same signal in `matched_kyc_record_id`; `dedup_key_hmac` is the first signal (token first). A matching signal, or another VERIFIED record holding the same `dedup_key_hmac`, → IN_REVIEW (`DUPLICATE_IDENTITY`). Two accounts verifying at once: the partial unique index lets one through, and the other falls back (savepoint) to IN_REVIEW (`DUPLICATE_IDENTITY`).
+- **Decision order** (after the duplicate check): checks FAILED → REJECTED with the provider's reason (`PROVIDER_REJECTED` when it gives none); INCONCLUSIVE, or a missing or impossible birth date → IN_REVIEW (`INCONCLUSIVE`); age below `CFG-MIN-AGE` on today's date in India → REJECTED (`UNDER_AGE`, OP-17); name unreadable → IN_REVIEW (`NAME_UNREADABLE`); otherwise VERIFIED.
+- **Name from the legal name:** the legal name in canonical form (NFC, single spaces); readable when every word is letters and combining marks (with `.`, `'`, `’`, `-`) and the first word has 2–40 characters (the `display_first_name` CHECK). First name = first word; initial = first letter of the last word, upper-cased (none for a one-word name).
+- **Stored:** legal name (canonical) and birth date (`YYYY-MM-DD`) encrypted with AAD `kyc_record.legal_name_enc:<recordId>` and `kyc_record.dob_enc:<recordId>`; `doc_last4` upper-cased, or NULL when it does not fit the CHECK; `face_score_bp` NULL outside 0–10 000; `outcome_reason` only on REJECTED (NULL otherwise; `GET /kyc/status` shows it only while REJECTED). VERIFIED sets `verified_at = now`, clears `reverify_requested_at`, and upserts the face reference (`PROVIDER_TEMPLATE`; a re-verification replaces it).
+- **Attempt:** VERIFIED → PASSED, IN_REVIEW → INCONCLUSIVE, REJECTED → FAILED; `failure_reason` = the in-review cause or the outcome reason; `completed_at = now`. **State event:** cause `AUTO_PASS`, the in-review cause, or the outcome reason; actor PROVIDER (no id). `access.kyc.rejected.retriesLeft` = `max(0, CFG-KYC-MAX-RETRIES − retries_used)` after the increment.
+- **Stub route:** the user's own open KYC attempt only (another user's or an unknown id → `NOT_FOUND`; a finished attempt → `STATE_CONFLICT`); `PROVIDER_DOWN` → `503 KYC_UNAVAILABLE`.
+
 ### 8.4 Resume after KYC
 
 The web keeps `returnTo` and `resume` in the URL (App Flow §0.1, §3.3). On VERIFIED, `access.kyc.verified` carries `resumeAction` and `resumeEntityId` from the attempt, so the owning module (P3/P4) can resume the publish (KYC-001 step 6, arch §7.5) and comms can deep-link the notification (App Flow §10).
@@ -466,9 +482,13 @@ The web keeps `returnTo` and `resume` in the URL (App Flow §0.1, §3.3). On VER
 
 `access.requireReverify(userId, cause, actor)`: VERIFIED → REVERIFY_REQUIRED, `reverify_requested_at`, state event, `access.kyc.reverify_required { userId, kycRecordId, cause }` ✓. No-op if already REVERIFY_REQUIRED; `STATE_CONFLICT` (new) from other states. Causes: `RISK_FLAG`, `DOCUMENT_EXPIRED`, `OPS_REQUEST` (new names). A successful phone-change re-match never calls it (PD-45). Re-verification is a new session (§8.2); the second VERIFIED emits `access.kyc.verified { reverification: true }`.
 
+**Detail (v1.4).** Locks user(update) → kyc_record(update) (§2.4); `NOT_FOUND` for an unknown or DELETED account; returns whether the status changed. The state event's cause is the reverify cause and its actor the caller's (SYSTEM with no id). `reverification` is true when `reverify_requested_at` is set as the result arrives. A staff caller writes its own audit row: the staff command `KYC_REQUIRE_REVERIFY` and its permission row arrive with the backoffice endpoint that calls this (PRD §3.5 has no row for it yet).
+
 ### 8.6 Face re-match (contract)
 
 `access.rematch.start(userId, purpose, contextRef)` and `access.rematch.submit(attemptId, providerRef)` with purposes `RECYCLED_REMATCH`, `RECOVERY_REMATCH`, `PHONE_CHANGE_REMATCH` (§9) and `BENEFICIARY_REMATCH` (money, P5). They compare against `kyc_face_reference` through `KycProvider.startRematch` and write a `kyc_attempt`. A user without a face reference cannot be re-matched.
+
+**Detail (v1.4).** `start` → `{ attemptId, provider: { url } }` (stub: `/kyc/selfie?attemptId=<id>`); no face reference → `STATE_CONFLICT` (`currentStatus` = the KYC status); unknown or DELETED account → `NOT_FOUND`; provider down → `KYC_UNAVAILABLE`. `submit` → `{ attemptId, userId, purpose, contextRef, matched }`: `providerRef` must be the attempt's provider session (else `NOT_FOUND`); one submit per attempt (then `STATE_CONFLICT`); the attempt becomes PASSED, or FAILED with `failure_reason = 'NO_MATCH'`. A re-match never changes the KYC status (PD-45); the caller decides what follows. HTTP process only (it needs the adapter).
 
 ---
 
@@ -547,9 +567,9 @@ Callers and their tasks: money `DUES` (P5-07a), marketplace `RELIABILITY` (P4-08
 | PATCH /me | user (not SUSPENDED or PENDING_DELETION, except `consents[]`, §7.3) | USER-001, PRIV-001 | `{ displayFirstName?, email?, emergencyContact?, consents? }` → `200` GET /me body | write | yes | VALIDATION_FAILED, ACCOUNT_SUSPENDED, FORBIDDEN (PENDING_DELETION) |
 | GET /me/preferences | user (not SUSPENDED) | USER-002 | → `{ language, whatsappOptIn, marketingOptIn }` | — | — | UNAUTHENTICATED, ACCOUNT_SUSPENDED |
 | PATCH /me/preferences | user (not SUSPENDED) | USER-002 | `{ language?, whatsappOptIn?, marketingOptIn? }` → `200` | write | yes | VALIDATION_FAILED, ACCOUNT_SUSPENDED |
-| POST /kyc/sessions | user (not SUSPENDED) | KYC-001, KYC-003, PRIV-001 | `{ method, kycPurposeVersion, resume? }` → `201 { attemptId, provider: { url } }` | `kyc:user`, write | yes | VALIDATION_FAILED, KYC_SESSION_NOT_ALLOWED, KYC_UNAVAILABLE, ACCOUNT_SUSPENDED |
+| POST /kyc/sessions | user (not SUSPENDED) | KYC-001, KYC-003, PRIV-001 | `{ method, kycPurposeVersion, resume? }` → `201 { attemptId, provider: { url } }` | `kyc:user`, write | yes | VALIDATION_FAILED, KYC_SESSION_NOT_ALLOWED, KYC_UNAVAILABLE, ACCOUNT_SUSPENDED, RATE_LIMITED |
 | GET /kyc/status | user | KYC-001 | → `{ status, retriesLeft, outcomeReason, verifiedAt }` | — | — | UNAUTHENTICATED |
-| POST /kyc/sessions/{id}/stub-result | user (own), **alpha only** (**OP-16**) | KYC-001 (stub) | `{ outcome }` → `200 { status }` | write | yes | NOT_FOUND, STATE_CONFLICT |
+| POST /kyc/sessions/{id}/stub-result | user (own), **alpha only** (**OP-16**) | KYC-001 (stub) | `{ outcome }` (`KYC_STUB_OUTCOMES`) → `200 { status }` | write | yes | VALIDATION_FAILED, NOT_FOUND, STATE_CONFLICT, KYC_UNAVAILABLE (`PROVIDER_DOWN`) |
 
 The `/settings/privacy` controls (`GET /me/export`, `POST`/`DELETE /me/deletion`) are P9-06.
 
@@ -669,7 +689,8 @@ No scheduled jobs or sweepers in access in P2 (Plan §5).
 | State and enum names | account, restriction, OTP purpose, session revoke reason, KYC status, method, attempt purpose and status, face-reference kind, dedup signal type, consent kind, staff role (as schema §5); suspension reason codes (**OP-23**); KYC outcome reasons `DOCUMENT_UNREADABLE`, `FACE_MISMATCH`, `LIVENESS_FAILED`, `UNDER_AGE`, `PROVIDER_REJECTED`; reverify causes `RISK_FLAG`, `DOCUMENT_EXPIRED`, `OPS_REQUEST` |
 | Constants | `ACCESS_TOKEN_TTL_SECONDS` 600, `OTP_REQUEST_MIN_MS` 600, `STEP_TOKEN_TTL_SECONDS` 600, `STAFF_SESSION_MAX_HOURS` (**OP-14**), `APPROVAL_TTL_HOURS` (**OP-15**), `LEGAL_DOCUMENTS` (§7.3), `MARKETING_CONSENT_VERSION` (§7.2), `DISPLAY_FIRST_NAME_LENGTH`, `EMERGENCY_CONTACT_NAME_LENGTH` (§7.1), rate limits of §4.6 |
 | Crypto | blind-index kind `SESSION` (**OP-8**) |
-| Env | `JWT_SIGNING_KEYS`, `JWT_ACTIVE_KID` |
+| KYC (v1.4) | `KYC_IN_REVIEW_CAUSES` (`INCONCLUSIVE`, `NAME_UNREADABLE`, `DUPLICATE_IDENTITY`), `KYC_REMATCH_PURPOSES`, `KYC_RESUME_ACTIONS` (§8.2), `KYC_STUB_OUTCOMES` (§8.1), `KYC_ADAPTERS` (`stub`), rate limit `KYC_SESSION_USER_RATE_LIMIT` (§4.6) |
+| Env | `JWT_SIGNING_KEYS`, `JWT_ACTIVE_KID`; `KYC_ADAPTER` (v1.4, §8.1) |
 
 ---
 
@@ -793,3 +814,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **1.1** | 12 Dec 2026 | **Approved with the P2-04 pull request** (details found while building sessions): the verify request carries `phone`, checked against the challenge's `phone_hmac` (§4.3, §11.1); legal versions are dates `YYYY-MM-DD` and `reconsent[]` also lists a missing or refused `TERMS` / `PRIVACY` (§7.3); logout revokes every unrevoked row of the session's family (§5.3) |
 | **1.2** | 12 Dec 2026 | **Approved with the P2-05 pull request** (details found while building staff login, the seed and approvals): §6.1 unknown and DISABLED staff numbers (same budget, cooldown bucket, padding), seeded secrets confirmed at the first verify, enrolment refusals (`FORBIDDEN`), missing `totp`, TOTP parameters; §6.3 seed limits and audit; §6.4 reason-code format, `revoked_by` = proposer, at least two senior administrators, grant refusals; §6.5 status CHECKs, list and decision endpoints, orphan checks; §2.4 ranks (arch v1.9); §11.2 responses and errors |
 | **1.3** | 12 Dec 2026 | **Approved with the P2-06 pull request** (details found while building the profile): §7.1 field rules, the read-only name while `verified_at` is set, status re-checked under the lock; §7.2 only a change writes, `MARKETING_CONSENT_VERSION`; §7.3 `consents[]` rules; §7.4 `profile` fields, `retriesLeft`, no access log for own data; §2.4 profile and preference locks with the OP-4 rank-1 order (arch v1.10); §9.5 contracts built in P2-06; §11.1, §11.3 `PATCH /me` statuses, `GET /me/preferences` errors; §14 `getPublicIdentity` shape; §15 names. OP-19 written into PRD v2.7 USER-001; App Flow v1.4 §3.1 re-consent call |
+| **1.4** | 12 Dec 2026 | **Approved with the P2-07 pull request** (details found while building KYC with the stub): §8.1 `KYC_ADAPTER` and the stub's refusal in pilot, port details (`attemptRef`, unfinished results, the unavailable error), stub outcomes; §8.2 purpose-version rule, locks and status re-check, abandoned attempts, `SESSION_STARTED` event only on a change, `KYC_RESUME_ACTIONS`; §8.3 locks, duplicate signals and the concurrent-verify fallback, decision order, readable name, stored values, attempt and state-event values; §8.5 locks, actor, audit by staff callers; §8.6 contract shapes; §11.1 stub-route and session errors; §15 names. KYC events and codes written into architecture v1.11 (§7.5, §9.1) |

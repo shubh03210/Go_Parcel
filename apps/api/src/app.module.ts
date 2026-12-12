@@ -3,6 +3,7 @@ import type { AppStage } from '@goparcel/contracts';
 import { AccessModule } from './modules/access/access.module.js';
 import { BackofficeModule, PendingApprovalStore } from './modules/backoffice/backoffice.module.js';
 import { AccessActorResolver } from './modules/access/application/access-actor-resolver.js';
+import type { KycProvider } from './modules/access/application/kyc-provider.js';
 import type { JwtKeysConfig } from './modules/access/application/tokens.js';
 import { ApprovalsModule } from './platform/approvals/index.js';
 import { AuditModule } from './platform/audit/index.js';
@@ -40,6 +41,8 @@ export interface AppModuleConfig {
   readonly messaging: MessagingOptions;
   /** JWT_SIGNING_KEYS and JWT_ACTIVE_KID (access spec §5.1). */
   readonly jwt: JwtKeysConfig;
+  /** The KYC adapter (KYC_ADAPTER, access spec §8.1). */
+  readonly kyc: KycProvider;
 }
 
 /**
@@ -51,7 +54,12 @@ export interface AppModuleConfig {
 export class AppModule {
   static forRoot(config: AppModuleConfig): DynamicModule {
     // One instance: imported here and by AuthzModule, which takes its ActorResolver (access spec §5.4).
-    const access = AccessModule.forRoot({ serveHttp: true, jwt: config.jwt });
+    const access = AccessModule.forRoot({
+      serveHttp: true,
+      jwt: config.jwt,
+      kyc: config.kyc,
+      appStage: config.appStage,
+    });
     return {
       module: AppModule,
       imports: [

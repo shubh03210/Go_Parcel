@@ -8,6 +8,8 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
+import { StubKycAdapter } from '../src/modules/access/infrastructure/stub-kyc-adapter.js';
+import { SystemClock } from '../src/platform/clock/index.js';
 import { AuditPartitions } from '../src/platform/audit/index.js';
 import { UnconfiguredStorage } from '../src/platform/files/index.js';
 import { buildOpenApiDocument, OpenApiDocument } from '../src/platform/http/index.js';
@@ -43,6 +45,7 @@ describe('api bootstrap', () => {
           },
           messaging: { adapter: new ConsoleMessagingAdapter(false), allowList: [] },
           jwt: TEST_JWT_KEYS,
+          kyc: new StubKycAdapter(new SystemClock()),
         }),
       ],
     }).compile();
