@@ -204,3 +204,49 @@ export type FaceReferenceKind = (typeof FACE_REFERENCE_KINDS)[number];
 /** `kyc_dedup_signal.signal_type` (schema §5.9). */
 export const DEDUP_SIGNAL_TYPES = ['PROVIDER_TOKEN', 'DOC_HMAC', 'NAME_DOB_FACE'] as const;
 export type DedupSignalType = (typeof DEDUP_SIGNAL_TYPES)[number];
+
+/** Why a KYC record went to IN_REVIEW (access spec §3.5, §8.3, §13.1 `access.kyc.in_review`). */
+export const KYC_IN_REVIEW_CAUSES = [
+  'INCONCLUSIVE',
+  'NAME_UNREADABLE',
+  'DUPLICATE_IDENTITY',
+] as const;
+export type KycInReviewCause = (typeof KYC_IN_REVIEW_CAUSES)[number];
+
+/** Re-match purposes of `access.rematch.*` (access spec §8.6): every attempt purpose except `KYC`. */
+export const KYC_REMATCH_PURPOSES = [
+  'RECYCLED_REMATCH',
+  'RECOVERY_REMATCH',
+  'PHONE_CHANGE_REMATCH',
+  'BENEFICIARY_REMATCH',
+] as const satisfies readonly KycAttemptPurpose[];
+export type KycRematchPurpose = (typeof KYC_REMATCH_PURPOSES)[number];
+
+/**
+ * The action that sent the user to KYC and resumes on VERIFIED (access spec §8.4, OP-12; App Flow §3.3 "KYC
+ * needed": Publish a parcel or a trip, Request, Send offer, Accept, Accept offer).
+ */
+export const KYC_RESUME_ACTIONS = [
+  'PUBLISH_PARCEL',
+  'PUBLISH_TRIP',
+  'REQUEST',
+  'SEND_OFFER',
+  'ACCEPT',
+  'ACCEPT_OFFER',
+] as const;
+export type KycResumeAction = (typeof KYC_RESUME_ACTIONS)[number];
+
+/**
+ * Outcomes a tester picks on the Stage A stub panel (`/kyc/verify`; access spec §8.1, OP-16). `DUPLICATE` uses one
+ * fixed stub identity: the first account to verify with it passes, every later account is a duplicate.
+ * `PROVIDER_DOWN` answers `503 KYC_UNAVAILABLE` and changes nothing.
+ */
+export const KYC_STUB_OUTCOMES = [
+  'PASS',
+  'INCONCLUSIVE',
+  'FAIL',
+  'DUPLICATE',
+  'UNDER_AGE',
+  'PROVIDER_DOWN',
+] as const;
+export type KycStubOutcome = (typeof KYC_STUB_OUTCOMES)[number];

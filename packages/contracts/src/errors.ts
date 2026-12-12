@@ -35,7 +35,7 @@ export const KERNEL_ERRORS = {
 /**
  * Codes raised by `access` (access spec §12, OP-3; architecture §9.1). Safe extension members: `OTP_INVALID`
  * carries `attemptsLeft` (a wrong code); `OTP_NOT_SENT` carries `resendAfterSeconds`; `STATE_CONFLICT` may carry
- * `currentStatus`.
+ * `currentStatus`; `KYC_SESSION_NOT_ALLOWED` carries `kycStatus` and `retriesLeft`.
  */
 export const ACCESS_ERRORS = {
   OTP_INVALID: { status: 401, title: 'The code is not valid' },
@@ -49,6 +49,13 @@ export const ACCESS_ERRORS = {
   TOTP_INVALID: { status: 401, title: 'The authenticator code is not valid' },
   /** A command on an aggregate in the wrong state (access spec §12; arch §7.1); safe extra `currentStatus`. */
   STATE_CONFLICT: { status: 409, title: 'This action does not fit the current state' },
+  /** The KYC provider cannot be reached (access spec §8.2, §12; KYC-001): nothing changed; the user may retry. */
+  KYC_UNAVAILABLE: { status: 503, title: 'Identity verification is temporarily unavailable' },
+  /**
+   * `POST /kyc/sessions` from a KYC status that does not allow a new session (access spec §8.2, §12); safe extra
+   * `kycStatus`, `retriesLeft`.
+   */
+  KYC_SESSION_NOT_ALLOWED: { status: 409, title: 'Identity verification cannot be started now' },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export const ERROR_CODES = { ...KERNEL_ERRORS, ...ACCESS_ERRORS } as const satisfies Record<

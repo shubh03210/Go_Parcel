@@ -70,6 +70,10 @@ services:
         sync: false
       - key: MESSAGING_ALPHA_ALLOWLIST
         sync: false
+      # KYC (access spec §8.1; P2-07): the Stage A stub, in-process; no credentials. The tester picks the outcome
+      # on the web stub panel. The stub refuses to load when APP_STAGE=pilot.
+      - key: KYC_ADAPTER
+        value: stub
 
   - type: web
     name: goparcel-web

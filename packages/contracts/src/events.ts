@@ -2,7 +2,13 @@
 // schema is the contract. Payloads carry ids and non-personal facts only: never a token, code, phone
 // number or name (checked by test T-EVT-01 against FORBIDDEN_PAYLOAD_WORDS).
 import { z } from 'zod';
-import { SESSION_SUBJECT_TYPES } from './access.js';
+import {
+  KYC_IN_REVIEW_CAUSES,
+  KYC_OUTCOME_REASONS,
+  KYC_RESUME_ACTIONS,
+  KYC_REVERIFY_CAUSES,
+  SESSION_SUBJECT_TYPES,
+} from './access.js';
 import { FILE_PURPOSE_NAMES, parseObjectKey, SHA256_HEX } from './files.js';
 import {
   DELIVERY_REPORT_STATUSES,
@@ -61,6 +67,52 @@ export const EVENTS = {
       subjectType: z.enum(SESSION_SUBJECT_TYPES),
       subjectId: z.uuid(),
       familyId: z.uuid(),
+    })
+    .strict(),
+  /**
+   * KYC → VERIFIED (access spec §8.3, §8.4, §8.5). `reverification` is true after a re-verification (KYC-003). The
+   * resume fields come from the session's `resume` (OP-12), so the owning module can resume the action and comms
+   * can deep-link the notification; both or neither are present.
+   */
+  'access.kyc.verified': z
+    .object({
+      userId: z.uuid(),
+      kycRecordId: z.uuid(),
+      reverification: z.boolean(),
+      resumeAction: z.enum(KYC_RESUME_ACTIONS).optional(),
+      resumeEntityId: z.uuid().optional(),
+    })
+    .strict()
+    .refine((p) => (p.resumeAction === undefined) === (p.resumeEntityId === undefined), {
+      error: 'resumeAction and resumeEntityId come together',
+    }),
+  /** KYC → IN_REVIEW (access spec §8.3): inconclusive, name unreadable or a duplicate identity (trust flag, P8). */
+  'access.kyc.in_review': z
+    .object({
+      userId: z.uuid(),
+      kycRecordId: z.uuid(),
+      cause: z.enum(KYC_IN_REVIEW_CAUSES),
+      matchedKycRecordId: z.uuid().optional(),
+    })
+    .strict()
+    .refine((p) => (p.cause === 'DUPLICATE_IDENTITY') === (p.matchedKycRecordId !== undefined), {
+      error: 'matchedKycRecordId is set exactly for DUPLICATE_IDENTITY',
+    }),
+  /** KYC → REJECTED (access spec §8.3): the reason category and the self-service retries left (KYC-001). */
+  'access.kyc.rejected': z
+    .object({
+      userId: z.uuid(),
+      kycRecordId: z.uuid(),
+      outcomeReason: z.enum(KYC_OUTCOME_REASONS),
+      retriesLeft: z.int().nonnegative(),
+    })
+    .strict(),
+  /** VERIFIED → REVERIFY_REQUIRED (access spec §8.5; KYC-003). */
+  'access.kyc.reverify_required': z
+    .object({
+      userId: z.uuid(),
+      kycRecordId: z.uuid(),
+      cause: z.enum(KYC_REVERIFY_CAUSES),
     })
     .strict(),
 } as const satisfies Record<string, z.ZodType>;
