@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Version | **1.2 — APPROVED** by the product owner with the P2-05 pull request: staff details found while building P2-05 (§6.1 unknown numbers, seeded secrets, enrolment refusals; §6.4 reason codes, revoker, the two-senior-administrator floor; §6.5 status CHECKs and the approval endpoints; §2.4 ranks; §11.2). v1.1 archived unchanged at `docs/archive/modules/access_v1.1.md`; v1.0 at `docs/archive/modules/access_v1.0.md` |
+| Version | **1.3 — APPROVED** by the product owner with the P2-06 pull request: profile details found while building P2-06 (§7.1–§7.4 field rules, `consents[]` rules, the marketing consent version, `GET /me` fields; §2.4 profile locks and ranks, arch v1.10; §9.5 and §14 contract shapes; §11.1, §11.3 `PATCH /me` statuses; §15 names). v1.2 archived unchanged at `docs/archive/modules/access_v1.2.md`; v1.1 at `docs/archive/modules/access_v1.1.md`; v1.0 at `docs/archive/modules/access_v1.0.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-24 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
-| Date | 11 Dec 2026 |
+| Date | 12 Dec 2026 |
 | Covers | Implementation Plan v1.4 tasks **P2-01, P2-03, P2-04, P2-05, P2-06, P2-07, P2-08, P2-08a**, and the backend side of **P2-10** (endpoints the screens call) and **P2-12** (tests) |
 | Sources | PRD v2.5 §3.1, §3.2, §3.4, §3.5, AUTH-001 … AUTH-006, USER-001 … USER-003, KYC-001 … KYC-004, PRIV-001, PRIV-003, ADMIN-001, ADMIN-003, admin common acceptance criteria (§4.18), BR-01, BR-16, BR-18 … BR-21, BR-33, BR-41, NFR-PERF-04, NFR-SEC-02/05, NFR-PRIV-02, Appendix A (`CFG-OTP-*`, `CFG-SESSION-*`, `CFG-STAFF-SESSION-IDLE`, `CFG-MIN-AGE`, `CFG-KYC-*`, `CFG-RECYCLED-NUMBER-DAYS`, `CFG-DELETION-GRACE-DAYS`, `CFG-PAYOUT-HOLD-AFTER-PHONE-CHANGE`), PD-02, PD-13, PD-26, PD-42, PD-45, PD-56, PD-58, PD-59, R-08; Architecture v1.6 §4 (AD-06), §6.1, §6.3, §6.4, §7.1, §7.2, §7.4, §7.5, §8.1, §8.12, §8.13, §9.1, §9.2, §9.4, §9.5, §10.1–§10.4, §10.7, §11.3, §11.4, §11.7, §13.4, §16 step 2, AD-31, AD-38; Database Schema v1.3 §1.2, §1.3, §1.3a, §2, §3.1–§3.3, §3.5, §5.1–§5.9, §8.4, §9, §10, §11, §12; App Flow v1.2 §0.1, §2.2, §2.4, §3.1–§3.3, §8, §9, §10, §11; Implementation Plan v1.4 §2, P2, §5, §10; TRD §3.5; Decision record `GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0; platform specification v1.4; code read for exact names: `packages/contracts/src/{errors,events,config,permissions,actors,rate-limits,phone,crypto,switches}.ts`, `apps/api/src/platform/{authz,approvals}/` |
 
@@ -120,7 +120,9 @@ Access flows follow arch §7.2 rank 1: `idn_user` (FOR UPDATE in status changes,
 | `requireReverify`, KYC result, KYC re-match success | user(update) → kyc_record |
 | Phone change / recovery success | user(update) → kyc_record(share) → idn_session (bulk revoke) |
 | Recycled no-KYC reset | user(update) → usr_profile → usr_saved_recipient |
-| Role grant / revoke (approval execution) | approval(0) → idn_staff_user → idn_staff_role_grant → idn_session (revoke on role removal). Arch §7.2 (v1.9) ranks the staff rows 0.5; staff sign-in and TOTP enrolment lock `idn_staff_user` only |
+| Profile edit, re-consent (`PATCH /me`, v1.3) | user(share) → kyc_record(share) → usr_profile(update). The KYC result takes kyc_record FOR UPDATE, so a name edit and the name from the legal name never interleave |
+| Preferences edit (`PATCH /me/preferences`, v1.3) | user(share) → usr_profile(update) |
+| Role grant / revoke (approval execution) | approval(0) → idn_staff_user → idn_staff_role_grant → idn_session (revoke on role removal). Arch §7.2 (v1.9) ranks the staff rows 0.5, and (v1.10) rank 1 as OP-4: `idn_user` → `idn_restriction` → `kyc_record` → `usr_profile` → `usr_saved_recipient`; staff sign-in and TOTP enrolment lock `idn_staff_user` only |
 | OTP verify, refresh rotation | no explicit lock: one conditional `UPDATE … RETURNING` each (arch §8.1, schema §3.2) |
 
 ### 2.5 Orphan checks (platform spec §5.7)
@@ -405,12 +407,16 @@ Built in P2-05:
 - After KYC is VERIFIED, `display_first_name` and `last_name_initial` come from the legal name (first given name; initial of the last name) and `displayFirstName` is read-only: `VALIDATION_FAILED` with path `displayFirstName`, code `read_only`.
 - Email is stored unverified; the "verified by link" step and the profile photo: **OP-19**.
 - What others see (first name, last-name initial, "KYC verified") is read through an access contract by the modules that show it.
+- **Field rules (v1.3).** Only the fields sent change. Names are trimmed and may not contain control or format characters; `displayFirstName` 2–40 characters (code points, as the CHECK counts), emergency contact name 2–80 (`DISPLAY_FIRST_NAME_LENGTH`, `EMERGENCY_CONTACT_NAME_LENGTH` in contracts). The emergency contact phone is an Indian mobile number (as at login), stored in E.164. Email: a valid address of at most 254 characters, stored trimmed and lower case; `email_hmac` = `blindIndex(EMAIL, …)` of that form; a new address sets `email_verified_at` NULL, the same address changes nothing. `email: null` and `emergencyContact: null` remove them. Encryption contexts: `usr_profile.<column>:<userId>` (the row id is the user id).
+- **Read-only name (v1.3).** "After KYC is VERIFIED" means `kyc_record.verified_at` is set, so the name stays read-only while re-verification is required (REVERIFY_REQUIRED, and the PENDING that follows). Sending the current name again is accepted (a settings form may resend it); only a different name is `read_only`. `GET /me` shows this as `profile.nameFromKyc`.
+- **Status (v1.3).** The profile fields need ACTIVE or RESTRICTED; the use case re-reads the status under its lock (§2.4), because the guard's view of the status can be up to 30 s old (OP-24): SUSPENDED → `ACCOUNT_SUSPENDED`, PENDING_DELETION → `FORBIDDEN`. A request with profile fields and `consents[]` from a SUSPENDED account is refused whole.
 
 ### 7.2 Preferences (USER-002)
 
 - `PATCH /me/preferences` sets `language` (`en` \| `hi`), `whatsappOptIn`, `marketingOptIn`.
 - Changing `whatsappOptIn` sets `whatsapp_opt_in_at` and `whatsapp_opt_in_version` and inserts `usr_consent` (`WHATSAPP`, `accepted` true or false). Marketing the same with `MARKETING`. Off by default.
 - Opt-out means on-screen notifications only; OTPs the user requests still go by WhatsApp (USER-002, PD-59). Comms reads the flag (P2-09).
+- **Detail (v1.3).** Only a change writes: sending the current value records nothing. A WhatsApp change records `LEGAL_DOCUMENTS.WHATSAPP.current` as the version, on opt-in and opt-out alike. Marketing is not a legal text with a minimum: its consent rows carry the contracts constant `MARKETING_CONSENT_VERSION`, and it never appears in `reconsent[]`. Consent rows store `ip_hmac` = `blindIndex(RATE_LIMIT, ip)`. Status as §7.1 (the guard serves ACTIVE and RESTRICTED; the use case re-checks under its lock). Response: the preferences after the change.
 
 ### 7.3 Consents and re-consent (PRIV-001)
 
@@ -419,10 +425,13 @@ Built in P2-05:
 - KYC purpose notice: `POST /kyc/sessions` requires `kycPurposeVersion` and records `KYC_PURPOSE` (PRIV-001).
 - Re-consent: `GET /me` and the session response list `reconsent[]` (kinds whose latest accepted version is below `minimumAccepted`; also `TERMS` and `PRIVACY` when the latest record is missing or not accepted, v1.1). The re-consent screen calls `PATCH /me { consents: [{ kind, version }] }` (App Flow §3.1). Whether the server also blocks other actions: **OP-18**.
 - `PATCH /me` with only `consents[]` is allowed in every account status.
+- **`consents[]` rules (v1.3).** Kinds are the four legal texts (not `MARKETING`), each at most once (`duplicate`). The version must lie between `minimumAccepted` and `current` (`outdated`, `unknown_version`); the server records the version sent, `accepted = true`. `WHATSAPP` re-accepts an existing opt-in only (`not_opted_in` otherwise; opting in is `PATCH /me/preferences`) and also refreshes `whatsapp_opt_in_at` and `whatsapp_opt_in_version`. Errors are `VALIDATION_FAILED` with paths `consents.<i>.kind` or `consents.<i>.version`. One rule computes `reconsent[]` for the session response and `GET /me`. OP-18 applies as accepted: the server reports, the web gate enforces.
 
 ### 7.4 `GET /me`
 
 Returns: `id`, `status`, `statusReason`, `restrictionReasons[]` (every open reason, ordered `DUES`, `RELIABILITY`, then the others by `opened_at`, matching App Flow §2.2), `phoneLast4`, `profile` (own decrypted fields; `needsProfile`), `preferences`, `kyc { status, retriesLeft }`, `reconsent[]`, `hasEmergencyContact`, `deletionDueAt` (NULL until P9-06). No staff-only data. `Cache-Control: no-store`.
+
+`profile` (v1.3) = `{ displayFirstName, lastNameInitial, nameFromKyc, email, emailVerified, emergencyContact { name, phone } | null, needsProfile }`; `preferences` = the `GET /me/preferences` body; `retriesLeft` = `max(0, CFG-KYC-MAX-RETRIES − retries_used)`. Reading one's own encrypted fields writes no `idn_sensitive_access` row (that log is for contact decryption by the system and staff reveals, schema §5.2a). `PATCH /me` answers with this body; every `/me` route answers `no-store`.
 
 ---
 
@@ -500,6 +509,8 @@ The payout hold is applied by money, which reads `phone_changed_at` (arch §8.1;
 
 `access.getContactForNotification(userId, notificationId)` → `{ phoneE164, language } | null` (`null` for a DELETED account or a released number); inserts `idn_sensitive_access` (`CONTACT_DECRYPT`, field `phone`, viewer SYSTEM, purpose `notification:<id>`). Used by comms (P2-09). Staff reveal (`STAFF_REVEAL`) is built with ADMIN-003 (P9-07b).
 
+Built in P2-06 with the profile they read (v1.3), so comms (P2-09) does not wait for P2-08. `getNotificationPreferences` returns a map keyed by user id; unknown ids are absent. `getContactForNotification` writes its log row before decrypting, on the caller's transaction, and returns `null` for an unknown account too.
+
 ---
 
 ## 10. Restriction model (P2-08a)
@@ -533,8 +544,8 @@ Callers and their tasks: money `DUES` (P5-07a), marketplace `RELIABILITY` (P4-08
 | POST /auth/phone-change | public; user if a token is sent (**OP-1**) | AUTH-004 | `{ newPhone, oldPhone? }` → `200 { challengeId, expiresAt, resendAfterSeconds }` (constant) | as `/auth/otp` | exempt: as `/auth/otp` | VALIDATION_FAILED, RATE_LIMITED, OTP_NOT_SENT, ACCOUNT_SUSPENDED (logged in) |
 | POST /auth/recovery/selfie | public with step token | AUTH-004, PD-13 | `{ stepToken, action: 'START' }` → `{ provider: { url } }`; `{ stepToken, action: 'SUBMIT', providerSessionRef }` → `SESSION` (recycled) \| `PHONE_CHANGED` | `selfie:step`, `otp-verify:ip` | exempt: one SUBMIT per step token | UNAUTHENTICATED (bad token), SELFIE_MISMATCH, PHONE_IN_USE, KYC_UNAVAILABLE, RATE_LIMITED |
 | GET /me | user (any status) | USER-001, AUTH-005, PRIV-001 | → §7.4 | — | — | UNAUTHENTICATED |
-| PATCH /me | user (not SUSPENDED, except `consents[]`) | USER-001, PRIV-001 | `{ displayFirstName?, email?, emergencyContact?, consents? }` → `200` GET /me body | write | yes | VALIDATION_FAILED, ACCOUNT_SUSPENDED |
-| GET /me/preferences | user | USER-002 | → `{ language, whatsappOptIn, marketingOptIn }` | — | — | UNAUTHENTICATED |
+| PATCH /me | user (not SUSPENDED or PENDING_DELETION, except `consents[]`, §7.3) | USER-001, PRIV-001 | `{ displayFirstName?, email?, emergencyContact?, consents? }` → `200` GET /me body | write | yes | VALIDATION_FAILED, ACCOUNT_SUSPENDED, FORBIDDEN (PENDING_DELETION) |
+| GET /me/preferences | user (not SUSPENDED) | USER-002 | → `{ language, whatsappOptIn, marketingOptIn }` | — | — | UNAUTHENTICATED, ACCOUNT_SUSPENDED |
 | PATCH /me/preferences | user (not SUSPENDED) | USER-002 | `{ language?, whatsappOptIn?, marketingOptIn? }` → `200` | write | yes | VALIDATION_FAILED, ACCOUNT_SUSPENDED |
 | POST /kyc/sessions | user (not SUSPENDED) | KYC-001, KYC-003, PRIV-001 | `{ method, kycPurposeVersion, resume? }` → `201 { attemptId, provider: { url } }` | `kyc:user`, write | yes | VALIDATION_FAILED, KYC_SESSION_NOT_ALLOWED, KYC_UNAVAILABLE, ACCOUNT_SUSPENDED |
 | GET /kyc/status | user | KYC-001 | → `{ status, retriesLeft, outcomeReason, verifiedAt }` | — | — | UNAUTHENTICATED |
@@ -567,7 +578,7 @@ Each user route declares the statuses it serves (metadata read by an access guar
 |---|---|
 | ACTIVE, RESTRICTED | Every access route. RESTRICTED limits come from the owning modules' use cases (`ACCOUNT_RESTRICTED`) |
 | SUSPENDED | `GET /me`, `PATCH /me` (consents only), logout, logout-all, `GET /kyc/status`, and the routes App Flow §3.3 lists in other modules (their specs declare them). Others → `403 ACCOUNT_SUSPENDED` |
-| PENDING_DELETION | Built in P9-06 (arch §8.1: `FORBIDDEN`) |
+| PENDING_DELETION | Built in P9-06 (arch §8.1: `FORBIDDEN`), except `PATCH /me` with `consents[]` only, which every status may send (§7.3; v1.3) |
 
 ---
 
@@ -639,7 +650,7 @@ No scheduled jobs or sweepers in access in P2 (Plan §5).
 | `markBeneficiaryChanged(userId)` (sets `beneficiary_changed_at`, PD-56) | command | money P5 |
 | `getNotificationPreferences(userIds[])` | read | comms P2-09 |
 | `getContactForNotification(userId, notificationId)` | read (logged) | comms P2-09 |
-| `getPublicIdentity(userId)` (first name, last-name initial, KYC badge) | read | marketplace, network |
+| `getPublicIdentity(userId)` (first name, last-name initial, KYC badge) → `{ firstName, lastNameInitial, kycVerified } \| null` (`kycVerified` = KYC status VERIFIED now; `null` for an unknown or DELETED account; v1.3) | read | marketplace, network |
 | `ActorResolver` implementation | kernel port | platform `authz` |
 
 ---
@@ -656,7 +667,7 @@ No scheduled jobs or sweepers in access in P2 (Plan §5).
 | Events | `access.kyc.in_review`, `access.kyc.rejected`, `access.session.reuse_detected`, `access.user.personal_data_reset`; plus the six ✓ events |
 | Staff commands | `STAFF_CREATE`, `STAFF_ROLE_GRANT`, `STAFF_ROLE_REVOKE`, `USER_RESTRICT`, `USER_SUSPEND`, `USER_LIFT_RESTRICTION`, `USER_REINSTATE`, `KYC_REQUIRE_REVERIFY` |
 | State and enum names | account, restriction, OTP purpose, session revoke reason, KYC status, method, attempt purpose and status, face-reference kind, dedup signal type, consent kind, staff role (as schema §5); suspension reason codes (**OP-23**); KYC outcome reasons `DOCUMENT_UNREADABLE`, `FACE_MISMATCH`, `LIVENESS_FAILED`, `UNDER_AGE`, `PROVIDER_REJECTED`; reverify causes `RISK_FLAG`, `DOCUMENT_EXPIRED`, `OPS_REQUEST` |
-| Constants | `ACCESS_TOKEN_TTL_SECONDS` 600, `OTP_REQUEST_MIN_MS` 600, `STEP_TOKEN_TTL_SECONDS` 600, `STAFF_SESSION_MAX_HOURS` (**OP-14**), `APPROVAL_TTL_HOURS` (**OP-15**), `LEGAL_DOCUMENTS` (§7.3), rate limits of §4.6 |
+| Constants | `ACCESS_TOKEN_TTL_SECONDS` 600, `OTP_REQUEST_MIN_MS` 600, `STEP_TOKEN_TTL_SECONDS` 600, `STAFF_SESSION_MAX_HOURS` (**OP-14**), `APPROVAL_TTL_HOURS` (**OP-15**), `LEGAL_DOCUMENTS` (§7.3), `MARKETING_CONSENT_VERSION` (§7.2), `DISPLAY_FIRST_NAME_LENGTH`, `EMERGENCY_CONTACT_NAME_LENGTH` (§7.1), rate limits of §4.6 |
 | Crypto | blind-index kind `SESSION` (**OP-8**) |
 | Env | `JWT_SIGNING_KEYS`, `JWT_ACTIVE_KID` |
 
@@ -781,3 +792,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **1.0** | 11 Dec 2026 | **Approved by the product owner**; every open point accepted as recommended |
 | **1.1** | 12 Dec 2026 | **Approved with the P2-04 pull request** (details found while building sessions): the verify request carries `phone`, checked against the challenge's `phone_hmac` (§4.3, §11.1); legal versions are dates `YYYY-MM-DD` and `reconsent[]` also lists a missing or refused `TERMS` / `PRIVACY` (§7.3); logout revokes every unrevoked row of the session's family (§5.3) |
 | **1.2** | 12 Dec 2026 | **Approved with the P2-05 pull request** (details found while building staff login, the seed and approvals): §6.1 unknown and DISABLED staff numbers (same budget, cooldown bucket, padding), seeded secrets confirmed at the first verify, enrolment refusals (`FORBIDDEN`), missing `totp`, TOTP parameters; §6.3 seed limits and audit; §6.4 reason-code format, `revoked_by` = proposer, at least two senior administrators, grant refusals; §6.5 status CHECKs, list and decision endpoints, orphan checks; §2.4 ranks (arch v1.9); §11.2 responses and errors |
+| **1.3** | 12 Dec 2026 | **Approved with the P2-06 pull request** (details found while building the profile): §7.1 field rules, the read-only name while `verified_at` is set, status re-checked under the lock; §7.2 only a change writes, `MARKETING_CONSENT_VERSION`; §7.3 `consents[]` rules; §7.4 `profile` fields, `retriesLeft`, no access log for own data; §2.4 profile and preference locks with the OP-4 rank-1 order (arch v1.10); §9.5 contracts built in P2-06; §11.1, §11.3 `PATCH /me` statuses, `GET /me/preferences` errors; §14 `getPublicIdentity` shape; §15 names. OP-19 written into PRD v2.7 USER-001; App Flow v1.4 §3.1 re-consent call |

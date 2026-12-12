@@ -26,9 +26,13 @@ export const LOCK_ORDER = {
   // never lock user rows). Session revocation after a role removal is a plain conditional UPDATE.
   idn_staff_user: byId(0.5),
   idn_staff_role_grant: by(0.6, 'staff_user_id', 'staff_user_id, id'),
-  // 1 — the user, then its restriction rows
+  // 1 — the user, then its restriction rows, KYC record, profile and saved recipients (access spec §2.4, OP-4;
+  // one row each per user except restrictions and saved recipients, so all are keyed by user_id)
   idn_user: byId(1),
   idn_restriction: by(1.1, 'user_id', 'user_id, id'),
+  kyc_record: by(1.2, 'user_id'),
+  usr_profile: by(1.3, 'user_id'),
+  usr_saved_recipient: by(1.4, 'user_id', 'user_id, id'),
   // 2 — serialises one Travel Partner's accepts
   trv_traveler_profile: by(2, 'user_id'),
   shp_shipment: byId(3),

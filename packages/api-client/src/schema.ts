@@ -293,6 +293,42 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/me': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The signed-in user: status, restriction reasons, profile, preferences, KYC, re-consent */
+    get: operations['getMe'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Change the profile, or accept changed legal texts (a suspended account may only accept texts) */
+    patch: operations['updateMe'];
+    trace?: never;
+  };
+  '/api/v1/me/preferences': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Language and notification choices */
+    get: operations['getPreferences'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Change language or notification choices; opt-in changes are recorded as consents */
+    patch: operations['updatePreferences'];
+    trace?: never;
+  };
   '/api/v1/meta': {
     parameters: {
       query?: never;
@@ -336,6 +372,68 @@ export interface components {
       title: string;
       /** @example urn:goparcel:problem:NOT_FOUND */
       type: string;
+    };
+    /** @description A legal text and the version accepted. */
+    ConsentAcceptance: {
+      /** @enum {string} */
+      kind: 'TERMS' | 'PRIVACY' | 'WHATSAPP' | 'KYC_PURPOSE';
+      /** @description The version shown (`LEGAL_DOCUMENTS[kind].current`); at least `minimumAccepted` and at most `current`. */
+      version: string;
+    };
+    /** @description The signed-in user: account, profile, preferences and KYC. */
+    Me: {
+      /** Format: date-time */
+      deletionDueAt: string | null;
+      hasEmergencyContact: boolean;
+      /** Format: uuid */
+      id: string;
+      kyc: {
+        retriesLeft: number;
+        /** @enum {string} */
+        status:
+          'NOT_STARTED' | 'PENDING' | 'IN_REVIEW' | 'VERIFIED' | 'REJECTED' | 'REVERIFY_REQUIRED';
+      };
+      phoneLast4: string | null;
+      preferences: components['schemas']['Preferences'];
+      profile: {
+        displayFirstName: string | null;
+        email: string | null;
+        emailVerified: boolean;
+        emergencyContact: {
+          name: string;
+          phone: string;
+        } | null;
+        lastNameInitial: string | null;
+        /** @description The name comes from the verified legal name and cannot be edited. */
+        nameFromKyc: boolean;
+        /** @description No first name yet: go to profile set-up. */
+        needsProfile: boolean;
+      };
+      /** @description Legal texts the user must accept again (PRIV-001); accept with PATCH /me. */
+      reconsent: ('TERMS' | 'PRIVACY' | 'WHATSAPP' | 'KYC_PURPOSE')[];
+      /** @description Every open restriction reason, in banner order: DUES, RELIABILITY, then the others by opening time (App Flow §2.2). */
+      restrictionReasons: ('DUES' | 'RELIABILITY' | 'RISK' | 'STAFF')[];
+      /** @enum {string} */
+      status: 'ACTIVE' | 'RESTRICTED' | 'SUSPENDED' | 'PENDING_DELETION' | 'DELETED';
+      /** @description While RESTRICTED: the oldest open restriction reason; while SUSPENDED: the suspension reason code. */
+      statusReason: string | null;
+    };
+    /** @description Change the profile, or accept changed legal texts. */
+    MeUpdateRequest: {
+      /** @description Legal texts accepted on the re-consent screen; each kind at most once. The only field a SUSPENDED account may send. */
+      consents?: components['schemas']['ConsentAcceptance'][];
+      /** @description First name shown to others (2–40 characters). Read-only once KYC has verified the user: the name then comes from the legal name. */
+      displayFirstName?: string;
+      /**
+       * Format: email
+       * @description For receipts; stored unverified (no email channel yet, access spec OP-19). `null` removes it.
+       */
+      email?: string | null;
+      /** @description Name and Indian mobile number. `null` removes it. */
+      emergencyContact?: {
+        name: string;
+        phone: string;
+      } | null;
     };
     /** @description Deployment stage, for the SIMULATION banner, and whether a messaging incident is open. */
     Meta: {
@@ -400,6 +498,24 @@ export interface components {
     /** @description Pending approvals, oldest first. */
     PendingApprovalList: {
       items: components['schemas']['PendingApproval'][];
+    };
+    /** @description Language and notification choices. */
+    Preferences: {
+      /** @enum {string} */
+      language: 'en' | 'hi';
+      /** @description Marketing messages; off by default. */
+      marketingOptIn: boolean;
+      /** @description WhatsApp notifications. Off → on-screen notifications only; requested sign-in codes still come by WhatsApp (PD-59). */
+      whatsappOptIn: boolean;
+    };
+    /** @description Change language or notification choices. */
+    PreferencesUpdateRequest: {
+      /** @enum {string} */
+      language?: 'en' | 'hi';
+      /** @description A change records a MARKETING consent (accepted or not). */
+      marketingOptIn?: boolean;
+      /** @description A change records the time and the WhatsApp opt-in text version, and a WHATSAPP consent (accepted or not). */
+      whatsappOptIn?: boolean;
     };
     /** @description Error response (application/problem+json). */
     Problem: {
@@ -1044,6 +1160,126 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['AccessToken'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getMe: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Me'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  updateMe: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MeUpdateRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Me'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getPreferences: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Preferences'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  updatePreferences: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PreferencesUpdateRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Preferences'];
         };
       };
       /** @description Error (problem+json) */
