@@ -81,6 +81,142 @@
         "required": ["kind", "version"],
         "type": "object"
       },
+      "KycSession": {
+        "description": "A KYC attempt was started.",
+        "properties": {
+          "attemptId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "provider": {
+            "properties": {
+              "url": {
+                "description": "Where the verification continues: the provider page, or the web stub panel (`/kyc/verify`) in Stage A.",
+                "type": "string"
+              }
+            },
+            "required": ["url"],
+            "type": "object"
+          }
+        },
+        "required": ["attemptId", "provider"],
+        "type": "object"
+      },
+      "KycSessionRequest": {
+        "additionalProperties": false,
+        "description": "Start identity verification.",
+        "properties": {
+          "kycPurposeVersion": {
+            "description": "Version of the KYC purpose notice shown (`LEGAL_DOCUMENTS.KYC_PURPOSE.current`); recorded as the KYC_PURPOSE consent (PRIV-001).",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "method": {
+            "enum": ["DIGILOCKER", "OFFLINE_EKYC", "DRIVING_LICENCE", "VOTER_ID", "PASSPORT"],
+            "type": "string"
+          },
+          "resume": {
+            "additionalProperties": false,
+            "description": "The action that sent the user to KYC (App Flow §3.3); it resumes on VERIFIED (`access.kyc.verified`).",
+            "properties": {
+              "action": {
+                "enum": [
+                  "PUBLISH_PARCEL",
+                  "PUBLISH_TRIP",
+                  "REQUEST",
+                  "SEND_OFFER",
+                  "ACCEPT",
+                  "ACCEPT_OFFER"
+                ],
+                "type": "string"
+              },
+              "entityId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": ["action", "entityId"],
+            "type": "object"
+          }
+        },
+        "required": ["method", "kycPurposeVersion"],
+        "type": "object"
+      },
+      "KycStatus": {
+        "description": "Identity verification of the signed-in user.",
+        "properties": {
+          "outcomeReason": {
+            "description": "The reason category of the last rejection; null otherwise.",
+            "enum": [
+              "DOCUMENT_UNREADABLE",
+              "FACE_MISMATCH",
+              "LIVENESS_FAILED",
+              "UNDER_AGE",
+              "PROVIDER_REJECTED",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "retriesLeft": {
+            "description": "Self-service attempts left after a rejection (`CFG-KYC-MAX-RETRIES`).",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "NOT_STARTED",
+              "PENDING",
+              "IN_REVIEW",
+              "VERIFIED",
+              "REJECTED",
+              "REVERIFY_REQUIRED"
+            ],
+            "type": "string"
+          },
+          "verifiedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          }
+        },
+        "required": ["status", "retriesLeft", "outcomeReason", "verifiedAt"],
+        "type": "object"
+      },
+      "KycStubResult": {
+        "description": "The KYC status after the stub result.",
+        "properties": {
+          "status": {
+            "enum": [
+              "NOT_STARTED",
+              "PENDING",
+              "IN_REVIEW",
+              "VERIFIED",
+              "REJECTED",
+              "REVERIFY_REQUIRED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": ["status"],
+        "type": "object"
+      },
+      "KycStubResultRequest": {
+        "additionalProperties": false,
+        "description": "The outcome a tester picked on the Stage A stub panel.",
+        "properties": {
+          "outcome": {
+            "enum": ["PASS", "INCONCLUSIVE", "FAIL", "DUPLICATE", "UNDER_AGE", "PROVIDER_DOWN"],
+            "type": "string"
+          }
+        },
+        "required": ["outcome"],
+        "type": "object"
+      },
       "Me": {
         "description": "The signed-in user: account, profile, preferences and KYC.",
         "properties": {
@@ -496,7 +632,9 @@
               "OTP_NOT_SENT",
               "ACCOUNT_SUSPENDED",
               "TOTP_INVALID",
-              "STATE_CONFLICT"
+              "STATE_CONFLICT",
+              "KYC_UNAVAILABLE",
+              "KYC_SESSION_NOT_ALLOWED"
             ],
             "type": "string"
           },
@@ -1398,6 +1536,127 @@
         },
         "summary": "A new access token from the refresh cookie; the cookie is rotated",
         "tags": ["auth"]
+      }
+    },
+    "/api/v1/kyc/sessions": {
+      "post": {
+        "operationId": "startKycSession",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KycSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KycSession"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Start identity verification: records the KYC purpose notice and returns where the provider flow continues",
+        "tags": ["kyc"]
+      }
+    },
+    "/api/v1/kyc/sessions/{id}/stub-result": {
+      "post": {
+        "operationId": "postKycStubResult",
+        "parameters": [
+          {
+            "description": "The attempt id from POST /kyc/sessions",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KycStubResultRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KycStubResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Stage A only: apply the outcome a tester picked on the KYC stub panel",
+        "tags": ["kyc"]
+      }
+    },
+    "/api/v1/kyc/status": {
+      "get": {
+        "operationId": "getKycStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KycStatus"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Identity verification status",
+        "tags": ["kyc"]
       }
     },
     "/api/v1/me": {

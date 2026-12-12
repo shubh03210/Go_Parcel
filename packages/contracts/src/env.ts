@@ -421,6 +421,50 @@ function checkMessaging(
   }
 }
 
+/**
+ * KYC provider adapters (access spec §8.1; arch §8.12). Only the Stage A stub exists; the real adapter is built
+ * before Stage P (access spec OP-17) and joins this list then.
+ */
+export const KYC_ADAPTERS = ['stub'] as const;
+export type KycAdapterName = (typeof KYC_ADAPTERS)[number];
+
+/** HTTP process only: the KYC routes and the result live there (access spec §8). */
+const kyc = {
+  /** `stub` (Stage A; the default in alpha). Refused when APP_STAGE=pilot (access spec §8.1). */
+  KYC_ADAPTER: z.enum(KYC_ADAPTERS).optional(),
+};
+
+/**
+ * The KYC adapter the API runs: KYC_ADAPTER, or `stub` in alpha when it is empty. In pilot no adapter exists yet
+ * (the stub refuses to load there), so the API refuses to start.
+ */
+export function kycAdapterOf(env: {
+  readonly APP_STAGE: AppStage;
+  readonly KYC_ADAPTER?: KycAdapterName | undefined;
+}): KycAdapterName {
+  // Only the stub exists, and it is alpha-only: pilot has no adapter to run until OP-17 adds the real one.
+  if (env.APP_STAGE === 'pilot') {
+    throw new Error(
+      'KYC_ADAPTER: the stub KYC adapter refuses to load when APP_STAGE=pilot, and the real adapter is built ' +
+        'before Stage P (access spec §8.1, OP-17)',
+    );
+  }
+  return env.KYC_ADAPTER ?? 'stub';
+}
+
+function checkKyc(
+  env: StageFields & { KYC_ADAPTER?: KycAdapterName | undefined },
+  ctx: z.core.$RefinementCtx,
+): void {
+  if (env.APP_STAGE === 'pilot' && env.KYC_ADAPTER === 'stub') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['KYC_ADAPTER'],
+      message: 'must not be stub when APP_STAGE=pilot',
+    });
+  }
+}
+
 interface StageFields {
   APP_ENV: AppEnv;
   APP_STAGE: AppStage;
@@ -529,6 +573,7 @@ export const apiEnvSchema = z
     ...observability,
     ...messaging,
     ...messagingWebhook,
+    ...kyc,
   })
   .superRefine((env, ctx) => {
     checkStage(env, ctx);
@@ -537,6 +582,7 @@ export const apiEnvSchema = z
     checkJwt(env, ctx);
     checkStorage(env, ctx);
     checkMessaging(env, ctx, ['WHATSAPP_APP_SECRET', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN']);
+    checkKyc(env, ctx);
     // The pool plus the one LISTEN connection of the live-location relay (AD-30, TRD §3.2).
     if (env.DB_POOL_MAX + 1 > env.DB_ROLE_CONNECTION_BUDGET) {
       ctx.addIssue({

@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.10 — APPROVED** by the product owner with the P2-06 pull request: rank 1 of the canonical lock order in §7.2 now orders the user's own rows, `idn_user` → `idn_restriction` → `kyc_record` → `usr_profile` → `usr_saved_recipient` (access specification OP-4). v1.9 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.9.md` |
+| Version | **1.11 — APPROVED** by the product owner with the P2-07 pull request: the KYC events in the §7.5 catalogue (`access.kyc.verified`, `access.kyc.reverify_required`, `access.kyc.in_review`, `access.kyc.rejected`) and the KYC error codes `KYC_UNAVAILABLE` and `KYC_SESSION_NOT_ALLOWED` with their statuses in §9.1 (access specification §12, §13, OP-3). v1.10 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.10.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
@@ -666,7 +666,8 @@ sequenceDiagram
 
 | Event | Publisher | Main subscribers |
 |---|---|---|
-| `access.user.restricted` (payload includes `reason`) / `.suspended` / `.reinstated`; `access.kyc.verified` / `.reverify_required` | access | marketplace (cascade, resume publish), comms |
+| `access.user.restricted` (payload includes `reason`) / `.suspended` / `.reinstated`; `access.kyc.verified`, `access.kyc.reverify_required` | access | marketplace (cascade, resume publish), comms |
+| `access.kyc.in_review`, `access.kyc.rejected` (v1.11; access specification §8.3, §13) | access | comms ("KYC result"); trust (duplicate-identity flag from `access.kyc.in_review`, P8) |
 | `money.attempt.captured` | money | marketplace (confirm or auto-refund) |
 | `access.recovery.rematch_failed` | access | backoffice (opens an `ops_support_case`, §8.1) |
 | `access.session.reuse_detected` (v1.8; access specification §5.2, §13) | access | trust (FRAUD-001 flag, P8) |
@@ -1215,7 +1216,9 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
   | `OTP_NOT_SENT` | 503 | the WhatsApp send failed at once (AUTH-001); safe extra `resendAfterSeconds` |
   | `ACCOUNT_SUSPENDED` | 403 | a SUSPENDED user on a route that does not serve that status (access specification §11.3), and the use-case checks of §7.3 |
   | `TOTP_INVALID` | 401 | staff sign-in or TOTP enrolment: a wrong, missing or replayed authenticator code (access specification §6.1); the one-time code is not consumed, one attempt is counted |
-  | `STATE_CONFLICT` | 409 | a staff command that does not fit the current state (safe extra `currentStatus`): a phone number already used by a staff account, a role already held or not held, a disabled staff member, a removal that would leave fewer than two senior administrators |
+  | `STATE_CONFLICT` | 409 | a staff command that does not fit the current state (safe extra `currentStatus`): a phone number already used by a staff account, a role already held or not held, a disabled staff member, a removal that would leave fewer than two senior administrators; and a KYC command on a record or attempt in the wrong state (`access.requireReverify` from a status other than VERIFIED, a result for a finished attempt, a re-match without a face reference; access specification §8) |
+  | `KYC_UNAVAILABLE` | 503 | the KYC provider cannot be reached (KYC-001); nothing changes and the user may retry (access specification §8.2) |
+  | `KYC_SESSION_NOT_ALLOWED` | 409 | `POST /kyc/sessions` from a KYC status that does not allow a new session (IN_REVIEW, VERIFIED, REJECTED with no retries left); safe extras `kycStatus`, `retriesLeft` (access specification §8.2) |
 - Cursor pagination on lists.
 - No personal data in URLs. The recipient token is the only path secret; URLs carrying it are redacted in logs.
 - Every mutation requires `Idempotency-Key` (§7.4). `202 PENDING_SYNC` is returned for reports held under PD-27.
@@ -1260,7 +1263,7 @@ All mutations require `Idempotency-Key`. "Own" = the use case checks ownership. 
 | POST /auth/phone-change; POST /auth/recovery/selfie | user / anyone | AUTH-004 | SELFIE_MISMATCH |
 | GET/PATCH /me; GET/PATCH /me/preferences; POST /me/deletion; GET /me/export | user | USER-001/002, AUTH-006, PRIV-002. `GET /me` returns `restrictionReasons[]` (every open `idn_restriction` reason, §8.1) | DELETION_BLOCKED |
 | DELETE /me/deletion | user (PENDING_DELETION) | AUTH-006: cancel deletion before `deletion_due_at`; account → ACTIVE, or RESTRICTED if restriction rows are open (§7.1, §8.1) | DELETION_NOT_PENDING |
-| POST /kyc/sessions; GET /kyc/status | user | KYC-001 | KYC_UNAVAILABLE |
+| POST /kyc/sessions; GET /kyc/status | user | KYC-001 | KYC_UNAVAILABLE, KYC_SESSION_NOT_ALLOWED |
 | POST /me/beneficiaries | user | KYC-004 (WhatsApp OTP + selfie) | BENEFICIARY_INVALID |
 | POST /vehicles; POST /vehicles/{id}/documents | traveler | KYC-005; adding a vehicle checks `SWITCH-TRAVELER-ONBOARDING` (§7.7) | VEHICLE_INSURANCE_EXPIRED, SERVICE_PAUSED |
 | POST /trips; PATCH /trips/{id}; POST /trips/{id}/publish \| /cancel \| /delay; POST /trips/{id}/ticket | traveler (own) | TRIP-001..005; publish checks `SWITCH-MODE-<mode>` and, for a first trip, `SWITCH-TRAVELER-ONBOARDING` (§7.7) | TICKET_REQUIRED, TRIP_TOO_SOON, ROUTE_NOT_SUPPORTED, TRIP_LOCKED, TRIP_OVERLAP, VEHICLE_INSURANCE_EXPIRED, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
@@ -1801,6 +1804,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.8** | 12 Dec 2026 | **Approved with the P2-04 pull request** (product-owner decision on the client address; access specification OP-3): §9.4 client address behind proxies (`TRUST_PROXY_HOPS`, Express `trust proxy`, calibration, security caveat); §14.2a hop count on Render; `ACCOUNT_SUSPENDED` with its status in §9.1; `access.session.reuse_detected` in the §7.5 catalogue |
 | **1.9** | 12 Dec 2026 | **Approved with the P2-05 pull request** (access specification OP-4 and §12): §7.2 rank 0.5 for the staff rows (`idn_staff_user`, then `idn_staff_role_grant`); `TOTP_INVALID` and `STATE_CONFLICT` with their statuses in §9.1 |
 | **1.10** | 12 Dec 2026 | **Approved with the P2-06 pull request** (access specification OP-4): §7.2 rank 1 extended with the user's `kyc_record`, `usr_profile` and `usr_saved_recipient` rows, so a profile edit (user share → KYC record share → profile) and the KYC result (user share → KYC record update → profile) cannot interleave |
+| **1.11** | 12 Dec 2026 | **Approved with the P2-07 pull request** (access specification §12, §13, OP-3): §7.5 catalogue names `access.kyc.verified` and `access.kyc.reverify_required` in full and adds `access.kyc.in_review` and `access.kyc.rejected`; §9.1 adds `KYC_UNAVAILABLE` (503) and `KYC_SESSION_NOT_ALLOWED` (409) and extends `STATE_CONFLICT` to KYC commands; §9.5 KYC row lists `KYC_SESSION_NOT_ALLOWED` |
 
 ---
 

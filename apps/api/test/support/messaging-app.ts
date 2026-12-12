@@ -9,6 +9,8 @@ import {
   LOCAL_TEST_WHATSAPP_WEBHOOK_VERIFY_TOKEN,
 } from '@goparcel/contracts';
 import { AppModule } from '../../src/app.module.js';
+import type { KycProvider } from '../../src/modules/access/application/kyc-provider.js';
+import { StubKycAdapter } from '../../src/modules/access/infrastructure/stub-kyc-adapter.js';
 import { Clock, type TestClock } from '../../src/platform/clock/index.js';
 import { UnconfiguredStorage } from '../../src/platform/files/index.js';
 import { createLogger, PinoNestLogger } from '../../src/platform/logging/index.js';
@@ -43,6 +45,8 @@ export interface MessagingAppOptions {
   readonly clock: TestClock;
   readonly logs: CapturedLogs;
   readonly metricLines: string[];
+  /** Default: the Stage A stub on the test clock. */
+  readonly kyc?: KycProvider;
 }
 
 export async function startMessagingApp(options: MessagingAppOptions): Promise<INestApplication> {
@@ -70,6 +74,7 @@ export async function startMessagingApp(options: MessagingAppOptions): Promise<I
         },
         messaging: options.messaging,
         jwt: TEST_JWT_KEYS,
+        kyc: options.kyc ?? new StubKycAdapter(options.clock),
       }),
     ],
   })

@@ -1,6 +1,9 @@
 // Contracts `access` offers to other modules (access spec §14; architecture §6.2). The only files of this
 // module another module may import.
 import {
+  type Actor,
+  type KycRematchPurpose,
+  type KycReverifyCause,
   LANGUAGES,
   type Language,
   type OtpPurpose,
@@ -15,6 +18,7 @@ import { Clock } from '../../../platform/clock/index.js';
 import { Crypto } from '../../../platform/crypto/index.js';
 import { Db } from '../../../platform/db/index.js';
 import { DomainError } from '../../../platform/errors/index.js';
+import { Kyc, KycReverify, type RematchOutcome } from '../application/kyc.js';
 import { type IssuedOtp, OtpIssuer } from '../application/otp-issuer.js';
 import { OtpVerifier } from '../application/otp-verifier.js';
 import { type SessionSubject, Sessions } from '../application/sessions.js';
@@ -213,6 +217,57 @@ export class AccessProfiles {
       lastNameInitial: row.last_name_initial,
       kycVerified: row.kyc_status === 'VERIFIED',
     };
+  }
+}
+
+/** `access.requireReverify` (access spec §8.5, §14; KYC-003). */
+@Injectable()
+export class AccessKyc {
+  constructor(private readonly reverify: KycReverify) {}
+
+  /**
+   * VERIFIED → REVERIFY_REQUIRED with `reverify_requested_at`, a state event (cause, actor) and
+   * `access.kyc.reverify_required { userId, kycRecordId, cause }`, on the caller's transaction (`db.tx` joins).
+   * No-op when already REVERIFY_REQUIRED (returns false). Errors: `STATE_CONFLICT` (`currentStatus`) from any other
+   * KYC status, `NOT_FOUND` for an unknown or DELETED account. Never for a phone change (PD-45). A staff caller
+   * records its own audit row (the staff command arrives with its backoffice endpoint).
+   */
+  requireReverify(userId: string, cause: KycReverifyCause, actor: Actor): Promise<boolean> {
+    return this.reverify.requireReverify(userId, cause, actor);
+  }
+}
+
+export type { RematchOutcome } from '../application/kyc.js';
+
+/**
+ * Face re-match against the stored face reference (access spec §8.6, §14): `access.rematch.start` and
+ * `access.rematch.submit`. Used by recycled-number login, recovery and phone change (P2-08) and the beneficiary
+ * change (money, P5). HTTP process only (it needs the KYC provider).
+ */
+@Injectable()
+export class AccessRematch {
+  constructor(private readonly kyc: Kyc) {}
+
+  /**
+   * Starts a provider re-match session for `purpose` and records a `kyc_attempt` with `contextRef`; returns the
+   * attempt and where the selfie step continues. Errors: `STATE_CONFLICT` (`currentStatus` = KYC status) when the
+   * user has no face reference (no verified KYC), `NOT_FOUND`, `KYC_UNAVAILABLE`.
+   */
+  start(
+    userId: string,
+    purpose: KycRematchPurpose,
+    contextRef: string | null,
+  ): Promise<{ readonly attemptId: string; readonly provider: { readonly url: string } }> {
+    return this.kyc.startRematch(userId, purpose, contextRef);
+  }
+
+  /**
+   * The re-match result for the attempt's provider session, once: PASSED or FAILED on the attempt; the caller
+   * decides what follows (session, phone change, `SELFIE_MISMATCH`). Errors: `NOT_FOUND` (unknown attempt or another
+   * session), `STATE_CONFLICT` (already submitted, or no result yet), `KYC_UNAVAILABLE`.
+   */
+  submit(attemptId: string, providerRef: string): Promise<RematchOutcome> {
+    return this.kyc.submitRematch(attemptId, providerRef);
   }
 }
 
