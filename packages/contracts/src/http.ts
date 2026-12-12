@@ -2,7 +2,7 @@
 // architecture §9, TRD §3.2). Every endpoint's request and response body is a Zod schema here; nestjs-zod
 // turns them into OpenAPI, and packages/api-client generates its types from that document.
 import { z } from 'zod';
-import { LANGUAGES } from './access.js';
+import { LANGUAGES, LEGAL_DOCUMENT_KINDS, LEGAL_VERSION, USER_STATUSES } from './access.js';
 import { APP_STAGES } from './env.js';
 import { ERROR_CODES, type ErrorCode } from './errors.js';
 import { InvalidPhoneError, normalizePhoneE164 } from './phone.js';
@@ -76,3 +76,54 @@ export const otpChallengeSchema = z
   });
 
 export type OtpChallenge = z.infer<typeof otpChallengeSchema>;
+
+const legalVersion = z.string().regex(LEGAL_VERSION, { error: 'must be a YYYY-MM-DD version' });
+
+/** `POST /api/v1/auth/otp/verify` (access spec §4.2, §4.3, §11.1; AUTH-002). */
+export const otpVerifyRequestSchema = z
+  .object({
+    challengeId: z.uuid(),
+    code: z.string().regex(/^\d{6}$/, { error: 'must be 6 digits' }),
+    phone: z.string().max(32).refine(isIndianPhone, { error: 'not an Indian mobile number' }).meta({
+      description:
+        'The number the code was sent to (as in the OTP request). It must match the challenge; a new account stores it encrypted.',
+    }),
+    consent: z.object({ terms: legalVersion, privacy: legalVersion }).strict().optional().meta({
+      description:
+        'Versions of the Terms and the Privacy Notice shown on the login page; recorded when the number has no account yet (required then).',
+    }),
+  })
+  .strict()
+  .meta({ id: 'OtpVerifyRequest', description: 'Verify a sign-in code.' });
+
+export type OtpVerifyRequest = z.infer<typeof otpVerifyRequestSchema>;
+
+/** A new access token (body) with its expiry; the refresh token travels only in the `gp_rt` cookie. */
+export const accessTokenSchema = z
+  .object({
+    accessToken: z.string().meta({
+      description: 'EdDSA JWT for the Authorization header; keep it in memory only.',
+    }),
+    expiresAt: z.iso.datetime(),
+  })
+  .meta({ id: 'AccessToken', description: 'A new access token; the refresh cookie is rotated.' });
+
+export type AccessToken = z.infer<typeof accessTokenSchema>;
+
+/**
+ * A verify that signed the user in (access spec §4.3). `SELFIE_REQUIRED` and `SUPPORT_NEEDED` (recycled numbers,
+ * recovery, phone change) are added with Plan P2-08.
+ */
+export const sessionResponseSchema = accessTokenSchema
+  .extend({
+    result: z.literal('SESSION'),
+    isNew: z.boolean().meta({ description: 'The account was created by this sign-in.' }),
+    needsProfile: z.boolean().meta({ description: 'No first name yet: go to profile set-up.' }),
+    reconsent: z.array(z.enum(LEGAL_DOCUMENT_KINDS)).meta({
+      description: 'Legal texts the user must accept again before continuing (PRIV-001).',
+    }),
+    status: z.enum(USER_STATUSES),
+  })
+  .meta({ id: 'Session', description: 'Signed in; the refresh cookie is set.' });
+
+export type SessionResponse = z.infer<typeof sessionResponseSchema>;

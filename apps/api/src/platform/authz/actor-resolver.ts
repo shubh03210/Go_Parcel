@@ -1,6 +1,6 @@
-// Port through which the kernel learns who is calling (platform spec §7.4). `access` implements it in P2
-// (JWT with `jose`); until then the running app resolves no one, so only @Public() routes answer, and tests
-// use a header resolver (test/support/test-actor-resolver.ts).
+// Port through which the kernel learns who is calling (platform spec §7.4). `access` implements it
+// (`AccessActorResolver`, JWT with `jose`, P2-04); kernel tests use a header resolver
+// (test/support/test-actor-resolver.ts).
 import type { IncomingMessage } from 'node:http';
 import type { Actor } from '@goparcel/contracts';
 
@@ -9,7 +9,7 @@ export abstract class ActorResolver {
   abstract resolve(req: IncomingMessage): Promise<Actor | null>;
 }
 
-/** The running app's resolver until access provides sessions (P2). */
+/** Resolves no one: only @Public() routes answer (kernel tests without sign-in). */
 export class NoActorResolver extends ActorResolver {
   resolve(): Promise<Actor | null> {
     return Promise.resolve(null);

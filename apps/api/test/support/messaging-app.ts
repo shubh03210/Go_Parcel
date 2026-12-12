@@ -19,7 +19,7 @@ import {
 } from '../../src/platform/messaging/index.js';
 import { METRICS_SINK } from '../../src/platform/metrics/index.js';
 import type { CapturedLogs } from './capture-logs';
-import { TEST_CRYPTO_KEYS } from './fake-crypto';
+import { TEST_CRYPTO_KEYS, TEST_JWT_KEYS } from './fake-crypto';
 
 export const TEST_WEBHOOK_SECRETS = {
   appSecret: LOCAL_TEST_WHATSAPP_APP_SECRET,
@@ -69,6 +69,7 @@ export async function startMessagingApp(options: MessagingAppOptions): Promise<I
           buckets: { evidence: { primary: 'evidence', replica: 'evidence-replica' } },
         },
         messaging: options.messaging,
+        jwt: TEST_JWT_KEYS,
       }),
     ],
   })

@@ -44,3 +44,9 @@ export const OTP_BUDGETS = {
  * `POST /auth/otp/verify` and `POST /admin/auth/verify`.
  */
 export const OTP_VERIFY_IP_RATE_LIMIT = per(30, 10 * 60);
+
+/**
+ * `refresh:ip:<blindIndex(RATE_LIMIT, ip)>` (access spec §4.6): 120 per hour [PROPOSED] on both refresh routes
+ * (`POST /auth/refresh`, `POST /admin/auth/refresh`).
+ */
+export const REFRESH_IP_RATE_LIMIT = per(120, HOUR_SECONDS);

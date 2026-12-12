@@ -157,6 +157,7 @@ describe('kernel crypto (P1-13)', () => {
       'PSEUDONYM',
       'RATE_LIMIT',
       'REGISTRATION',
+      'SESSION',
     ]);
     expect(() =>
       cryptoKeysFromEnv({
