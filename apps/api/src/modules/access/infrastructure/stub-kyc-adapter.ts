@@ -121,7 +121,10 @@ export class StubKycAdapter extends KycProvider {
     });
   }
 
-  /** A re-match outcome for a session (default: a match). The tester UI for it arrives with Plan P2-08. */
+  /**
+   * A re-match outcome for a session (default: a match), read once by `getRematchResult`. The selfie stub panel sets
+   * it through the alpha-only route `POST /auth/recovery/selfie/stub-result` (access spec §9).
+   */
   chooseRematch(sessionRef: string, matched: boolean): void {
     this.rematches.set(sessionRef, matched);
   }

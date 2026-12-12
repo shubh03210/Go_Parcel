@@ -7,6 +7,9 @@ import {
   KYC_OUTCOME_REASONS,
   KYC_RESUME_ACTIONS,
   KYC_REVERIFY_CAUSES,
+  REINSTATED_STATUSES,
+  REMATCH_FAILURE_CAUSES,
+  SELFIE_STEP_PURPOSES,
   SESSION_SUBJECT_TYPES,
 } from './access.js';
 import { FILE_PURPOSE_NAMES, parseObjectKey, SHA256_HEX } from './files.js';
@@ -115,6 +118,39 @@ export const EVENTS = {
       cause: z.enum(KYC_REVERIFY_CAUSES),
     })
     .strict(),
+  /**
+   * ACTIVE or RESTRICTED → SUSPENDED (access spec §9.4; AUTH-003): every session was revoked. The state event id is
+   * the appeal subject (arch §8.1). Marketplace runs its cascade (P4-07); comms notifies.
+   */
+  'access.user.suspended': z.object({ userId: z.uuid(), stateEventId: z.uuid() }).strict(),
+  /**
+   * SUSPENDED → ACTIVE or RESTRICTED (reinstatement, access spec §9.4), or RESTRICTED → ACTIVE (last lift, §10):
+   * the status the user is in now.
+   */
+  'access.user.reinstated': z
+    .object({ userId: z.uuid(), status: z.enum(REINSTATED_STATUSES) })
+    .strict(),
+  /**
+   * PD-42 reset of a recycled number without KYC (access spec §9.2): profile personal fields cleared and saved
+   * recipients deleted. Shipments deletes the never-published drafts (P3, OP-22).
+   */
+  'access.user.personal_data_reset': z.object({ userId: z.uuid() }).strict(),
+  /**
+   * A recovery, phone change or recycled-number sign-in ended without access (access spec §9.1, §9.3): the selfie
+   * did not match (`NO_MATCH`, with the re-match attempt) or the account has no KYC face reference
+   * (`NO_KYC_ON_FILE`). Backoffice opens a support case (arch §8.1; P6).
+   */
+  'access.recovery.rematch_failed': z
+    .object({
+      userId: z.uuid(),
+      kycAttemptId: z.uuid().optional(),
+      purpose: z.enum(SELFIE_STEP_PURPOSES),
+      cause: z.enum(REMATCH_FAILURE_CAUSES),
+    })
+    .strict()
+    .refine((p) => (p.cause === 'NO_MATCH') === (p.kycAttemptId !== undefined), {
+      error: 'kycAttemptId is set exactly for NO_MATCH',
+    }),
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventName = keyof typeof EVENTS;

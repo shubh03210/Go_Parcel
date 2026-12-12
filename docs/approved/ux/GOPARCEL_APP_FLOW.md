@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel App Flow (navigation, screens, button destinations, journeys, phase mapping) |
-| Version | **1.4 — APPROVED** by the product owner with the P2-06 pull request: §3.1 re-consent screen calls `PATCH /me { consents[] }` (access specification §7.3). v1.3 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.3.md` |
+| Version | **1.5 — APPROVED** by the product owner with the P2-08 pull request: §3.2 `/recover` asks for the old number too, and the outcomes of an unknown old number and a new number in use (access specification OP-10). v1.4 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.4.md`; v1.3 at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.3.md` |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
 | Builds on | `GOPARCEL_MASTER_PRD.md` v2.4 · `GOPARCEL_ARCHITECTURE.md` v1.2 · `GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 (approved together with this one, in `docs/approved/`) |
@@ -234,8 +234,8 @@ flowchart LR
 
 | Flow | Steps | Endpoint |
 |---|---|---|
-| `/recover` (logged out, lost number) | New number → WhatsApp OTP → selfie re-match → success: number changed, all sessions ended, payout hold 72 h → `/login`. **No KYC on file:** "We'll help you through support" → support case created, result page. No match → no change, case created. | ⇢ `POST /auth/phone-change` + ⇢ `POST /auth/recovery/selfie` |
-| `/settings/phone` (logged in) | New number → WhatsApp OTP → selfie re-match → success: all sessions ended → `/login` | ⇢ `POST /auth/phone-change` |
+| `/recover` (logged out, lost number) | **Old number and new number** (the old number finds the account, access specification OP-10) → WhatsApp OTP to the new number → selfie re-match → success: number changed, all sessions ended, payout hold 72 h → `/login`. **No KYC on file:** "We'll help you through support" → support case created, result page. **Old number has no account:** the same "We'll help you through support" page, no case (there is no account). No match → no change, case created. **New number already has an account** (`PHONE_IN_USE`, after the code): "This number already has a GoParcel account. Sign in with it, or contact support." | ⇢ `POST /auth/phone-change` + ⇢ `POST /auth/recovery/selfie` |
+| `/settings/phone` (logged in) | New number → WhatsApp OTP → selfie re-match → success: all sessions ended → `/login`. No KYC on file, no match and new number in use as for `/recover` | ⇢ `POST /auth/phone-change` + ⇢ `POST /auth/recovery/selfie` |
 
 ### 3.3 Gates (checked before any page or action)
 
@@ -835,3 +835,4 @@ For v1.1, the cross-document audit fixes are made in parallel drafts of all seve
 | **1.2** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
 | **1.3** | 12 Dec 2026 | **Approved with the P2-05 pull request** (access specification OP-13): §11.2 "Create staff account (no roles)" ⚠, SA, matching PRD v2.6 §3.5 |
 | **1.4** | 12 Dec 2026 | **Approved with the P2-06 pull request** (access specification §7.3): §3.1 re-consent screen sends `PATCH /me { consents: [{ kind, version }] }` for each text in `reconsent[]`, instead of a single `consentVersion` |
+| **1.5** | 12 Dec 2026 | **Approved with the P2-08 pull request** (access specification OP-10): §3.2 `/recover` asks for the old and the new number; an old number without an account ends on the support page with no case; a new number that already has an account is refused after its code (`PHONE_IN_USE`); `/settings/phone` shows the same outcomes and calls the selfie step |

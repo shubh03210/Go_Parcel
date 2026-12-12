@@ -57,5 +57,12 @@ export const REFRESH_IP_RATE_LIMIT = per(120, HOUR_SECONDS);
  */
 export const TOTP_STAFF_RATE_LIMIT = per(5, 15 * 60);
 
+/**
+ * `selfie:step:<challengeId>` (access spec §4.6): 3 selfie starts per step token [PROPOSED] on
+ * `POST /auth/recovery/selfie` (`START`). The token lives 10 minutes; the bucket refills over a day, so a token
+ * never gets more than three.
+ */
+export const SELFIE_STEP_RATE_LIMIT = per(3, DAY_SECONDS);
+
 /** `kyc:user:<user_id>` (access spec §4.6): 10 KYC sessions per day [PROPOSED] on `POST /kyc/sessions`. */
 export const KYC_SESSION_USER_RATE_LIMIT = per(10, DAY_SECONDS);

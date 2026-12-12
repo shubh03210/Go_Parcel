@@ -384,6 +384,19 @@ describe('kernel idempotency (P1-08)', () => {
         route: 'SessionController.refresh',
         reason: 'the refresh-token rotation is the guard (access spec §11.1)',
       },
+      // Access spec §11.1 (P2-08).
+      {
+        route: 'RecoveryController.phoneChange',
+        reason: 'constant response; a repeat supersedes the open challenge (access spec §11.1)',
+      },
+      {
+        route: 'RecoveryController.selfie',
+        reason: 'one SUBMIT per step token (access spec §11.1)',
+      },
+      {
+        route: 'SelfieStubController.result',
+        reason: 'Stage A stub: choosing the same outcome again changes nothing (access spec §8.1)',
+      },
       // Access spec §11.2 (P2-05).
       {
         route: 'StaffAuthController.requestOtp',

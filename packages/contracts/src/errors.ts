@@ -56,6 +56,10 @@ export const ACCESS_ERRORS = {
    * `kycStatus`, `retriesLeft`.
    */
   KYC_SESSION_NOT_ALLOWED: { status: 409, title: 'Identity verification cannot be started now' },
+  /** The selfie did not match the KYC face reference (access spec §9.1, §9.3; AUTH-004): nothing changed. */
+  SELFIE_MISMATCH: { status: 403, title: 'The selfie did not match' },
+  /** Phone change or recovery: the new number belongs to another account (access spec §9.3, OP-10). */
+  PHONE_IN_USE: { status: 409, title: 'This number is used by another account' },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export const ERROR_CODES = { ...KERNEL_ERRORS, ...ACCESS_ERRORS } as const satisfies Record<

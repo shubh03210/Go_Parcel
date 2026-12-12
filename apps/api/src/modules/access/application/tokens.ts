@@ -139,16 +139,21 @@ export class Tokens implements OnModuleInit {
     return null;
   }
 
-  /** The claims of a valid step token for `purpose`, or null. */
-  async verifyStep(token: string, purpose: StepPurpose): Promise<StepClaims | null> {
+  /** The claims of a valid step token for `purpose` (or one of several), or null. */
+  async verifyStep(
+    token: string,
+    purpose: StepPurpose | readonly StepPurpose[],
+  ): Promise<StepClaims | null> {
     const payload = await this.verify(token);
-    if (payload?.['typ'] !== 'step' || payload['purpose'] !== purpose) return null;
+    const accepted: readonly unknown[] = typeof purpose === 'string' ? [purpose] : purpose;
+    if (payload?.['typ'] !== 'step' || !accepted.includes(payload['purpose'])) return null;
+    const claimed = payload['purpose'] as StepPurpose;
     const { sub, chal, exp } = payload;
     if (typeof sub !== 'string' || !isUuid(sub) || typeof chal !== 'string' || !isUuid(chal)) {
       return null;
     }
     if (typeof exp !== 'number') return null;
-    return { typ: 'step', sub, purpose, chal, exp };
+    return { typ: 'step', sub, purpose: claimed, chal, exp };
   }
 
   private async sign(

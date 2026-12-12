@@ -433,14 +433,16 @@ describe('access sessions (P2-04)', () => {
       await logout('logout', token).expect(204);
     });
 
-    it('recycled number (inactive > CFG-RECYCLED-NUMBER-DAYS): no session until P2-08; the code is not consumed', async () => {
+    it('recycled number without KYC (inactive > CFG-RECYCLED-NUMBER-DAYS): PD-42 reset, then a session with needsProfile (P2-08; details in recovery.test.ts)', async () => {
       const phone = newPhone();
       const userId = await addUser(phone, 91);
       const { challengeId, code } = await issue(phone);
-      const res = await verify({ challengeId, code, phone }).expect(500);
-      expect(res.body).toMatchObject({ code: 'INTERNAL_ERROR' });
-      expect(await sessionsOf(userId)).toHaveLength(0);
-      expect(await challengeRow(challengeId)).toMatchObject({ consumed_at: null });
+      const res = await verify({ challengeId, code, phone }).expect(200);
+      expect(res.body).toMatchObject({ result: 'SESSION', isNew: false, needsProfile: true });
+      expect(await sessionsOf(userId)).toHaveLength(1);
+      expect(await challengeRow(challengeId)).toMatchObject({
+        consumed_at: expect.any(Date) as unknown,
+      });
     });
 
     it('T-OTP-02 (HTTP): after a new request the superseded code fails OTP_INVALID', async () => {

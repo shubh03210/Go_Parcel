@@ -12,6 +12,7 @@ import {
   LEGAL_DOCUMENT_KINDS,
   LEGAL_VERSION,
   RESTRICTION_REASONS,
+  SELFIE_STUB_OUTCOMES,
   USER_STATUSES,
 } from './access.js';
 import {
@@ -127,10 +128,7 @@ export const accessTokenSchema = z
 
 export type AccessToken = z.infer<typeof accessTokenSchema>;
 
-/**
- * A verify that signed the user in (access spec §4.3). `SELFIE_REQUIRED` and `SUPPORT_NEEDED` (recycled numbers,
- * recovery, phone change) are added with Plan P2-08.
- */
+/** A verify or a selfie step that signed the user in (access spec §4.3, §9.1). */
 export const sessionResponseSchema = accessTokenSchema
   .extend({
     result: z.literal('SESSION'),
@@ -144,6 +142,144 @@ export const sessionResponseSchema = accessTokenSchema
   .meta({ id: 'Session', description: 'Signed in; the refresh cookie is set.' });
 
 export type SessionResponse = z.infer<typeof sessionResponseSchema>;
+
+const stepToken = z.string().min(1).max(2048);
+
+/** The selfie step comes next (access spec §4.3 recycled number with KYC, §9.1; recovery and phone change, §9.3). */
+export const selfieRequiredSchema = z
+  .object({
+    result: z.literal('SELFIE_REQUIRED'),
+    stepToken: z.string().meta({
+      description: 'Short-lived token (10 min) for POST /api/v1/auth/recovery/selfie.',
+    }),
+  })
+  .meta({ id: 'SelfieRequired', description: 'Confirm it is you with a selfie.' });
+
+export type SelfieRequired = z.infer<typeof selfieRequiredSchema>;
+
+/** Recovery or phone change that support must handle (access spec §9.3, OP-10): no KYC face reference on file. */
+export const supportNeededSchema = z
+  .object({ result: z.literal('SUPPORT_NEEDED') })
+  .meta({ id: 'SupportNeeded', description: "We'll help you through support." });
+
+export type SupportNeeded = z.infer<typeof supportNeededSchema>;
+
+/** `POST /api/v1/auth/otp/verify` (access spec §4.3, §9, §11.1). */
+export const otpVerifyResponseSchema = z
+  .discriminatedUnion('result', [sessionResponseSchema, selfieRequiredSchema, supportNeededSchema])
+  .meta({
+    id: 'OtpVerifyResponse',
+    description: 'Signed in, or the selfie step, or support (recovery and phone change).',
+  });
+
+export type OtpVerifyResponse = z.infer<typeof otpVerifyResponseSchema>;
+
+// ---------------------------------------------------------------------------------------------------------
+// Recovery and phone change (access spec §9, §11.1; AUTH-004, PD-13, PD-45)
+// ---------------------------------------------------------------------------------------------------------
+
+const userPhone = z
+  .string()
+  .max(32)
+  .refine(isIndianPhone, { error: 'not an Indian mobile number' });
+
+/**
+ * `POST /api/v1/auth/phone-change` (access spec §9.3, §11.1, OP-10): with a user access token, a phone change of the
+ * signed-in account (`oldPhone` not sent); without one, recovery of the account on `oldPhone` (required). The code
+ * goes to `newPhone`.
+ */
+export const phoneChangeRequestSchema = z
+  .object({
+    newPhone: userPhone.meta({ description: 'The new number; the code is sent to it.' }),
+    oldPhone: userPhone.optional().meta({
+      description: 'Logged-out recovery only: the number of the account to recover.',
+    }),
+    language: z.enum(LANGUAGES).meta({
+      description: 'Language of the WhatsApp message (a signed-in account uses its own language).',
+    }),
+  })
+  .strict()
+  .meta({ id: 'PhoneChangeRequest', description: 'Send a code to a new number by WhatsApp.' });
+
+export type PhoneChangeRequest = z.infer<typeof phoneChangeRequestSchema>;
+
+/** `POST /api/v1/auth/recovery/selfie` (access spec §9.1, §9.3, §11.1). */
+export const recoverySelfieRequestSchema = z
+  .object({
+    action: z.enum(['START', 'SUBMIT']),
+    stepToken,
+    providerSessionRef: z.string().min(1).max(200).optional().meta({
+      description:
+        'SUBMIT only (required): the provider session of the selfie, as the provider returned it.',
+    }),
+    phone: userPhone.optional().meta({
+      description:
+        'SUBMIT of a recovery or phone change only (required then): the new number, as in the OTP request. It must be the number the code was sent to; it is stored encrypted.',
+    }),
+  })
+  .strict()
+  .superRefine((body, ctx) => {
+    if (body.action === 'SUBMIT' && body.providerSessionRef === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['providerSessionRef'], message: 'required' });
+    }
+    if (body.action === 'START') {
+      for (const key of ['providerSessionRef', 'phone'] as const) {
+        if (body[key] !== undefined) {
+          ctx.addIssue({ code: 'custom', path: [key], message: 'only with SUBMIT' });
+        }
+      }
+    }
+  })
+  .meta({ id: 'RecoverySelfieRequest', description: 'Start the selfie, or submit its result.' });
+
+export type RecoverySelfieRequest = z.infer<typeof recoverySelfieRequestSchema>;
+
+/** `START`: where the in-page selfie continues (the provider's, or the Stage A stub panel `/kyc/selfie`). */
+export const selfieStartedSchema = z
+  .object({ provider: z.object({ url: z.string() }) })
+  .meta({ id: 'SelfieStarted', description: 'The selfie session was started.' });
+
+export type SelfieStarted = z.infer<typeof selfieStartedSchema>;
+
+/** `SUBMIT` of a recovery or phone change that matched (access spec §9.3): every session ended; sign in again. */
+export const phoneChangedSchema = z.object({ result: z.literal('PHONE_CHANGED') }).meta({
+  id: 'PhoneChanged',
+  description: 'The number was changed; sign in with the new number.',
+});
+
+export type PhoneChanged = z.infer<typeof phoneChangedSchema>;
+
+export const recoverySelfieResponseSchema = z
+  .union([selfieStartedSchema, sessionResponseSchema, phoneChangedSchema])
+  .meta({
+    id: 'RecoverySelfieResponse',
+    description:
+      'START: the selfie session. SUBMIT: signed in (recycled number) or the number changed (recovery, phone change).',
+  });
+
+export type RecoverySelfieResponse = z.infer<typeof recoverySelfieResponseSchema>;
+
+/** `POST /api/v1/auth/recovery/selfie/stub-result` (Stage A only; access spec §8.1, §9). */
+export const selfieStubResultRequestSchema = z
+  .object({
+    stepToken,
+    attemptId: z.uuid().meta({ description: 'The attempt id from the stub panel URL.' }),
+    outcome: z.enum(SELFIE_STUB_OUTCOMES),
+  })
+  .strict()
+  .meta({
+    id: 'SelfieStubResultRequest',
+    description: 'The selfie outcome a tester picked on the Stage A stub panel.',
+  });
+
+export type SelfieStubResultRequest = z.infer<typeof selfieStubResultRequestSchema>;
+
+export const selfieStubResultSchema = z.object({ providerSessionRef: z.string() }).meta({
+  id: 'SelfieStubResult',
+  description: 'The provider session to SUBMIT with POST /api/v1/auth/recovery/selfie.',
+});
+
+export type SelfieStubResult = z.infer<typeof selfieStubResultSchema>;
 
 // ---------------------------------------------------------------------------------------------------------
 // Profile, preferences, consents (access spec §7, §11.1; USER-001, USER-002, PRIV-001)
