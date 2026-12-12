@@ -1,0 +1,154 @@
+// Notification names and the template registry (comms specification §3.2, §12; schema §8.5; NOTIF-001, USER-002).
+// Each value list is exactly a CHECK constraint of `ntf_template` / `ntf_notification`; the database test compares
+// them. A template code is added here, with its params schema, WhatsApp parameter order and deep link, by the task
+// that adds the notification (comms spec §3.4); its `ntf_template` rows come with a seed migration.
+import { z } from 'zod';
+import { RESTRICTION_REASONS } from './access.js';
+import { FORBIDDEN_PAYLOAD_WORDS } from './events.js';
+import { MESSAGE_FAILURES } from './messaging.js';
+
+/** `ntf_notification.status` (schema §8.5; transitions in comms spec §4). DELIVERED and DEAD are final. */
+export const NOTIFICATION_STATUSES = ['QUEUED', 'SENT', 'DELIVERED', 'FAILED', 'DEAD'] as const;
+export type NotificationStatus = (typeof NOTIFICATION_STATUSES)[number];
+
+/** `ntf_template.channel` and `ntf_notification.channel`. No SMS (PD-59); `EMAIL` has no adapter in the MVP. */
+export const NOTIFICATION_CHANNELS = ['WHATSAPP', 'EMAIL', 'IN_APP'] as const;
+export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
+
+/** `ntf_notification.recipient_type`: an account, a parcel recipient without one (from P6), or staff. */
+export const NOTIFICATION_RECIPIENT_TYPES = ['USER', 'RECIPIENT', 'STAFF'] as const;
+export type NotificationRecipientType = (typeof NOTIFICATION_RECIPIENT_TYPES)[number];
+
+/** USER-002: transactional notifications cannot be switched off; marketing needs its own opt-in. */
+export const TEMPLATE_CATEGORIES = ['TRANSACTIONAL', 'MARKETING'] as const;
+export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number];
+
+/**
+ * Outcome dimension of the metric `comms.whatsapp_attempts` (comms spec §10): `SENT`, the messaging failure, or
+ * comms' own reasons for an attempt that never reached the provider: no active template row
+ * (`TEMPLATE_UNAVAILABLE`, §3.3) or no number to send to (`NO_CONTACT`, §5.4 step 3).
+ */
+export const NOTIFICATION_ATTEMPT_OUTCOMES = [
+  'SENT',
+  ...MESSAGE_FAILURES,
+  'TEMPLATE_UNAVAILABLE',
+  'NO_CONTACT',
+] as const;
+export type NotificationAttemptOutcome = (typeof NOTIFICATION_ATTEMPT_OUTCOMES)[number];
+
+// Constants of comms spec §3.2 (not config keys) [PROPOSED; tune before Stage P].
+/** Retry n is due `NOTIF_RETRY_BASE_MINUTES × 2^(n−1)` after the failure: 1, 2, 4 … minutes (§5.5). */
+export const NOTIF_RETRY_BASE_MINUTES = 1;
+/** A QUEUED row untouched this long had its send job lost; the sweeper queues it again (§5.5). */
+export const NOTIF_QUEUED_STALE_MINUTES = 10;
+/** Largest page of `GET /notifications` (§8; built in P7-07). */
+export const NOTIF_PAGE_SIZE_MAX = 50;
+/**
+ * Notification failure-rate alert (NFR-OBS-01; comms spec OP-14) [PROPOSED; a constant until real data]: alert when
+ * more than `failingShare` of at least `minAttempts` WhatsApp attempts in the last `windowMinutes` failed.
+ */
+export const NOTIF_FAILURE_RATE_ALERT = {
+  windowMinutes: 15,
+  minAttempts: 20,
+  failingShare: 0.2,
+} as const;
+/** Retention of `ntf_notification` (schema §10 [PROPOSED]); purged by `backoffice.retention` (P9, OP-15). */
+export const NOTIF_RETENTION_MONTHS = 12;
+
+/** The deep link of a recipient row: `recipient:<deliveryId>`, resolved to `r/<token>` at send time (§6.2). */
+export const RECIPIENT_LINK = 'RECIPIENT_LINK';
+
+/** Shape of `ntf_notification.deep_link_path` (the table CHECK): an app path or `recipient:<uuid>`. */
+export const DEEP_LINK_PATH = /^(\/[A-Za-z0-9\-._~/]*|recipient:[0-9a-f-]{36})$/;
+
+export interface NotificationTemplateSpec<P extends z.ZodObject = z.ZodObject> {
+  readonly code: string;
+  readonly category: TemplateCategory;
+  /** Zod schema of `params`: ids, amounts, dates, reason codes; never personal data (field names checked). */
+  readonly params: P;
+  /** The `params` fields that fill `{{1}}`, `{{2}}` … of the WhatsApp body, in order. */
+  readonly whatsappParams: readonly (keyof z.infer<P> & string)[];
+  /** The App Flow §10 "Opens" path for these params, or RECIPIENT_LINK (comms spec §6). */
+  readonly deepLink: (params: z.infer<P>) => string;
+}
+
+const template = <P extends z.ZodObject>(spec: NotificationTemplateSpec<P>) => spec;
+const none = z.object({}).strict();
+
+/**
+ * The template registry (comms spec §3.2, §7.1). P2-09: the access notifications (KYC result, account status).
+ * Later phases add their codes here (§3.4).
+ */
+export const NOTIFICATION_TEMPLATES = {
+  KYC_VERIFIED: template({
+    code: 'KYC_VERIFIED',
+    category: 'TRANSACTIONAL',
+    params: none,
+    whatsappParams: [],
+    deepLink: () => '/kyc/status',
+  }),
+  KYC_REJECTED: template({
+    code: 'KYC_REJECTED',
+    category: 'TRANSACTIONAL',
+    params: none,
+    whatsappParams: [],
+    deepLink: () => '/kyc/status',
+  }),
+  ACCOUNT_RESTRICTED: template({
+    code: 'ACCOUNT_RESTRICTED',
+    category: 'TRANSACTIONAL',
+    params: z.object({ reason: z.enum(RESTRICTION_REASONS) }).strict(),
+    whatsappParams: [],
+    deepLink: () => '/account/status',
+  }),
+  ACCOUNT_SUSPENDED: template({
+    code: 'ACCOUNT_SUSPENDED',
+    category: 'TRANSACTIONAL',
+    params: none,
+    whatsappParams: [],
+    deepLink: () => '/account/status',
+  }),
+  KYC_REVERIFY_REQUIRED: template({
+    code: 'KYC_REVERIFY_REQUIRED',
+    category: 'TRANSACTIONAL',
+    params: none,
+    whatsappParams: [],
+    deepLink: () => '/kyc',
+  }),
+  ACCOUNT_REINSTATED: template({
+    code: 'ACCOUNT_REINSTATED',
+    category: 'TRANSACTIONAL',
+    params: none,
+    whatsappParams: [],
+    deepLink: () => '/account/status',
+  }),
+} as const;
+
+export type NotificationTemplateCode = keyof typeof NOTIFICATION_TEMPLATES;
+export const NOTIFICATION_TEMPLATE_CODES = Object.keys(
+  NOTIFICATION_TEMPLATES,
+) as NotificationTemplateCode[];
+export type NotificationParams<C extends NotificationTemplateCode> = z.infer<
+  (typeof NOTIFICATION_TEMPLATES)[C]['params']
+>;
+
+export function isNotificationTemplateCode(value: string): value is NotificationTemplateCode {
+  return Object.hasOwn(NOTIFICATION_TEMPLATES, value);
+}
+
+/** Words of a field name (camelCase or snake_case), as the event payload check (T-EVT-01). */
+export function fieldWords(field: string): string[] {
+  return field
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+    .split(/[_\W]+/)
+    .filter(Boolean);
+}
+
+/** Params field names that contain a forbidden word (comms spec §3.2, T-NTF-06); empty when the schema is clean. */
+export function forbiddenParamFields(spec: Pick<NotificationTemplateSpec, 'params'>): string[] {
+  const forbidden = new Set<string>(FORBIDDEN_PAYLOAD_WORDS);
+  return Object.keys(spec.params.shape).filter((field) =>
+    fieldWords(field).some((w) => forbidden.has(w)),
+  );
+}

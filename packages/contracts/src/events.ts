@@ -159,6 +159,15 @@ export const EVENTS = {
     .refine((p) => (p.cause === 'NO_MATCH') === (p.kycAttemptId !== undefined), {
       error: 'kycAttemptId is set exactly for NO_MATCH',
     }),
+
+  // comms (comms specification §7.3, OP-16): comms' own event, consumed only by comms.
+  /**
+   * A WhatsApp notification row is due for send attempt `attempt` (1 for the first; the retry sweeper emits the next
+   * ones). `comms.send-whatsapp` sends only if the row's `attempts` is `attempt − 1` (§5.3).
+   */
+  'comms.notification.queued': z
+    .object({ notificationId: z.uuid(), attempt: z.int().positive() })
+    .strict(),
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventName = keyof typeof EVENTS;

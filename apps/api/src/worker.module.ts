@@ -2,6 +2,7 @@ import { type DynamicModule, Module } from '@nestjs/common';
 import type { AppStage } from '@goparcel/contracts';
 import { AccessModule } from './modules/access/access.module.js';
 import { BackofficeModule, PendingApprovalStore } from './modules/backoffice/backoffice.module.js';
+import { CommsModule } from './modules/comms/comms.module.js';
 import { ApprovalsModule } from './platform/approvals/index.js';
 import { AuditModule } from './platform/audit/index.js';
 import { ClockModule } from './platform/clock/index.js';
@@ -45,6 +46,8 @@ export interface WorkerModuleConfig {
 @Module({})
 export class WorkerModule {
   static forRoot(config: WorkerModuleConfig): DynamicModule {
+    // One instance: its contracts are also imported by comms (CommsModule.forRoot).
+    const access = AccessModule.forRoot();
     return {
       module: WorkerModule,
       imports: [
@@ -66,8 +69,10 @@ export class WorkerModule {
         MaintenanceModule,
         MessagingModule.forRoot(config.messaging),
         // Domain modules (architecture §6.1): their event handlers and contracts.
-        AccessModule.forRoot(),
+        access,
         BackofficeModule.forRoot(),
+        // The notification consumer (comms spec, P2-09): event handlers, retry sweeper.
+        CommsModule.forRoot({ access }),
         JobsModule.forRoot({ url: config.databaseUrl, poolMax: config.pgBossPoolMax }),
       ],
     };

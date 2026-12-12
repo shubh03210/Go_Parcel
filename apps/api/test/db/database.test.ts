@@ -28,6 +28,9 @@ const PURGED = [
 /** Tables the API may delete rows from (platform spec §2.2): saved recipients (access spec OP-7). */
 const API_DELETES = ['usr_saved_recipient'];
 
+/** Module tables only the worker may delete from (platform spec §2.2): notifications past retention (comms OP-15). */
+const WORKER_DELETES = ['ntf_notification'];
+
 const ALL_PRIVILEGES = [
   'SELECT',
   'INSERT',
@@ -215,7 +218,7 @@ describe('database foundation (P1-05)', () => {
       const expected = (table: string, role: string): string[] => {
         if (table === '_prisma_migrations') return [];
         if (APPEND_ONLY.includes(table)) return ['SELECT', 'INSERT'];
-        if (PURGED.includes(table) && role === 'worker_rw')
+        if ((PURGED.includes(table) || WORKER_DELETES.includes(table)) && role === 'worker_rw')
           return ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
         if (API_DELETES.includes(table) && role === 'api_rw')
           return ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
