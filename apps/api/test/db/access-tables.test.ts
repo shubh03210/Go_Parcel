@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   ACTOR_TYPES,
+  APPROVAL_STATUSES,
   CONSENT_KINDS,
   DEDUP_SIGNAL_TYPES,
   FACE_REFERENCE_KINDS,
@@ -111,6 +112,8 @@ describe('access tables (P2-01)', () => {
       ['kyc_dedup_signal', 'kyc_dedup_signal_type_chk', DEDUP_SIGNAL_TYPES],
       ['idn_state_event', 'idn_state_event_actor_type_chk', ACTOR_TYPES],
       ['kyc_state_event', 'kyc_state_event_actor_type_chk', ACTOR_TYPES],
+      // P2-05: backoffice-owned, created early (access spec §2.1, §6.5)
+      ['adm_pending_approval', 'adm_pending_approval_status_chk', APPROVAL_STATUSES],
     ];
 
     it.each(cases)('%s %s', async (table, name, list) => {
@@ -240,6 +243,37 @@ describe('access tables (P2-01)', () => {
       expect(await sqlState(grant('OPS', a, b))).toBe(UNIQUE);
       expect(await sqlState(grant('FINANCE', a, a))).toBe(CHECK);
       expect(await sqlState(grant('AUDITOR', a, b))).toBe(CHECK);
+    });
+
+    it('adm_pending_approval (P2-05): the decider is never the proposer; decision columns follow the status', async () => {
+      const proposer = await staff();
+      const other = await staff();
+      const approval = (
+        status: string,
+        decidedBy: string | null,
+        decidedAt: Date | null,
+        executedAt: Date | null,
+      ) =>
+        api.query(
+          `INSERT INTO app.adm_pending_approval
+             (id, updated_at, command, payload, reason, proposed_by_staff_id, status, expires_at,
+              decided_by_staff_id, decided_at, executed_at)
+           VALUES ($1, $2, 'STAFF_ROLE_GRANT', '{}'::jsonb, 'NEW_HIRE', $3, $4, $2, $5, $6, $7)`,
+          [randomUUID(), now, proposer, status, decidedBy, decidedAt, executedAt],
+        );
+      expect(await sqlState(approval('PENDING', null, null, null))).toBe('ok');
+      expect(await sqlState(approval('EXPIRED', null, null, null))).toBe('ok');
+      expect(await sqlState(approval('APPROVED', other, now, now))).toBe('ok');
+      expect(await sqlState(approval('REJECTED', other, now, null))).toBe('ok');
+      // Two people (schema §8.4).
+      expect(await sqlState(approval('APPROVED', proposer, now, now))).toBe(CHECK);
+      expect(await sqlState(approval('REJECTED', proposer, now, null))).toBe(CHECK);
+      // A decision names its decider and time; only an approval is executed.
+      expect(await sqlState(approval('APPROVED', null, null, now))).toBe(CHECK);
+      expect(await sqlState(approval('APPROVED', other, now, null))).toBe(CHECK);
+      expect(await sqlState(approval('REJECTED', other, now, now))).toBe(CHECK);
+      expect(await sqlState(approval('PENDING', other, now, null))).toBe(CHECK);
+      expect(await sqlState(approval('WITHDRAWN', null, null, null))).toBe(CHECK);
     });
 
     it('one verified identity per dedup key; scores, document digits and face references are checked', async () => {

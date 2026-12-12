@@ -360,3 +360,21 @@
   name: plt_message_dispatch_failure_chk
   table: plt_message_dispatch
   migration: 20261211160000_message_dispatch
+
+# 20261212120000_pending_approval (P2-05; access spec §2.1)
+- kind: check
+  name: adm_pending_approval_two_people_chk
+  table: adm_pending_approval
+  migration: 20261212120000_pending_approval
+- kind: check
+  name: adm_pending_approval_status_chk
+  table: adm_pending_approval
+  migration: 20261212120000_pending_approval
+- kind: check
+  name: adm_pending_approval_decided_chk
+  table: adm_pending_approval
+  migration: 20261212120000_pending_approval
+- kind: check
+  name: adm_pending_approval_executed_chk
+  table: adm_pending_approval
+  migration: 20261212120000_pending_approval
