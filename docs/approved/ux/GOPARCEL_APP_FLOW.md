@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel App Flow (navigation, screens, button destinations, journeys, phase mapping) |
-| Version | **1.3 — APPROVED** by the product owner with the P2-05 pull request: §11.2 staff command "Create staff account (no roles)" ⚠ (access specification OP-13; PRD v2.6 §3.5). v1.2 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.2.md` |
+| Version | **1.4 — APPROVED** by the product owner with the P2-06 pull request: §3.1 re-consent screen calls `PATCH /me { consents[] }` (access specification §7.3). v1.3 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.3.md` |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
 | Builds on | `GOPARCEL_MASTER_PRD.md` v2.4 · `GOPARCEL_ARCHITECTURE.md` v1.2 · `GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 (approved together with this one, in `docs/approved/`) |
@@ -227,7 +227,7 @@ flowchart LR
 | | **Resend** (after 30 s) · hint "Codes come on WhatsApp" with a support link | ⟳ |
 | | Wrong code | ⟳ "N attempts left"; at the limit "Request a new code" |
 | `/login/recycled` | Selfie liveness | ⇢ `POST /auth/recovery/selfie`. Match → `returnTo` or `/home`. No match → result page "We couldn't confirm it's you. We've opened a case and support will contact you on this number." No access, stays logged out. |
-| Re-consent screen | New terms summary | **Agree** ⇢ `PATCH /me {consentVersion}` → continue; **Log out** → `/` |
+| Re-consent screen | New terms summary (each text in `GET /me` `reconsent[]`) | **Agree** ⇢ `PATCH /me { consents: [{ kind, version }] }` → continue; **Log out** → `/` |
 | `/onboarding/profile` | First name*, language*, WhatsApp opt-in*, email, emergency contact | **Continue** ⇢ `PATCH /me` + `PATCH /me/preferences` → `returnTo` or `/home` |
 
 ### 3.2 Recovery and phone change (AUTH-004)
@@ -834,3 +834,4 @@ For v1.1, the cross-document audit fixes are made in parallel drafts of all seve
 | 1.2 Draft | 11 Dec 2026 | PD-59 WhatsApp-only messaging (`docs/approved/technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0): `/login` without SMS option; `/recover`, `/settings/phone`, `/money/payout-account` use a WhatsApp OTP; recipient link from WhatsApp; WhatsApp opt-out → on-screen notifications only |
 | **1.2** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
 | **1.3** | 12 Dec 2026 | **Approved with the P2-05 pull request** (access specification OP-13): §11.2 "Create staff account (no roles)" ⚠, SA, matching PRD v2.6 §3.5 |
+| **1.4** | 12 Dec 2026 | **Approved with the P2-06 pull request** (access specification §7.3): §3.1 re-consent screen sends `PATCH /me { consents: [{ kind, version }] }` for each text in `reconsent[]`, instead of a single `consentVersion` |
