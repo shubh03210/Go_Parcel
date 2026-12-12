@@ -13,6 +13,7 @@ export * from './events.js';
 export * from './files.js';
 export * from './http.js';
 export * from './messaging.js';
+export * from './notifications.js';
 export * from './permissions.js';
 export * from './phone.js';
 export * from './rate-limits.js';

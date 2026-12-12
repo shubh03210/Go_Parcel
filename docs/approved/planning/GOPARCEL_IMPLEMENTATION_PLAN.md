@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Implementation Plan (exact build sequence, tasks, gates, definition of done) |
-| Version | **1.5 — APPROVED** by the product owner with the P2-05 pull request: P2-05 wording (access specification OP-13, OP-15: `STAFF_CREATE`, the backoffice approval endpoints in P2, screens in P9-07). v1.4 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.4.md` |
+| Version | **1.6 — APPROVED** by the product owner with the P2-09 pull request: §5 lists the sweeper `comms.sweep-retry` in P2 (comms specification OP-1). v1.5 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.5.md` |
 | Date | 9 December 2026 |
 | Product owner | Shubham |
 | Builds on | PRD v2.4 · Architecture v1.4 (§14.1 spike and its outcome, §14.2a interim hosting, §16 build sequence, §19 change control) · TRD v1.3 · Spike Report v1.0 · App Flow v1.1 (§12 phase mapping) · UI/UX Design Brief v1.1 · Database Schema v1.1 |
@@ -371,6 +371,7 @@ All ten items signed off — including counsel's funds-flow approval and car cle
 | Job / sweeper | Phase |
 |---|---|
 | `platform.partitions` (covers `plt_audit_log` from P1 and `trk_analytics_event` from P7-01), `platform.orphan-check`, `platform.cleanup` (incl. `plt_sweep_lease` purge), `files.replicate`; all sweepers lease through `plt_sweep_lease` | P1 |
+| `comms.sweep-retry` (notification retries, architecture v1.14 §7.6; comms specification OP-1) | P2 |
 | `network.train-status`; `backoffice.sweep-review-item-sla` (architecture v1.2 §7.6) | P3 |
 | `marketplace.sweep-requests`, `sweep-shipment-expiry`, `sweep-trip-progress` | P4 |
 | `marketplace.sweep-payment-due`, `money.poll-pending`, `money.resolve-unknown`, `money.dues-age`, `money.writeoff-candidates`, `money.reconcile`, `ledger.balance-proof`, **`money.sweep-release-instructions`** (the handler `money.dues-policy` on `money.dues.changed` is event-driven, not scheduled) | P5 |
@@ -460,3 +461,4 @@ Posting rules by phase: E1, E4, E4f, E10, E11, E14, E15, E21, E22, E24, E26, E27
 | 1.4 Draft | 11 Dec 2026 | PD-59 / architecture AD-38 WhatsApp-only messaging (`docs/approved/technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0): prerequisites (Meta test number and business verification instead of SMS sandbox and DLT); P2-02 WhatsApp adapter only, plus removing `SWITCH-OTP-FORCE-SMS` from code seeded in P1; P2-09, P2-12, P5-08, P11-01, P11-02, Stage P gate, long-lead table, P2 phase map, risks |
 | **1.4** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
 | **1.5** | 12 Dec 2026 | **Approved with the P2-05 pull request** (access specification OP-13, OP-15): P2-05 names staff account creation and the backoffice approval endpoints built in P2; the approval screens stay in P9-07 |
+| **1.6** | 12 Dec 2026 | **Approved with the P2-09 pull request** (comms specification OP-1): §5 row `comms.sweep-retry` in P2 |

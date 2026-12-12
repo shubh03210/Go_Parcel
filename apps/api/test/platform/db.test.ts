@@ -103,6 +103,30 @@ describe('kernel db (P1-06)', () => {
       expect(db.inTransaction()).toBe(false);
     });
 
+    it('detached work runs outside the open transaction and commits on its own', async () => {
+      const inner = randomUUID();
+      const outer = randomUUID();
+      await expect(
+        db.tx(async () => {
+          await db.execute(insertParent, outer, 1);
+          const [txOuter] = await db.query(txId);
+          await db.detached(async () => {
+            expect(db.inTransaction()).toBe(false);
+            await db.tx(async () => {
+              const [txInner] = await db.query(txId);
+              expect(txInner?.id).not.toBe(txOuter?.id);
+              await db.execute(insertParent, inner, 1);
+            });
+          });
+          expect(db.inTransaction()).toBe(true);
+          throw new Error('outer rolls back');
+        }),
+      ).rejects.toThrow('outer rolls back');
+      const ids = (await db.query(parentIds)).map((r) => r.id);
+      expect(ids).toContain(inner);
+      expect(ids).not.toContain(outer);
+    });
+
     it('outside a transaction, queries run on the pool', async () => {
       expect(await db.query(txId)).toHaveLength(1);
       await expect(db.lockSet([{ table: 't_parent', keys: [randomUUID()] }])).rejects.toThrow(

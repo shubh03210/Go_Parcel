@@ -5,7 +5,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Master PRD |
-| Version | **2.7 — APPROVED** by the product owner with the P2-06 pull request: USER-001 pilot note (access specification OP-19): no profile photo in the pilot; email stored unverified until an email channel is decided. v2.6 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.6.md` |
+| Version | **2.8 — APPROVED** by the product owner with the P2-09 pull request (comms specification OP-3, OP-12): NOTIF-001 rows for re-verification required and account restricted / suspended / reinstated; NOTIF-002 dead-letters permanent delivery errors without retries. v2.7 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.7.md` |
 | Status | Approved. In force from `docs/approved/product/` (see `docs/README.md`). |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
@@ -31,6 +31,7 @@
 | **2.5** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
 | **2.6** | 12 Dec 2026 | **Approved with the P2-05 pull request** (access specification OP-13): §3.5 row "Create staff accounts (no roles)", senior admin ⚠. A staff account must exist before a role can be granted, and an approval may hold no personal data, so the account is created by one senior administrator with a reason code; it has no roles, and so no power, until a two-person grant |
 | **2.7** | 12 Dec 2026 | **Approved with the P2-06 pull request** (access specification OP-19): USER-001 pilot note — no profile photo in the pilot; email stored unverified until an email channel is decided by a new PD (no email sender exists; PD-59 channels are WhatsApp and on-screen) |
+| **2.8** | 12 Dec 2026 | **Approved with the P2-09 pull request** (comms specification OP-3, OP-12): NOTIF-001 table adds "Identity re-verification required" and "Account restricted / suspended / reinstated"; NOTIF-002 says permanent delivery errors are dead-lettered without retries |
 
 ---
 
@@ -1403,13 +1404,15 @@ Channels: WhatsApp (opt-in, approved templates) and on-screen notifications; no 
 | Dues threshold reached | ✅ | ✅ | — | WhatsApp |
 | Dispute opened / decided | ✅ | ✅ | ✅ if raised | WhatsApp |
 | KYC result | ✅ | ✅ | — | WhatsApp |
+| Identity re-verification required (KYC-003) | ✅ | ✅ | — | WhatsApp |
+| Account restricted / suspended / reinstated | ✅ | ✅ | — | WhatsApp |
 
 **Rules:** notifications are sent after the business transaction commits (outbox pattern) [CONFIRMED, architecture]; a failed notification never rolls back or corrupts the transaction [CONFIRMED, PRD v1.0 WF-11]. **Messages never contain handover codes**; codes are shown only in the app or on the recipient page after the recipient OTP, so a forwarded message cannot be used to collect a parcel [CONFIRMED, PD-12, BR-42]. Templates in English and Hindi [PROPOSED].
 
 ### NOTIF-002 — Delivery, retry and dead letters
 Notifications / Jobs · A, P · [CONFIRMED] PRD v1.0 FR-NTF-03/04, FR-JOB-01..04
 
-Bounded retries with backoff (`CFG-NOTIF-RETRIES`). After the last retry: dead-letter with an ops alert, critical events included (no SMS channel, PD-59). All jobs idempotent.
+Bounded retries with backoff (`CFG-NOTIF-RETRIES`). After the last retry: dead-letter with an ops alert, critical events included (no SMS channel, PD-59). Permanent delivery errors (the provider refuses the number) are dead-lettered without retries. All jobs idempotent.
 
 ### NOTIF-003 — Masked calling
 Notifications · P · [CONFIRMED] D-13

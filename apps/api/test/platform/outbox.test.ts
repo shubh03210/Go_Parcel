@@ -12,6 +12,9 @@ import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { RecordOtpDelivery } from '../../src/modules/access/application/record-otp-delivery.js';
+import { RecordDeliveryReport } from '../../src/modules/comms/application/delivery-report.js';
+import { NotificationConsumer } from '../../src/modules/comms/application/notification-consumer.js';
+import { WhatsAppSender } from '../../src/modules/comms/application/whatsapp-sender.js';
 import { ClockModule, SystemClock } from '../../src/platform/clock/index.js';
 import { AuditModule } from '../../src/platform/audit/index.js';
 import { ConfigModule } from '../../src/platform/config/index.js';
@@ -46,6 +49,15 @@ const countEffect = defineSql<[string]>(
 );
 
 const seen: string[] = [];
+
+/** A no-op stand-in for a module's handler class (its real dependencies are not wired in this kernel test). */
+// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- any provider class
+const stubHandlers = (cls: Function) => ({
+  provide: cls,
+  useValue: Object.fromEntries(
+    Object.getOwnPropertyNames(cls.prototype as object).map((m) => [m, () => Promise.resolve()]),
+  ),
+});
 
 @Injectable()
 class TestHandlers {
@@ -143,8 +155,15 @@ describe('kernel outbox and jobs (P1-09)', () => {
         }),
       ],
       // Importing AppModule / WorkerModule registers every module's @OnEvent subscription, and the jobs runtime
-      // starts a worker for each, so the module handlers' providers must exist here too (P2-03: access).
-      providers: [TestHandlers, RecordOtpDelivery],
+      // starts a worker for each, so the module handlers' providers must exist here too (P2-03: access; P2-09: comms,
+      // as no-op stand-ins).
+      providers: [
+        TestHandlers,
+        RecordOtpDelivery,
+        stubHandlers(NotificationConsumer),
+        stubHandlers(WhatsAppSender),
+        stubHandlers(RecordDeliveryReport),
+      ],
     })
     class TestWorkerModule {}
 
