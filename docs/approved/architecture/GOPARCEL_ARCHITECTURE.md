@@ -3,12 +3,12 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.7 — APPROVED** by the product owner with the P2-03 pull request (access specification 1.0, OP-3, approved 11 December 2026): OTP error codes in §9.1. v1.6 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.6.md` |
+| Version | **1.8 — APPROVED** by the product owner with the P2-04 pull request: client address behind proxies (`TRUST_PROXY_HOPS`, §9.4, §14.2a; decision of the product owner) the session error code `ACCOUNT_SUSPENDED` in §9.1 (access specification OP-3) and the event `access.session.reuse_detected` in §7.5. v1.7 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.7.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
 | Inputs | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 (decisions PD-01..PD-58 in Appendix C); round-1 audit (AUD-001..049) and round-2 audit (AUD2-001..025) in `docs/archive/reviews/architecture-audits/`; App Flow reviews recorded in `docs/approved/ux/GOPARCEL_APP_FLOW.md` §14; cross-document audit of 30 Nov 2026 (audit-1 F1–F11, audit-2 M1–M4 and L1–L6, audit-3 F3, audit-5 item 10), the round-2 re-audit (r2-audit-1 to r2-audit-5) and its fix specification in `docs/archive/reviews/cross-document/` |
-| Previous versions | v0.1, v0.2, v1.0, v1.1, v1.2, v1.3, v1.4, v1.5, v1.6 archived unchanged in `docs/archive/architecture/` |
+| Previous versions | v0.1, v0.2, v1.0, v1.1, v1.2, v1.3, v1.4, v1.5, v1.6, v1.7 archived unchanged in `docs/archive/architecture/` |
 | Development status | **No development is authorised by this document.** Development starts only when the product owner says "START DEVELOPMENT". The foundation spike (§14.1) is the first task after "START DEVELOPMENT". |
 
 This document says **how** GoParcel is built. The PRD says **what** is built.
@@ -668,6 +668,7 @@ sequenceDiagram
 | `access.user.restricted` (payload includes `reason`) / `.suspended` / `.reinstated`; `access.kyc.verified` / `.reverify_required` | access | marketplace (cascade, resume publish), comms |
 | `money.attempt.captured` | money | marketplace (confirm or auto-refund) |
 | `access.recovery.rematch_failed` | access | backoffice (opens an `ops_support_case`, §8.1) |
+| `access.session.reuse_detected` (v1.8; access specification §5.2, §13) | access | trust (FRAUD-001 flag, P8) |
 | `money.refund.succeeded` / `.failed`; `money.payout.leg_paid` / `.leg_failed` | money | comms, backoffice; marketplace (re-checks and posts any E23R / E25R deferred on that leg, §8.5.4) |
 | `money.dues.changed` | money | money (`money.dues-policy`, §8.6) |
 | `money.dues.paid` | money | marketplace (re-enable cash), comms |
@@ -1202,7 +1203,7 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
   | `INTERNAL_ERROR` | 500 | anything unexpected; no detail is returned |
   | `SERVICE_UNAVAILABLE` | 503 | database unreachable or busy (lock or statement timeout), readiness failing |
 
-  Access codes for the one-time codes (access specification §12, OP-3); further access codes are added with the tasks that raise them:
+  Access codes for the one-time codes and sessions (access specification §12, OP-3); further access codes are added with the tasks that raise them:
 
   | Code | Status | When |
   |---|---|---|
@@ -1211,6 +1212,7 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
   | `OTP_LOCKED` | 401 | the challenge reached its attempt limit |
   | `OTP_ALREADY_USED` | 409 | the challenge was already consumed (AUTH-002) |
   | `OTP_NOT_SENT` | 503 | the WhatsApp send failed at once (AUTH-001); safe extra `resendAfterSeconds` |
+  | `ACCOUNT_SUSPENDED` | 403 | a SUSPENDED user on a route that does not serve that status (access specification §11.3), and the use-case checks of §7.3 |
 - Cursor pagination on lists.
 - No personal data in URLs. The recipient token is the only path secret; URLs carrying it are redacted in logs.
 - Every mutation requires `Idempotency-Key` (§7.4). `202 PENDING_SYNC` is returned for reports held under PD-27.
@@ -1241,6 +1243,8 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
 - Each host proxies `/api/v1/*` to the API so cookies are first-party. Webhooks go to `api.<domain>`.
 - The admin host has a stricter CSP. User-supplied text is rendered as text only.
 - **CSRF:** mutations need the access token in the `Authorization` header, so cookies alone cannot authenticate a mutation. Refresh and recipient cookies are `SameSite=Strict` and path-scoped. This applies to users and staff alike.
+- **Client address behind proxies (v1.8).** Every request reaches the API through proxies, so the TCP peer is a proxy, not the client. Each proxy records the address it received the request from in `X-Forwarded-For`: the Next.js proxy of `/api/v1/*` (`apps/web`) sets it to the browser's address when absent and otherwise passes the header on unchanged; the platform edge (Render's load balancer now, the ALB later) appends the address it received from. The API trusts exactly the configured number of hops nearest to it, `TRUST_PROXY_HOPS` (environment variable, applied as Express `trust proxy` = hop count): the client address used for rate-limit keys and `ip_hmac` values is the entry that many hops back from the right, and `X-Forwarded-Host` is honoured only from those trusted hops (the refresh `Origin` check compares against it). Values: `0` when the API is called directly (default, tests), `1` locally behind the web proxy, `2` on Render (edge + web proxy). Entries further left are client-supplied and ignored. The hop count is calibrated from the debug log line `forwarded` (the number of `X-Forwarded-For` entries, never the addresses) after each hosting change.
+  - **Security caveat.** The count is right only if every request takes the same path. A caller that reaches the API origin directly (the API's own public URL, which also serves webhooks) skips the web proxy, so with `TRUST_PROXY_HOPS=2` it can choose the address the API sees by sending its own `X-Forwarded-For`, and so its per-IP rate-limit bucket. Budgets keyed by number, device, account and globally still apply, and no decision other than rate limiting and stored `ip_hmac` values uses the address. Before Stage A (AWS, §14.2) the API is reachable only through the ALB from the web service and the webhook path, or the edge strips client `X-Forwarded-For`, and the hop count is set for that topology.
 
 ### 9.5 Core endpoint inventory (pilot)
 
@@ -1585,7 +1589,7 @@ Until the AWS migration (Plan P10-00a, the first task of P10, before Stage A and
 | Target (pilot, AWS) | Interim (Render) | Notes |
 |---|---|---|
 | ECS Fargate `web`, `api`, `worker`; ALB | Render web services `web` and `api` (free instances) from the same Docker images, region Singapore, defined in `render.yaml`; the `worker` runs on the developer's machine against the dev database, or as a paid Render background worker when deployed jobs are wanted | Free instances sleep when idle (slow first request) and cannot run a background worker; CI runs the worker in its tests either way |
-| CloudFront + WAF | Render's TLS endpoint; the app's own rate limits (§10.4) | Acceptable only because no real users exist yet |
+| CloudFront + WAF | Render's TLS endpoint; the app's own rate limits (§10.4) | Acceptable only because no real users exist yet. `TRUST_PROXY_HOPS=2` on the `api` service (Render edge + web proxy, §9.4) |
 | KMS (AD-16) | The kernel `crypto` local adapter with a per-environment key from an environment variable | No real personal data in this period; KMS is proven in P10-00a |
 | Secrets Manager | Render environment variables (secret) | Same variable names; `.env.example` stays the source of the list |
 | S3 evidence replica | A second private Supabase Storage bucket as the `files.replicate` target | Object Lock is proven on S3 in P10-00a |
@@ -1791,6 +1795,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | 1.6 Draft | 11 Dec 2026 | PD-59 / **AD-38** WhatsApp-only messaging (`docs/approved/technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0): no SMS adapter or DLT; WhatsApp through Meta's Cloud API directly; `SWITCH-OTP-FORCE-SMS` removed (§7.7); OTP for every purpose by WhatsApp (§8.1); messaging incident opens when the WhatsApp channel fails (§8.9, §14.5); notifications without SMS fallback (§13); §3 diagram, §4 AD-06 rationale, §6 `messaging`, §9 API table, §12 threat table, §15 cost, X-2 |
 | **1.6** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
 | **1.7** | 12 Dec 2026 | **Approved with the P2-03 pull request** (access specification 1.0, OP-3): access OTP error codes `OTP_INVALID`, `OTP_EXPIRED`, `OTP_LOCKED`, `OTP_ALREADY_USED`, `OTP_NOT_SENT` with their statuses in §9.1 |
+| **1.8** | 12 Dec 2026 | **Approved with the P2-04 pull request** (product-owner decision on the client address; access specification OP-3): §9.4 client address behind proxies (`TRUST_PROXY_HOPS`, Express `trust proxy`, calibration, security caveat); §14.2a hop count on Render; `ACCOUNT_SUSPENDED` with its status in §9.1; `access.session.reuse_detected` in the §7.5 catalogue |
 
 ---
 

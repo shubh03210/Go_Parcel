@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.0 — APPROVED** by the product owner on 11 December 2026 (P2 spec gate, Implementation Plan §2.1), together with platform specification v1.5 |
+| Version | **1.1 — APPROVED** by the product owner with the P2-04 pull request: the verify request carries the phone number (§4.3, §11.1), legal-version format and the re-consent rule for missing consents (§7.3), logout scope (§5.3). v1.0 (approved 11 December 2026, P2 spec gate, together with platform specification v1.5) archived unchanged at `docs/archive/modules/access_v1.0.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-24 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 11 Dec 2026 |
 | Covers | Implementation Plan v1.4 tasks **P2-01, P2-03, P2-04, P2-05, P2-06, P2-07, P2-08, P2-08a**, and the backend side of **P2-10** (endpoints the screens call) and **P2-12** (tests) |
@@ -240,6 +240,8 @@ Purposes accepted by each verify path: `POST /auth/otp/verify` → `LOGIN`, `REC
 
 A session response also carries `needsProfile` (`display_first_name` NULL) and `reconsent` (kinds whose accepted version is older than the current minimum, §7.3) so the client can route (App Flow §3.1).
 
+**Phone in the verify request (v1.1).** The challenge stores only `phone_hmac`, but a new account needs `phone_enc` and `phone_last4`. The verify request therefore carries the number again (`phone`, as entered on `/login`); it is normalised like §4.1 and its `blindIndex(PHONE, …)` must equal the consumed challenge's `phone_hmac`. A mismatch → `OTP_INVALID`; the consume is rolled back and the attempt is not counted (the code was right; only the number differs). The number is used to write `phone_enc` (AAD `idn_user.phone_enc:<id>`) and `phone_last4` for a new account and is otherwise discarded.
+
 ### 4.4 Purposes
 
 | Purpose | Requested by | Sent to | `user_id` | `context_ref` | Built |
@@ -306,7 +308,7 @@ Cookies (arch §8.1, §9.4): user `gp_rt` (`HttpOnly; Secure; SameSite=Strict; P
 
 ### 5.3 Logout
 
-- `POST /auth/logout` revokes the current session (`LOGOUT`). `POST /auth/logout-all` revokes every open session of the user (`LOGOUT_ALL`).
+- `POST /auth/logout` revokes the current session (`LOGOUT`): every row of its family that is not yet revoked, so the rotated ancestors of the session cannot be replayed into a reuse event after logout (v1.1). `POST /auth/logout-all` revokes every open session of the user (`LOGOUT_ALL`).
 - Suspension (`SUSPENDED`), phone change (`PHONE_CHANGE`), recovery (`RECOVERY`) and staff role removal (`ADMIN`) revoke every open session of the subject (AUTH-003, schema §3.2).
 
 ### 5.4 `ActorResolver` and the revocation guard
@@ -394,10 +396,10 @@ Backoffice-owned code, created early (Plan §10). It implements the kernel port 
 
 ### 7.3 Consents and re-consent (PRIV-001)
 
-- Current versions of each legal text live in contracts as `LEGAL_DOCUMENTS` (new): `{ TERMS, PRIVACY, WHATSAPP, KYC_PURPOSE }`, each `{ current, minimumAccepted }`. A material change raises `minimumAccepted` in a reviewed pull request.
+- Current versions of each legal text live in contracts as `LEGAL_DOCUMENTS` (new): `{ TERMS, PRIVACY, WHATSAPP, KYC_PURPOSE }`, each `{ current, minimumAccepted }`. A material change raises `minimumAccepted` in a reviewed pull request. Versions are the publication date `YYYY-MM-DD` (contracts `LEGAL_VERSION`), so they compare as strings (v1.1).
 - Sign-up: the verify request carries the `TERMS` and `PRIVACY` versions shown on `/login`; they are recorded when the account is created (AUTH-002, App Flow §3.1).
 - KYC purpose notice: `POST /kyc/sessions` requires `kycPurposeVersion` and records `KYC_PURPOSE` (PRIV-001).
-- Re-consent: `GET /me` and the session response list `reconsent[]` (kinds whose latest accepted version is below `minimumAccepted`). The re-consent screen calls `PATCH /me { consents: [{ kind, version }] }` (App Flow §3.1). Whether the server also blocks other actions: **OP-18**.
+- Re-consent: `GET /me` and the session response list `reconsent[]` (kinds whose latest accepted version is below `minimumAccepted`; also `TERMS` and `PRIVACY` when the latest record is missing or not accepted, v1.1). The re-consent screen calls `PATCH /me { consents: [{ kind, version }] }` (App Flow §3.1). Whether the server also blocks other actions: **OP-18**.
 - `PATCH /me` with only `consents[]` is allowed in every account status.
 
 ### 7.4 `GET /me`
@@ -506,7 +508,7 @@ Callers and their tasks: money `DUES` (P5-07a), marketplace `RELIABILITY` (P4-08
 | Method + path | Actor | PRD | Request → response | Rate limit | Idem. | Errors |
 |---|---|---|---|---|---|---|
 | POST /auth/otp | public (**OP-1**) | AUTH-001 | `{ phone, purpose: 'LOGIN', language }` → `200 { challengeId, expiresAt, resendAfterSeconds }`; constant body and minimum duration | `otp:num`, `otp:ip`, `otp:dev`, cooldown | exempt: constant response; a repeat supersedes | VALIDATION_FAILED, RATE_LIMITED, OTP_NOT_SENT |
-| POST /auth/otp/verify | public | AUTH-002, AUTH-004 | `{ challengeId, code, consent?: { terms, privacy } }` → `SESSION` (`accessToken`, `expiresAt`, `isNew`, `needsProfile`, `reconsent[]`, `status`; Set-Cookie) \| `SELFIE_REQUIRED` (`stepToken`) \| `SUPPORT_NEEDED` | `otp-verify:ip` | exempt: the atomic consume is the guard | VALIDATION_FAILED, OTP_INVALID, OTP_EXPIRED, OTP_LOCKED, OTP_ALREADY_USED, RATE_LIMITED |
+| POST /auth/otp/verify | public | AUTH-002, AUTH-004 | `{ challengeId, code, phone, consent?: { terms, privacy } }` (`phone` must be the challenge's number, §4.3; `consent` required for a new number, else `VALIDATION_FAILED` path `consent`) → `SESSION` (`accessToken`, `expiresAt`, `isNew`, `needsProfile`, `reconsent[]`, `status`; Set-Cookie) \| `SELFIE_REQUIRED` (`stepToken`) \| `SUPPORT_NEEDED` | `otp-verify:ip` | exempt: the atomic consume is the guard | VALIDATION_FAILED, OTP_INVALID, OTP_EXPIRED, OTP_LOCKED, OTP_ALREADY_USED, RATE_LIMITED |
 | POST /auth/refresh | refresh cookie | AUTH-003 | — → `200 { accessToken, expiresAt }` + new cookie | `refresh:ip` | exempt: rotation is the guard | UNAUTHENTICATED |
 | POST /auth/logout | user (any status) | AUTH-003 | — → `204`; cookie cleared | write | yes | UNAUTHENTICATED |
 | POST /auth/logout-all | user (any status) | AUTH-003 | — → `204`; cookie cleared | write | yes | UNAUTHENTICATED |
@@ -759,3 +761,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | 0.1 | 11 Dec 2026 | First draft for product-owner review, against PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4 (PD-59 WhatsApp-only messaging) |
 | 0.2 | 11 Dec 2026 | Aligned with platform specification v1.5 §14 before approval: messaging port and `SendResult`, `platform.message.delivery_reported`, webhook path, OTP budgets owned by platform, notification contracts with access |
 | **1.0** | 11 Dec 2026 | **Approved by the product owner**; every open point accepted as recommended |
+| **1.1** | 12 Dec 2026 | **Approved with the P2-04 pull request** (details found while building sessions): the verify request carries `phone`, checked against the challenge's `phone_hmac` (§4.3, §11.1); legal versions are dates `YYYY-MM-DD` and `reconsent[]` also lists a missing or refused `TERMS` / `PRIVACY` (§7.3); logout revokes every unrevoked row of the session's family (§5.3) |

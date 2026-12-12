@@ -5,6 +5,7 @@ import { performance } from 'node:perf_hooks';
 import { Injectable, Logger, type NestMiddleware } from '@nestjs/common';
 import { Metrics } from '../metrics/metrics.js';
 import type { RequestWithId } from '../request/request-id.js';
+import { forwardedForCount } from './trust-proxy.js';
 
 export const HEALTH_PATHS = new Set(['/healthz', '/readyz']);
 
@@ -53,6 +54,13 @@ export class RequestLogMiddleware implements NestMiddleware {
         route,
         status: res.statusCode,
         ms,
+      });
+      // LOG_LEVEL=debug only: how many X-Forwarded-For entries arrived (a count, never an address), to
+      // calibrate TRUST_PROXY_HOPS on a new hosting setup (architecture §9.4).
+      this.logger.debug({
+        msg: 'forwarded',
+        requestId: routed.requestId,
+        forwardedFor: forwardedForCount(req.headers['x-forwarded-for']),
       });
     });
     next();

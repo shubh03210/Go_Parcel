@@ -29,10 +29,24 @@ services:
         sync: false
       - key: CRYPTO_LOCAL_KEKS
         sync: false
+      # Includes SESSION (refresh-token HMACs) from P2-04: the same value as the worker's.
       - key: BLIND_INDEX_KEYS
         sync: false
       - key: OTP_PEPPER
         sync: false
+      # Session tokens (access spec §5.1; P2-04): JSON array of Ed25519 private JWKs and the signing kid, from
+      # `node apps/api/scripts/generate-keys.mts --jwt`. The API refuses to start without them.
+      - key: JWT_SIGNING_KEYS
+        sync: false
+      - key: JWT_ACTIVE_KID
+        sync: false
+      # Client address (architecture §9.4): browser → Render edge → goparcel-web (Next.js keeps the
+      # X-Forwarded-For it received) → Render edge → this service. Each Render edge appends the address it saw,
+      # so the browser's address is the 2nd entry from the right. Calibrate after a deploy: with
+      # LOG_LEVEL=debug, the `forwarded` line of a browser request through the web app shows the entry count,
+      # which is the right value when the browser sent no X-Forwarded-For of its own.
+      - key: TRUST_PROXY_HOPS
+        value: '2'
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_SECRET_KEY

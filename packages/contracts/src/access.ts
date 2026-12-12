@@ -62,6 +62,43 @@ export const SESSION_REVOKE_REASONS = [
 ] as const;
 export type SessionRevokeReason = (typeof SESSION_REVOKE_REASONS)[number];
 
+/** Lifetime of an access JWT (access spec §5.1, §15; arch §8.1 "about 10 min"). */
+export const ACCESS_TOKEN_TTL_SECONDS = 600;
+
+/** Lifetime of a step token: selfie step, staff TOTP enrolment (access spec §5.1, OP-9). */
+export const STEP_TOKEN_TTL_SECONDS = 600;
+
+/** Absolute lifetime of a staff session (access spec OP-14 (b)) [PROPOSED]. */
+export const STAFF_SESSION_MAX_HOURS = 12;
+
+/**
+ * JWT `typ` claim (access spec §5.1, OP-9): `user` and `staff` access tokens; `step` tokens are refused by every
+ * route except the step routes of access spec §11.
+ */
+export const TOKEN_TYPES = ['user', 'staff', 'step'] as const;
+export type TokenType = (typeof TOKEN_TYPES)[number];
+
+/** Legal texts a user accepts (access spec §7.3; PRIV-001); `usr_consent.kind` minus MARKETING. */
+export const LEGAL_DOCUMENT_KINDS = ['TERMS', 'PRIVACY', 'WHATSAPP', 'KYC_PURPOSE'] as const;
+export type LegalDocumentKind = (typeof LEGAL_DOCUMENT_KINDS)[number];
+
+/** A legal text's version: its publication date, so versions order as strings. */
+export const LEGAL_VERSION = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Current version of each legal text, and the oldest version that still counts as accepted (access spec §7.3,
+ * OP-18). A material change raises `minimumAccepted` in a reviewed pull request; users whose latest accepted
+ * version is older are listed in `reconsent[]`.
+ */
+export const LEGAL_DOCUMENTS: Readonly<
+  Record<LegalDocumentKind, { readonly current: string; readonly minimumAccepted: string }>
+> = {
+  TERMS: { current: '2026-12-01', minimumAccepted: '2026-12-01' },
+  PRIVACY: { current: '2026-12-01', minimumAccepted: '2026-12-01' },
+  WHATSAPP: { current: '2026-12-01', minimumAccepted: '2026-12-01' },
+  KYC_PURPOSE: { current: '2026-12-01', minimumAccepted: '2026-12-01' },
+};
+
 /** `idn_staff_user.status` (schema §5.7). */
 export const STAFF_USER_STATUSES = ['ACTIVE', 'DISABLED'] as const;
 export type StaffUserStatus = (typeof STAFF_USER_STATUSES)[number];

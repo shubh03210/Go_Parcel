@@ -1,6 +1,8 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import type { AppStage } from '@goparcel/contracts';
 import { AccessModule } from './modules/access/access.module.js';
+import { AccessActorResolver } from './modules/access/application/access-actor-resolver.js';
+import type { JwtKeysConfig } from './modules/access/application/tokens.js';
 import { ApprovalsModule } from './platform/approvals/index.js';
 import { AuditModule } from './platform/audit/index.js';
 import { AuthzModule } from './platform/authz/index.js';
@@ -35,6 +37,8 @@ export interface AppModuleConfig {
   readonly files: FilesModuleConfig;
   /** Messaging adapter, alpha allow-list and (API) webhook secrets (platform spec §14). */
   readonly messaging: MessagingOptions;
+  /** JWT_SIGNING_KEYS and JWT_ACTIVE_KID (access spec §5.1). */
+  readonly jwt: JwtKeysConfig;
 }
 
 /**
@@ -45,6 +49,8 @@ export interface AppModuleConfig {
 @Module({})
 export class AppModule {
   static forRoot(config: AppModuleConfig): DynamicModule {
+    // One instance: imported here and by AuthzModule, which takes its ActorResolver (access spec §5.4).
+    const access = AccessModule.forRoot({ serveHttp: true, jwt: config.jwt });
     return {
       module: AppModule,
       imports: [
@@ -62,13 +68,13 @@ export class AppModule {
         RateLimitModule,
         FilesModule.forRoot(config.files),
         StageModule.forRoot({ stage: config.appStage, env: config.env, serveMeta: true }),
-        AuthzModule.forRoot(),
+        AuthzModule.forRoot({ imports: [access], resolverClass: AccessActorResolver }),
         IdempotencyModule,
         SweepModule,
         MaintenanceModule,
         MessagingModule.forRoot(config.messaging, { serveWebhook: true }),
         // Domain modules (architecture §6.1), lowest layer first.
-        AccessModule.forRoot({ serveHttp: true }),
+        access,
       ],
     };
   }

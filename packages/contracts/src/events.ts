@@ -2,6 +2,7 @@
 // schema is the contract. Payloads carry ids and non-personal facts only: never a token, code, phone
 // number or name (checked by test T-EVT-01 against FORBIDDEN_PAYLOAD_WORDS).
 import { z } from 'zod';
+import { SESSION_SUBJECT_TYPES } from './access.js';
 import { FILE_PURPOSE_NAMES, parseObjectKey, SHA256_HEX } from './files.js';
 import {
   DELIVERY_REPORT_STATUSES,
@@ -49,6 +50,19 @@ export const EVENTS = {
     .refine((p) => (p.status === 'FAILED') === (p.failureClass !== null), {
       error: 'failureClass is set exactly when status is FAILED',
     }),
+
+  // access (access spec §13.1)
+  /**
+   * A rotated refresh token was presented again (access spec §5.2): the whole session family was revoked with
+   * `REUSE`. Trust raises the FRAUD-001 `REFRESH_TOKEN_REUSE` flag (P8).
+   */
+  'access.session.reuse_detected': z
+    .object({
+      subjectType: z.enum(SESSION_SUBJECT_TYPES),
+      subjectId: z.uuid(),
+      familyId: z.uuid(),
+    })
+    .strict(),
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventName = keyof typeof EVENTS;
