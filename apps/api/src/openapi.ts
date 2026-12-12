@@ -35,6 +35,7 @@ async function main(): Promise<void> {
         buckets: { evidence: { primary: unused, replica: unused } },
       },
       messaging: { adapter: new ConsoleMessagingAdapter(false), allowList: [] },
+      jwt: { keys: unused, activeKid: unused },
     }),
     { preview: true, logger: false, abortOnError: false },
   );

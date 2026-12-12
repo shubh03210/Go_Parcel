@@ -4,9 +4,12 @@
 // Error messages name the variable and the rule, never the value: values include database passwords.
 import { z } from 'zod';
 import {
+  LOCAL_TEST_JWT_ACTIVE_KID,
+  LOCAL_TEST_JWT_SIGNING_KEYS,
   LOCAL_TEST_KEY_MATERIAL,
   isValidPepper,
   parseBlindIndexKeys,
+  parseJwtSigningKeys,
   parseLocalKeks,
 } from './crypto.js';
 import {
@@ -105,6 +108,94 @@ function checkCryptoKeys(
     }
   }
 }
+
+/**
+ * Session tokens (access spec §5.1; architecture §8.1, §10.2): the Ed25519 keys that sign access JWTs. HTTP
+ * process only. Required outside local and ci; there, empty means the published local test key
+ * (`LOCAL_TEST_JWT_SIGNING_KEYS`), which is refused anywhere else.
+ */
+const jwt = {
+  /** JSON array of Ed25519 private JWKs, each with a `kid`. */
+  JWT_SIGNING_KEYS: z
+    .string()
+    .superRefine((value, ctx) => {
+      const parsed = parseJwtSigningKeys(value);
+      if ('problems' in parsed)
+        for (const message of parsed.problems) ctx.addIssue({ code: 'custom', message });
+    })
+    .optional(),
+  /** The `kid` that signs new tokens; must be one of JWT_SIGNING_KEYS. */
+  JWT_ACTIVE_KID: z.string().optional(),
+};
+
+function checkJwt(
+  env: StageFields & {
+    JWT_SIGNING_KEYS?: string | undefined;
+    JWT_ACTIVE_KID?: string | undefined;
+  },
+  ctx: z.core.$RefinementCtx,
+): void {
+  const local = LOCAL_DB_ENVS.includes(env.APP_ENV);
+  if (env.JWT_SIGNING_KEYS === undefined) {
+    if (!local) {
+      ctx.addIssue({ code: 'custom', path: ['JWT_SIGNING_KEYS'], message: 'required' });
+      if (env.JWT_ACTIVE_KID === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['JWT_ACTIVE_KID'], message: 'required' });
+      }
+    } else if (env.JWT_ACTIVE_KID !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['JWT_ACTIVE_KID'],
+        message: 'set only together with JWT_SIGNING_KEYS',
+      });
+    }
+    return;
+  }
+  const parsed = parseJwtSigningKeys(env.JWT_SIGNING_KEYS);
+  if ('problems' in parsed) return; // already reported on the field
+  if (env.JWT_ACTIVE_KID === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['JWT_ACTIVE_KID'], message: 'required' });
+  } else if (!parsed.keys.some((k) => k.kid === env.JWT_ACTIVE_KID)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['JWT_ACTIVE_KID'],
+      message: 'must be the kid of one of JWT_SIGNING_KEYS',
+    });
+  }
+  if (!local && parsed.keys.some((k) => LOCAL_TEST_KEY_MATERIAL.includes(k.d))) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['JWT_SIGNING_KEYS'],
+      message: `APP_ENV=${env.APP_ENV} must not use the published local test keys`,
+    });
+  }
+}
+
+/**
+ * The signing keys a process uses: JWT_SIGNING_KEYS and JWT_ACTIVE_KID, or the published local test key in
+ * local and ci when they are empty. Call after the env check passed.
+ */
+export function jwtSigningKeysOf(env: {
+  readonly APP_ENV: AppEnv;
+  readonly JWT_SIGNING_KEYS?: string | undefined;
+  readonly JWT_ACTIVE_KID?: string | undefined;
+}): { readonly keys: string; readonly activeKid: string } {
+  if (env.JWT_SIGNING_KEYS !== undefined && env.JWT_ACTIVE_KID !== undefined) {
+    return { keys: env.JWT_SIGNING_KEYS, activeKid: env.JWT_ACTIVE_KID };
+  }
+  if (LOCAL_DB_ENVS.includes(env.APP_ENV)) {
+    return { keys: LOCAL_TEST_JWT_SIGNING_KEYS, activeKid: LOCAL_TEST_JWT_ACTIVE_KID };
+  }
+  throw new Error('JWT_SIGNING_KEYS and JWT_ACTIVE_KID are required outside local and ci');
+}
+
+/**
+ * Client address behind proxies (architecture §9.4, §14.2a): the number of reverse-proxy hops in front of the
+ * API whose `X-Forwarded-For` entries are trusted (Express `trust proxy`). 0 = the socket address (no proxy).
+ */
+const network = {
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+};
 
 /**
  * Object storage (platform spec §8): Supabase Storage in the interim. Optional in local and ci, where files
@@ -430,8 +521,10 @@ export const apiEnvSchema = z
   .object({
     ...stage,
     PORT: port.default(3000),
+    ...network,
     ...database(8),
     ...crypto,
+    ...jwt,
     ...storage,
     ...observability,
     ...messaging,
@@ -441,6 +534,7 @@ export const apiEnvSchema = z
     checkStage(env, ctx);
     checkDatabaseUrls(env, ctx);
     checkCryptoKeys(env, ctx);
+    checkJwt(env, ctx);
     checkStorage(env, ctx);
     checkMessaging(env, ctx, ['WHATSAPP_APP_SECRET', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN']);
     // The pool plus the one LISTEN connection of the live-location relay (AD-30, TRD §3.2).

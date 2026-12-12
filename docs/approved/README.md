@@ -5,7 +5,7 @@ These are the only documents used for implementation. The lifecycle is in [../RE
 | Document | File | Version | Approved by | Approved on | Previous version |
 |---|---|---|---|---|---|
 | Master PRD | [product/GOPARCEL_MASTER_PRD.md](product/GOPARCEL_MASTER_PRD.md) | 2.5 | Product owner | 11 Dec 2026 | v2.4 in `archive/product/` |
-| Architecture and Technical Design | [architecture/GOPARCEL_ARCHITECTURE.md](architecture/GOPARCEL_ARCHITECTURE.md) | 1.7 | Product owner | 12 Dec 2026 (with the P2-03 pull request) | v1.6, v1.5 in `archive/architecture/` |
+| Architecture and Technical Design | [architecture/GOPARCEL_ARCHITECTURE.md](architecture/GOPARCEL_ARCHITECTURE.md) | 1.8 | Product owner | 12 Dec 2026 (with the P2-04 pull request) | v1.7, v1.6, v1.5 in `archive/architecture/` |
 | Technical Requirements and Tech Stack | [technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS.md](technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS.md) | 1.6 | Product owner | 11 Dec 2026 | v1.5 in `archive/technical-decisions/` |
 | App Flow | [ux/GOPARCEL_APP_FLOW.md](ux/GOPARCEL_APP_FLOW.md) | 1.2 | Product owner | 11 Dec 2026 | v1.1, v1.0 in `archive/ux/` |
 | UI/UX Design Brief | [ux/GOPARCEL_DESIGN_BRIEF.md](ux/GOPARCEL_DESIGN_BRIEF.md) | 1.2 | Product owner | 11 Dec 2026 | v1.1, v1.0 in `archive/ux/` |
@@ -13,7 +13,7 @@ These are the only documents used for implementation. The lifecycle is in [../RE
 | Implementation Plan | [planning/GOPARCEL_IMPLEMENTATION_PLAN.md](planning/GOPARCEL_IMPLEMENTATION_PLAN.md) | 1.4 | Product owner | 11 Dec 2026 | v1.3 in `archive/planning/` |
 | Foundation Spike Report | [technical-decisions/GOPARCEL_SPIKE_REPORT.md](technical-decisions/GOPARCEL_SPIKE_REPORT.md) | 1.0 | Product owner | 9 Dec 2026 | — (new) |
 | Module spec: platform (kernel) | [modules/platform.md](modules/platform.md) | 1.6 | Product owner | 12 Dec 2026 (with the P2-03 pull request) | v1.0 … v1.5 in `archive/modules/` |
-| Module spec: access (identity, profile, KYC) | [modules/access.md](modules/access.md) | 1.0 | Product owner | 11 Dec 2026 | — (new) |
+| Module spec: access (identity, profile, KYC) | [modules/access.md](modules/access.md) | 1.1 | Product owner | 12 Dec 2026 (with the P2-04 pull request) | v1.0 in `archive/modules/` |
 | Module spec: comms (notification core) | [modules/comms.md](modules/comms.md) | 1.0 | Product owner | 11 Dec 2026 | — (new) |
 | Decision: WhatsApp-only OTP and notifications | [technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md](technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md) | 1.0 | Product owner | 11 Dec 2026 | — (new); recorded as PRD PD-59 / architecture AD-38 |
 

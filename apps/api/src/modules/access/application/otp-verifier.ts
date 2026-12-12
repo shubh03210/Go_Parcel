@@ -1,6 +1,6 @@
 // OTP verify core (access spec §4.2; AUTH-002; arch §8.1; schema §3.1, §1.3a): the single atomic consume, the
 // one read that decides the error, and the after-rollback hook that counts a wrong code even though the request
-// fails. What a verified LOGIN leads to (account, session, recycled numbers, §4.3) is P2-04 / P2-08.
+// fails. What a verified LOGIN leads to (account, session, §4.3) is `Login` (P2-04); recycled numbers are P2-08.
 import { OTP_VERIFY_IP_RATE_LIMIT, type OtpPurpose } from '@goparcel/contracts';
 import { Injectable } from '@nestjs/common';
 import { validate as isUuid } from 'uuid';
