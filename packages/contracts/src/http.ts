@@ -3,7 +3,11 @@
 // turns them into OpenAPI, and packages/api-client generates its types from that document.
 import { z } from 'zod';
 import {
+  KYC_METHODS,
+  KYC_OUTCOME_REASONS,
+  KYC_RESUME_ACTIONS,
   KYC_STATUSES,
+  KYC_STUB_OUTCOMES,
   LANGUAGES,
   LEGAL_DOCUMENT_KINDS,
   LEGAL_VERSION,
@@ -288,6 +292,80 @@ export const meSchema = z
   .meta({ id: 'Me', description: 'The signed-in user: account, profile, preferences and KYC.' });
 
 export type Me = z.infer<typeof meSchema>;
+
+// ---------------------------------------------------------------------------------------------------------
+// KYC (access spec §8, §11.1; KYC-001, KYC-003, PRIV-001)
+// ---------------------------------------------------------------------------------------------------------
+
+/** `POST /api/v1/kyc/sessions` (access spec §8.2). */
+export const kycSessionRequestSchema = z
+  .object({
+    method: z.enum(KYC_METHODS),
+    kycPurposeVersion: legalVersion.meta({
+      description:
+        'Version of the KYC purpose notice shown (`LEGAL_DOCUMENTS.KYC_PURPOSE.current`); recorded as the KYC_PURPOSE consent (PRIV-001).',
+    }),
+    resume: z
+      .object({ action: z.enum(KYC_RESUME_ACTIONS), entityId: z.uuid() })
+      .strict()
+      .optional()
+      .meta({
+        description:
+          'The action that sent the user to KYC (App Flow §3.3); it resumes on VERIFIED (`access.kyc.verified`).',
+      }),
+  })
+  .strict()
+  .meta({ id: 'KycSessionRequest', description: 'Start identity verification.' });
+
+export type KycSessionRequest = z.infer<typeof kycSessionRequestSchema>;
+
+/** `201` of `POST /api/v1/kyc/sessions`: the attempt and where the provider flow continues. */
+export const kycSessionSchema = z
+  .object({
+    attemptId: z.uuid(),
+    provider: z.object({
+      url: z.string().meta({
+        description:
+          'Where the verification continues: the provider page, or the web stub panel (`/kyc/verify`) in Stage A.',
+      }),
+    }),
+  })
+  .meta({ id: 'KycSession', description: 'A KYC attempt was started.' });
+
+export type KycSession = z.infer<typeof kycSessionSchema>;
+
+/** `GET /api/v1/kyc/status` (access spec §11.1; KYC-001). */
+export const kycStatusSchema = z
+  .object({
+    status: z.enum(KYC_STATUSES),
+    retriesLeft: z.int().nonnegative().meta({
+      description: 'Self-service attempts left after a rejection (`CFG-KYC-MAX-RETRIES`).',
+    }),
+    outcomeReason: z.enum(KYC_OUTCOME_REASONS).nullable().meta({
+      description: 'The reason category of the last rejection; null otherwise.',
+    }),
+    verifiedAt: z.iso.datetime().nullable(),
+  })
+  .meta({ id: 'KycStatus', description: 'Identity verification of the signed-in user.' });
+
+export type KycStatusResponse = z.infer<typeof kycStatusSchema>;
+
+/** `POST /api/v1/kyc/sessions/{id}/stub-result` (Stage A only; access spec §8.1, OP-16). */
+export const kycStubResultRequestSchema = z
+  .object({ outcome: z.enum(KYC_STUB_OUTCOMES) })
+  .strict()
+  .meta({
+    id: 'KycStubResultRequest',
+    description: 'The outcome a tester picked on the Stage A stub panel.',
+  });
+
+export type KycStubResultRequest = z.infer<typeof kycStubResultRequestSchema>;
+
+export const kycStubResultSchema = z
+  .object({ status: z.enum(KYC_STATUSES) })
+  .meta({ id: 'KycStubResult', description: 'The KYC status after the stub result.' });
+
+export type KycStubResult = z.infer<typeof kycStubResultSchema>;
 
 // ---------------------------------------------------------------------------------------------------------
 // Staff surface (`admin.<domain>/api/v1/admin`; access spec §6, §11.2; ADMIN-001)
