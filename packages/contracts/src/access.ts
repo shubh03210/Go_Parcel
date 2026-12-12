@@ -20,6 +20,21 @@ export type RestrictionReason = (typeof RESTRICTION_REASONS)[number];
 export const RESTRICTION_ACTOR_TYPES = ['SYSTEM', 'STAFF'] as const;
 export type RestrictionActorType = (typeof RESTRICTION_ACTOR_TYPES)[number];
 
+/**
+ * Who may open and lift each restriction reason (access spec §3.2; arch §8.1; PRD §3.5, PD-58): `DUES` only the
+ * system (money's dues policy), `RELIABILITY` opened by the system (marketplace threshold) and lifted by staff,
+ * `RISK` opened by the system (trust rules) or staff and lifted by staff, `STAFF` only staff.
+ */
+export const RESTRICTION_ACTORS = {
+  DUES: { open: ['SYSTEM'], lift: ['SYSTEM'] },
+  RELIABILITY: { open: ['SYSTEM'], lift: ['STAFF'] },
+  RISK: { open: ['SYSTEM', 'STAFF'], lift: ['STAFF'] },
+  STAFF: { open: ['STAFF'], lift: ['STAFF'] },
+} as const satisfies Record<
+  RestrictionReason,
+  { open: readonly RestrictionActorType[]; lift: readonly RestrictionActorType[] }
+>;
+
 /** `idn_user.status_reason` while SUSPENDED (access spec OP-23). */
 export const SUSPENSION_REASONS = ['RISK', 'RELIABILITY', 'DISPUTE', 'STAFF'] as const;
 export type SuspensionReason = (typeof SUSPENSION_REASONS)[number];

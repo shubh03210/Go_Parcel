@@ -9,6 +9,7 @@ import {
   KYC_REVERIFY_CAUSES,
   REINSTATED_STATUSES,
   REMATCH_FAILURE_CAUSES,
+  RESTRICTION_REASONS,
   SELFIE_STEP_PURPOSES,
   SESSION_SUBJECT_TYPES,
 } from './access.js';
@@ -123,6 +124,13 @@ export const EVENTS = {
    * the appeal subject (arch §8.1). Marketplace runs its cascade (P4-07); comms notifies.
    */
   'access.user.suspended': z.object({ userId: z.uuid(), stateEventId: z.uuid() }).strict(),
+  /**
+   * ACTIVE → RESTRICTED (access spec §10): the first open restriction row. Not emitted for a second open reason,
+   * so the marketplace cascade runs once (arch §8.1; P4-07); comms notifies.
+   */
+  'access.user.restricted': z
+    .object({ userId: z.uuid(), reason: z.enum(RESTRICTION_REASONS), restrictionId: z.uuid() })
+    .strict(),
   /**
    * SUSPENDED → ACTIVE or RESTRICTED (reinstatement, access spec §9.4), or RESTRICTED → ACTIVE (last lift, §10):
    * the status the user is in now.

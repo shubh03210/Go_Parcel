@@ -35,7 +35,8 @@ export const KERNEL_ERRORS = {
 /**
  * Codes raised by `access` (access spec §12, OP-3; architecture §9.1). Safe extension members: `OTP_INVALID`
  * carries `attemptsLeft` (a wrong code); `OTP_NOT_SENT` carries `resendAfterSeconds`; `STATE_CONFLICT` may carry
- * `currentStatus`; `KYC_SESSION_NOT_ALLOWED` carries `kycStatus` and `retriesLeft`.
+ * `currentStatus`; `KYC_SESSION_NOT_ALLOWED` carries `kycStatus` and `retriesLeft`; `ACCOUNT_RESTRICTED` carries
+ * `restrictionReasons`.
  */
 export const ACCESS_ERRORS = {
   OTP_INVALID: { status: 401, title: 'The code is not valid' },
@@ -60,6 +61,13 @@ export const ACCESS_ERRORS = {
   SELFIE_MISMATCH: { status: 403, title: 'The selfie did not match' },
   /** Phone change or recovery: the new number belongs to another account (access spec §9.3, OP-10). */
   PHONE_IN_USE: { status: 409, title: 'This number is used by another account' },
+  /**
+   * `access.requireActive` on a RESTRICTED account (access spec §10, §12; AUTH-005 AC 3); safe extra
+   * `restrictionReasons` (every open reason, in banner order).
+   */
+  ACCOUNT_RESTRICTED: { status: 403, title: 'This account is restricted' },
+  /** A staff lift of a `DUES` restriction (access spec §3.2, §10, §12; PD-58): only the system lifts it. */
+  RESTRICTION_NOT_LIFTABLE: { status: 409, title: 'This restriction cannot be lifted by staff' },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export const ERROR_CODES = { ...KERNEL_ERRORS, ...ACCESS_ERRORS } as const satisfies Record<

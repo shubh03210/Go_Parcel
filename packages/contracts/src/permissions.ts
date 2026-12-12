@@ -56,6 +56,17 @@ export const STAFF_COMMANDS = {
     mode: 'TWO_PERSON',
     prd: 'Reinstate suspended account',
   },
+  // Restriction commands of access (access spec §6.4, §10, P2-08a); the staff endpoints are backoffice (P9-07b).
+  USER_RESTRICT: {
+    roles: ['OPS', 'SENIOR_ADMIN'],
+    mode: 'AUDITED',
+    prd: 'Restrict / suspend account',
+  },
+  USER_LIFT_RESTRICTION: {
+    roles: ['OPS', 'SENIOR_ADMIN'],
+    mode: 'AUDITED',
+    prd: 'Lift a restriction (`RELIABILITY`, `RISK`, `STAFF`; never `DUES`, PD-58)',
+  },
 } as const satisfies Record<string, StaffCommand>;
 
 export type StaffCommandName = keyof typeof STAFF_COMMANDS;
