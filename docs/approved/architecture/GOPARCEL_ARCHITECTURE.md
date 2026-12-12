@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.12 — APPROVED** by the product owner with the P2-08 pull request: the account events in the §7.5 catalogue named in full (`access.user.restricted`, `access.user.suspended`, `access.user.reinstated`) with `access.user.personal_data_reset` added; the recovery error codes `SELFIE_MISMATCH` (403) and `PHONE_IN_USE` (409) in §9.1; §9.5 recovery row (access specification §9, §12, §13, OP-3, OP-10). v1.11 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.11.md` |
+| Version | **1.13 — APPROVED** by the product owner with the P2-08a pull request: the restriction error codes `ACCOUNT_RESTRICTED` (403, safe extra `restrictionReasons`) and `RESTRICTION_NOT_LIFTABLE` (409, staff lift of `DUES`, PD-58) in the §9.1 access table (access specification §10, §12, OP-3). v1.12 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.12.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
@@ -1222,6 +1222,8 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
   | `KYC_SESSION_NOT_ALLOWED` | 409 | `POST /kyc/sessions` from a KYC status that does not allow a new session (IN_REVIEW, VERIFIED, REJECTED with no retries left); safe extras `kycStatus`, `retriesLeft` (access specification §8.2) |
   | `SELFIE_MISMATCH` | 403 | the selfie re-match of a recycled number, a recovery or a phone change did not match (AUTH-004, §8.1); nothing changes and `access.recovery.rematch_failed` is emitted (access specification §9) |
   | `PHONE_IN_USE` | 409 | recovery or phone change: the new number belongs to another account; answered after the new number's code, never at the request (access specification §9.3, OP-10) |
+  | `ACCOUNT_RESTRICTED` | 403 | `access.requireActive` on a RESTRICTED account (publish, request, offer, accept; AUTH-005, §8.1); safe extra `restrictionReasons` (every open reason, `DUES` first, then `RELIABILITY`, then the others) (access specification §10) |
+  | `RESTRICTION_NOT_LIFTABLE` | 409 | a staff lift of a `DUES` restriction: only the system lifts it (PD-58; access specification §3.2, §10) |
 - Cursor pagination on lists.
 - No personal data in URLs. The recipient token is the only path secret; URLs carrying it are redacted in logs.
 - Every mutation requires `Idempotency-Key` (§7.4). `202 PENDING_SYNC` is returned for reports held under PD-27.
@@ -1809,6 +1811,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.10** | 12 Dec 2026 | **Approved with the P2-06 pull request** (access specification OP-4): §7.2 rank 1 extended with the user's `kyc_record`, `usr_profile` and `usr_saved_recipient` rows, so a profile edit (user share → KYC record share → profile) and the KYC result (user share → KYC record update → profile) cannot interleave |
 | **1.11** | 12 Dec 2026 | **Approved with the P2-07 pull request** (access specification §12, §13, OP-3): §7.5 catalogue names `access.kyc.verified` and `access.kyc.reverify_required` in full and adds `access.kyc.in_review` and `access.kyc.rejected`; §9.1 adds `KYC_UNAVAILABLE` (503) and `KYC_SESSION_NOT_ALLOWED` (409) and extends `STATE_CONFLICT` to KYC commands; §9.5 KYC row lists `KYC_SESSION_NOT_ALLOWED` |
 | **1.12** | 12 Dec 2026 | **Approved with the P2-08 pull request** (access specification §9, §12, §13, OP-3, OP-10): §7.5 catalogue names `access.user.restricted`, `access.user.suspended` and `access.user.reinstated` in full and adds `access.user.personal_data_reset` (PD-42 reset → shipments); §9.1 adds `SELFIE_MISMATCH` (403) and `PHONE_IN_USE` (409); §9.5 recovery row lists both |
+| **1.13** | 12 Dec 2026 | **Approved with the P2-08a pull request** (access specification §10, §12, OP-3): §9.1 adds `ACCOUNT_RESTRICTED` (403, `restrictionReasons`) and `RESTRICTION_NOT_LIFTABLE` (409) to the access codes |
 
 ---
 

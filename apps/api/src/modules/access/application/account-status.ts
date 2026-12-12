@@ -1,4 +1,11 @@
-// Suspend and reinstate (access spec §3.1, §6.4, §9.4; PRD §3.2, §3.5; AUTH-003, AUTH-005; arch §7.1, §8.1):
+// Account status commands (access spec §3.1, §3.2, §6.4, §9.4, §10; PRD §3.2, §3.5; AUTH-003, AUTH-005; arch §7.1,
+// §8.1):
+// - `access.restrict` / `access.liftRestriction` (P2-08a): open or lift an `idn_restriction` row; ACTIVE ↔
+//   RESTRICTED while the account is neither SUSPENDED, PENDING_DELETION nor DELETED (then only the rows change);
+//   `status_reason` = the oldest open reason; `access.user.restricted` once per ACTIVE → RESTRICTED (the cascade
+//   runs once), `access.user.reinstated` on the last lift; an audit row when staff act.
+// - `access.requireActive` (P2-08a): the eligibility check of higher modules (`ACCOUNT_RESTRICTED`,
+//   `ACCOUNT_SUSPENDED`).
 // - `access.suspend(userId, reason, actor)` (`USER_SUSPEND`, ⚠ OPS / SA): ACTIVE or RESTRICTED → SUSPENDED with
 //   `status_reason` = the suspension reason (OP-23), every session revoked (`SUSPENDED`), a state event (the appeal
 //   subject), `access.user.suspended` and an audit row, in one transaction. No-op when already SUSPENDED.
@@ -9,6 +16,7 @@
 import {
   type Actor,
   APPROVAL_TTL_HOURS,
+  type RestrictionReason,
   roleMayRun,
   STAFF_REASON_CODE,
   SUSPENSION_REASONS,
@@ -25,18 +33,38 @@ import { DomainError } from '../../../platform/errors/index.js';
 import { Outbox } from '../../../platform/outbox/index.js';
 import { RequestContext } from '../../../platform/request/index.js';
 import { insertUserStateEvent } from '../infrastructure/account.sql.js';
+import { openRestrictionReasons as openReasonsInBannerOrder } from '../infrastructure/profile.sql.js';
 import {
   openRestrictionReasons,
   setUserStatus,
   type UserStatusRow,
   userStatusById,
 } from '../infrastructure/recovery.sql.js';
+import {
+  insertRestriction,
+  liftOpenRestriction,
+  openRestrictionOf,
+  setStatusReason,
+} from '../infrastructure/restriction.sql.js';
+import {
+  assertRestrictionReason,
+  RESTRICTION_LIFTED_CAUSE,
+  requireActiveStatus,
+  requireMayLift,
+  requireMayOpen,
+} from './restriction-rules.js';
 import { Sessions } from './sessions.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 
 /** State-event cause of a reinstatement (§3.1). */
 export const REINSTATE_CAUSE = 'REINSTATED';
+
+/** What `access.restrict` did (§10): the open row of the reason, and whether this call opened it. */
+export interface RestrictResult {
+  readonly restrictionId: string;
+  readonly opened: boolean;
+}
 
 /** Approval payload `data` of `USER_REINSTATE`: ids only (schema §8.4). */
 const reinstatePayload = z.object({ userId: z.uuid() }).strict();
@@ -186,6 +214,192 @@ export class AccountStatus implements OnModuleInit {
     });
   }
 
+  /**
+   * `access.restrict` (§10), on the caller's transaction. Opens a row for the reason unless one is open (then a
+   * no-op that returns it). ACTIVE → RESTRICTED with `status_reason` = the oldest open reason, a state event
+   * (cause = the reason) and `access.user.restricted`; already RESTRICTED → `status_reason` recomputed, no event;
+   * SUSPENDED, PENDING_DELETION, DELETED → the row only. A staff actor's call is audited (`USER_RESTRICT`).
+   * Errors: `FORBIDDEN` (an actor that may not open the reason, §3.2), `NOT_FOUND` (unknown account).
+   */
+  async restrict(
+    userId: string,
+    reason: RestrictionReason,
+    actor: Actor,
+    note?: string,
+  ): Promise<RestrictResult> {
+    assertRestrictionReason(reason);
+    requireMayOpen(reason, actor);
+    if (!isUuid(userId)) throw new DomainError('NOT_FOUND');
+    return this.db.tx(async () => {
+      const user = await this.lockUser(userId);
+      const [open] = await this.db.query(openRestrictionOf, userId, reason);
+      if (open !== undefined) return { restrictionId: open.id, opened: false };
+      const now = this.clock.now();
+      const restrictionId = uuidv7({ msecs: now.getTime() });
+      await this.db.execute(
+        insertRestriction,
+        restrictionId,
+        now,
+        userId,
+        reason,
+        actor.type,
+        actorIdOf(actor),
+        note ?? null,
+      );
+      let after: { status: string; statusReason: string | null; stateEventId?: string } = {
+        status: user.status,
+        statusReason: user.status_reason,
+      };
+      if (user.status === 'ACTIVE') {
+        const statusReason = await this.oldestOpenReason(userId);
+        await this.changeStatus(userId, now, user, 'RESTRICTED', statusReason);
+        const stateEventId = await this.stateEvent(
+          userId,
+          now,
+          'ACTIVE',
+          'RESTRICTED',
+          reason,
+          actor,
+        );
+        await this.outbox.emit({
+          name: 'access.user.restricted',
+          aggregateType: 'idn_user',
+          aggregateId: userId,
+          payload: { userId, reason, restrictionId },
+        });
+        after = { status: 'RESTRICTED', statusReason, stateEventId };
+      } else if (user.status === 'RESTRICTED') {
+        after = { status: 'RESTRICTED', statusReason: await this.recomputeReason(userId, now) };
+      }
+      if (actor.type === 'STAFF') {
+        await this.audit.record({
+          action: 'USER_RESTRICT',
+          entityType: 'idn_user',
+          entityId: userId,
+          reasonCode: reason,
+          note: note ?? null,
+          actor,
+          before: { status: user.status, statusReason: user.status_reason },
+          after: { ...after, restrictionId },
+        });
+      }
+      return { restrictionId, opened: true };
+    });
+  }
+
+  /**
+   * `access.liftRestriction` (§10), on the caller's transaction. Lifts the open row of the reason; returns false
+   * (no-op) when none is open. The last lift of a RESTRICTED account → ACTIVE, a state event and
+   * `access.user.reinstated { status: 'ACTIVE' }`; otherwise `status_reason` is recomputed. A staff actor's call is
+   * audited (`USER_LIFT_RESTRICTION`). Errors: `RESTRICTION_NOT_LIFTABLE` (staff and `DUES`, PD-58), `FORBIDDEN`
+   * (another actor the reason does not allow, §3.2), `NOT_FOUND`.
+   */
+  async liftRestriction(
+    userId: string,
+    reason: RestrictionReason,
+    actor: Actor,
+    note?: string,
+  ): Promise<boolean> {
+    assertRestrictionReason(reason);
+    requireMayLift(reason, actor);
+    if (!isUuid(userId)) throw new DomainError('NOT_FOUND');
+    return this.db.tx(async () => {
+      const user = await this.lockUser(userId);
+      const now = this.clock.now();
+      const [lifted] = await this.db.query(
+        liftOpenRestriction,
+        userId,
+        reason,
+        now,
+        actor.type,
+        actorIdOf(actor),
+      );
+      if (lifted === undefined) return false;
+      let after: { status: string; statusReason: string | null; stateEventId?: string } = {
+        status: user.status,
+        statusReason: user.status_reason,
+      };
+      if (user.status === 'RESTRICTED') {
+        const statusReason = await this.oldestOpenReason(userId);
+        if (statusReason === null) {
+          await this.changeStatus(userId, now, user, 'ACTIVE', null);
+          const stateEventId = await this.stateEvent(
+            userId,
+            now,
+            'RESTRICTED',
+            'ACTIVE',
+            RESTRICTION_LIFTED_CAUSE,
+            actor,
+          );
+          await this.outbox.emit({
+            name: 'access.user.reinstated',
+            aggregateType: 'idn_user',
+            aggregateId: userId,
+            payload: { userId, status: 'ACTIVE' },
+          });
+          after = { status: 'ACTIVE', statusReason: null, stateEventId };
+        } else {
+          after = { status: 'RESTRICTED', statusReason: await this.recomputeReason(userId, now) };
+        }
+      }
+      if (actor.type === 'STAFF') {
+        await this.audit.record({
+          action: 'USER_LIFT_RESTRICTION',
+          entityType: 'idn_user',
+          entityId: userId,
+          reasonCode: reason,
+          note: note ?? null,
+          actor,
+          before: { status: user.status, statusReason: user.status_reason },
+          after: { ...after, restrictionId: lifted.id },
+        });
+      }
+      return true;
+    });
+  }
+
+  /**
+   * `access.requireActive` (§10), on the caller's transaction: FOR SHARE (FOR UPDATE with `forUpdate`) on the
+   * user, then ACTIVE passes; RESTRICTED → `ACCOUNT_RESTRICTED` (`restrictionReasons`, banner order); SUSPENDED →
+   * `ACCOUNT_SUSPENDED`; PENDING_DELETION → `FORBIDDEN`; DELETED or unknown → `NOT_FOUND`.
+   */
+  async requireActive(userId: string, options: { forUpdate?: boolean } = {}): Promise<void> {
+    if (!isUuid(userId)) throw new DomainError('NOT_FOUND');
+    await this.db.tx(async () => {
+      await this.db.lockSet([
+        {
+          table: 'idn_user',
+          keys: [userId],
+          ...(options.forUpdate === true ? {} : { mode: 'share' as const }),
+        },
+      ]);
+      const [user] = await this.db.query(userStatusById, userId);
+      const reasons =
+        user?.status === 'RESTRICTED'
+          ? (await this.db.query(openReasonsInBannerOrder, userId)).map((r) => {
+              assertRestrictionReason(r.reason);
+              return r.reason;
+            })
+          : [];
+      requireActiveStatus(user?.status, reasons);
+    });
+  }
+
+  /** The oldest open reason (§3.1 `status_reason`), or null when no row is open. */
+  private async oldestOpenReason(userId: string): Promise<RestrictionReason | null> {
+    const [oldest] = await this.db.query(openRestrictionReasons, userId);
+    if (oldest === undefined) return null;
+    assertRestrictionReason(oldest.reason);
+    return oldest.reason;
+  }
+
+  /** A RESTRICTED account keeps its status; `status_reason` follows the oldest open row (§3.1). */
+  private async recomputeReason(userId: string, now: Date): Promise<string | null> {
+    const statusReason = await this.oldestOpenReason(userId);
+    await this.db.execute(setStatusReason, userId, now, 'RESTRICTED', statusReason);
+    return statusReason;
+  }
+
   /** Locks the user and its restriction rows (§2.4) and reads the status; `NOT_FOUND` for an unknown account. */
   private async lockUser(userId: string): Promise<UserStatusRow> {
     await this.db.lockSet([
@@ -240,6 +454,9 @@ export class AccountStatus implements OnModuleInit {
     return id;
   }
 }
+
+/** The actor id stored with a row: none for the system (schema §1.3a). */
+const actorIdOf = (actor: Actor): string | null => (actor.type === 'SYSTEM' ? null : actor.id);
 
 /** A staff actor must hold a role of the command; the system may always run it (a staff endpoint checks first). */
 function requireMayRun(actor: Actor, command: 'USER_SUSPEND'): void {

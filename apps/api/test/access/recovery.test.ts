@@ -1,7 +1,8 @@
 // Recovery, recycled numbers, phone change, suspend and reinstate (Plan P2-08; access spec §4.3, §9, §11.1, §13.1,
-// §17: T-REC-01 … T-REC-06, the suspension, phone-change and recovery parts of T-SES-04, T-RST-05, the reinstatement
-// part of T-RST-08, T-STF-06 for USER_SUSPEND and USER_REINSTATE, and the new number of T-DB-ACC-01). Runs the HTTP
-// app as api_rw on a migrated database with a fake messaging adapter, the Stage A KYC stub and a test clock.
+// §17: T-REC-01 … T-REC-06, the suspension, phone-change and recovery parts of T-SES-04, T-RST-05, T-RST-08
+// (with access.restrict from P2-08a), T-STF-06 for USER_SUSPEND and USER_REINSTATE, and the new number of
+// T-DB-ACC-01). Runs the HTTP app as api_rw on a migrated database with a fake messaging adapter, the Stage A KYC
+// stub and a test clock.
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
@@ -317,19 +318,6 @@ describe('access recovery, recycled numbers, phone change, suspend (P2-08)', () 
       .set('Authorization', `Bearer ${staff.token}`)
       .set('Idempotency-Key', randomUUID())
       .send();
-
-  const openRestriction = async (
-    userId: string,
-    reason: string,
-    staffId: string,
-  ): Promise<void> => {
-    await owner.query(
-      `INSERT INTO app.idn_restriction
-         (id, created_at, updated_at, user_id, reason, opened_at, opened_by_actor_type, opened_by_actor_id)
-       VALUES ($1, $2, $2, $3, $4, $2, 'STAFF', $5)`,
-      [randomUUID(), clock.now(), userId, reason, staffId],
-    );
-  };
 
   beforeAll(async () => {
     database = await startMigratedDatabase();
@@ -871,11 +859,8 @@ describe('access recovery, recycled numbers, phone change, suspend (P2-08)', () 
       const ops = await addStaff(['OPS']);
       const support = await addStaff(['SUPPORT']);
       const restricted = await signIn();
-      await openRestriction(restricted.userId, 'STAFF', ops.id);
-      await owner.query(
-        `UPDATE app.idn_user SET status = 'RESTRICTED', status_reason = 'STAFF' WHERE id = $1`,
-        [restricted.userId],
-      );
+      await accounts.restrict(restricted.userId, 'STAFF', ops.actor);
+      expect((await userRow(restricted.userId))?.status).toBe('RESTRICTED');
       const system: Actor = { type: 'SYSTEM', id: SYSTEM_ACTOR_ID };
       expect(await accounts.suspend(restricted.userId, 'RELIABILITY', system)).toBe(true);
       expect(await userRow(restricted.userId)).toMatchObject({
@@ -917,19 +902,21 @@ describe('access recovery, recycled numbers, phone change, suspend (P2-08)', () 
       expect(await eventsOf('access.user.suspended', active.userId)).toEqual([]);
     });
 
-    it('T-RST-08 (reinstate) + T-STF-06: two senior administrators → RESTRICTED while a row is open, ACTIVE otherwise; the proposer approving → 403', async () => {
+    it('T-RST-08 + T-STF-06: restrict a SUSPENDED user → row only; two senior administrators reinstate → RESTRICTED while a row is open, ACTIVE otherwise; the proposer approving → 403', async () => {
       const ops = await addStaff(['OPS']);
       const a = await addStaff(['SENIOR_ADMIN']);
       const b = await addStaff(['SENIOR_ADMIN']);
 
-      // A suspended user with an open STAFF restriction.
+      // Restricting a SUSPENDED user opens the row only: RESTRICTED never overrides SUSPENDED (arch §7.1).
       const withRow = await signIn();
-      await openRestriction(withRow.userId, 'STAFF', ops.id);
-      await owner.query(
-        `UPDATE app.idn_user SET status = 'RESTRICTED', status_reason = 'STAFF' WHERE id = $1`,
-        [withRow.userId],
-      );
       await accounts.suspend(withRow.userId, 'DISPUTE', ops.actor);
+      const { opened } = await accounts.restrict(withRow.userId, 'STAFF', ops.actor);
+      expect(opened).toBe(true);
+      expect(await userRow(withRow.userId)).toMatchObject({
+        status: 'SUSPENDED',
+        status_reason: 'DISPUTE',
+      });
+      expect(await eventsOf('access.user.restricted', withRow.userId)).toEqual([]);
 
       // Only a suspended account; only senior administrators propose.
       const active = await signIn();

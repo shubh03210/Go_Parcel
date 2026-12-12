@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.5 — APPROVED** by the product owner with the P2-08 pull request: recovery, recycled-number, phone-change and suspend details found while building P2-08 (§9 "Detail (v1.5)": step-token binding to the challenge, one SUBMIT per token, the new number on SUBMIT, `PHONE_IN_USE` checks, PD-42 reset scope, suspend actors, reinstate proposal; §11.1 rows; §15 names; recovery codes and the personal-data-reset event in architecture v1.12). v1.4 archived unchanged at `docs/archive/modules/access_v1.4.md`; v1.3 at `docs/archive/modules/access_v1.3.md`; v1.2 at `docs/archive/modules/access_v1.2.md`; v1.1 at `docs/archive/modules/access_v1.1.md`; v1.0 at `docs/archive/modules/access_v1.0.md` |
+| Version | **1.6 — APPROVED** by the product owner with the P2-08a pull request: restriction-model details found while building P2-08a (§10 "Detail (v1.6)": return values, staff roles for restrict and lift, check order, state-event causes, audit of staff calls, notes, `requireActive` for PENDING_DELETION and unknown accounts; §15 names; the restriction codes in architecture v1.13). v1.5 archived unchanged at `docs/archive/modules/access_v1.5.md`; v1.4 archived unchanged at `docs/archive/modules/access_v1.4.md`; v1.3 at `docs/archive/modules/access_v1.3.md`; v1.2 at `docs/archive/modules/access_v1.2.md`; v1.1 at `docs/archive/modules/access_v1.1.md`; v1.0 at `docs/archive/modules/access_v1.0.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-24 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 12 Dec 2026 |
 | Covers | Implementation Plan v1.4 tasks **P2-01, P2-03, P2-04, P2-05, P2-06, P2-07, P2-08, P2-08a**, and the backend side of **P2-10** (endpoints the screens call) and **P2-12** (tests) |
@@ -566,6 +566,19 @@ Exactly arch §8.1 "Restriction reasons" and schema §5.1a. Detail added here:
 
 Callers and their tasks: money `DUES` (P5-07a), marketplace `RELIABILITY` (P4-08a), trust `RISK` (P8-04a), backoffice `STAFF` and lifts (P9-07b). Staff commands record the audit row in the same transaction (platform spec §7.3).
 
+**Detail (v1.6)** — found while building P2-08a. The contracts are `AccessAccounts.restrict`, `.liftRestriction` and `.requireActive` (with `suspend` and `proposeReinstate`, §9.4):
+
+| Topic | Rule |
+|---|---|
+| Results | `restrict` returns `{ restrictionId, opened }` (`opened: false` = the no-op that returns the open row); `liftRestriction` returns `true`, or `false` for the no-op. Both run on the caller's transaction and roll back with it |
+| Staff roles | A STAFF opener needs a role of `USER_RESTRICT` (OPS, SA) — also for `RISK` opened from trust's risk command; a STAFF lifter needs a role of `USER_LIFT_RESTRICTION` (OPS, SA) — also for the `RELIABILITY_REVIEW` decision. Else `FORBIDDEN`. Who-may table (§3.2) in contracts `RESTRICTION_ACTORS` |
+| Check order | Before any lock: the actor type and staff role (`FORBIDDEN`), then for a lift `DUES` by STAFF → `RESTRICTION_NOT_LIFTABLE`, then a lift by an actor type the reason does not allow → `FORBIDDEN` (the system lifts only `DUES`); then an unknown account → `NOT_FOUND` |
+| State events | ACTIVE → RESTRICTED: cause = the reason, actor = the opener. RESTRICTED → ACTIVE (last lift): cause `RESTRICTION_LIFTED`, actor = the lifter. A `status_reason` change or a row-only change writes none |
+| Audit | Only staff calls that change something (platform spec §7.3): `USER_RESTRICT` / `USER_LIFT_RESTRICTION`, entity `idn_user`, `reason_code` = the restriction reason, `note` = the caller's note, before `{ status, statusReason }`, after the same plus `restrictionId` and, when the status changed, `stateEventId`. System calls are recorded by the rows and state events |
+| Notes | `restrict`'s `note` is stored on the row (`idn_restriction.note`) and in the audit row; `liftRestriction`'s `note` has no column and goes only to the audit row. The system's actor id is stored as NULL |
+| Concurrency | The user row lock (FOR UPDATE) serialises restrict and lift; the one-open-row index is the backstop. Two concurrent restricts of one reason → one row, one event |
+| `requireActive` | Takes FOR SHARE (FOR UPDATE with `forUpdate`) on the caller's transaction, or a short own one when there is none. ACTIVE passes; RESTRICTED → `ACCOUNT_RESTRICTED` with `restrictionReasons` in the `GET /me` order (§7.4); SUSPENDED → `ACCOUNT_SUSPENDED`; PENDING_DELETION → `FORBIDDEN` (arch §8.1); DELETED or unknown → `NOT_FOUND` |
+
 ---
 
 ## 11. Endpoints
@@ -712,6 +725,7 @@ No scheduled jobs or sweepers in access in P2 (Plan §5).
 | Crypto | blind-index kind `SESSION` (**OP-8**) |
 | KYC (v1.4) | `KYC_IN_REVIEW_CAUSES` (`INCONCLUSIVE`, `NAME_UNREADABLE`, `DUPLICATE_IDENTITY`), `KYC_REMATCH_PURPOSES`, `KYC_RESUME_ACTIONS` (§8.2), `KYC_STUB_OUTCOMES` (§8.1), `KYC_ADAPTERS` (`stub`), rate limit `KYC_SESSION_USER_RATE_LIMIT` (§4.6) |
 | Recovery (v1.5) | `SELFIE_STEP_PURPOSES`, `REMATCH_FAILURE_CAUSES` (`NO_MATCH`, `NO_KYC_ON_FILE`), `REINSTATED_STATUSES` (`ACTIVE`, `RESTRICTED`), `SELFIE_STUB_OUTCOMES`, rate limit `SELFIE_STEP_RATE_LIMIT` (§9 Detail) |
+| Restrictions (v1.6) | `RESTRICTION_ACTORS` (who-may table, §3.2); state-event cause `RESTRICTION_LIFTED` (§10 Detail) |
 | Env | `JWT_SIGNING_KEYS`, `JWT_ACTIVE_KID`; `KYC_ADAPTER` (v1.4, §8.1) |
 
 ---
@@ -838,3 +852,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **1.3** | 12 Dec 2026 | **Approved with the P2-06 pull request** (details found while building the profile): §7.1 field rules, the read-only name while `verified_at` is set, status re-checked under the lock; §7.2 only a change writes, `MARKETING_CONSENT_VERSION`; §7.3 `consents[]` rules; §7.4 `profile` fields, `retriesLeft`, no access log for own data; §2.4 profile and preference locks with the OP-4 rank-1 order (arch v1.10); §9.5 contracts built in P2-06; §11.1, §11.3 `PATCH /me` statuses, `GET /me/preferences` errors; §14 `getPublicIdentity` shape; §15 names. OP-19 written into PRD v2.7 USER-001; App Flow v1.4 §3.1 re-consent call |
 | **1.4** | 12 Dec 2026 | **Approved with the P2-07 pull request** (details found while building KYC with the stub): §8.1 `KYC_ADAPTER` and the stub's refusal in pilot, port details (`attemptRef`, unfinished results, the unavailable error), stub outcomes; §8.2 purpose-version rule, locks and status re-check, abandoned attempts, `SESSION_STARTED` event only on a change, `KYC_RESUME_ACTIONS`; §8.3 locks, duplicate signals and the concurrent-verify fallback, decision order, readable name, stored values, attempt and state-event values; §8.5 locks, actor, audit by staff callers; §8.6 contract shapes; §11.1 stub-route and session errors; §15 names. KYC events and codes written into architecture v1.11 (§7.5, §9.1) |
 | **1.5** | 12 Dec 2026 | **Approved with the P2-08 pull request** (details found while building recovery, recycled numbers, phone change and suspend): §9 "Detail (v1.5)" — recycled check and PD-42 reset scope, step-token binding (`step:<challengeId>` attempt context), one SUBMIT per token, the new number on SUBMIT, `PHONE_IN_USE` checks, unknown old number, phone-change request body and validation, mismatch commit, stub selfie route, `selfie:step` limit, suspend actors and audit, reinstate proposal and handler; §11.1 verify, phone-change and selfie rows and the stub row; §15 recovery names. Recovery codes and `access.user.personal_data_reset` written into architecture v1.12 (§7.5, §9.1) |
+| **1.6** | 12 Dec 2026 | **Approved with the P2-08a pull request** (details found while building the restriction model): §10 "Detail (v1.6)" — results of `restrict` and `liftRestriction`, staff roles (`USER_RESTRICT`, `USER_LIFT_RESTRICTION`), check order, state-event causes (`RESTRICTION_LIFTED`), audit of staff calls only, notes, concurrency, `requireActive` for PENDING_DELETION (`FORBIDDEN`) and DELETED or unknown (`NOT_FOUND`); §15 restriction names. `ACCOUNT_RESTRICTED` and `RESTRICTION_NOT_LIFTABLE` written into architecture v1.13 (§9.1) |

@@ -718,7 +718,9 @@ export interface components {
         | 'KYC_UNAVAILABLE'
         | 'KYC_SESSION_NOT_ALLOWED'
         | 'SELFIE_MISMATCH'
-        | 'PHONE_IN_USE';
+        | 'PHONE_IN_USE'
+        | 'ACCOUNT_RESTRICTED'
+        | 'RESTRICTION_NOT_LIFTABLE';
       errors?: {
         code: string;
         path: string;
