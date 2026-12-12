@@ -5,11 +5,11 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Master PRD |
-| Version | **2.6 — APPROVED** by the product owner with the P2-05 pull request: §3.5 row "Create staff accounts (no roles)" (access specification OP-13). v2.5 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.5.md` |
+| Version | **2.7 — APPROVED** by the product owner with the P2-06 pull request: USER-001 pilot note (access specification OP-19): no profile photo in the pilot; email stored unverified until an email channel is decided. v2.6 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.6.md` |
 | Status | Approved. In force from `docs/approved/product/` (see `docs/README.md`). |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
-| Supersedes | GoParcel PRD v2.5 (archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.5.md`), v2.4 (`docs/archive/product/GOPARCEL_MASTER_PRD_v2.4.md`), v2.3 (archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.3.md`), v2.2 (archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.2.md`), v2.1 (`docs/archive/product/GOPARCEL_MASTER_PRD_v2.1.md`) and PRD v1.0 (Draft). PRD v1.0 is not in the repository; its content is superseded and carried forward only as cited in this document (Appendix E.2). |
+| Supersedes | GoParcel PRD v2.6 (archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.6.md`), v2.5 (archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.5.md`), v2.4 (`docs/archive/product/GOPARCEL_MASTER_PRD_v2.4.md`), v2.3 (archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.3.md`), v2.2 (archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.2.md`), v2.1 (`docs/archive/product/GOPARCEL_MASTER_PRD_v2.1.md`) and PRD v1.0 (Draft). PRD v1.0 is not in the repository; its content is superseded and carried forward only as cited in this document (Appendix E.2). |
 | Structure | Single self-contained document. The decision register, open questions, requirements traceability and audit are Appendices C, D, E and F. There are no companion files. |
 | Development status | **No development is authorised by this document.** Development starts only when the product owner says "START DEVELOPMENT". |
 
@@ -30,6 +30,7 @@
 | 2.5 draft | 11 Dec 2026 | PD-59 (Appendix C.9): WhatsApp-only messaging, decided by the product owner (`docs/approved/technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0). Every OTP and every notification goes by WhatsApp (Meta WhatsApp Cloud API, direct) plus on-screen notifications; no SMS channel and no DLT. D-03 superseded; PD-29, PD-40 and PD-45 amended; `SWITCH-OTP-FORCE-SMS` removed. Changed: §1 external providers, AUTH-001, AUTH-004, USER-002, KYC-004, HAND-006, notifications, ADMIN-007, journey table, failure table, INT-01/02, risks, launch checklist, vendors, OQ-19 |
 | **2.5** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
 | **2.6** | 12 Dec 2026 | **Approved with the P2-05 pull request** (access specification OP-13): §3.5 row "Create staff accounts (no roles)", senior admin ⚠. A staff account must exist before a role can be granted, and an approval may hold no personal data, so the account is created by one senior administrator with a reason code; it has no roles, and so no power, until a two-person grant |
+| **2.7** | 12 Dec 2026 | **Approved with the P2-06 pull request** (access specification OP-19): USER-001 pilot note — no profile photo in the pilot; email stored unverified until an email channel is decided by a new PD (no email sender exists; PD-59 channels are WhatsApp and on-screen) |
 
 ---
 
@@ -556,6 +557,8 @@ Users · A, P · [CONFIRMED] D-01; fields [RECOMMENDED]
 | WhatsApp notifications opt-in | * | Required for WhatsApp messages (USER-002) |
 
 What others see: first name, last-name initial, "KYC verified" badge, rating and completed-delivery count [CONFIRMED, policies §11].
+
+Pilot note (access specification OP-19): there is no profile photo in the pilot. Email is stored unverified (no "verified by link" step) until an email channel is decided by a new PD; the pilot's channels are WhatsApp and on-screen notifications (PD-59).
 
 ### USER-002 — Notification preferences and consent
 Users / Notifications · A, P · [CONFIRMED] D-03, D-13

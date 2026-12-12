@@ -2,7 +2,14 @@
 // architecture §9, TRD §3.2). Every endpoint's request and response body is a Zod schema here; nestjs-zod
 // turns them into OpenAPI, and packages/api-client generates its types from that document.
 import { z } from 'zod';
-import { LANGUAGES, LEGAL_DOCUMENT_KINDS, LEGAL_VERSION, USER_STATUSES } from './access.js';
+import {
+  KYC_STATUSES,
+  LANGUAGES,
+  LEGAL_DOCUMENT_KINDS,
+  LEGAL_VERSION,
+  RESTRICTION_REASONS,
+  USER_STATUSES,
+} from './access.js';
 import {
   APPROVAL_STATUSES,
   STAFF_COMMANDS,
@@ -133,6 +140,154 @@ export const sessionResponseSchema = accessTokenSchema
   .meta({ id: 'Session', description: 'Signed in; the refresh cookie is set.' });
 
 export type SessionResponse = z.infer<typeof sessionResponseSchema>;
+
+// ---------------------------------------------------------------------------------------------------------
+// Profile, preferences, consents (access spec §7, §11.1; USER-001, USER-002, PRIV-001)
+// ---------------------------------------------------------------------------------------------------------
+
+/** Characters a stored name may not contain: control and format characters (line breaks, bidi overrides). */
+const NO_CONTROL_CHARACTERS = /^[^\p{Cc}\p{Cf}]*$/u;
+
+/** Length in characters (code points), as Postgres `char_length` counts them. */
+const charLength = (value: string): number => Array.from(value).length;
+
+/** `usr_profile.display_first_name`: 2–40 characters (USER-001; CHECK in access spec §2.1). */
+export const DISPLAY_FIRST_NAME_LENGTH = { min: 2, max: 40 } as const;
+
+/** Emergency contact name length (USER-001; access spec §7.1). */
+export const EMERGENCY_CONTACT_NAME_LENGTH = { min: 2, max: 80 } as const;
+
+/**
+ * A trimmed name of `min`–`max` characters. `max` limits UTF-16 units, so the character count is at most `max`
+ * too; `min` counts characters (code points), so one emoji is one character, as in the database CHECK.
+ */
+const personName = (length: { readonly min: number; readonly max: number }) =>
+  z
+    .string()
+    .trim()
+    .max(length.max)
+    .regex(NO_CONTROL_CHARACTERS, { error: 'must not contain control characters' })
+    .refine((value) => charLength(value) >= length.min, {
+      error: `must be at least ${String(length.min)} characters`,
+    });
+
+/** `GET` and `PATCH /api/v1/me/preferences` (access spec §7.2, §11.1; USER-002). */
+export const preferencesSchema = z
+  .object({
+    language: z.enum(LANGUAGES),
+    whatsappOptIn: z.boolean().meta({
+      description:
+        'WhatsApp notifications. Off → on-screen notifications only; requested sign-in codes still come by WhatsApp (PD-59).',
+    }),
+    marketingOptIn: z.boolean().meta({ description: 'Marketing messages; off by default.' }),
+  })
+  .meta({ id: 'Preferences', description: 'Language and notification choices.' });
+
+export type Preferences = z.infer<typeof preferencesSchema>;
+
+/** `PATCH /api/v1/me/preferences`: only the fields sent change. */
+export const preferencesUpdateRequestSchema = z
+  .object({
+    language: z.enum(LANGUAGES).optional(),
+    whatsappOptIn: z.boolean().optional().meta({
+      description:
+        'A change records the time and the WhatsApp opt-in text version, and a WHATSAPP consent (accepted or not).',
+    }),
+    marketingOptIn: z.boolean().optional().meta({
+      description: 'A change records a MARKETING consent (accepted or not).',
+    }),
+  })
+  .strict()
+  .meta({
+    id: 'PreferencesUpdateRequest',
+    description: 'Change language or notification choices.',
+  });
+
+export type PreferencesUpdateRequest = z.infer<typeof preferencesUpdateRequestSchema>;
+
+/** A legal text accepted again from the re-consent screen (access spec §7.3; PRIV-001). */
+export const consentAcceptanceSchema = z
+  .object({
+    kind: z.enum(LEGAL_DOCUMENT_KINDS),
+    version: legalVersion.meta({
+      description:
+        'The version shown (`LEGAL_DOCUMENTS[kind].current`); at least `minimumAccepted` and at most `current`.',
+    }),
+  })
+  .strict()
+  .meta({ id: 'ConsentAcceptance', description: 'A legal text and the version accepted.' });
+
+export type ConsentAcceptance = z.infer<typeof consentAcceptanceSchema>;
+
+/** `PATCH /api/v1/me` (access spec §7.1, §7.3, §11.1; USER-001, PRIV-001): only the fields sent change. */
+export const meUpdateRequestSchema = z
+  .object({
+    displayFirstName: personName(DISPLAY_FIRST_NAME_LENGTH).optional().meta({
+      description:
+        'First name shown to others (2–40 characters). Read-only once KYC has verified the user: the name then comes from the legal name.',
+    }),
+    email: z.email().max(254).nullable().optional().meta({
+      description:
+        'For receipts; stored unverified (no email channel yet, access spec OP-19). `null` removes it.',
+    }),
+    emergencyContact: z
+      .object({
+        name: personName(EMERGENCY_CONTACT_NAME_LENGTH),
+        phone: z.string().max(32).refine(isIndianPhone, { error: 'not an Indian mobile number' }),
+      })
+      .strict()
+      .nullable()
+      .optional()
+      .meta({ description: 'Name and Indian mobile number. `null` removes it.' }),
+    consents: z.array(consentAcceptanceSchema).max(LEGAL_DOCUMENT_KINDS.length).optional().meta({
+      description:
+        'Legal texts accepted on the re-consent screen; each kind at most once. The only field a SUSPENDED account may send.',
+    }),
+  })
+  .strict()
+  .meta({
+    id: 'MeUpdateRequest',
+    description: 'Change the profile, or accept changed legal texts.',
+  });
+
+export type MeUpdateRequest = z.infer<typeof meUpdateRequestSchema>;
+
+/** `GET /api/v1/me` (access spec §7.4); also the body of `PATCH /api/v1/me`. Own data only, never staff data. */
+export const meSchema = z
+  .object({
+    id: z.uuid(),
+    status: z.enum(USER_STATUSES),
+    statusReason: z.string().nullable().meta({
+      description:
+        'While RESTRICTED: the oldest open restriction reason; while SUSPENDED: the suspension reason code.',
+    }),
+    restrictionReasons: z.array(z.enum(RESTRICTION_REASONS)).meta({
+      description:
+        'Every open restriction reason, in banner order: DUES, RELIABILITY, then the others by opening time (App Flow §2.2).',
+    }),
+    phoneLast4: z.string().nullable(),
+    profile: z.object({
+      displayFirstName: z.string().nullable(),
+      lastNameInitial: z.string().nullable(),
+      nameFromKyc: z.boolean().meta({
+        description: 'The name comes from the verified legal name and cannot be edited.',
+      }),
+      email: z.string().nullable(),
+      emailVerified: z.boolean(),
+      emergencyContact: z.object({ name: z.string(), phone: z.string() }).nullable(),
+      needsProfile: z.boolean().meta({ description: 'No first name yet: go to profile set-up.' }),
+    }),
+    preferences: preferencesSchema,
+    kyc: z.object({ status: z.enum(KYC_STATUSES), retriesLeft: z.int().nonnegative() }),
+    reconsent: z.array(z.enum(LEGAL_DOCUMENT_KINDS)).meta({
+      description: 'Legal texts the user must accept again (PRIV-001); accept with PATCH /me.',
+    }),
+    hasEmergencyContact: z.boolean(),
+    deletionDueAt: z.iso.datetime().nullable(),
+  })
+  .meta({ id: 'Me', description: 'The signed-in user: account, profile, preferences and KYC.' });
+
+export type Me = z.infer<typeof meSchema>;
 
 // ---------------------------------------------------------------------------------------------------------
 // Staff surface (`admin.<domain>/api/v1/admin`; access spec §6, §11.2; ADMIN-001)
