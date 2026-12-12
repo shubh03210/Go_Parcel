@@ -36,6 +36,11 @@ export interface IssueOtpInput {
   readonly ipHmac?: Buffer | undefined;
   /** `blindIndex(RATE_LIMIT, gp_did)` (§4.6). */
   readonly deviceHash?: Buffer | undefined;
+  /**
+   * The caller already took the send budgets with `takeBudget` (staff OTP: every number takes them, known or
+   * not, before the lookup, §4.1).
+   */
+  readonly budgetTaken?: boolean;
 }
 
 /** The constant response body (§4.1 step 6). */
@@ -67,14 +72,7 @@ export class OtpIssuer {
       throw new Error('an OTP is issued outside a transaction: the code is sent after the commit');
     }
     // 2. Send budgets of platform messaging (§4.6): a refusal is the same 429 for every number.
-    const budget = await this.messaging.otpBudget.take({
-      phone: input.phone,
-      ipHmac: input.ipHmac,
-      deviceHash: input.deviceHash,
-    });
-    if (!budget.ok) {
-      throw new DomainError('RATE_LIMITED', { retryAfterSeconds: budget.retryAfterSeconds });
-    }
+    if (input.budgetTaken !== true) await this.takeBudget(input);
 
     const phoneHmac = this.crypto.blindIndex('PHONE', input.phone);
     const ttlMinutes = await this.config.get('CFG-OTP-TTL');
@@ -141,7 +139,7 @@ export class OtpIssuer {
         purpose: input.purpose,
         failure: result.failure,
       });
-      // STAFF_LOGIN answers as if sent (§4.1, §4.5); it is built in P2-05.
+      // STAFF_LOGIN answers as if sent (§4.1, §4.5).
       if (input.purpose !== 'STAFF_LOGIN') {
         throw new DomainError('OTP_NOT_SENT', { resendAfterSeconds: cooldownSeconds });
       }
@@ -149,6 +147,18 @@ export class OtpIssuer {
 
     // 6. The same body for every number.
     return { challengeId, expiresAt: expiresAt.toISOString(), resendAfterSeconds: cooldownSeconds };
+  }
+
+  /** The OTP send budgets of platform messaging (§4.6, step 2 of §4.1); a refusal is `429 RATE_LIMITED`. */
+  async takeBudget(input: Pick<IssueOtpInput, 'phone' | 'ipHmac' | 'deviceHash'>): Promise<void> {
+    const budget = await this.messaging.otpBudget.take({
+      phone: input.phone,
+      ipHmac: input.ipHmac,
+      deviceHash: input.deviceHash,
+    });
+    if (!budget.ok) {
+      throw new DomainError('RATE_LIMITED', { retryAfterSeconds: budget.retryAfterSeconds });
+    }
   }
 
   /** The account's language (`usr_profile.language`), or the requested one for a new number (§4.5). */

@@ -97,6 +97,11 @@ export class Idempotency {
     hooks.push(hook);
   }
 
+  /** True inside an idempotent request (or `runExempt`), where `afterRollback` may be used. */
+  static inRequest(): boolean {
+    return scope.getStore() !== undefined;
+  }
+
   /**
    * For an idempotency-exempt route whose use case counts failed attempts (access spec §4.2: "the kernel's
    * savepoint is used the same way"; schema §1.3a). One transaction with `SAVEPOINT idem` and the

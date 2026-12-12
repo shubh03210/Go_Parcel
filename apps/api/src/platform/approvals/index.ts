@@ -11,4 +11,4 @@ export {
   type ApprovalHandler,
   type Proposal,
 } from './approvals.js';
-export { ApprovalsModule } from './approvals.module.js';
+export { ApprovalsModule, type ApprovalsModuleOptions } from './approvals.module.js';

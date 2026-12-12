@@ -34,7 +34,8 @@ export const KERNEL_ERRORS = {
 
 /**
  * Codes raised by `access` (access spec §12, OP-3; architecture §9.1). Safe extension members: `OTP_INVALID`
- * carries `attemptsLeft` (a wrong code); `OTP_NOT_SENT` carries `resendAfterSeconds`.
+ * carries `attemptsLeft` (a wrong code); `OTP_NOT_SENT` carries `resendAfterSeconds`; `STATE_CONFLICT` may carry
+ * `currentStatus`.
  */
 export const ACCESS_ERRORS = {
   OTP_INVALID: { status: 401, title: 'The code is not valid' },
@@ -44,6 +45,10 @@ export const ACCESS_ERRORS = {
   OTP_NOT_SENT: { status: 503, title: 'The code could not be sent right now' },
   /** The account-status guard (access spec §11.3): a SUSPENDED account on a route that does not serve it. */
   ACCOUNT_SUSPENDED: { status: 403, title: 'This account is suspended' },
+  /** Staff sign-in (access spec §6.1): a wrong or replayed authenticator code. */
+  TOTP_INVALID: { status: 401, title: 'The authenticator code is not valid' },
+  /** A command on an aggregate in the wrong state (access spec §12; arch §7.1); safe extra `currentStatus`. */
+  STATE_CONFLICT: { status: 409, title: 'This action does not fit the current state' },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export const ERROR_CODES = { ...KERNEL_ERRORS, ...ACCESS_ERRORS } as const satisfies Record<

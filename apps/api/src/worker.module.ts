@@ -1,6 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import type { AppStage } from '@goparcel/contracts';
 import { AccessModule } from './modules/access/access.module.js';
+import { BackofficeModule, PendingApprovalStore } from './modules/backoffice/backoffice.module.js';
 import { ApprovalsModule } from './platform/approvals/index.js';
 import { AuditModule } from './platform/audit/index.js';
 import { ClockModule } from './platform/clock/index.js';
@@ -55,7 +56,8 @@ export class WorkerModule {
         LoggingModule,
         ConfigModule.forRoot({ stage: config.appStage }),
         AuditModule,
-        ApprovalsModule.forRoot(),
+        // Two-person approvals on backoffice's adm_pending_approval (access spec §6.5).
+        ApprovalsModule.forRoot({ storeClass: PendingApprovalStore }),
         SwitchesModule.forRoot(),
         RateLimitModule,
         FilesModule.forRoot(config.files),
@@ -65,6 +67,7 @@ export class WorkerModule {
         MessagingModule.forRoot(config.messaging),
         // Domain modules (architecture §6.1): their event handlers and contracts.
         AccessModule.forRoot(),
+        BackofficeModule.forRoot(),
         JobsModule.forRoot({ url: config.databaseUrl, poolMax: config.pgBossPoolMax }),
       ],
     };

@@ -11,6 +11,7 @@ import {
 export type AccessRule =
   | { readonly kind: 'PUBLIC' }
   | { readonly kind: 'ACTOR'; readonly type: Exclude<ActorType, 'STAFF' | 'PROVIDER'> }
+  | { readonly kind: 'STAFF_SESSION' }
   | {
       readonly kind: 'STAFF';
       readonly command: StaffCommandName;
@@ -45,3 +46,9 @@ export const System = (): MethodDecorator & ClassDecorator =>
  */
 export const Staff = (command: StaffCommandName): MethodDecorator & ClassDecorator =>
   rule({ kind: 'STAFF', command, roles: STAFF_COMMANDS[command].roles });
+
+/**
+ * Any signed-in, active staff member, with no command, no role check and no audit (platform spec §7.4; access spec
+ * OP-2): routes such as `GET /admin/me` and staff logout, and routes whose use case checks roles itself.
+ */
+export const StaffSession = (): MethodDecorator & ClassDecorator => rule({ kind: 'STAFF_SESSION' });

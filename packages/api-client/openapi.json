@@ -17,6 +17,53 @@
         "required": ["accessToken", "expiresAt"],
         "type": "object"
       },
+      "ApprovalRequired": {
+        "description": "Stored as a pending approval; a second staff member must approve it.",
+        "properties": {
+          "approvalId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "code": {
+            "enum": ["APPROVAL_REQUIRED"],
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": ["path", "code"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "requestId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "maximum": 599,
+            "minimum": 100,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "example": "urn:goparcel:problem:NOT_FOUND",
+            "type": "string"
+          }
+        },
+        "required": ["type", "title", "status", "code", "requestId", "approvalId"],
+        "type": "object"
+      },
       "Meta": {
         "description": "Deployment stage, for the SIMULATION banner, and whether a messaging incident is open.",
         "properties": {
@@ -113,6 +160,80 @@
         "required": ["challengeId", "code", "phone"],
         "type": "object"
       },
+      "PendingApproval": {
+        "description": "A two-person command waiting for its approver.",
+        "properties": {
+          "command": {
+            "enum": ["SWITCH_RESUME", "STAFF_ROLE_GRANT", "STAFF_ROLE_REVOKE"],
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "data": {
+            "description": "Command input: ids and codes only."
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "proposedBy": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "enum": ["PENDING", "APPROVED", "REJECTED", "EXPIRED"],
+            "type": "string"
+          },
+          "targetId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "targetType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "command",
+          "targetType",
+          "targetId",
+          "data",
+          "reason",
+          "proposedBy",
+          "status",
+          "createdAt",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "PendingApprovalList": {
+        "description": "Pending approvals, oldest first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PendingApproval"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["items"],
+        "type": "object"
+      },
       "Problem": {
         "description": "Error response (application/problem+json).",
         "properties": {
@@ -134,7 +255,9 @@
               "OTP_LOCKED",
               "OTP_ALREADY_USED",
               "OTP_NOT_SENT",
-              "ACCOUNT_SUSPENDED"
+              "ACCOUNT_SUSPENDED",
+              "TOTP_INVALID",
+              "STATE_CONFLICT"
             ],
             "type": "string"
           },
@@ -220,6 +343,202 @@
           "status"
         ],
         "type": "object"
+      },
+      "StaffCreateRequest": {
+        "additionalProperties": false,
+        "description": "Create a staff account with no roles.",
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "type": "string"
+          },
+          "phone": {
+            "maxLength": 32,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Reason code of the command (PRD §3.5 rule 3); a code, never free text.",
+            "example": "NEW_HIRE",
+            "pattern": "^[A-Z][A-Z0-9_]{2,63}$",
+            "type": "string"
+          }
+        },
+        "required": ["name", "phone", "reason"],
+        "type": "object"
+      },
+      "StaffCreated": {
+        "description": "The new staff account (no roles yet).",
+        "properties": {
+          "staffUserId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": ["staffUserId"],
+        "type": "object"
+      },
+      "StaffMe": {
+        "description": "The signed-in staff member and their active roles.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "enum": ["SUPPORT", "OPS", "FINANCE", "SENIOR_ADMIN"],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["id", "name", "roles"],
+        "type": "object"
+      },
+      "StaffOtpChallenge": {
+        "description": "A code was sent (or the request looks the same as if it was).",
+        "properties": {
+          "challengeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          }
+        },
+        "required": ["challengeId", "expiresAt"],
+        "type": "object"
+      },
+      "StaffOtpRequest": {
+        "additionalProperties": false,
+        "description": "Ask for a staff sign-in code by WhatsApp.",
+        "properties": {
+          "phone": {
+            "maxLength": 32,
+            "type": "string"
+          }
+        },
+        "required": ["phone"],
+        "type": "object"
+      },
+      "StaffRoleGrantRequest": {
+        "additionalProperties": false,
+        "description": "Propose a role grant (two-person).",
+        "properties": {
+          "reason": {
+            "description": "Reason code of the command (PRD §3.5 rule 3); a code, never free text.",
+            "example": "NEW_HIRE",
+            "pattern": "^[A-Z][A-Z0-9_]{2,63}$",
+            "type": "string"
+          },
+          "role": {
+            "enum": ["SUPPORT", "OPS", "FINANCE", "SENIOR_ADMIN"],
+            "type": "string"
+          }
+        },
+        "required": ["role", "reason"],
+        "type": "object"
+      },
+      "StaffRoleRevokeRequest": {
+        "additionalProperties": false,
+        "description": "Propose a role removal (two-person).",
+        "properties": {
+          "reason": {
+            "description": "Reason code of the command (PRD §3.5 rule 3); a code, never free text.",
+            "example": "NEW_HIRE",
+            "pattern": "^[A-Z][A-Z0-9_]{2,63}$",
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "type": "object"
+      },
+      "StaffSession": {
+        "description": "Signed in; the staff refresh cookie is set.",
+        "properties": {
+          "accessToken": {
+            "description": "EdDSA JWT for the Authorization header; keep it in memory only.",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "result": {
+            "enum": ["SESSION"],
+            "type": "string"
+          }
+        },
+        "required": ["accessToken", "expiresAt", "result"],
+        "type": "object"
+      },
+      "StaffTotpEnrolmentRequest": {
+        "additionalProperties": false,
+        "description": "Confirm the first authenticator code; signs in.",
+        "properties": {
+          "stepToken": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "totp": {
+            "pattern": "^\\d{6}$",
+            "type": "string"
+          }
+        },
+        "required": ["stepToken", "totp"],
+        "type": "object"
+      },
+      "StaffTotpEnrolmentRequired": {
+        "description": "Add the authenticator, then confirm its first code to sign in.",
+        "properties": {
+          "otpauthUri": {
+            "description": "otpauth:// URI of the new authenticator secret (shown once, as a QR code).",
+            "type": "string"
+          },
+          "result": {
+            "enum": ["TOTP_ENROLMENT_REQUIRED"],
+            "type": "string"
+          },
+          "stepToken": {
+            "description": "Short-lived token for POST /api/v1/admin/auth/totp-enrolment.",
+            "type": "string"
+          }
+        },
+        "required": ["result", "stepToken", "otpauthUri"],
+        "type": "object"
+      },
+      "StaffVerifyRequest": {
+        "additionalProperties": false,
+        "description": "Verify a staff sign-in code and authenticator code.",
+        "properties": {
+          "challengeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "code": {
+            "pattern": "^\\d{6}$",
+            "type": "string"
+          },
+          "totp": {
+            "description": "The authenticator code. Required once TOTP is enrolled; omitted at the first sign-in.",
+            "pattern": "^\\d{6}$",
+            "type": "string"
+          }
+        },
+        "required": ["challengeId", "code"],
+        "type": "object"
       }
     }
   },
@@ -231,6 +550,461 @@
   },
   "openapi": "3.0.0",
   "paths": {
+    "/api/v1/admin/approvals": {
+      "get": {
+        "operationId": "listPendingApprovals",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingApprovalList"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Pending two-person approvals the caller may decide, oldest first",
+        "tags": ["admin-approvals"]
+      }
+    },
+    "/api/v1/admin/approvals/{id}/approve": {
+      "post": {
+        "operationId": "approveApproval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Approved; the command was executed."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Approve and execute a pending approval (not by its proposer)",
+        "tags": ["admin-approvals"]
+      }
+    },
+    "/api/v1/admin/approvals/{id}/reject": {
+      "post": {
+        "operationId": "rejectApproval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Rejected."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Reject a pending approval (not by its proposer); nothing is executed",
+        "tags": ["admin-approvals"]
+      }
+    },
+    "/api/v1/admin/auth/logout": {
+      "post": {
+        "operationId": "staffLogout",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Signed out; the staff refresh cookie is cleared."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Sign the staff member out of this device",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/v1/admin/auth/otp": {
+      "post": {
+        "operationId": "requestStaffOtp",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffOtpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffOtpChallenge"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Send a staff sign-in code by WhatsApp (same answer for every number)",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/v1/admin/auth/refresh": {
+      "post": {
+        "operationId": "refreshStaffSession",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessToken"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "A new staff access token from the staff refresh cookie; the cookie is rotated",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/v1/admin/auth/totp-enrolment": {
+      "post": {
+        "operationId": "confirmStaffTotpEnrolment",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffTotpEnrolmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffSession"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Confirm the first authenticator code and sign in",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/v1/admin/auth/verify": {
+      "post": {
+        "operationId": "verifyStaffSignIn",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffVerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/StaffSession"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StaffTotpEnrolmentRequired"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A staff session, or the TOTP enrolment step (by `result`)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Verify the staff sign-in code and authenticator code",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/v1/admin/me": {
+      "get": {
+        "operationId": "getStaffMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffMe"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The signed-in staff member and roles",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/v1/admin/staff": {
+      "post": {
+        "operationId": "createStaffUser",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffCreated"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Create a staff account with no roles (senior administrator)",
+        "tags": ["admin-staff"]
+      }
+    },
+    "/api/v1/admin/staff/{id}/role-grants": {
+      "post": {
+        "operationId": "proposeStaffRoleGrant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRoleGrantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequired"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Propose a role grant; a second senior administrator approves it",
+        "tags": ["admin-staff"]
+      }
+    },
+    "/api/v1/admin/staff/{id}/role-grants/{role}/revoke": {
+      "post": {
+        "operationId": "proposeStaffRoleRevoke",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "enum": ["SUPPORT", "OPS", "FINANCE", "SENIOR_ADMIN"],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRoleRevokeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequired"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Propose removing a role; on approval the person's sessions are revoked",
+        "tags": ["admin-staff"]
+      }
+    },
     "/api/v1/auth/logout": {
       "post": {
         "operationId": "logout",

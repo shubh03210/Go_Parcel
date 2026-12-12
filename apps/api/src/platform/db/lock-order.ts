@@ -22,6 +22,10 @@ export const LOCK_ORDER = {
   ops_support_case: byId(0),
   ops_review_item: byId(0),
   adm_pending_approval: byId(0),
+  // 0.5 — a staff member, then their role grants (access spec §2.4, OP-4: after the rank-0 approval; staff flows
+  // never lock user rows). Session revocation after a role removal is a plain conditional UPDATE.
+  idn_staff_user: byId(0.5),
+  idn_staff_role_grant: by(0.6, 'staff_user_id', 'staff_user_id, id'),
   // 1 — the user, then its restriction rows
   idn_user: byId(1),
   idn_restriction: by(1.1, 'user_id', 'user_id, id'),

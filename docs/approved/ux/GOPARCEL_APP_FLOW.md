@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel App Flow (navigation, screens, button destinations, journeys, phase mapping) |
-| Version | **1.2 — APPROVED** by the product owner on 11 December 2026: PD-59 WhatsApp-only messaging (architecture AD-38). v1.1 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.1.md` |
+| Version | **1.3 — APPROVED** by the product owner with the P2-05 pull request: §11.2 staff command "Create staff account (no roles)" ⚠ (access specification OP-13; PRD v2.6 §3.5). v1.2 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.2.md` |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
 | Builds on | `GOPARCEL_MASTER_PRD.md` v2.4 · `GOPARCEL_ARCHITECTURE.md` v1.2 · `GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 (approved together with this one, in `docs/approved/`) |
@@ -728,7 +728,8 @@ Pattern: open item → evidence and history → command (reason required) → �
 | | Compensation reserve balance view (ADMIN-006) · Reserve top-up · Resolve reconciliation item | F, SA |
 | Switches | Pause | SA |
 | | Resume ✋ | SA + SA |
-| Staff | Grant or remove role ✋ | SA |
+| Staff | Create staff account (no roles) ⚠ | SA |
+| | Grant or remove role ✋ | SA |
 
 ---
 
@@ -832,3 +833,4 @@ For v1.1, the cross-document audit fixes are made in parallel drafts of all seve
 | **1.1** | 1 Dec 2026 | **Approved by the product owner** (together with the other six cross-document audit-fix documents; final verification rounds 1–3 in `docs/archive/reviews/cross-document/`) |
 | 1.2 Draft | 11 Dec 2026 | PD-59 WhatsApp-only messaging (`docs/approved/technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0): `/login` without SMS option; `/recover`, `/settings/phone`, `/money/payout-account` use a WhatsApp OTP; recipient link from WhatsApp; WhatsApp opt-out → on-screen notifications only |
 | **1.2** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
+| **1.3** | 12 Dec 2026 | **Approved with the P2-05 pull request** (access specification OP-13): §11.2 "Create staff account (no roles)" ⚠, SA, matching PRD v2.6 §3.5 |
