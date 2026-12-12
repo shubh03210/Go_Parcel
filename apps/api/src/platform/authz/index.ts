@@ -4,6 +4,7 @@ export {
   Public,
   Recipient,
   Staff,
+  StaffSession,
   System,
   User,
 } from './access.decorators.js';
