@@ -51,6 +51,8 @@ export class AuthzGuard implements CanActivate {
         await this.audit.recordDenied(actor, rule.command);
         throw new DomainError('FORBIDDEN');
       }
+    } else if (rule.kind === 'STAFF_SESSION') {
+      if (actor.type !== 'STAFF') throw new DomainError('FORBIDDEN');
     } else if (actor.type !== rule.type) {
       throw new DomainError('FORBIDDEN');
     }

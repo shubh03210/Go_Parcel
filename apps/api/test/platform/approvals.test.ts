@@ -1,6 +1,7 @@
 // Kernel two-person approvals (Plan P1-14; PRD §3.5 ✋; platform spec §7.2; test T-APR-01), with the
-// switch-resume command wired through them (§6.4). In-memory approval store until backoffice (P2-05); the
-// audit rows and the switch change are real, as api_rw.
+// switch-resume command wired through them (§6.4). The kernel's in-memory approval store (backoffice's
+// `adm_pending_approval` store is tested in test/access/staff.test.ts); the audit rows and the switch change are
+// real, as api_rw.
 import 'reflect-metadata';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type pg from 'pg';
@@ -130,6 +131,21 @@ describe('kernel approvals (P1-14)', () => {
     const { approvalId } = await proposeResume(ADMIN_A, new Date(clock.now().getTime() + 60_000));
     clock.advance(60_000);
     await expect(approvals.approve(approvalId, ADMIN_B)).rejects.toSatisfy(code('NOT_FOUND'));
+    expect(await switches.isOn('SWITCH-PAYOUTS')).toBe(false);
+    // The store marks it EXPIRED when it is read (access spec §6.5).
+    expect(store.rows.get(approvalId)?.status).toBe('EXPIRED');
+  });
+
+  it('a pending approval can be rejected by a different permitted staff member; nothing runs', async () => {
+    const { approvalId } = await proposeResume();
+    await expect(approvals.reject(approvalId, ADMIN_A)).rejects.toSatisfy(code('FORBIDDEN'));
+    await expect(approvals.reject(approvalId, OPS)).rejects.toSatisfy(code('FORBIDDEN'));
+    await approvals.reject(approvalId, ADMIN_B);
+    expect(store.rows.get(approvalId)).toMatchObject({ status: 'REJECTED', decidedBy: ADMIN_B.id });
+    expect(await auditActions()).toContain('APPROVAL_REJECTED:SWITCH_RESUME');
+    await expect(approvals.approve(approvalId, ADMIN_B)).rejects.toSatisfy(code('NOT_FOUND'));
+    await expect(approvals.reject(approvalId, ADMIN_B)).rejects.toSatisfy(code('NOT_FOUND'));
+    await switches.reload();
     expect(await switches.isOn('SWITCH-PAYOUTS')).toBe(false);
   });
 

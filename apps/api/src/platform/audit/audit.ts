@@ -172,15 +172,21 @@ export class Audit {
    */
   async recordDenied(actor: Actor, command: string): Promise<void> {
     if (this.db.inTransaction()) throw new Error('recordDenied must run outside a transaction');
-    await this.db.tx(() =>
-      this.record({
-        action: 'AUTHZ_DENIED',
-        entityType: 'command',
-        entityId: null,
-        note: command,
-        actor,
-        after: { command, roles: actor.roles ?? [] },
-      }),
-    );
+    await this.db.tx(() => this.record(Audit.deniedEntry(actor, command)));
+  }
+
+  /**
+   * The `AUTHZ_DENIED` entry for a refused staff command. A refusal found inside a request's transaction (the
+   * approver of a two-person command, platform spec §7.2) records it with an after-rollback hook instead.
+   */
+  static deniedEntry(actor: Actor, command: string): AuditEntry {
+    return {
+      action: 'AUTHZ_DENIED',
+      entityType: 'command',
+      entityId: null,
+      note: command,
+      actor,
+      after: { command, roles: actor.roles ?? [] },
+    };
   }
 }

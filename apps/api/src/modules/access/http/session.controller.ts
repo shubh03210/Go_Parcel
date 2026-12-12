@@ -34,9 +34,9 @@ class OtpVerifyRequestDto extends createZodDto(otpVerifyRequestSchema) {}
 class SessionResponseDto extends createZodDto(sessionResponseSchema) {}
 class AccessTokenDto extends createZodDto(accessTokenSchema) {}
 
-type HttpRequest = IncomingMessage & { readonly ip?: string; readonly host?: string };
+export type HttpRequest = IncomingMessage & { readonly ip?: string; readonly host?: string };
 
-function clientMeta(req: HttpRequest): ClientMeta {
+export function clientMeta(req: HttpRequest): ClientMeta {
   const ua = req.headers['user-agent'];
   return { ip: clientIp(req), userAgent: typeof ua === 'string' ? ua : undefined };
 }

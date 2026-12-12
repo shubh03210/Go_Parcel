@@ -29,6 +29,22 @@ export const STAFF_COMMANDS = {
     mode: 'TWO_PERSON',
     prd: 'Resume via emergency switch (PD-40)',
   },
+  // Access staff commands (access spec §6.4, P2-05). Endpoints under /api/v1/admin/staff (access spec §11.2).
+  STAFF_CREATE: {
+    roles: ['SENIOR_ADMIN'],
+    mode: 'AUDITED',
+    prd: 'Create staff accounts (no roles)',
+  },
+  STAFF_ROLE_GRANT: {
+    roles: ['SENIOR_ADMIN'],
+    mode: 'TWO_PERSON',
+    prd: 'Grant staff roles',
+  },
+  STAFF_ROLE_REVOKE: {
+    roles: ['SENIOR_ADMIN'],
+    mode: 'TWO_PERSON',
+    prd: 'Grant staff roles',
+  },
 } as const satisfies Record<string, StaffCommand>;
 
 export type StaffCommandName = keyof typeof STAFF_COMMANDS;
@@ -49,3 +65,20 @@ export function roleMayRun(roles: readonly StaffRole[], command: StaffCommandNam
   const allowed: readonly StaffRole[] = STAFF_COMMANDS[command].roles;
   return roles.some((r) => allowed.includes(r));
 }
+
+/**
+ * `adm_pending_approval.status` (schema §8.4; access spec §3.7, §6.5). The kernel's EXECUTED is stored as APPROVED
+ * with `executed_at`.
+ */
+export const APPROVAL_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED'] as const;
+export type ApprovalStatusName = (typeof APPROVAL_STATUSES)[number];
+
+/** Lifetime of a pending two-person approval (access spec OP-15) [PROPOSED]. */
+export const APPROVAL_TTL_HOURS = 24;
+
+/**
+ * Reason code of a staff command (PRD §3.5 rule 3, "reason code"): an UPPER_SNAKE_CASE code chosen in the console,
+ * never free text, because it is stored in the approval and the audit log, which hold no personal data
+ * (schema §8.4).
+ */
+export const STAFF_REASON_CODE = /^[A-Z][A-Z0-9_]{2,63}$/;

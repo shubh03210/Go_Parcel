@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Implementation Plan (exact build sequence, tasks, gates, definition of done) |
-| Version | **1.4 — APPROVED** by the product owner on 11 December 2026: PD-59 WhatsApp-only messaging (architecture AD-38). v1.3 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.3.md` |
+| Version | **1.5 — APPROVED** by the product owner with the P2-05 pull request: P2-05 wording (access specification OP-13, OP-15: `STAFF_CREATE`, the backoffice approval endpoints in P2, screens in P9-07). v1.4 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.4.md` |
 | Date | 9 December 2026 |
 | Product owner | Shubham |
 | Builds on | PRD v2.4 · Architecture v1.4 (§14.1 spike and its outcome, §14.2a interim hosting, §16 build sequence, §19 change control) · TRD v1.3 · Spike Report v1.0 · App Flow v1.1 (§12 phase mapping) · UI/UX Design Brief v1.1 · Database Schema v1.1 |
@@ -181,7 +181,7 @@ flowchart LR
 | P2-02 | `platform/messaging`: WhatsApp adapter (Meta Cloud API direct; fake + test number), OTP budgets, circuit breaker; no SMS adapter (PD-59, architecture AD-38); **alpha allow-list** — in `APP_STAGE=alpha` messages go only to allow-listed staff numbers (architecture §14.4); opens a `plt_messaging_incident` when the WhatsApp channel fails (architecture §14.5); **messaging webhook** on `POST /webhooks/{provider}` for WhatsApp delivery reports (signature checked; store + outbox), which record failed OTPs and notifications (NOTIF-002); **remove `SWITCH-OTP-FORCE-SMS`** seeded in P1: `packages/contracts` switch keys, web messages, and a new migration deleting its row | [BE] |
 | P2-03 | OTP request/verify (constant response, atomic consume, attempts after rollback) | [BE] |
 | P2-04 | Sessions: EdDSA JWT, rotating refresh, reuse detection, logout, logout-all, revocation guard | [BE] |
-| P2-05 | Staff login (OTP + TOTP); **`adm_pending_approval`** table (**backoffice-owned**, rank 0, created early here — §10) + seed of the first senior administrators; role grants through two-person approvals using the kernel approval mechanism | [BE] |
+| P2-05 | Staff login (OTP + TOTP); **`adm_pending_approval`** table (**backoffice-owned**, rank 0, created early here — §10) + seed of the first senior administrators; staff account creation (`STAFF_CREATE`, ⚠, no roles; access specification OP-13); role grants and removals through two-person approvals using the kernel approval mechanism; the backoffice-owned approval endpoints `GET /admin/approvals`, `POST /admin/approvals/{id}/approve` and `/reject` (access specification OP-15; their screens stay in P9-07) | [BE] |
 | P2-06 | Profile, preferences, consents, re-consent | [BE] |
 | P2-07 | KYC stub adapter, KYC states, resume-after-KYC (`returnTo`, `resume`); **`access.requireReverify(userId, reason, actor)`** (VERIFIED → REVERIFY_REQUIRED, emits `access.kyc.reverify_required`; KYC-003) and `access.kyc.verified` on (re-)verification | [BE] |
 | P2-08 | Recovery and recycled numbers (selfie re-match stub, no-KYC reset, phone release; a failed re-match emits `access.recovery.rematch_failed`), phone change, suspend command + events | [BE] |
@@ -459,3 +459,4 @@ Posting rules by phase: E1, E4, E4f, E10, E11, E14, E15, E21, E22, E24, E26, E27
 | **1.3** | 9 Dec 2026 | **Approved by the product owner** (together with Spike Report v1.0, Architecture v1.4, TRD v1.3 and Implementation Plan v1.3: foundation-spike outcomes) |
 | 1.4 Draft | 11 Dec 2026 | PD-59 / architecture AD-38 WhatsApp-only messaging (`docs/approved/technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0): prerequisites (Meta test number and business verification instead of SMS sandbox and DLT); P2-02 WhatsApp adapter only, plus removing `SWITCH-OTP-FORCE-SMS` from code seeded in P1; P2-09, P2-12, P5-08, P11-01, P11-02, Stage P gate, long-lead table, P2 phase map, risks |
 | **1.4** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
+| **1.5** | 12 Dec 2026 | **Approved with the P2-05 pull request** (access specification OP-13, OP-15): P2-05 names staff account creation and the backoffice approval endpoints built in P2; the approval screens stay in P9-07 |

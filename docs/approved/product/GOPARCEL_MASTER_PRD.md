@@ -5,11 +5,11 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Master PRD |
-| Version | **2.5 — APPROVED** by the product owner on 11 December 2026: PD-59 WhatsApp-only messaging (architecture AD-38). v2.4 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.4.md` |
+| Version | **2.6 — APPROVED** by the product owner with the P2-05 pull request: §3.5 row "Create staff accounts (no roles)" (access specification OP-13). v2.5 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.5.md` |
 | Status | Approved. In force from `docs/approved/product/` (see `docs/README.md`). |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
-| Supersedes | GoParcel PRD v2.3 (archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.3.md`), v2.2 (archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.2.md`), v2.1 (`docs/archive/product/GOPARCEL_MASTER_PRD_v2.1.md`) and PRD v1.0 (Draft). PRD v1.0 is not in the repository; its content is superseded and carried forward only as cited in this document (Appendix E.2). |
+| Supersedes | GoParcel PRD v2.5 (archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.5.md`), v2.4 (`docs/archive/product/GOPARCEL_MASTER_PRD_v2.4.md`), v2.3 (archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.3.md`), v2.2 (archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.2.md`), v2.1 (`docs/archive/product/GOPARCEL_MASTER_PRD_v2.1.md`) and PRD v1.0 (Draft). PRD v1.0 is not in the repository; its content is superseded and carried forward only as cited in this document (Appendix E.2). |
 | Structure | Single self-contained document. The decision register, open questions, requirements traceability and audit are Appendices C, D, E and F. There are no companion files. |
 | Development status | **No development is authorised by this document.** Development starts only when the product owner says "START DEVELOPMENT". |
 
@@ -29,6 +29,7 @@
 | **2.4** | 1 Dec 2026 | **Approved by the product owner** (together with the other six cross-document audit-fix documents; final verification rounds 1–3 in `docs/archive/reviews/cross-document/`) |
 | 2.5 draft | 11 Dec 2026 | PD-59 (Appendix C.9): WhatsApp-only messaging, decided by the product owner (`docs/approved/technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0). Every OTP and every notification goes by WhatsApp (Meta WhatsApp Cloud API, direct) plus on-screen notifications; no SMS channel and no DLT. D-03 superseded; PD-29, PD-40 and PD-45 amended; `SWITCH-OTP-FORCE-SMS` removed. Changed: §1 external providers, AUTH-001, AUTH-004, USER-002, KYC-004, HAND-006, notifications, ADMIN-007, journey table, failure table, INT-01/02, risks, launch checklist, vendors, OQ-19 |
 | **2.5** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
+| **2.6** | 12 Dec 2026 | **Approved with the P2-05 pull request** (access specification OP-13): §3.5 row "Create staff accounts (no roles)", senior admin ⚠. A staff account must exist before a role can be granted, and an approval may hold no personal data, so the account is created by one senior administrator with a reason code; it has no roles, and so no power, until a two-person grant |
 
 ---
 
@@ -372,6 +373,7 @@ Legend: ✅ allowed · 🔒 own records only · 👁 view only (masked) · ⚠ a
 | Change configuration values | — | — | — | — | — | — | ✋ |
 | Pause via emergency switch (PD-40) | — | — | — | — | — | — | ⚠ |
 | Resume via emergency switch (PD-40) | — | — | — | — | — | — | ✋ |
+| Create staff accounts (no roles) | — | — | — | — | — | — | ⚠ |
 | Grant staff roles | — | — | — | — | — | — | ✋ |
 | View audit log | — | — | — | — | 👁 own area | 👁 finance | ✅ |
 

@@ -22,7 +22,8 @@
     "clean": "rm -rf dist .turbo",
     "generate": "node scripts/prisma.mts generate",
     "storage:setup": "node --env-file-if-exists=../../.env scripts/storage-setup.mts",
-    "keys:generate": "node scripts/generate-keys.mts"
+    "keys:generate": "node scripts/generate-keys.mts",
+    "staff:seed": "tsc -p tsconfig.build.json && node --env-file-if-exists=../../.env dist/staff-seed.js"
   },
   "dependencies": {
     "@goparcel/contracts": "workspace:*",
@@ -36,6 +37,7 @@
     "@supabase/supabase-js": "2.120.0",
     "jose": "6.3.1",
     "nestjs-zod": "5.6.0",
+    "otpauth": "9.6.0",
     "pg": "8.23.1",
     "pg-boss": "12.41.0",
     "pino": "10.4.0",
