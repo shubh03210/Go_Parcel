@@ -64,6 +64,207 @@
         "required": ["type", "title", "status", "code", "requestId", "approvalId"],
         "type": "object"
       },
+      "ConsentAcceptance": {
+        "additionalProperties": false,
+        "description": "A legal text and the version accepted.",
+        "properties": {
+          "kind": {
+            "enum": ["TERMS", "PRIVACY", "WHATSAPP", "KYC_PURPOSE"],
+            "type": "string"
+          },
+          "version": {
+            "description": "The version shown (`LEGAL_DOCUMENTS[kind].current`); at least `minimumAccepted` and at most `current`.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          }
+        },
+        "required": ["kind", "version"],
+        "type": "object"
+      },
+      "Me": {
+        "description": "The signed-in user: account, profile, preferences and KYC.",
+        "properties": {
+          "deletionDueAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "hasEmergencyContact": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "kyc": {
+            "properties": {
+              "retriesLeft": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "status": {
+                "enum": [
+                  "NOT_STARTED",
+                  "PENDING",
+                  "IN_REVIEW",
+                  "VERIFIED",
+                  "REJECTED",
+                  "REVERIFY_REQUIRED"
+                ],
+                "type": "string"
+              }
+            },
+            "required": ["status", "retriesLeft"],
+            "type": "object"
+          },
+          "phoneLast4": {
+            "nullable": true,
+            "type": "string"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/Preferences"
+          },
+          "profile": {
+            "properties": {
+              "displayFirstName": {
+                "nullable": true,
+                "type": "string"
+              },
+              "email": {
+                "nullable": true,
+                "type": "string"
+              },
+              "emailVerified": {
+                "type": "boolean"
+              },
+              "emergencyContact": {
+                "nullable": true,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "phone": {
+                    "type": "string"
+                  }
+                },
+                "required": ["name", "phone"],
+                "type": "object"
+              },
+              "lastNameInitial": {
+                "nullable": true,
+                "type": "string"
+              },
+              "nameFromKyc": {
+                "description": "The name comes from the verified legal name and cannot be edited.",
+                "type": "boolean"
+              },
+              "needsProfile": {
+                "description": "No first name yet: go to profile set-up.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "displayFirstName",
+              "lastNameInitial",
+              "nameFromKyc",
+              "email",
+              "emailVerified",
+              "emergencyContact",
+              "needsProfile"
+            ],
+            "type": "object"
+          },
+          "reconsent": {
+            "description": "Legal texts the user must accept again (PRIV-001); accept with PATCH /me.",
+            "items": {
+              "enum": ["TERMS", "PRIVACY", "WHATSAPP", "KYC_PURPOSE"],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "restrictionReasons": {
+            "description": "Every open restriction reason, in banner order: DUES, RELIABILITY, then the others by opening time (App Flow §2.2).",
+            "items": {
+              "enum": ["DUES", "RELIABILITY", "RISK", "STAFF"],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": ["ACTIVE", "RESTRICTED", "SUSPENDED", "PENDING_DELETION", "DELETED"],
+            "type": "string"
+          },
+          "statusReason": {
+            "description": "While RESTRICTED: the oldest open restriction reason; while SUSPENDED: the suspension reason code.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "statusReason",
+          "restrictionReasons",
+          "phoneLast4",
+          "profile",
+          "preferences",
+          "kyc",
+          "reconsent",
+          "hasEmergencyContact",
+          "deletionDueAt"
+        ],
+        "type": "object"
+      },
+      "MeUpdateRequest": {
+        "additionalProperties": false,
+        "description": "Change the profile, or accept changed legal texts.",
+        "properties": {
+          "consents": {
+            "description": "Legal texts accepted on the re-consent screen; each kind at most once. The only field a SUSPENDED account may send.",
+            "items": {
+              "$ref": "#/components/schemas/ConsentAcceptance"
+            },
+            "maxItems": 4,
+            "type": "array"
+          },
+          "displayFirstName": {
+            "description": "First name shown to others (2–40 characters). Read-only once KYC has verified the user: the name then comes from the legal name.",
+            "maxLength": 40,
+            "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+            "type": "string"
+          },
+          "email": {
+            "description": "For receipts; stored unverified (no email channel yet, access spec OP-19). `null` removes it.",
+            "format": "email",
+            "maxLength": 254,
+            "nullable": true,
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "type": "string"
+          },
+          "emergencyContact": {
+            "additionalProperties": false,
+            "description": "Name and Indian mobile number. `null` removes it.",
+            "nullable": true,
+            "properties": {
+              "name": {
+                "maxLength": 80,
+                "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+                "type": "string"
+              },
+              "phone": {
+                "maxLength": 32,
+                "type": "string"
+              }
+            },
+            "required": ["name", "phone"],
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "Meta": {
         "description": "Deployment stage, for the SIMULATION banner, and whether a messaging incident is open.",
         "properties": {
@@ -232,6 +433,44 @@
           }
         },
         "required": ["items"],
+        "type": "object"
+      },
+      "Preferences": {
+        "description": "Language and notification choices.",
+        "properties": {
+          "language": {
+            "enum": ["en", "hi"],
+            "type": "string"
+          },
+          "marketingOptIn": {
+            "description": "Marketing messages; off by default.",
+            "type": "boolean"
+          },
+          "whatsappOptIn": {
+            "description": "WhatsApp notifications. Off → on-screen notifications only; requested sign-in codes still come by WhatsApp (PD-59).",
+            "type": "boolean"
+          }
+        },
+        "required": ["language", "whatsappOptIn", "marketingOptIn"],
+        "type": "object"
+      },
+      "PreferencesUpdateRequest": {
+        "additionalProperties": false,
+        "description": "Change language or notification choices.",
+        "properties": {
+          "language": {
+            "enum": ["en", "hi"],
+            "type": "string"
+          },
+          "marketingOptIn": {
+            "description": "A change records a MARKETING consent (accepted or not).",
+            "type": "boolean"
+          },
+          "whatsappOptIn": {
+            "description": "A change records the time and the WhatsApp opt-in text version, and a WHATSAPP consent (accepted or not).",
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "Problem": {
@@ -1159,6 +1398,142 @@
         },
         "summary": "A new access token from the refresh cookie; the cookie is rotated",
         "tags": ["auth"]
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "operationId": "getMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The signed-in user: status, restriction reasons, profile, preferences, KYC, re-consent",
+        "tags": ["me"]
+      },
+      "patch": {
+        "operationId": "updateMe",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Change the profile, or accept changed legal texts (a suspended account may only accept texts)",
+        "tags": ["me"]
+      }
+    },
+    "/api/v1/me/preferences": {
+      "get": {
+        "operationId": "getPreferences",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Language and notification choices",
+        "tags": ["me"]
+      },
+      "patch": {
+        "operationId": "updatePreferences",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreferencesUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Change language or notification choices; opt-in changes are recorded as consents",
+        "tags": ["me"]
       }
     },
     "/api/v1/meta": {

@@ -5,8 +5,6 @@
 // Built in Plan P2-08, not here (seams below): the recycled-number branches of §4.3 (SELFIE_REQUIRED with a step
 // token, and the PD-42 reset) and the results of RECOVERY and PHONE_CHANGE verifies (§9).
 import {
-  LEGAL_DOCUMENT_KINDS,
-  LEGAL_DOCUMENTS,
   type LegalDocumentKind,
   normalizePhoneE164,
   type OtpVerifyRequest,
@@ -31,13 +29,11 @@ import {
   latestConsents,
   type LoginAccountRow,
 } from '../infrastructure/account.sql.js';
+import { reconsentKinds } from './consents.js';
 import { OtpVerifier, USER_VERIFY_PURPOSES } from './otp-verifier.js';
 import { type ClientMeta, type OpenSession, Sessions } from './sessions.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** Kinds every account must have accepted, whether or not a row exists (§7.3: TERMS and PRIVACY at sign-up). */
-const ALWAYS_REQUIRED: readonly LegalDocumentKind[] = ['TERMS', 'PRIVACY'];
 
 export interface LoginResult {
   readonly session: OpenSession;
@@ -190,21 +186,9 @@ export class Login {
     };
   }
 
-  /**
-   * Kinds to accept again (§7.3, OP-18): TERMS and PRIVACY when the latest accepted version is missing or below
-   * `minimumAccepted`; WHATSAPP and KYC_PURPOSE only when the user accepted them and that version is now below
-   * the minimum (a user who never opted in has nothing to re-accept).
-   */
+  /** Kinds to accept again (§7.3, OP-18): the same rule as `GET /me`. */
   async reconsent(userId: string): Promise<LegalDocumentKind[]> {
-    const latest = new Map(
-      (await this.db.query(latestConsents, userId)).map((row) => [row.kind, row]),
-    );
-    return LEGAL_DOCUMENT_KINDS.filter((kind) => {
-      const row = latest.get(kind);
-      const minimum = LEGAL_DOCUMENTS[kind].minimumAccepted;
-      if (row === undefined || !row.accepted) return ALWAYS_REQUIRED.includes(kind);
-      return row.version < minimum;
-    });
+    return reconsentKinds(await this.db.query(latestConsents, userId));
   }
 }
 
