@@ -15,7 +15,7 @@ import { Jobs } from '../src/platform/jobs/index.js';
 import { ConsoleMessagingAdapter } from '../src/platform/messaging/index.js';
 import { WorkerModule } from '../src/worker.module.js';
 import { startMigratedDatabase, type MigratedDatabase } from './support/database';
-import { TEST_CRYPTO_KEYS } from './support/fake-crypto';
+import { TEST_CRYPTO_KEYS, TEST_JWT_KEYS } from './support/fake-crypto';
 
 describe('api bootstrap', () => {
   let database: MigratedDatabase;
@@ -42,6 +42,7 @@ describe('api bootstrap', () => {
             buckets: { evidence: { primary: 'evidence', replica: 'evidence-replica' } },
           },
           messaging: { adapter: new ConsoleMessagingAdapter(false), allowList: [] },
+          jwt: TEST_JWT_KEYS,
         }),
       ],
     }).compile();

@@ -4,7 +4,8 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { cryptoKeysFromEnv } from './platform/crypto/index.js';
-import { buildOpenApiDocument, OpenApiDocument } from './platform/http/index.js';
+import { jwtSigningKeysOf } from '@goparcel/contracts';
+import { applyTrustProxy, buildOpenApiDocument, OpenApiDocument } from './platform/http/index.js';
 import { filesConfigFromEnv } from './platform/files/index.js';
 import { captureWebhookRawBody, messagingConfigFromEnv } from './platform/messaging/index.js';
 import {
@@ -45,11 +46,14 @@ async function bootstrap(): Promise<void> {
       env: process.env,
       files: filesConfigFromEnv(env),
       messaging: messagingConfigFromEnv(env),
+      jwt: jwtSigningKeysOf(env),
     }),
     { logger },
   );
   // Never reveal the framework or its version (platform spec §9.4).
   app.disable('x-powered-by');
+  // The client address behind Render and the web proxy (architecture §9.4).
+  applyTrustProxy(app, env.TRUST_PROXY_HOPS);
   app.enableShutdownHooks();
   // Provider webhooks verify signatures over the exact bytes (TRD §3.4; platform spec §14.8).
   captureWebhookRawBody(app);

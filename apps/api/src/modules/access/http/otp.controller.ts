@@ -1,6 +1,6 @@
 // `POST /api/v1/auth/otp` (access spec §4.1, §11.1; AUTH-001). Public and idempotency-exempt (access spec OP-1):
 // every number gets the same body, after at least OTP_REQUEST_MIN_MS, whatever happened. The verify route
-// (`POST /api/v1/auth/otp/verify`) answers with a session, so it is added with sessions in P2-04.
+// (`POST /api/v1/auth/otp/verify`) answers with a session and lives in `SessionController` (P2-04).
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';

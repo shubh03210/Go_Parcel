@@ -1,6 +1,22 @@
 {
   "components": {
     "schemas": {
+      "AccessToken": {
+        "description": "A new access token; the refresh cookie is rotated.",
+        "properties": {
+          "accessToken": {
+            "description": "EdDSA JWT for the Authorization header; keep it in memory only.",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          }
+        },
+        "required": ["accessToken", "expiresAt"],
+        "type": "object"
+      },
       "Meta": {
         "description": "Deployment stage, for the SIMULATION banner, and whether a messaging incident is open.",
         "properties": {
@@ -59,6 +75,44 @@
         "required": ["phone", "purpose", "language"],
         "type": "object"
       },
+      "OtpVerifyRequest": {
+        "additionalProperties": false,
+        "description": "Verify a sign-in code.",
+        "properties": {
+          "challengeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "code": {
+            "pattern": "^\\d{6}$",
+            "type": "string"
+          },
+          "consent": {
+            "additionalProperties": false,
+            "description": "Versions of the Terms and the Privacy Notice shown on the login page; recorded when the number has no account yet (required then).",
+            "properties": {
+              "privacy": {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "type": "string"
+              },
+              "terms": {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "type": "string"
+              }
+            },
+            "required": ["terms", "privacy"],
+            "type": "object"
+          },
+          "phone": {
+            "description": "The number the code was sent to (as in the OTP request). It must match the challenge; a new account stores it encrypted.",
+            "maxLength": 32,
+            "type": "string"
+          }
+        },
+        "required": ["challengeId", "code", "phone"],
+        "type": "object"
+      },
       "Problem": {
         "description": "Error response (application/problem+json).",
         "properties": {
@@ -79,7 +133,8 @@
               "OTP_EXPIRED",
               "OTP_LOCKED",
               "OTP_ALREADY_USED",
-              "OTP_NOT_SENT"
+              "OTP_NOT_SENT",
+              "ACCOUNT_SUSPENDED"
             ],
             "type": "string"
           },
@@ -117,6 +172,54 @@
         },
         "required": ["type", "title", "status", "code", "requestId"],
         "type": "object"
+      },
+      "Session": {
+        "description": "Signed in; the refresh cookie is set.",
+        "properties": {
+          "accessToken": {
+            "description": "EdDSA JWT for the Authorization header; keep it in memory only.",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "isNew": {
+            "description": "The account was created by this sign-in.",
+            "type": "boolean"
+          },
+          "needsProfile": {
+            "description": "No first name yet: go to profile set-up.",
+            "type": "boolean"
+          },
+          "reconsent": {
+            "description": "Legal texts the user must accept again before continuing (PRIV-001).",
+            "items": {
+              "enum": ["TERMS", "PRIVACY", "WHATSAPP", "KYC_PURPOSE"],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "result": {
+            "enum": ["SESSION"],
+            "type": "string"
+          },
+          "status": {
+            "enum": ["ACTIVE", "RESTRICTED", "SUSPENDED", "PENDING_DELETION", "DELETED"],
+            "type": "string"
+          }
+        },
+        "required": [
+          "accessToken",
+          "expiresAt",
+          "result",
+          "isNew",
+          "needsProfile",
+          "reconsent",
+          "status"
+        ],
+        "type": "object"
       }
     }
   },
@@ -128,6 +231,52 @@
   },
   "openapi": "3.0.0",
   "paths": {
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Signed out; the refresh cookie is cleared."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Sign out of this device",
+        "tags": ["auth"]
+      }
+    },
+    "/api/v1/auth/logout-all": {
+      "post": {
+        "operationId": "logoutAll",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Every session revoked; the refresh cookie is cleared."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Sign out of every device",
+        "tags": ["auth"]
+      }
+    },
     "/api/v1/auth/otp": {
       "post": {
         "operationId": "requestOtp",
@@ -165,6 +314,76 @@
           }
         },
         "summary": "Send a sign-in code by WhatsApp (same answer for every number)",
+        "tags": ["auth"]
+      }
+    },
+    "/api/v1/auth/otp/verify": {
+      "post": {
+        "operationId": "verifyOtp",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OtpVerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Verify a sign-in code: signs in, creating the account for a new number",
+        "tags": ["auth"]
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "operationId": "refreshSession",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessToken"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "A new access token from the refresh cookie; the cookie is rotated",
         "tags": ["auth"]
       }
     },

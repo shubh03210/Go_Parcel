@@ -5,12 +5,15 @@ import { describe, expect, it } from 'vitest';
 import {
   LOCAL_TEST_BLIND_INDEX_KEYS,
   LOCAL_TEST_CRYPTO_LOCAL_KEKS,
+  LOCAL_TEST_JWT_ACTIVE_KID,
+  LOCAL_TEST_JWT_SIGNING_KEYS,
   LOCAL_TEST_OTP_PEPPER,
 } from '../src/crypto.js';
 import {
   ENV_KEYS,
   EnvError,
   apiEnvSchema,
+  jwtSigningKeysOf,
   messagingAdapterOf,
   parseEnv,
   webEnvSchema,
@@ -36,12 +39,30 @@ const KEYS = {
 const local = { APP_ENV: 'local', APP_STAGE: 'alpha', DATABASE_URL: LOCAL_DB, ...KEYS };
 /** Non-test keys, for environments other than local and ci. */
 const key = (n: number): string => Buffer.alloc(32, n).toString('base64');
+/** A well-formed (not necessarily valid-curve) Ed25519 JWK, for the format checks only. */
+const jwk = (kid: string, d = 'd'.repeat(43)) => ({
+  kty: 'OKP',
+  crv: 'Ed25519',
+  x: 'x'.repeat(43),
+  d,
+  kid,
+});
 const REAL_KEYS = {
   CRYPTO_LOCAL_KEKS: `1:${key(1)},2:${key(2)}`,
-  BLIND_INDEX_KEYS: ['PHONE', 'EMAIL', 'REGISTRATION', 'DOCUMENT', 'PSEUDONYM', 'RATE_LIMIT']
+  BLIND_INDEX_KEYS: [
+    'PHONE',
+    'EMAIL',
+    'REGISTRATION',
+    'DOCUMENT',
+    'PSEUDONYM',
+    'RATE_LIMIT',
+    'SESSION',
+  ]
     .map((k, i) => `${k}:${key(10 + i)}`)
     .join(','),
   OTP_PEPPER: key(20),
+  JWT_SIGNING_KEYS: JSON.stringify([jwk('2026-12-12-a')]),
+  JWT_ACTIVE_KID: '2026-12-12-a',
 };
 /** Object storage, required outside local and ci (platform spec §8). */
 const STORAGE_KEY = `sb_secret_${'k'.repeat(32)}`;
@@ -73,6 +94,7 @@ describe('api environment', () => {
     expect(parseEnv(apiEnvSchema, local, 'api')).toEqual({
       ...local,
       PORT: 3000,
+      TRUST_PROXY_HOPS: 0,
       DB_POOL_MAX: 8,
       DB_ROLE_CONNECTION_BUDGET: 15,
       STORAGE_BUCKET_EVIDENCE: 'evidence',
@@ -237,6 +259,105 @@ describe('crypto keys (platform spec §7.1)', () => {
       ]),
     );
     expect(found.join('\n')).not.toContain(short);
+  });
+});
+
+describe('JWT signing keys (access spec §5.1)', () => {
+  const dev = {
+    APP_ENV: 'dev',
+    APP_STAGE: 'alpha',
+    DATABASE_URL: `${REMOTE_DB}?sslmode=verify-full`,
+    ...REAL_KEYS,
+    ...STORAGE,
+    ...WHATSAPP,
+  };
+  const withoutJwt = Object.fromEntries(Object.entries(dev).filter(([k]) => !k.startsWith('JWT_')));
+
+  it('local and ci fall back to the published test key; elsewhere both are required (api only)', () => {
+    expect(jwtSigningKeysOf(parseEnv(apiEnvSchema, local, 'api'))).toEqual({
+      keys: LOCAL_TEST_JWT_SIGNING_KEYS,
+      activeKid: LOCAL_TEST_JWT_ACTIVE_KID,
+    });
+    expect(problems(() => parseEnv(apiEnvSchema, withoutJwt, 'api'))).toEqual([
+      'JWT_SIGNING_KEYS: required',
+      'JWT_ACTIVE_KID: required',
+    ]);
+    expect(parseEnv(workerEnvSchema, withoutJwt, 'worker').APP_ENV).toBe('dev');
+    expect(jwtSigningKeysOf(parseEnv(apiEnvSchema, dev, 'api'))).toEqual({
+      keys: REAL_KEYS.JWT_SIGNING_KEYS,
+      activeKid: '2026-12-12-a',
+    });
+  });
+
+  it('refuses the published test key outside local and ci', () => {
+    expect(
+      problems(() =>
+        parseEnv(
+          apiEnvSchema,
+          {
+            ...dev,
+            JWT_SIGNING_KEYS: LOCAL_TEST_JWT_SIGNING_KEYS,
+            JWT_ACTIVE_KID: LOCAL_TEST_JWT_ACTIVE_KID,
+          },
+          'api',
+        ),
+      ),
+    ).toEqual(['JWT_SIGNING_KEYS: APP_ENV=dev must not use the published local test keys']);
+  });
+
+  it('checks the JWK list and the active kid without quoting key material', () => {
+    const secret = 's'.repeat(43);
+    const found = problems(() =>
+      parseEnv(
+        apiEnvSchema,
+        {
+          ...local,
+          JWT_SIGNING_KEYS: JSON.stringify([
+            jwk('a', secret),
+            jwk('a'),
+            { ...jwk('b'), crv: 'P-256' },
+            { ...jwk('c'), d: 'short' },
+          ]),
+          JWT_ACTIVE_KID: 'a',
+        },
+        'api',
+      ),
+    );
+    expect(found).toEqual([
+      'JWT_SIGNING_KEYS: kid a is listed twice',
+      'JWT_SIGNING_KEYS: key 3 must have kty OKP and crv Ed25519',
+      'JWT_SIGNING_KEYS: key c needs x and d of 32 bytes, base64url',
+    ]);
+    expect(found.join('\n')).not.toContain(secret);
+    expect(
+      problems(() =>
+        parseEnv(
+          apiEnvSchema,
+          { ...local, JWT_SIGNING_KEYS: JSON.stringify([jwk('a')]), JWT_ACTIVE_KID: 'b' },
+          'api',
+        ),
+      ),
+    ).toEqual(['JWT_ACTIVE_KID: must be the kid of one of JWT_SIGNING_KEYS']);
+    expect(
+      problems(() => parseEnv(apiEnvSchema, { ...local, JWT_SIGNING_KEYS: 'not json' }, 'api')),
+    ).toEqual(['JWT_SIGNING_KEYS: must be a JSON array of Ed25519 private JWKs']);
+    expect(
+      problems(() => parseEnv(apiEnvSchema, { ...local, JWT_ACTIVE_KID: 'a' }, 'api')),
+    ).toEqual(['JWT_ACTIVE_KID: set only together with JWT_SIGNING_KEYS']);
+  });
+});
+
+describe('TRUST_PROXY_HOPS (architecture §9.4)', () => {
+  it('defaults to 0 and accepts a small hop count', () => {
+    expect(parseEnv(apiEnvSchema, local, 'api').TRUST_PROXY_HOPS).toBe(0);
+    expect(
+      parseEnv(apiEnvSchema, { ...local, TRUST_PROXY_HOPS: '2' }, 'api').TRUST_PROXY_HOPS,
+    ).toBe(2);
+    for (const bad of ['-1', '1.5', 'true', '11']) {
+      expect(
+        problems(() => parseEnv(apiEnvSchema, { ...local, TRUST_PROXY_HOPS: bad }, 'api')),
+      ).toEqual([expect.stringMatching(/^TRUST_PROXY_HOPS: /)]);
+    }
   });
 });
 

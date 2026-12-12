@@ -4,7 +4,10 @@
 // and in .env.example: they are fixed test keys for APP_ENV local and ci, and the env check refuses them
 // everywhere else.
 
-/** Blind-index kinds; each has its own HMAC key. PHONE is the one shared phone key (schema §1.3a). */
+/**
+ * Blind-index kinds; each has its own HMAC key. PHONE is the one shared phone key (schema §1.3a). SESSION hashes
+ * refresh tokens into `idn_session.refresh_token_hmac` (access spec OP-8; platform spec §7.1).
+ */
 export const BLIND_INDEX_KINDS = [
   'PHONE',
   'EMAIL',
@@ -12,6 +15,7 @@ export const BLIND_INDEX_KINDS = [
   'DOCUMENT',
   'PSEUDONYM',
   'RATE_LIMIT',
+  'SESSION',
 ] as const;
 export type BlindIndexKind = (typeof BLIND_INDEX_KINDS)[number];
 
@@ -88,12 +92,83 @@ export const LOCAL_TEST_BLIND_INDEX_KEYS = [
   'DOCUMENT:YFkSHmZxoGqj2DSdDqj+x/Rw33L4VlptKTB5Gr35WCQ=',
   'PSEUDONYM:IOBCRb+0hRGmgf3fl3daBjK8ABYQ8d4CZuEZ/EFQDtc=',
   'RATE_LIMIT:ohPoVc5aN5ZVi8/+odZi+JWvGy38zknw5ARNCCMfrAU=',
+  'SESSION:JAcQgrz76VEoi3vcGpfpjOS+HXBtBSTu2kNZSJwGWwE=',
 ].join(',');
 export const LOCAL_TEST_OTP_PEPPER = 'goSLeQJ7PlKrabQxLJv3IcNsdAroVUlTl6Eibh4xEyQ=';
+
+/**
+ * JWT signing keys (access spec §5.1; architecture §10.2): `JWT_SIGNING_KEYS` is a JSON array of Ed25519
+ * private JWKs, each with its own `kid`; `JWT_ACTIVE_KID` names the one that signs. Verification accepts every
+ * listed `kid`, so a key is rotated by adding the new one, switching the active kid, and removing the old one
+ * once the last token it signed has expired.
+ */
+export interface Ed25519PrivateJwk {
+  readonly kty: 'OKP';
+  readonly crv: 'Ed25519';
+  /** Public key, base64url (32 bytes). */
+  readonly x: string;
+  /** Private key, base64url (32 bytes). */
+  readonly d: string;
+  readonly kid: string;
+}
+
+const BASE64URL_32 = /^[A-Za-z0-9_-]{43}$/;
+const KID = /^[A-Za-z0-9._-]{1,64}$/;
+
+/** Parses `JWT_SIGNING_KEYS`. Returns the problems instead when malformed (never quoting key material). */
+export function parseJwtSigningKeys(
+  value: string,
+): { keys: Ed25519PrivateJwk[] } | { problems: string[] } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return { problems: ['must be a JSON array of Ed25519 private JWKs'] };
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) {
+    return { problems: ['must be a non-empty JSON array of Ed25519 private JWKs'] };
+  }
+  const problems: string[] = [];
+  const keys: Ed25519PrivateJwk[] = [];
+  for (const [i, entry] of (parsed as unknown[]).entries()) {
+    const jwk = (entry ?? {}) as Record<string, unknown>;
+    const n = String(i + 1);
+    if (jwk['kty'] !== 'OKP' || jwk['crv'] !== 'Ed25519') {
+      problems.push(`key ${n} must have kty OKP and crv Ed25519`);
+    } else if (typeof jwk['kid'] !== 'string' || !KID.test(jwk['kid'])) {
+      problems.push(`key ${n} needs a kid of 1-64 characters (A-Z a-z 0-9 . _ -)`);
+    } else if (
+      typeof jwk['x'] !== 'string' ||
+      typeof jwk['d'] !== 'string' ||
+      !BASE64URL_32.test(jwk['x']) ||
+      !BASE64URL_32.test(jwk['d'])
+    ) {
+      problems.push(`key ${jwk['kid']} needs x and d of 32 bytes, base64url`);
+    } else if (keys.some((k) => k.kid === jwk['kid'])) {
+      problems.push(`kid ${jwk['kid']} is listed twice`);
+    } else {
+      keys.push({ kty: 'OKP', crv: 'Ed25519', x: jwk['x'], d: jwk['d'], kid: jwk['kid'] });
+    }
+  }
+  return problems.length > 0 ? { problems } : { keys };
+}
+
+/** Fixed JWT signing key for APP_ENV local and ci only: used when JWT_SIGNING_KEYS is empty there. */
+export const LOCAL_TEST_JWT_ACTIVE_KID = 'local-test-1';
+export const LOCAL_TEST_JWT_SIGNING_KEYS = JSON.stringify([
+  {
+    kty: 'OKP',
+    crv: 'Ed25519',
+    x: '8ULmW9gjTO-lzn8D0IjtUJkPbnhUmW3Jo5TBlTVuRj8',
+    d: 'lZqgurJo7vRkSPlrKELXuQitAs94vTvp5cgloyp22zo',
+    kid: LOCAL_TEST_JWT_ACTIVE_KID,
+  },
+]);
 
 /** Every base64 key published above; none may appear outside local and ci. */
 export const LOCAL_TEST_KEY_MATERIAL: readonly string[] = [
   ...LOCAL_TEST_CRYPTO_LOCAL_KEKS.split(',').map((p) => p.split(':')[1] ?? ''),
   ...LOCAL_TEST_BLIND_INDEX_KEYS.split(',').map((p) => p.split(':')[1] ?? ''),
   LOCAL_TEST_OTP_PEPPER,
+  'lZqgurJo7vRkSPlrKELXuQitAs94vTvp5cgloyp22zo',
 ];

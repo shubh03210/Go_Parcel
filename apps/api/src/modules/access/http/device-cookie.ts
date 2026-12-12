@@ -12,7 +12,8 @@ export const DEVICE_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
 /** 16 random bytes in base64url without padding. */
 const DEVICE_ID = /^[A-Za-z0-9_-]{22}$/;
 
-function readCookie(header: string | undefined, name: string): string | undefined {
+/** The value of cookie `name` in a `Cookie` header, if present. */
+export function readCookie(header: string | undefined, name: string): string | undefined {
   if (header === undefined) return undefined;
   for (const part of header.split(';')) {
     const eq = part.indexOf('=');
@@ -38,7 +39,10 @@ export function deviceId(
   return fresh;
 }
 
-/** The client address as Express resolves it (`req.ip`), else the socket's. */
+/**
+ * The client address as Express resolves it (`req.ip`): behind TRUST_PROXY_HOPS trusted proxies it is taken from
+ * `X-Forwarded-For` (architecture §9.4); otherwise, and outside Express, the socket's.
+ */
 export function clientIp(req: IncomingMessage & { readonly ip?: string }): string {
   return req.ip ?? req.socket.remoteAddress ?? 'unknown';
 }
