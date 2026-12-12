@@ -268,8 +268,59 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Verify a sign-in code: signs in, creating the account for a new number */
+    /** Verify a code: signs in (creating the account for a new number), or the selfie step, or support (recovery, phone change) */
     post: operations['verifyOtp'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/phone-change': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send a code to a new number by WhatsApp: phone change when signed in, recovery with the old number when not */
+    post: operations['requestPhoneChange'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/recovery/selfie': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The selfie step: START a re-match session, then SUBMIT its result (recycled number, recovery, phone change) */
+    post: operations['recoverySelfie'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/recovery/selfie/stub-result': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Stage A only: the selfie outcome a tester picked on the stub panel */
+    post: operations['postSelfieStubResult'];
     delete?: never;
     options?: never;
     head?: never;
@@ -584,7 +635,7 @@ export interface components {
     /** @description A two-person command waiting for its approver. */
     PendingApproval: {
       /** @enum {string} */
-      command: 'SWITCH_RESUME' | 'STAFF_ROLE_GRANT' | 'STAFF_ROLE_REVOKE';
+      command: 'SWITCH_RESUME' | 'STAFF_ROLE_GRANT' | 'STAFF_ROLE_REVOKE' | 'USER_REINSTATE';
       /** Format: date-time */
       createdAt: string;
       /** @description Command input: ids and codes only. */
@@ -605,6 +656,23 @@ export interface components {
     /** @description Pending approvals, oldest first. */
     PendingApprovalList: {
       items: components['schemas']['PendingApproval'][];
+    };
+    /** @description Send a code to a new number by WhatsApp. */
+    PhoneChangeRequest: {
+      /**
+       * @description Language of the WhatsApp message (a signed-in account uses its own language).
+       * @enum {string}
+       */
+      language: 'en' | 'hi';
+      /** @description The new number; the code is sent to it. */
+      newPhone: string;
+      /** @description Logged-out recovery only: the number of the account to recover. */
+      oldPhone?: string;
+    };
+    /** @description The number was changed; sign in with the new number. */
+    PhoneChanged: {
+      /** @enum {string} */
+      result: 'PHONE_CHANGED';
     };
     /** @description Language and notification choices. */
     Preferences: {
@@ -648,7 +716,9 @@ export interface components {
         | 'TOTP_INVALID'
         | 'STATE_CONFLICT'
         | 'KYC_UNAVAILABLE'
-        | 'KYC_SESSION_NOT_ALLOWED';
+        | 'KYC_SESSION_NOT_ALLOWED'
+        | 'SELFIE_MISMATCH'
+        | 'PHONE_IN_USE';
       errors?: {
         code: string;
         path: string;
@@ -658,6 +728,44 @@ export interface components {
       title: string;
       /** @example urn:goparcel:problem:NOT_FOUND */
       type: string;
+    };
+    /** @description Start the selfie, or submit its result. */
+    RecoverySelfieRequest: {
+      /** @enum {string} */
+      action: 'START' | 'SUBMIT';
+      /** @description SUBMIT of a recovery or phone change only (required then): the new number, as in the OTP request. It must be the number the code was sent to; it is stored encrypted. */
+      phone?: string;
+      /** @description SUBMIT only (required): the provider session of the selfie, as the provider returned it. */
+      providerSessionRef?: string;
+      stepToken: string;
+    };
+    /** @description Confirm it is you with a selfie. */
+    SelfieRequired: {
+      /** @enum {string} */
+      result: 'SELFIE_REQUIRED';
+      /** @description Short-lived token (10 min) for POST /api/v1/auth/recovery/selfie. */
+      stepToken: string;
+    };
+    /** @description The selfie session was started. */
+    SelfieStarted: {
+      provider: {
+        url: string;
+      };
+    };
+    /** @description The provider session to SUBMIT with POST /api/v1/auth/recovery/selfie. */
+    SelfieStubResult: {
+      providerSessionRef: string;
+    };
+    /** @description The selfie outcome a tester picked on the Stage A stub panel. */
+    SelfieStubResultRequest: {
+      /**
+       * Format: uuid
+       * @description The attempt id from the stub panel URL.
+       */
+      attemptId: string;
+      /** @enum {string} */
+      outcome: 'MATCH' | 'NO_MATCH';
+      stepToken: string;
     };
     /** @description Signed in; the refresh cookie is set. */
     Session: {
@@ -757,6 +865,11 @@ export interface components {
       code: string;
       /** @description The authenticator code. Required once TOTP is enrolled; omitted at the first sign-in. */
       totp?: string;
+    };
+    /** @description We'll help you through support. */
+    SupportNeeded: {
+      /** @enum {string} */
+      result: 'SUPPORT_NEEDED';
     };
   };
   responses: never;
@@ -1235,12 +1348,116 @@ export interface operations {
       };
     };
     responses: {
+      /** @description Signed in, or the selfie step, or support (by `result`). */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Session'];
+          'application/json':
+            | components['schemas']['Session']
+            | components['schemas']['SelfieRequired']
+            | components['schemas']['SupportNeeded'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  requestPhoneChange: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PhoneChangeRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OtpChallenge'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  recoverySelfie: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RecoverySelfieRequest'];
+      };
+    };
+    responses: {
+      /** @description START: the selfie session. SUBMIT: signed in (recycled number) or the number changed (recovery, phone change). */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['SelfieStarted']
+            | components['schemas']['Session']
+            | components['schemas']['PhoneChanged'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  postSelfieStubResult: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SelfieStubResultRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SelfieStubResult'];
         };
       };
       /** @description Error (problem+json) */

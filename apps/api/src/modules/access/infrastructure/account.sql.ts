@@ -8,14 +8,27 @@ export interface LoginAccountRow {
   /** `COALESCE(last_seen_at, created_at)`: the recycled-number rule (§4.3, PD-13, PD-42). */
   readonly last_active_at: Date;
   readonly display_first_name: string | null;
+  /** A KYC face reference exists (§4.3 recycled number: the selfie step, else the PD-42 reset). */
+  readonly has_face_reference: boolean;
+  readonly phone_hmac: Uint8Array | null;
 }
+
+const LOGIN_ACCOUNT_COLUMNS = `u.id::text AS id, u.status,
+  COALESCE(u.last_seen_at, u.created_at) AS last_active_at, p.display_first_name, u.phone_hmac,
+  EXISTS (SELECT 1 FROM app.kyc_record k JOIN app.kyc_face_reference f ON f.kyc_record_id = k.id
+           WHERE k.user_id = u.id) AS has_face_reference`;
 
 /** The live account on a number, if any (§4.3). $1 phone_hmac. */
 export const accountByPhone = defineSql<[Buffer], LoginAccountRow>(`
-  SELECT u.id::text AS id, u.status, COALESCE(u.last_seen_at, u.created_at) AS last_active_at,
-         p.display_first_name
+  SELECT ${LOGIN_ACCOUNT_COLUMNS}
     FROM app.idn_user u LEFT JOIN app.usr_profile p ON p.user_id = u.id
    WHERE u.phone_hmac = $1 AND u.status <> 'DELETED'`);
+
+/** A live account by id (§9.1: the session after a recycled-number selfie). $1 user_id. */
+export const accountById = defineSql<[string], LoginAccountRow>(`
+  SELECT ${LOGIN_ACCOUNT_COLUMNS}
+    FROM app.idn_user u LEFT JOIN app.usr_profile p ON p.user_id = u.id
+   WHERE u.id = $1::uuid AND u.status <> 'DELETED'`);
 
 /**
  * A new ACTIVE account (§2.1). A concurrent sign-up of the same number conflicts on the partial unique index

@@ -501,7 +501,7 @@
         "description": "A two-person command waiting for its approver.",
         "properties": {
           "command": {
-            "enum": ["SWITCH_RESUME", "STAFF_ROLE_GRANT", "STAFF_ROLE_REVOKE"],
+            "enum": ["SWITCH_RESUME", "STAFF_ROLE_GRANT", "STAFF_ROLE_REVOKE", "USER_REINSTATE"],
             "type": "string"
           },
           "createdAt": {
@@ -571,6 +571,40 @@
         "required": ["items"],
         "type": "object"
       },
+      "PhoneChangeRequest": {
+        "additionalProperties": false,
+        "description": "Send a code to a new number by WhatsApp.",
+        "properties": {
+          "language": {
+            "description": "Language of the WhatsApp message (a signed-in account uses its own language).",
+            "enum": ["en", "hi"],
+            "type": "string"
+          },
+          "newPhone": {
+            "description": "The new number; the code is sent to it.",
+            "maxLength": 32,
+            "type": "string"
+          },
+          "oldPhone": {
+            "description": "Logged-out recovery only: the number of the account to recover.",
+            "maxLength": 32,
+            "type": "string"
+          }
+        },
+        "required": ["newPhone", "language"],
+        "type": "object"
+      },
+      "PhoneChanged": {
+        "description": "The number was changed; sign in with the new number.",
+        "properties": {
+          "result": {
+            "enum": ["PHONE_CHANGED"],
+            "type": "string"
+          }
+        },
+        "required": ["result"],
+        "type": "object"
+      },
       "Preferences": {
         "description": "Language and notification choices.",
         "properties": {
@@ -634,7 +668,9 @@
               "TOTP_INVALID",
               "STATE_CONFLICT",
               "KYC_UNAVAILABLE",
-              "KYC_SESSION_NOT_ALLOWED"
+              "KYC_SESSION_NOT_ALLOWED",
+              "SELFIE_MISMATCH",
+              "PHONE_IN_USE"
             ],
             "type": "string"
           },
@@ -671,6 +707,98 @@
           }
         },
         "required": ["type", "title", "status", "code", "requestId"],
+        "type": "object"
+      },
+      "RecoverySelfieRequest": {
+        "additionalProperties": false,
+        "description": "Start the selfie, or submit its result.",
+        "properties": {
+          "action": {
+            "enum": ["START", "SUBMIT"],
+            "type": "string"
+          },
+          "phone": {
+            "description": "SUBMIT of a recovery or phone change only (required then): the new number, as in the OTP request. It must be the number the code was sent to; it is stored encrypted.",
+            "maxLength": 32,
+            "type": "string"
+          },
+          "providerSessionRef": {
+            "description": "SUBMIT only (required): the provider session of the selfie, as the provider returned it.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "stepToken": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": ["action", "stepToken"],
+        "type": "object"
+      },
+      "SelfieRequired": {
+        "description": "Confirm it is you with a selfie.",
+        "properties": {
+          "result": {
+            "enum": ["SELFIE_REQUIRED"],
+            "type": "string"
+          },
+          "stepToken": {
+            "description": "Short-lived token (10 min) for POST /api/v1/auth/recovery/selfie.",
+            "type": "string"
+          }
+        },
+        "required": ["result", "stepToken"],
+        "type": "object"
+      },
+      "SelfieStarted": {
+        "description": "The selfie session was started.",
+        "properties": {
+          "provider": {
+            "properties": {
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": ["url"],
+            "type": "object"
+          }
+        },
+        "required": ["provider"],
+        "type": "object"
+      },
+      "SelfieStubResult": {
+        "description": "The provider session to SUBMIT with POST /api/v1/auth/recovery/selfie.",
+        "properties": {
+          "providerSessionRef": {
+            "type": "string"
+          }
+        },
+        "required": ["providerSessionRef"],
+        "type": "object"
+      },
+      "SelfieStubResultRequest": {
+        "additionalProperties": false,
+        "description": "The selfie outcome a tester picked on the Stage A stub panel.",
+        "properties": {
+          "attemptId": {
+            "description": "The attempt id from the stub panel URL.",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": ["MATCH", "NO_MATCH"],
+            "type": "string"
+          },
+          "stepToken": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": ["stepToken", "attemptId", "outcome"],
         "type": "object"
       },
       "Session": {
@@ -915,6 +1043,17 @@
           }
         },
         "required": ["challengeId", "code"],
+        "type": "object"
+      },
+      "SupportNeeded": {
+        "description": "We'll help you through support.",
+        "properties": {
+          "result": {
+            "enum": ["SUPPORT_NEEDED"],
+            "type": "string"
+          }
+        },
+        "required": ["result"],
         "type": "object"
       }
     }
@@ -1487,7 +1626,57 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Session"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Session"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SelfieRequired"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SupportNeeded"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Signed in, or the selfie step, or support (by `result`)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Verify a code: signs in (creating the account for a new number), or the selfie step, or support (recovery, phone change)",
+        "tags": ["auth"]
+      }
+    },
+    "/api/v1/auth/phone-change": {
+      "post": {
+        "operationId": "requestPhoneChange",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtpChallenge"
                 }
               }
             },
@@ -1504,7 +1693,97 @@
             "description": "Error (problem+json)"
           }
         },
-        "summary": "Verify a sign-in code: signs in, creating the account for a new number",
+        "summary": "Send a code to a new number by WhatsApp: phone change when signed in, recovery with the old number when not",
+        "tags": ["auth"]
+      }
+    },
+    "/api/v1/auth/recovery/selfie": {
+      "post": {
+        "operationId": "recoverySelfie",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoverySelfieRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SelfieStarted"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Session"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PhoneChanged"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "START: the selfie session. SUBMIT: signed in (recycled number) or the number changed (recovery, phone change)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The selfie step: START a re-match session, then SUBMIT its result (recycled number, recovery, phone change)",
+        "tags": ["auth"]
+      }
+    },
+    "/api/v1/auth/recovery/selfie/stub-result": {
+      "post": {
+        "operationId": "postSelfieStubResult",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelfieStubResultRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfieStubResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Stage A only: the selfie outcome a tester picked on the stub panel",
         "tags": ["auth"]
       }
     },

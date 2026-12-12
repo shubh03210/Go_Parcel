@@ -7,13 +7,22 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   type AccessToken,
   accessTokenSchema,
+  type OtpVerifyResponse,
   otpVerifyRequestSchema,
   REFRESH_IP_RATE_LIMIT,
+  selfieRequiredSchema,
   type SessionResponse,
   sessionResponseSchema,
+  supportNeededSchema,
 } from '@goparcel/contracts';
 import { Body, Controller, Header, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
-import { ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiExtraModels,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import { Public, User } from '../../../platform/authz/index.js';
 import { Clock } from '../../../platform/clock/index.js';
@@ -23,7 +32,7 @@ import { IdempotencyExempt } from '../../../platform/idempotency/index.js';
 import { RateLimiter } from '../../../platform/rate-limit/index.js';
 import { RequestContext } from '../../../platform/request/index.js';
 import { resolvedSessionOf } from '../application/access-actor-resolver.js';
-import { Login } from '../application/login.js';
+import { Login, type LoginResult } from '../application/login.js';
 import { type ClientMeta, Sessions } from '../application/sessions.js';
 import { Tokens } from '../application/tokens.js';
 import { AccountStatusGuard, ServesAccountStatus } from './account-status.guard.js';
@@ -31,7 +40,9 @@ import { clientIp } from './device-cookie.js';
 import { clearRefreshCookie, readRefreshCookie, setRefreshCookie } from './refresh-cookie.js';
 
 class OtpVerifyRequestDto extends createZodDto(otpVerifyRequestSchema) {}
-class SessionResponseDto extends createZodDto(sessionResponseSchema) {}
+export class SessionResponseDto extends createZodDto(sessionResponseSchema) {}
+class SelfieRequiredDto extends createZodDto(selfieRequiredSchema) {}
+class SupportNeededDto extends createZodDto(supportNeededSchema) {}
 class AccessTokenDto extends createZodDto(accessTokenSchema) {}
 
 export type HttpRequest = IncomingMessage & { readonly ip?: string; readonly host?: string };
@@ -57,6 +68,31 @@ export function originIsOwnHost(req: HttpRequest): boolean {
   }
 }
 
+/** The `SESSION` body of a sign-in (§4.3, §9.1): a new access token, and the refresh cookie set on `res`. */
+export async function sessionResponse(
+  result: LoginResult,
+  tokens: Tokens,
+  clock: Clock,
+  res: ServerResponse,
+): Promise<SessionResponse> {
+  const { session } = result;
+  const access = await tokens.signAccess({
+    typ: 'user',
+    sub: session.subject.id,
+    sid: session.sessionId,
+  });
+  setRefreshCookie(res, session.refreshToken, session.absoluteExpiresAt, clock.now());
+  return {
+    result: 'SESSION',
+    accessToken: access.token,
+    expiresAt: access.expiresAt.toISOString(),
+    isNew: result.isNew,
+    needsProfile: result.needsProfile,
+    reconsent: [...result.reconsent],
+    status: result.status,
+  };
+}
+
 @ApiTags('auth')
 @Controller('api/v1/auth')
 @UseGuards(AccountStatusGuard)
@@ -77,31 +113,31 @@ export class SessionController {
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
     operationId: 'verifyOtp',
-    summary: 'Verify a sign-in code: signs in, creating the account for a new number',
+    summary:
+      'Verify a code: signs in (creating the account for a new number), or the selfie step, or support (recovery, phone change)',
   })
-  @ApiOkResponse({ type: SessionResponseDto })
+  @ApiExtraModels(SessionResponseDto, SelfieRequiredDto, SupportNeededDto)
+  @ApiOkResponse({
+    description: 'Signed in, or the selfie step, or support (by `result`).',
+    schema: {
+      oneOf: [
+        { $ref: '#/components/schemas/Session' },
+        { $ref: '#/components/schemas/SelfieRequired' },
+        { $ref: '#/components/schemas/SupportNeeded' },
+      ],
+    },
+  })
   async verify(
     @Body() body: OtpVerifyRequestDto,
     @Req() req: HttpRequest,
     @Res({ passthrough: true }) res: ServerResponse,
-  ): Promise<SessionResponse> {
-    const result = await this.login.verify(body, clientMeta(req));
-    const { session } = result;
-    const access = await this.tokens.signAccess({
-      typ: 'user',
-      sub: session.subject.id,
-      sid: session.sessionId,
-    });
-    setRefreshCookie(res, session.refreshToken, session.absoluteExpiresAt, this.clock.now());
-    return {
-      result: 'SESSION',
-      accessToken: access.token,
-      expiresAt: access.expiresAt.toISOString(),
-      isNew: result.isNew,
-      needsProfile: result.needsProfile,
-      reconsent: [...result.reconsent],
-      status: result.status,
-    };
+  ): Promise<OtpVerifyResponse> {
+    const outcome = await this.login.verify(body, clientMeta(req));
+    if (outcome.result === 'SELFIE_REQUIRED') {
+      return { result: 'SELFIE_REQUIRED', stepToken: outcome.stepToken };
+    }
+    if (outcome.result === 'SUPPORT_NEEDED') return { result: 'SUPPORT_NEEDED' };
+    return sessionResponse(outcome, this.tokens, this.clock, res);
   }
 
   @Post('refresh')
