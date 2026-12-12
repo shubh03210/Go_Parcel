@@ -1,8 +1,10 @@
 // Staff console shell (P1-22) on the admin host: menu, dashboard, section pages, host isolation and the
 // stricter CSP (architecture §9.4). Needs ADMIN_URL (CI: http://admin.localhost:3001); staging has no admin
-// host yet, so the suite is skipped there.
+// host yet, so the suite is skipped there. The staff session is mocked (support/session.ts): staff accounts
+// are created only by the interactive seed (TOTP), so the sign-in screens run against mocked endpoints.
 import { expect, test, type Page } from '@playwright/test';
 import { seriousAxe } from './support/axe';
+import { FAKE_STAFF, mockStaffSession, problem } from './support/session';
 
 const ADMIN_URL = process.env['ADMIN_URL'];
 const DESKTOP = { width: 1280, height: 900 };
@@ -22,12 +24,14 @@ test.describe('staff console', () => {
   test.skip(ADMIN_URL === undefined, 'no admin host in this environment');
 
   test('desktop: sidebar menu, empty dashboard tiles, no CSP violations', async ({ page }) => {
+    await mockStaffSession(page);
     await page.setViewportSize(DESKTOP);
     const errors = collectCspErrors(page);
     const res = await page.goto(`${ADMIN_URL}/`);
     expect(res?.status()).toBe(200);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard');
     await expect(page.getByTestId('simulation-banner')).toBeVisible();
+    await expect(page.getByTestId('staff-name')).toHaveText(FAKE_STAFF.name);
 
     const menu = page.getByRole('navigation', { name: 'Console menu' }).first();
     await expect(menu).toBeVisible();
@@ -60,6 +64,7 @@ test.describe('staff console', () => {
   });
 
   test('narrow screens fold the menu into a disclosure', async ({ page }) => {
+    await mockStaffSession(page);
     const errors = collectCspErrors(page);
     await page.goto(`${ADMIN_URL}/switches`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Emergency switches');
@@ -73,6 +78,84 @@ test.describe('staff console', () => {
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('signed out: the console goes to staff sign-in (WhatsApp code + authenticator)', async ({
+    page,
+  }) => {
+    const errors = collectCspErrors(page);
+    await page.route('**/api/v1/admin/auth/refresh', (route) =>
+      route.fulfill(problem(401, 'UNAUTHENTICATED')),
+    );
+    await page.goto(`${ADMIN_URL ?? ''}/kyc`);
+    await expect(page).toHaveURL(`${ADMIN_URL ?? ''}/login`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Staff sign-in');
+    expect(await seriousAxe(page)).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test('first staff sign-in: codes, authenticator enrolment, then the console', async ({
+    page,
+  }) => {
+    const errors = collectCspErrors(page);
+    const secret = 'JBSWY3DPEHPK3PXP';
+    const bodies: Record<string, unknown> = {};
+    await page.route('**/api/v1/admin/auth/refresh', (route) =>
+      route.fulfill(problem(401, 'UNAUTHENTICATED')),
+    );
+    await page.route('**/api/v1/admin/auth/otp', (route) => {
+      bodies['otp'] = route.request().postDataJSON();
+      return route.fulfill({
+        json: {
+          challengeId: '00000000-0000-4000-8000-0000000000c1',
+          expiresAt: new Date(Date.now() + 300_000).toISOString(),
+        },
+      });
+    });
+    await page.route('**/api/v1/admin/auth/verify', (route) => {
+      bodies['verify'] = route.request().postDataJSON();
+      return route.fulfill({
+        json: {
+          result: 'TOTP_ENROLMENT_REQUIRED',
+          stepToken: 'e2e-step',
+          otpauthUri: `otpauth://totp/GoParcel:ops?secret=${secret}&issuer=GoParcel`,
+        },
+      });
+    });
+    await page.route('**/api/v1/admin/auth/totp-enrolment', async (route) => {
+      bodies['enrol'] = route.request().postDataJSON();
+      // From here on the console asks for the signed-in staff member.
+      await mockStaffSession(page);
+      return route.fulfill({
+        json: {
+          result: 'SESSION',
+          accessToken: 'e2e-staff-token',
+          expiresAt: new Date(Date.now() + 900_000).toISOString(),
+        },
+      });
+    });
+
+    await page.goto(`${ADMIN_URL ?? ''}/login`);
+    await page.getByLabel('Staff mobile number').fill('9876543210');
+    await page.getByRole('button', { name: 'Send code' }).click();
+    await page.getByRole('textbox', { name: 'Digit 1 of 6' }).click();
+    await page.keyboard.type('123456');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+
+    await expect(page.getByTestId('totp-secret')).toHaveText(secret);
+    expect(await seriousAxe(page)).toEqual([]);
+    await page.getByLabel('Authenticator code').fill('654321');
+    await page.getByRole('button', { name: 'Confirm and sign in' }).click();
+
+    await expect(page).toHaveURL(`${ADMIN_URL ?? ''}/`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard');
+    await expect(page.getByTestId('staff-name')).toHaveText(FAKE_STAFF.name);
+    expect(bodies).toEqual({
+      otp: { phone: '+919876543210' },
+      verify: { challengeId: '00000000-0000-4000-8000-0000000000c1', code: '123456' },
+      enrol: { stepToken: 'e2e-step', totp: '654321' },
+    });
     expect(errors).toEqual([]);
   });
 

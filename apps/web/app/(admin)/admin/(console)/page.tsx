@@ -4,7 +4,7 @@
 import { Card } from '@goparcel/ui';
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
-import { CONSOLE_ITEMS, consoleHref, navKey } from '../../../features/admin/console-nav';
+import { CONSOLE_ITEMS, consoleHref, navKey } from '../../../../features/admin/console-nav';
 
 export async function generateMetadata() {
   const t = await getTranslations('admin');

@@ -3,7 +3,7 @@
 import { EmptyState } from '@goparcel/ui';
 import { getTranslations } from 'next-intl/server';
 import { notFound } from 'next/navigation';
-import { CONSOLE_SECTIONS } from '../../../../features/admin/console-nav';
+import { CONSOLE_SECTIONS } from '../../../../../features/admin/console-nav';
 
 interface Props {
   params: Promise<{ section: string }>;

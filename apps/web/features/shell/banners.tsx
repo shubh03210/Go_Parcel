@@ -1,12 +1,13 @@
-// Banner stack directly under the header, in App Flow §2.2 priority order. P1-20 provides SIMULATION and
-// offline; the account banners (suspended, restricted, dues, KYC, payout account, paused, deletion) read
-// GET /me and are added with those features from P2.
+// Banner stack directly under the header, in App Flow §2.2 priority order: SIMULATION and offline here; the
+// account banners (suspended, restricted, KYC, deletion; P2-10) read GET /me and come in through `account`,
+// so they always follow these two.
 import { FlaskConical } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
+import type { ReactNode } from 'react';
 import { OfflineBanner } from './offline-banner';
 import { isSimulation } from './stage';
 
-export async function Banners() {
+export async function Banners({ account }: { account?: ReactNode } = {}) {
   const t = await getTranslations();
   return (
     <div aria-label={t('shell.notices')} role="region" className="flex flex-col">
@@ -21,6 +22,7 @@ export async function Banners() {
         </p>
       )}
       <OfflineBanner label={t('banners.offline')} />
+      {account}
     </div>
   );
 }

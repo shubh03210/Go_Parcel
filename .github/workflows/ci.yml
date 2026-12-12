@@ -115,6 +115,8 @@ jobs:
         env:
           # .env.example sets ADMIN_HOST=admin.localhost; Chromium resolves *.localhost to this machine.
           ADMIN_URL: http://admin.localhost:3001
+          # The console messaging adapter (APP_ENV=local) prints sign-in codes here; auth.spec.ts reads them.
+          API_LOG: ${{ github.workspace }}/logs/api.log
       - if: failure()
         uses: actions/upload-artifact@v7.0.2
         with:

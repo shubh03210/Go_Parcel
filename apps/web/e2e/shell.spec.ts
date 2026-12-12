@@ -1,7 +1,9 @@
 // Web shell (P1-20): navigation, banners, error pages, host routing, the /api/v1 proxy and the PWA manifest.
 // Runs in the smoke suite against the local stack and against staging. The admin host is in admin.spec.ts.
+// Signed-in pages get a mocked session (support/session.ts); the real sign-in is in auth.spec.ts.
 import { expect, test, type Page } from '@playwright/test';
 import { seriousAxe } from './support/axe';
+import { mockUserSession, problem } from './support/session';
 
 const TABS = ['Home', 'Parcels', 'Trips', 'Bookings', 'More'];
 
@@ -10,6 +12,10 @@ async function noHorizontalScroll(page: Page): Promise<boolean> {
 }
 
 test.describe('web shell', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockUserSession(page);
+  });
+
   test('mobile: header, SIMULATION banner and five bottom tabs, current tab marked', async ({
     page,
   }) => {
@@ -53,6 +59,50 @@ test.describe('web shell', () => {
     await expect(page.getByTestId('offline-banner')).toHaveText("You're offline");
     await context.setOffline(false);
     await expect(page.getByTestId('offline-banner')).toHaveCount(0);
+  });
+
+  test('signed out: app pages go to log-in with a return path (App Flow §3.1)', async ({
+    page,
+  }) => {
+    await page.route('**/api/v1/auth/refresh', (route) =>
+      route.fulfill(problem(401, 'UNAUTHENTICATED')),
+    );
+    await page.goto('/parcels');
+    await expect(page).toHaveURL(/\/login\?returnTo=%2Fparcels$/);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByLabel('Mobile number')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'I changed my number' })).toHaveAttribute(
+      'href',
+      '/recover',
+    );
+    expect(await seriousAxe(page)).toEqual([]);
+
+    await page.getByLabel('Mobile number').fill('12345');
+    await page.getByRole('button', { name: 'Send code' }).click();
+    await expect(page.getByText('Enter a 10-digit mobile number')).toBeVisible();
+  });
+
+  test('legal pages and the recovery page are public', async ({ page }) => {
+    for (const [path, title] of [
+      ['/legal/terms', 'Terms of Service'],
+      ['/legal/privacy', 'Privacy Notice'],
+      ['/recover', 'I changed my number'],
+    ] as const) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 }), path).toHaveText(title);
+      expect(await seriousAxe(page), path).toEqual([]);
+    }
+  });
+
+  test('More and settings pages for a signed-in user', async ({ page }) => {
+    await page.goto('/more');
+    await expect(page.getByText('Asha')).toBeVisible();
+    await page.getByRole('link', { name: 'Profile & settings' }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.getByLabel('First name')).toHaveValue('Asha');
+    expect(await seriousAxe(page)).toEqual([]);
+    await page.goto('/settings/privacy');
+    await expect(page.getByText('Coming soon')).toBeVisible();
   });
 
   test('unknown routes and /admin on the app host are 404 pages', async ({ page }) => {
