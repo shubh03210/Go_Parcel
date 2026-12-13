@@ -21,24 +21,9 @@ import {
   Ticket,
   Undo2,
 } from 'lucide-react';
+import { CONSOLE_SECTION_SLUGS, type ConsoleSection } from './console-paths';
 
-export type ConsoleSection =
-  | 'kyc'
-  | 'tickets'
-  | 'routes'
-  | 'deliveries'
-  | 'trips'
-  | 'parcels'
-  | 'cancellation-reviews'
-  | 'disputes'
-  | 'custody'
-  | 'risk'
-  | 'users'
-  | 'support'
-  | 'finance'
-  | 'switches'
-  | 'approvals'
-  | 'staff';
+export type { ConsoleSection } from './console-paths';
 
 export interface ConsoleItem {
   /** Route segment under /admin, or '' for the dashboard. */
@@ -95,9 +80,7 @@ export const CONSOLE_GROUPS: readonly ConsoleGroup[] = [
 
 export const CONSOLE_ITEMS: readonly ConsoleItem[] = CONSOLE_GROUPS.flatMap((g) => g.items);
 
-export const CONSOLE_SECTIONS: ReadonlySet<string> = new Set(
-  CONSOLE_ITEMS.map((i) => i.slug).filter((s) => s !== ''),
-);
+export const CONSOLE_SECTIONS: ReadonlySet<string> = new Set(CONSOLE_SECTION_SLUGS);
 
 /** Message key under `admin.nav` for an item. */
 export function navKey(slug: ConsoleItem['slug']): string {

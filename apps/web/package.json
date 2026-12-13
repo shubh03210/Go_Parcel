@@ -15,6 +15,7 @@
     "brand:icons": "node scripts/brand-icons.mts"
   },
   "dependencies": {
+    "@goparcel/api-client": "workspace:*",
     "@goparcel/contracts": "workspace:*",
     "@goparcel/ui": "workspace:*",
     "@serwist/turbopack": "9.6.0",
@@ -32,10 +33,12 @@
     "@playwright/test": "1.65.2",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "esbuild": "0.28.2",
     "eslint": "10.16.0",
+    "pg": "8.23.1",
     "sharp": "0.35.6",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2"

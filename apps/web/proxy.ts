@@ -15,6 +15,7 @@ import {
   adminContentSecurityPolicy,
   newNonce,
 } from './features/admin/security-headers';
+import { ADMIN_HOST_PAGES } from './features/admin/console-paths';
 
 const LOCAL_API_ORIGIN = 'http://127.0.0.1:3000';
 /** A path no route answers: rewriting to it renders app/not-found.tsx with status 404. */
@@ -68,8 +69,14 @@ export function proxy(request: NextRequest): NextResponse {
       url.pathname = pathname.slice('/admin'.length) || '/';
       return NextResponse.redirect(url, 308);
     }
+    // Unknown console pages are 404 here: the pages render only after the client-side staff check.
+    const first = pathname.split('/')[1] ?? '';
     const url = request.nextUrl.clone();
-    url.pathname = pathname === '/' ? '/admin' : `/admin${pathname}`;
+    url.pathname = ADMIN_HOST_PAGES.has(first)
+      ? pathname === '/'
+        ? '/admin'
+        : `/admin${pathname}`
+      : NOT_FOUND;
     return withAdminHeaders(request, url);
   }
 

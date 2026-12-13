@@ -8,10 +8,20 @@ export interface ErrorViewText {
   tryAgain: string;
 }
 
-export function ErrorView({ text, onRetry }: { text: ErrorViewText; onRetry: () => void }) {
+export function ErrorView({
+  text,
+  onRetry,
+  inline = false,
+}: {
+  text: ErrorViewText;
+  onRetry: () => void;
+  /** Inside a page's own <main> (a failed load), rather than a whole error page. */
+  inline?: boolean;
+}) {
+  const Root = inline ? 'div' : 'main';
   return (
-    <main
-      id="content"
+    <Root
+      {...(inline ? {} : { id: 'content' })}
       className="mx-auto flex min-h-[70dvh] max-w-task flex-col items-center justify-center gap-4 px-4 text-center"
     >
       <h1 className="text-h1">{text.title}</h1>
@@ -26,7 +36,7 @@ export function ErrorView({ text, onRetry }: { text: ErrorViewText; onRetry: () 
         <RetryIcon />
         {text.tryAgain}
       </button>
-    </main>
+    </Root>
   );
 }
 

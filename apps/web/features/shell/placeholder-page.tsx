@@ -2,7 +2,8 @@
 import { getTranslations } from 'next-intl/server';
 import { EmptyState } from '@goparcel/ui';
 
-type Screen = 'home' | 'parcels' | 'trips' | 'bookings' | 'more' | 'notifications';
+type Screen =
+  'parcels' | 'trips' | 'bookings' | 'notifications' | 'money' | 'dues' | 'claims' | 'help';
 
 export async function PlaceholderPage({ screen }: { screen: Screen }) {
   const t = await getTranslations('placeholder');
