@@ -188,7 +188,7 @@ test.describe('staff console', () => {
     for (const tag of scripts) expect(tag).toContain(`nonce="${nonce}"`);
   });
 
-  test('only console routes exist on the admin host, and the console is not on the app host', async ({
+  test('T-SEC-02 (hosts): only console routes exist on the admin host, and the console is not on the app host', async ({
     page,
   }) => {
     expect((await page.goto(`${ADMIN_URL}/home`))?.status()).toBe(404);
