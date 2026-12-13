@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Version | **0.1 — Draft** for product-owner review |
-| Status | Draft in `docs/drafts/modules/`. Not in force. No code for these parts of the backoffice module until this is approved (Implementation Plan §2.1, architecture §19). Open points OP-1 … OP-15 (§18) need an answer at approval. The `adm_pending_approval` store and approval endpoints built in P2-05 stay as specified in access specification v1.6 §6.5 and platform specification v1.8 §7.2; this document does not change them |
+| Version | **1.0 — APPROVED** by the product owner on 13 Dec 2026 (draft 0.1, P3 spec gate) |
+| Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-15 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 13 Dec 2026 |
 | Covers | Implementation Plan v1.6 tasks **P3-08** (review-item core: `ops_review_item`, `ops_state_event`, event subscriber for `network.trip.distance_fallback`, SLA sweeper `backoffice.sweep-review-item-sla`) and **P3-10a** (backend of the `/admin/kyc`, `/admin/tickets`, `/admin/routes` queues: KYC-002 approve / reject / ask to resubmit; TRIP-002 ticket decision; route-distance accept fallback / override segment distance), the backoffice part of **P3-11** (SLA sweeper tests), and the endpoints the **P3-10** screens call |
 | Sources | PRD v2.8 §3.5, KYC-002, TRIP-002, ADMIN-004, admin common acceptance criteria (§4.18), BR-19, Appendix A (`CFG-KYC-REVIEW-SLA`, `CFG-KYC-MAX-RETRIES`); Architecture v1.14 §6.1, §6.3, §7.1, §7.2, §7.5, §7.6, §8.2, §8.12, §9.1, §9.2, §9.5, §10.1, §11.3, §13.4, §16 step 3, §19; Database Schema v1.5 §1.3, §1.3a, §5.8, §5.9, §7.1, §8.4, §9, §12; App Flow v1.6 §11.1, §11.2; Implementation Plan v1.6 §2, P3-08, P3-10, P3-10a, P3-11, P4-01, P4-08a, P6-01, P6-05, P7-03, P9-02, §5; platform specification v1.8 §5.7 (orphan checks), §7.2–§7.4 (approvals, audit, authz), §9 (`sweep`); access specification v1.6 §2, §8, §14; network specification draft v0.1 §7.4, §8.3, §9, §14; code read for exact names: `packages/contracts/src/{permissions,events,errors,config}.ts`, `apps/api/src/modules/backoffice/` |
@@ -306,7 +306,7 @@ Deferred to their owners: the other review-item types and their tests (P4-08a, P
 
 ---
 
-## 18. Open points for approval
+## 18. Open points (all accepted as recommended, 13 Dec 2026)
 
 | # | Point | Recommendation |
 |---|---|---|
@@ -333,3 +333,4 @@ Deferred to their owners: the other review-item types and their tests (P4-08a, P
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 13 Dec 2026 | First draft for product-owner review, against PRD v2.8, Architecture v1.14, Schema v1.5, App Flow v1.6, Implementation Plan v1.6, platform specification v1.8, access specification v1.6 and network specification draft v0.1 |
+| 1.0 | 13 Dec 2026 | **Approved** by the product owner (P3 spec gate). OP-1 … OP-15 accepted as recommended; no other change from 0.1 |

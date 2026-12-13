@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Version | **0.1 — Draft** for product-owner review |
-| Status | Draft in `docs/drafts/modules/`. Not in force. No code for the shipments module until this is approved (Implementation Plan §2.1, architecture §19). Open points OP-1 … OP-20 (§18) need an answer at approval |
+| Version | **1.0 — APPROVED** by the product owner on 13 Dec 2026 (draft 0.1, P3 spec gate) |
+| Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-20 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 13 Dec 2026 |
 | Covers | Implementation Plan v1.6 tasks **P3-01** (shipments and pricing tables), **P3-02** (category, distance-band and price seeds), **P3-06** (shipments: draft and autosave, declaration, publish gates, withdraw, cancel), **P3-07** (pricing function, quotes, draft estimate), the `money` dues stub P3-06 needs, the shipments part of **P3-11** (tests), and the backend side of **P3-09** (parcel screens) |
 | Sources | PRD v2.8 §3.5, SHIP-001 … SHIP-006, PRICE-001 … PRICE-003, PAY-010, AUTH-004 (PD-42 drafts), AUTH-005, KYC-001 AC 1, ADMIN-007, ADMIN-010, Appendix A (`CFG-DRAFT-RETENTION-DAYS`, `CFG-SIZE-DIMENSIONS`, `CFG-DECLARED-VALUE-CAP`, `CFG-DISTANCE-BANDS`, `PRICE_TABLE`, `CFG-QUOTE-TTL`, `CFG-COMMISSION-PCT`, `CFG-MIN-COMMISSION`, `CFG-GST-RATE`, `CFG-MIN-TRAVELER-EARNING`), PD-14, PD-15, PD-17, PD-37, PD-40, PD-42, PD-58, PD-59, D-20; Architecture v1.14 §6.1–§6.4, §7.1–§7.7, §8.1, §8.4, §8.13, §9.1, §9.5, §10.2, §11.3, §11.4, §12, §19; Database Schema v1.5 §1.2, §1.3, §1.3a, §2, §7.2, §9, §10, §11, §12; App Flow v1.6 §2.4, §2.5, §3.3, §5.1, §9; Implementation Plan v1.6 §2, P3, P4-05, P4-07, P4-11, P5-07, §5, §8; platform specification v1.8; access specification v1.6 §10, §11.3, §13 (`access.user.personal_data_reset`), §14, OP-22; network specification draft v0.1 (contracts `cityPairs.find`, `trips.getFacts`); code read for exact names: `packages/contracts/src/{errors,events,config,switches,access}.ts`, `apps/api/src/modules/access/contracts/index.ts` |
@@ -417,7 +417,7 @@ Consumed: `access.user.personal_data_reset` ✓; `platform.config.changed` ✓ (
 
 ---
 
-## 18. Open points for approval
+## 18. Open points (all accepted as recommended, 13 Dec 2026)
 
 | # | Point | Recommendation |
 |---|---|---|
@@ -449,3 +449,4 @@ Consumed: `access.user.personal_data_reset` ✓; `platform.config.changed` ✓ (
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 13 Dec 2026 | First draft for product-owner review, against PRD v2.8, Architecture v1.14, Schema v1.5, App Flow v1.6, Implementation Plan v1.6, platform specification v1.8, access specification v1.6 and network specification draft v0.1 |
+| 1.0 | 13 Dec 2026 | **Approved** by the product owner (P3 spec gate). OP-1 … OP-20 accepted as recommended; no other change from 0.1 |
