@@ -1,6 +1,7 @@
 // Sign-in, profile, KYC (alpha stub), sessions and account status against the real local stack (P2-10).
 // Codes are read from the console messaging adapter's output (support/auth.ts), so the suite needs API_LOG
-// and is skipped on staging. Test IDs: access spec §13 (T-SES-05, T-PRF-03, T-RST-09, T-SEC-02 proxy part).
+// and is skipped on staging. Test IDs: access spec §17 (T-SES-05, T-PRF-03, T-RST-09, T-SEC-02 proxy part;
+// the API parts of T-SEC-01 and T-SEC-02 are in apps/api/test/access/security.test.ts).
 import { expect, test } from '@playwright/test';
 import {
   API_LOG,
@@ -19,6 +20,7 @@ const ADMIN_URL = process.env['ADMIN_URL'];
 test.describe('sign-in and account (local stack)', () => {
   test.skip(API_LOG === undefined, 'needs the console messaging adapter output (API_LOG)');
 
+  // The local-stack rehearsal of the P2 exit journey (T-E2E-01 itself runs on staging with real WhatsApp).
   test('sign-up → profile → KYC (stub) → log out of all devices', async ({ page, browser }) => {
     const phone = randomPhone();
 
@@ -154,7 +156,7 @@ test.describe('sign-in and account (local stack)', () => {
     expect(await seriousAxe(page)).toEqual([]);
   });
 
-  test('a wrong code says so and keeps the step', async ({ page }) => {
+  test('T-OTP-09 (screen): a wrong code says so and keeps the step', async ({ page }) => {
     const phone = randomPhone();
     await page.goto('/login');
     await page.getByLabel('Mobile number').fill(phone);
@@ -201,9 +203,16 @@ test.describe('sign-in and account (local stack)', () => {
     expect((await request.post(`${ADMIN_URL ?? ''}/api/v1/auth/otp`, { data: {} })).status()).toBe(
       404,
     );
-    expect(
-      (await request.post(`${baseURL ?? ''}/api/v1/admin/auth/otp`, { data: {} })).status(),
-    ).toBe(404);
+    for (const path of [
+      '/api/v1/admin/auth/otp',
+      '/api/v1/admin/auth/refresh',
+      '/api/v1/admin/staff',
+    ]) {
+      expect((await request.post(`${baseURL ?? ''}${path}`, { data: {} })).status()).toBe(404);
+    }
+    expect((await request.get(`${baseURL ?? ''}/api/v1/admin/me`)).status()).toBe(404);
+    expect((await request.get(`${baseURL ?? ''}/api/v1/admin/approvals`)).status()).toBe(404);
+    expect((await request.get(`${ADMIN_URL ?? ''}/api/v1/me`)).status()).toBe(404);
     // …and each host's own endpoints reach the API (a problem from the API, not the 404 page).
     const staff = await request.post(`${ADMIN_URL ?? ''}/api/v1/admin/auth/otp`, { data: {} });
     expect(staff.status()).toBe(400);

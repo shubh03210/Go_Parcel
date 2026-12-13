@@ -19,6 +19,14 @@
     "test": {
       "dependsOn": ["^build", "generate"]
     },
+    "@goparcel/api#test": {
+      "dependsOn": ["^build", "generate"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/approved/modules/*.md",
+        "$TURBO_ROOT$/apps/web/e2e/**"
+      ]
+    },
     "dev": {
       "dependsOn": ["^build", "generate"],
       "cache": false,
