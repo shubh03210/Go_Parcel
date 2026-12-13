@@ -42,6 +42,8 @@ export const ACCESS_ERRORS = {
   OTP_LOCKED: { status: 401, title: 'Too many wrong codes; ask for a new code' },
   OTP_ALREADY_USED: { status: 409, title: 'This code was already used' },
   OTP_NOT_SENT: { status: 503, title: 'The code could not be sent right now' },
+  /** The account-status guard (access spec §11.3): a SUSPENDED account on a route that does not serve it. */
+  ACCOUNT_SUSPENDED: { status: 403, title: 'This account is suspended' },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export const ERROR_CODES = { ...KERNEL_ERRORS, ...ACCESS_ERRORS } as const satisfies Record<

@@ -375,6 +375,15 @@ describe('kernel idempotency (P1-08)', () => {
         route: 'OtpController.request',
         reason: 'constant response; a repeat supersedes the open challenge (access spec §11.1)',
       },
+      // Access spec §11.1 (P2-04).
+      {
+        route: 'SessionController.verify',
+        reason: 'the atomic consume of the challenge is the guard (access spec §11.1)',
+      },
+      {
+        route: 'SessionController.refresh',
+        reason: 'the refresh-token rotation is the guard (access spec §11.1)',
+      },
       {
         route: 'TestController.webhook',
         reason: 'test: provider webhook, deduplicated by provider event id',

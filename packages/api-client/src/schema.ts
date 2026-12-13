@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+  '/api/v1/auth/logout': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Sign out of this device */
+    post: operations['logout'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/logout-all': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Sign out of every device */
+    post: operations['logoutAll'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/auth/otp': {
     parameters: {
       query?: never;
@@ -15,6 +49,40 @@ export interface paths {
     put?: never;
     /** Send a sign-in code by WhatsApp (same answer for every number) */
     post: operations['requestOtp'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/otp/verify': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Verify a sign-in code: signs in, creating the account for a new number */
+    post: operations['verifyOtp'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/refresh': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** A new access token from the refresh cookie; the cookie is rotated */
+    post: operations['refreshSession'];
     delete?: never;
     options?: never;
     head?: never;
@@ -42,6 +110,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** @description A new access token; the refresh cookie is rotated. */
+    AccessToken: {
+      /** @description EdDSA JWT for the Authorization header; keep it in memory only. */
+      accessToken: string;
+      /** Format: date-time */
+      expiresAt: string;
+    };
     /** @description Deployment stage, for the SIMULATION banner, and whether a messaging incident is open. */
     Meta: {
       /** @description A messaging incident is open (WhatsApp channel failing, PD-29): the login page shows a status message. */
@@ -68,6 +143,19 @@ export interface components {
       /** @enum {string} */
       purpose: 'LOGIN';
     };
+    /** @description Verify a sign-in code. */
+    OtpVerifyRequest: {
+      /** Format: uuid */
+      challengeId: string;
+      code: string;
+      /** @description Versions of the Terms and the Privacy Notice shown on the login page; recorded when the number has no account yet (required then). */
+      consent?: {
+        privacy: string;
+        terms: string;
+      };
+      /** @description The number the code was sent to (as in the OTP request). It must match the challenge; a new account stores it encrypted. */
+      phone: string;
+    };
     /** @description Error response (application/problem+json). */
     Problem: {
       /** @enum {string} */
@@ -87,7 +175,8 @@ export interface components {
         | 'OTP_EXPIRED'
         | 'OTP_LOCKED'
         | 'OTP_ALREADY_USED'
-        | 'OTP_NOT_SENT';
+        | 'OTP_NOT_SENT'
+        | 'ACCOUNT_SUSPENDED';
       errors?: {
         code: string;
         path: string;
@@ -98,6 +187,23 @@ export interface components {
       /** @example urn:goparcel:problem:NOT_FOUND */
       type: string;
     };
+    /** @description Signed in; the refresh cookie is set. */
+    Session: {
+      /** @description EdDSA JWT for the Authorization header; keep it in memory only. */
+      accessToken: string;
+      /** Format: date-time */
+      expiresAt: string;
+      /** @description The account was created by this sign-in. */
+      isNew: boolean;
+      /** @description No first name yet: go to profile set-up. */
+      needsProfile: boolean;
+      /** @description Legal texts the user must accept again before continuing (PRIV-001). */
+      reconsent: ('TERMS' | 'PRIVACY' | 'WHATSAPP' | 'KYC_PURPOSE')[];
+      /** @enum {string} */
+      result: 'SESSION';
+      /** @enum {string} */
+      status: 'ACTIVE' | 'RESTRICTED' | 'SUSPENDED' | 'PENDING_DELETION' | 'DELETED';
+    };
   };
   responses: never;
   parameters: never;
@@ -107,6 +213,60 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  logout: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Signed out; the refresh cookie is cleared. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  logoutAll: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Every session revoked; the refresh cookie is cleared. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
   requestOtp: {
     parameters: {
       query?: never;
@@ -126,6 +286,66 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['OtpChallenge'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  verifyOtp: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OtpVerifyRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Session'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  refreshSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AccessToken'];
         };
       };
       /** @description Error (problem+json) */
