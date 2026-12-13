@@ -80,10 +80,11 @@
   name: plt_switch_change_resume_approved_chk
   table: plt_switch_change
   migration: 20261210120100_platform_kernel
+# Created in 20261210120100_platform_kernel; replaced (cause renamed to WHATSAPP_FAILING, OP-13) in:
 - kind: check
   name: plt_messaging_incident_cause_chk
   table: plt_messaging_incident
-  migration: 20261210120100_platform_kernel
+  migration: 20261211160000_message_dispatch
 - kind: check
   name: plt_audit_log_actor_type_chk
   table: plt_audit_log
@@ -325,3 +326,37 @@
 - kind: view
   name: kyc_v_kyc_status
   migration: 20261211150000_access_tables
+
+# 20261211160000_message_dispatch (P2-02; platform spec §14.4)
+- kind: check
+  name: plt_message_dispatch_kind_chk
+  table: plt_message_dispatch
+  migration: 20261211160000_message_dispatch
+- kind: check
+  name: plt_message_dispatch_subject_type_chk
+  table: plt_message_dispatch
+  migration: 20261211160000_message_dispatch
+- kind: check
+  name: plt_message_dispatch_channel_chk
+  table: plt_message_dispatch
+  migration: 20261211160000_message_dispatch
+- kind: check
+  name: plt_message_dispatch_adapter_chk
+  table: plt_message_dispatch
+  migration: 20261211160000_message_dispatch
+- kind: check
+  name: plt_message_dispatch_language_chk
+  table: plt_message_dispatch
+  migration: 20261211160000_message_dispatch
+- kind: check
+  name: plt_message_dispatch_status_chk
+  table: plt_message_dispatch
+  migration: 20261211160000_message_dispatch
+- kind: check
+  name: plt_message_dispatch_failure_class_chk
+  table: plt_message_dispatch
+  migration: 20261211160000_message_dispatch
+- kind: check
+  name: plt_message_dispatch_failure_chk
+  table: plt_message_dispatch
+  migration: 20261211160000_message_dispatch

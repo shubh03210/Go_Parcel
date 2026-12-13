@@ -18,7 +18,7 @@ test.describe('smoke', () => {
       .toBe(200);
 
     const meta = await request.get(`${API_URL}/api/v1/meta`);
-    expect(await meta.json()).toEqual({ stage: 'alpha' });
+    expect(await meta.json()).toMatchObject({ stage: 'alpha' });
     expect(meta.headers()['x-powered-by']).toBeUndefined();
   });
 

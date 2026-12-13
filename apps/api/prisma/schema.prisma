@@ -154,6 +154,37 @@ model PltMessagingIncident {
   @@schema("app")
 }
 
+/// One row per message sent through platform messaging (platform spec §14.4, OP-9). Never the number, the code,
+/// parameters or bodies. CHECKs in the migration SQL; purged after 30 days by platform.cleanup.
+model PltMessageDispatch {
+  id                String    @id @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @map("updated_at") @db.Timestamptz
+  version           Int       @default(0)
+  kind              String
+  subjectType       String    @map("subject_type")
+  // No FK: the kernel references no module table (arch §11.3)
+  subjectId         String    @map("subject_id") @db.Uuid
+  channel           String
+  adapter           String
+  template          String
+  language          String
+  status            String
+  failureClass      String?   @map("failure_class")
+  providerErrorCode Int?      @map("provider_error_code")
+  providerMessageId String?   @unique @map("provider_message_id")
+  requestedAt       DateTime  @map("requested_at") @db.Timestamptz
+  sentAt            DateTime? @map("sent_at") @db.Timestamptz
+  deliveredAt       DateTime? @map("delivered_at") @db.Timestamptz
+  readAt            DateTime? @map("read_at") @db.Timestamptz
+  failedAt          DateTime? @map("failed_at") @db.Timestamptz
+
+  @@index([requestedAt])
+  @@index([subjectType, subjectId])
+  @@map("plt_message_dispatch")
+  @@schema("app")
+}
+
 model PltSweepLease {
   sweeper      String
   entityId     String   @map("entity_id") @db.Uuid

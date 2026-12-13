@@ -12,8 +12,16 @@ describe('switch keys', () => {
     );
     const line =
       arch.split('\n').find((l) => l.startsWith('- Keys (in `packages/contracts`)')) ?? '';
-    const named = [...line.matchAll(/`(SWITCH-[A-Z0-9-]+)`/g)].map((m) => m[1]);
+    // The line ends with a note on a removed key ("(`SWITCH-OTP-FORCE-SMS` was removed by PD-59.)"): only the
+    // list before such a note counts (platform spec §14.10).
+    const list = line.split(/\(`SWITCH-[A-Z0-9-]+` was removed/)[0] ?? '';
+    const named = [...list.matchAll(/`(SWITCH-[A-Z0-9-]+)`/g)].map((m) => m[1]);
+    expect(named.length).toBeGreaterThan(0);
     expect([...SWITCH_KEYS].sort()).toEqual([...named].sort());
+  });
+
+  it('T-MSG-11: SWITCH-OTP-FORCE-SMS is gone (PD-59)', () => {
+    expect(isSwitchKey('SWITCH-OTP-FORCE-SMS')).toBe(false);
   });
 
   it('only the city-pair switch is scoped', () => {

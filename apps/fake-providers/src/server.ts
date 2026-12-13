@@ -5,6 +5,11 @@
 // at this server has something to call before its vendor is chosen. Each provider's adapter task adds
 // its own realistic responses and signed webhooks here. Recorded calls are inspected and cleared through
 // /__requests. Everything is kept in memory.
+//
+// whatsapp (P2-02, platform spec §14.3): `POST /whatsapp/<version>/<phone-number-id>/messages` answers like the
+// Graph API (`messages[0].id` = `wamid.fake_<seq>.<boot>`). `POST /__whatsapp/next-responses` queues the next answers
+// (`[{ status, body, delayMs? }]`, e.g. a Graph error) for classification and breaker tests; `DELETE` clears
+// the queue.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
 export interface RecordedRequest {
@@ -14,12 +19,23 @@ export interface RecordedRequest {
   path: string;
   query: Record<string, string>;
   body: unknown;
+  /** The Authorization header, so tests can check the bearer token (fake values only). */
+  authorization: string | null;
   receivedAt: string;
+}
+
+export interface QueuedResponse {
+  status: number;
+  body: unknown;
+  /** Answer after this many milliseconds (timeout tests). */
+  delayMs?: number;
 }
 
 const MAX_BODY_BYTES = 1_000_000;
 const MAX_RECORDED = 1_000;
 const PROVIDER = /^[a-z][a-z0-9-]{0,40}$/;
+const WHATSAPP_SEND = /^\/v\d+(\.\d+)?\/\d+\/messages$/;
+const MAX_DELAY_MS = 30_000;
 
 function send(res: ServerResponse, status: number, body: unknown): void {
   const json = JSON.stringify(body);
@@ -52,6 +68,9 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 export function createFakeProviderServer(): Server {
   const recorded: RecordedRequest[] = [];
   let seq = 0;
+  const whatsappQueue: QueuedResponse[] = [];
+  // Message ids stay unique across restarts of this server against a long-lived local database.
+  const boot = Date.now().toString(36);
 
   return createServer((req, res) => {
     void (async () => {
@@ -69,6 +88,31 @@ export function createFakeProviderServer(): Server {
           send(res, 200, provider ? recorded.filter((r) => r.provider === provider) : recorded);
         } else if (method === 'DELETE') {
           recorded.length = 0;
+          send(res, 200, { cleared: true });
+        } else {
+          send(res, 405, { error: 'METHOD_NOT_ALLOWED' });
+        }
+        return;
+      }
+
+      if (url.pathname === '/__whatsapp/next-responses') {
+        if (method === 'POST') {
+          let queued: unknown;
+          try {
+            queued = await readBody(req);
+          } catch {
+            send(res, 400, { error: 'BAD_BODY' });
+            return;
+          }
+          const list = Array.isArray(queued) ? (queued as QueuedResponse[]) : [];
+          if (list.some((r) => !Number.isInteger(r.status) || r.status < 100 || r.status > 599)) {
+            send(res, 400, { error: 'BAD_BODY', hint: '[{ status, body, delayMs? }]' });
+            return;
+          }
+          whatsappQueue.push(...list);
+          send(res, 200, { queued: whatsappQueue.length });
+        } else if (method === 'DELETE') {
+          whatsappQueue.length = 0;
           send(res, 200, { cleared: true });
         } else {
           send(res, 405, { error: 'METHOD_NOT_ALLOWED' });
@@ -98,9 +142,32 @@ export function createFakeProviderServer(): Server {
         path: `/${rest.join('/')}`,
         query: Object.fromEntries(url.searchParams),
         body,
+        authorization: req.headers.authorization ?? null,
         receivedAt: new Date().toISOString(),
       });
       if (recorded.length > MAX_RECORDED) recorded.shift();
+
+      if (
+        provider === 'whatsapp' &&
+        method === 'POST' &&
+        WHATSAPP_SEND.test(`/${rest.join('/')}`)
+      ) {
+        const next = whatsappQueue.shift();
+        if (next !== undefined) {
+          const delay = Math.min(MAX_DELAY_MS, Math.max(0, next.delayMs ?? 0));
+          if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+          if (!res.destroyed) send(res, next.status, next.body);
+          return;
+        }
+        const to = (body as { to?: unknown } | null)?.to;
+        const number = typeof to === 'string' ? to : '';
+        send(res, 200, {
+          messaging_product: 'whatsapp',
+          contacts: [{ input: number, wa_id: number }],
+          messages: [{ id: `wamid.fake_${String(seq)}.${boot}` }],
+        });
+        return;
+      }
 
       send(res, 200, { id: `fake_${provider}_${String(seq)}`, status: 'OK', fake: true });
     })();

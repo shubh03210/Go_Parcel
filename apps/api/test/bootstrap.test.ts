@@ -12,6 +12,7 @@ import { AuditPartitions } from '../src/platform/audit/index.js';
 import { UnconfiguredStorage } from '../src/platform/files/index.js';
 import { buildOpenApiDocument, OpenApiDocument } from '../src/platform/http/index.js';
 import { Jobs } from '../src/platform/jobs/index.js';
+import { ConsoleMessagingAdapter } from '../src/platform/messaging/index.js';
 import { WorkerModule } from '../src/worker.module.js';
 import { startMigratedDatabase, type MigratedDatabase } from './support/database';
 import { TEST_CRYPTO_KEYS } from './support/fake-crypto';
@@ -40,6 +41,7 @@ describe('api bootstrap', () => {
             storage: new UnconfiguredStorage(),
             buckets: { evidence: { primary: 'evidence', replica: 'evidence-replica' } },
           },
+          messaging: { adapter: new ConsoleMessagingAdapter(false), allowList: [] },
         }),
       ],
     }).compile();
@@ -52,8 +54,8 @@ describe('api bootstrap', () => {
       const meta = await request(app.getHttpServer() as Server)
         .get('/api/v1/meta')
         .expect(200);
-      expect(meta.body).toEqual({ stage: 'alpha' });
-      expect(meta.headers['cache-control']).toBe('public, max-age=60');
+      expect(meta.body).toEqual({ stage: 'alpha', messagingIncident: false });
+      expect(meta.headers['cache-control']).toBe('public, max-age=30');
 
       // OpenAPI (P1-23): 404 until main.ts publishes it (never in production), then the same document as
       // the committed copy the client is generated from.
@@ -88,6 +90,7 @@ describe('api bootstrap', () => {
             storage: new UnconfiguredStorage(),
             buckets: { evidence: { primary: 'evidence', replica: 'evidence-replica' } },
           },
+          messaging: { adapter: new ConsoleMessagingAdapter(false), allowList: [] },
         }),
       ],
     }).compile();
@@ -99,6 +102,8 @@ describe('api bootstrap', () => {
       expect(await jobs.send('platform.bootstrap-check', { ok: true })).not.toBeNull();
       // platform.partitions already ran at start as worker_rw: nothing left to create.
       expect(await ctx.get(AuditPartitions).run()).toEqual({ created: 0, defaultRows: 0 });
+      // platform.messaging-health is scheduled (platform spec §14.9).
+      expect(jobs.knownQueues()).toContain('platform.messaging-health');
     } finally {
       await ctx.close();
     }

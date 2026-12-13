@@ -19,6 +19,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   await fetch(`${base}/__requests`, { method: 'DELETE' });
+  await fetch(`${base}/__whatsapp/next-responses`, { method: 'DELETE' });
 });
 
 const recorded = async (provider?: string): Promise<RecordedRequest[]> => {
@@ -64,6 +65,53 @@ describe('fake-provider stub server', () => {
     expect(await recorded()).toHaveLength(2);
     await fetch(`${base}/__requests`, { method: 'DELETE' });
     expect(await recorded()).toHaveLength(0);
+  });
+
+  it('whatsapp: answers a Graph send like the Cloud API and records the bearer token', async () => {
+    const res = await fetch(`${base}/whatsapp/v23.0/100000000000001/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer fake-token' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', to: '919876543210' }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { messages: { id: string }[]; contacts: unknown[] };
+    expect(body.messages[0]?.id).toMatch(/^wamid\.fake_\d+\./);
+    expect(body.contacts).toEqual([{ input: '919876543210', wa_id: '919876543210' }]);
+    const [call] = await recorded('whatsapp');
+    expect(call).toMatchObject({
+      path: '/v23.0/100000000000001/messages',
+      authorization: 'Bearer fake-token',
+    });
+  });
+
+  it('whatsapp: queued responses answer the next sends in order, then the default again', async () => {
+    const queued = await fetch(`${base}/__whatsapp/next-responses`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify([
+        { status: 400, body: { error: { code: 131026 } } },
+        { status: 503, body: { error: { code: 131000 } } },
+      ]),
+    });
+    expect(queued.status).toBe(200);
+    const sendOne = () =>
+      fetch(`${base}/whatsapp/v23.0/1/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{"to":"1"}',
+      });
+    const first = await sendOne();
+    expect(first.status).toBe(400);
+    expect(await first.json()).toEqual({ error: { code: 131026 } });
+    expect((await sendOne()).status).toBe(503);
+    expect((await sendOne()).status).toBe(200);
+    expect(await recorded('whatsapp')).toHaveLength(3);
+    const bad = await fetch(`${base}/__whatsapp/next-responses`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify([{ status: 'x' }]),
+    });
+    expect(bad.status).toBe(400);
   });
 
   it('rejects paths that do not name a provider, and bad JSON', async () => {

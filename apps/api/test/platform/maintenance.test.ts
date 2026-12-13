@@ -84,7 +84,7 @@ describe('kernel maintenance (P1-17)', () => {
     logs.clear();
     await owner.query(`
       TRUNCATE app.plt_idempotency_record, app.plt_sweep_lease, app.plt_outbox, app.plt_processed_event,
-               app.plt_rate_limit_bucket, app.t_parent, app.t_child`);
+               app.plt_rate_limit_bucket, app.plt_message_dispatch, app.t_parent, app.t_child`);
   });
 
   it('T-JOB-01: cleanup deletes only rows past their retention, in batches', async () => {
@@ -117,6 +117,14 @@ describe('kernel maintenance (P1-17)', () => {
           `INSERT INTO app.plt_rate_limit_bucket (bucket_key, tokens, refilled_at) VALUES ($1, 1, $2)`,
           [`write:USER:${id}`, at(-DAY + shift)],
         );
+        await owner.query(
+          `INSERT INTO app.plt_message_dispatch
+             (id, updated_at, kind, subject_type, subject_id, channel, adapter, template, language, status,
+              requested_at)
+           VALUES ($1, $2, 'AUTH', 'idn_otp_challenge', $1, 'WHATSAPP', 'console', 'goparcel_auth_code', 'en',
+                   'REQUESTED', $2)`,
+          [id, at(-30 * DAY + shift)],
+        );
       }
     };
     await seed(7, true, 1);
@@ -136,18 +144,20 @@ describe('kernel maintenance (P1-17)', () => {
       plt_outbox: 7,
       plt_processed_event: 7,
       plt_rate_limit_bucket: 7,
+      plt_message_dispatch: 7,
     });
     for (const table of [
       'plt_idempotency_record',
       'plt_sweep_lease',
       'plt_processed_event',
       'plt_rate_limit_bucket',
+      'plt_message_dispatch',
     ]) {
       expect(await count(table), table).toBe(2);
     }
     expect(await count('plt_outbox')).toBe(3);
     // Nothing left to do: a second run deletes nothing.
-    expect(Object.values(await app.get(Cleanup).run(3))).toEqual([0, 0, 0, 0, 0]);
+    expect(Object.values(await app.get(Cleanup).run(3))).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
   it('T-JOB-02: an orphan found by a registered check raises the alert; a broken check does not stop the others', async () => {

@@ -11,6 +11,7 @@ import { type FilesModuleConfig, FilesModule } from './platform/files/index.js';
 import { PlatformHttpModule } from './platform/http/index.js';
 import { LoggingModule } from './platform/logging/index.js';
 import { MaintenanceModule } from './platform/maintenance/index.js';
+import { type MessagingOptions, MessagingModule } from './platform/messaging/index.js';
 import { MetricsModule } from './platform/metrics/index.js';
 import { IdempotencyModule } from './platform/idempotency/index.js';
 import { OutboxModule } from './platform/outbox/index.js';
@@ -31,6 +32,8 @@ export interface AppModuleConfig {
   readonly env: StageEnv;
   /** Object storage and bucket names (platform spec §8). */
   readonly files: FilesModuleConfig;
+  /** Messaging adapter, alpha allow-list and (API) webhook secrets (platform spec §14). */
+  readonly messaging: MessagingOptions;
 }
 
 /**
@@ -62,6 +65,7 @@ export class AppModule {
         IdempotencyModule,
         SweepModule,
         MaintenanceModule,
+        MessagingModule.forRoot(config.messaging, { serveWebhook: true }),
       ],
     };
   }

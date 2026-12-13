@@ -1,13 +1,19 @@
-// Messaging incidents (platform spec §6.5, architecture §7.7): while one is open, custody relaxes the
-// code-delivery rules. P1 has the storage and these functions; the alert that opens an incident comes with
-// P2-02 and the ops endpoints with backoffice. Reads are direct (no cache): custody calls isOpen() inside
-// its transaction (arch §7.2).
+// Messaging incidents (platform spec §6.5, §14.9; architecture §7.7, §8.9): while one is open, custody relaxes
+// the code-delivery rules and the login page shows a status message. The messaging health job opens one when
+// the WhatsApp channel fails (P2-02); ops close it (backoffice). Reads are direct (no cache): custody calls
+// isOpen() inside its transaction (arch §7.2). Only `GET /api/v1/meta` reads through a short cache.
 import type { MessagingIncidentCause } from '@goparcel/contracts';
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
 import { Clock } from '../clock/clock.js';
 import { Db } from '../db/db.js';
 import { defineSql } from '../db/sql.js';
+
+/** How old the meta endpoint's answer may be (platform spec §14.9: at most 30 s). */
+export const INCIDENT_CACHE_MS = 30_000;
+
+/** The one cause after PD-59 (platform spec OP-13). */
+const DEFAULT_CAUSE: MessagingIncidentCause = 'WHATSAPP_FAILING';
 
 const open = defineSql<[string, Date, string, string], { id: string }>(`
   INSERT INTO app.plt_messaging_incident (id, updated_at, cause, opened_at, opened_by)
@@ -19,12 +25,14 @@ const close = defineSql<[string, Date, string], { id: string }>(`
      SET closed_at = $2, closed_by = $3::uuid, updated_at = $2, version = version + 1
    WHERE cause = $1 AND closed_at IS NULL
   RETURNING id::text`);
-const isOpen = defineSql<[string], { open: boolean }>(
-  `SELECT EXISTS (SELECT 1 FROM app.plt_messaging_incident WHERE cause = $1 AND closed_at IS NULL) AS open`,
+const current = defineSql<[string], { id: string }>(
+  `SELECT id::text FROM app.plt_messaging_incident WHERE cause = $1 AND closed_at IS NULL`,
 );
 
 @Injectable()
 export class MessagingIncidents {
+  private cached: { open: boolean; at: number } | undefined;
+
   constructor(
     private readonly db: Db,
     private readonly clock: Clock,
@@ -40,16 +48,29 @@ export class MessagingIncidents {
   }
 
   /** Closes the open incident; returns false if none was open. */
-  async close(
-    staffId: string,
-    cause: MessagingIncidentCause = 'BOTH_CHANNELS_FAILING',
-  ): Promise<boolean> {
+  async close(staffId: string, cause: MessagingIncidentCause = DEFAULT_CAUSE): Promise<boolean> {
     const rows = await this.db.tx(() => this.db.query(close, cause, this.clock.now(), staffId));
     return rows.length === 1;
   }
 
-  async isOpen(cause: MessagingIncidentCause = 'BOTH_CHANNELS_FAILING'): Promise<boolean> {
-    const [row] = await this.db.query(isOpen, cause);
-    return row?.open ?? false;
+  async isOpen(cause: MessagingIncidentCause = DEFAULT_CAUSE): Promise<boolean> {
+    return (await this.current(cause)) !== null;
+  }
+
+  /** Id of the open incident, or null. Direct read. */
+  async current(cause: MessagingIncidentCause = DEFAULT_CAUSE): Promise<string | null> {
+    const [row] = await this.db.query(current, cause);
+    return row?.id ?? null;
+  }
+
+  /** `isOpen()` through a per-process cache of at most 30 s (`GET /api/v1/meta`, platform spec §14.9). */
+  async isOpenCached(): Promise<boolean> {
+    const now = this.clock.now().getTime();
+    if (this.cached !== undefined && now - this.cached.at < INCIDENT_CACHE_MS) {
+      return this.cached.open;
+    }
+    const isOpen = await this.isOpen();
+    this.cached = { open: isOpen, at: now };
+    return isOpen;
   }
 }

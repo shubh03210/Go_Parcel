@@ -34,6 +34,9 @@ const SECRETS = {
   recipientName: 'S11-Asha',
   email: 'S12-asha@example.com',
   refreshToken: 'S13-RT',
+  // WhatsApp fields holding the number (platform spec §14.11, T-MSG-13)
+  wa_id: 'S18-919876543210',
+  recipient_id: 'S19-919123456780',
 } as const;
 const RECIPIENT_TOKEN = 'S14-recipienttoken';
 const HEADERS = { authorization: 'Bearer S15-JWT', cookie: 'sid=S16', 'set-cookie': 'sid=S17' };

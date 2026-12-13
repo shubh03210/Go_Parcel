@@ -13,3 +13,28 @@ export interface RateLimit {
  * 30 burst, 1 per second [PROPOSED, OP-6]: tune before Stage P from real traffic.
  */
 export const WRITE_RATE_LIMIT = { capacity: 30, refillPerSecond: 1 } as const satisfies RateLimit;
+
+const HOUR_SECONDS = 60 * 60;
+const DAY_SECONDS = 24 * HOUR_SECONDS;
+
+/** `count` tokens per `seconds`, refilled evenly. */
+const per = (count: number, seconds: number): RateLimit => ({
+  capacity: count,
+  refillPerSecond: count / seconds,
+});
+
+/**
+ * OTP send budgets of platform `messaging` (architecture §8.1; platform spec §14.6, OP-11) [PROPOSED; tune
+ * before Stage P]. The per-number budget reads `CFG-OTP-RATE-LIMIT`. IP, device and number prefix are taken by
+ * `messaging.otpBudget.take()`; the global daily budget inside `sendAuthCode`, by stage.
+ */
+export const OTP_BUDGETS = {
+  /** `otp:ip:<blindIndex(RATE_LIMIT, ip)>`: 60 per hour (mobile carriers put many users behind one IP). */
+  ip: per(60, HOUR_SECONDS),
+  /** `otp:device:<device hash>`: 10 per hour. */
+  device: per(10, HOUR_SECONDS),
+  /** `otp:prefix:<blindIndex(RATE_LIMIT, first 5 national digits)>`: 200 per day. */
+  prefix: per(200, DAY_SECONDS),
+  /** `otp:global`: 3 000 per day in pilot, 300 in alpha. */
+  global: { pilot: per(3_000, DAY_SECONDS), alpha: per(300, DAY_SECONDS) },
+} as const;

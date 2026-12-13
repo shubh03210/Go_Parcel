@@ -365,6 +365,11 @@ describe('kernel idempotency (P1-08)', () => {
     // AppModule is imported by this file, so its controllers' exemptions are registered too.
     expect(AppModule).toBeDefined();
     expect(idempotencyExemptions()).toEqual([
+      // Platform spec §14.8 (P2-02); registered first, when AppModule is imported.
+      {
+        route: 'WhatsAppWebhookController.receive',
+        reason: 'provider webhook (deduplicated by the forward-only status update)',
+      },
       {
         route: 'TestController.webhook',
         reason: 'test: provider webhook, deduplicated by provider event id',

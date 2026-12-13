@@ -117,7 +117,7 @@
     "jaipur": "Jaipur",
     "notes": "Notes for the Travel Partner",
     "code": "Code entry",
-    "codeHint": "Type, paste or let the phone fill the SMS code.",
+    "codeHint": "Type or paste the code we sent on WhatsApp.",
     "codeDone": "Code entered: {code}",
     "codeWrong": "Wrong code (2 left)",
     "cards": "Cards",

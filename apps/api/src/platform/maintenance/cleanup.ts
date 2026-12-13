@@ -54,6 +54,12 @@ export const CLEANUP_RULES: readonly Rule[] = [
     statement: purge('plt_rate_limit_bucket', 'refilled_at'),
     cutoff: ago(DAY_MS),
   },
+  // Message dispatch records: 30 days, as idn_otp_challenge (platform spec §14.4 [PROPOSED]).
+  {
+    table: 'plt_message_dispatch',
+    statement: purge('plt_message_dispatch', 'requested_at'),
+    cutoff: ago(30 * DAY_MS),
+  },
 ];
 
 export type CleanupResult = Readonly<Record<string, number>>;
