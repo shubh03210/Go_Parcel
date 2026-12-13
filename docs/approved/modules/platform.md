@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.5 — APPROVED** by the product owner on 11 December 2026, together with the `access` 1.0 and `comms` 1.0 specifications (P2 spec gate). Adds §14 `messaging` for Plan task P2-02. v1.4 archived unchanged at `docs/archive/modules/platform_v1.4.md` |
+| Version | **1.6 — APPROVED** by the product owner with the P2-03 pull request: `idempotency.runExempt` for idempotency-exempt routes that count failed attempts (§4.2). v1.5 archived unchanged at `docs/archive/modules/platform_v1.5.md` |
 | Status | Approved. §0–§11 built in P1-05 … P1-17; §14 is built in P2-02. OP-1 … OP-17 accepted as recommended; their changes to other approved documents are made in the pull requests of the tasks that need them (§15) |
 | Date | 11 Dec 2026 |
 | Covers | Implementation Plan v1.3 tasks **P1-05 … P1-17** (the kernel part of P1); Implementation Plan v1.4 task **P2-02** (`platform/messaging`, §14) |
@@ -203,7 +203,7 @@ Every error response has `Content-Type: application/problem+json` and this body:
 | Record still `IN_PROGRESS` when read | Cannot happen after the blocking insert, except across expiry; treated as `409 IDEMPOTENCY_KEY_REUSED` and logged as a warning |
 | Expired record (> 24 h) | Treated as absent and purged by `platform.cleanup` |
 
-**After-rollback hooks (attempt-counter rule, schema §1.3a).** A use case can register `idempotency.afterRollback(fn)`. On a 4xx the kernel runs these hooks **after** `ROLLBACK TO SAVEPOINT idem` and before storing the response, in the same outer transaction. Access and custody use it so that wrong OTP or code guesses are counted even when the request fails. The rollback to the savepoint also releases the row locks taken after it, so a hook first locks again (canonical order, arch §7.2) the rows it writes; it writes only rows the use case had locked.
+**After-rollback hooks (attempt-counter rule, schema §1.3a).** A use case can register `idempotency.afterRollback(fn)`. On a 4xx the kernel runs these hooks **after** `ROLLBACK TO SAVEPOINT idem` and before storing the response, in the same outer transaction. Access and custody use it so that wrong OTP or code guesses are counted even when the request fails. The rollback to the savepoint also releases the row locks taken after it, so a hook first locks again (canonical order, arch §7.2) the rows it writes; it writes only rows the use case had locked. An idempotency-exempt route whose use case counts attempts (the public OTP verify routes, access specification §4.2) wraps it in `idempotency.runExempt(work)`: the same transaction, `SAVEPOINT idem` and after-rollback hooks, but no record is claimed or stored; on a 4xx the hooks run, the transaction commits and the error is returned. Inside an idempotent request `runExempt` simply joins it.
 
 ---
 
@@ -784,3 +784,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **1.4** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
 | 1.5 Draft | 11 Dec 2026 | For Plan P2-02: new §14 `messaging` (port, `console` and `whatsapp-cloud` adapters, fake-provider routes, dispatch record, alpha allow-list and live-credential rule, OTP budgets, circuit breaker, delivery webhook, channel health and automatic messaging incident, `SWITCH-OTP-FORCE-SMS` removal, logging and metrics, environment variables, new contracts names); tests T-MSG-01 … T-MSG-13 (§11); open points OP-8 … OP-17. Open points and Change log renumbered §15 and §16 (§12, §13 left unused); §1.2 points to §14. §0–§11 unchanged |
 | **1.5** | 11 Dec 2026 | **Approved by the product owner** together with the `access` 1.0 and `comms` 1.0 specifications; OP-8 … OP-17 accepted as recommended. Folded in from the accepted points of those specifications: grant rule rows for `plt_message_dispatch`, `usr_saved_recipient` and `ntf_notification` (§2.2); blind-index kind `SESSION` (§7.1); `@StaffSession()` and public access auth routes (§7.4); IP budget 60/h and `providerMessageId` on the delivery event (§14.6, §14.8) |
+| **1.6** | 12 Dec 2026 | **Approved with the P2-03 pull request.** `idempotency.runExempt` (§4.2): the after-rollback hooks for idempotency-exempt routes that count attempts, as access specification §4.2 requires ("the kernel's savepoint is used the same way") |
