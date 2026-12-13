@@ -4,9 +4,14 @@ import {
   LANGUAGES,
   type Language,
   type OtpPurpose,
+  type SensitiveAccessKind,
   type SessionRevokeReason,
+  USER_STATUSES,
+  type UserStatus,
 } from '@goparcel/contracts';
 import { Injectable } from '@nestjs/common';
+import { v7 as uuidv7 } from 'uuid';
+import { Clock } from '../../../platform/clock/index.js';
 import { Crypto } from '../../../platform/crypto/index.js';
 import { Db } from '../../../platform/db/index.js';
 import { DomainError } from '../../../platform/errors/index.js';
@@ -14,6 +19,12 @@ import { type IssuedOtp, OtpIssuer } from '../application/otp-issuer.js';
 import { OtpVerifier } from '../application/otp-verifier.js';
 import { type SessionSubject, Sessions } from '../application/sessions.js';
 import { userContact } from '../infrastructure/otp-challenge.sql.js';
+import {
+  insertSensitiveAccess,
+  notificationContact,
+  notificationPreferences,
+  publicIdentity,
+} from '../infrastructure/profile.sql.js';
 
 export type { IssuedOtp } from '../application/otp-issuer.js';
 export type { SessionSubject } from '../application/sessions.js';
@@ -104,6 +115,118 @@ export class AccessSessions {
   ): Promise<number> {
     return this.sessions.revokeAll(subject, reason);
   }
+}
+
+/** Per user, what comms needs to choose channels (access spec §9.5; comms spec §9.1). No personal data. */
+export interface NotificationPreferences {
+  readonly status: UserStatus;
+  readonly language: Language;
+  readonly whatsappOptIn: boolean;
+  readonly marketingOptIn: boolean;
+}
+
+/** The number to send a notification to (access spec §9.5; arch §8.13). */
+export interface NotificationContact {
+  readonly phoneE164: string;
+  readonly language: Language;
+}
+
+/** What other users see of a user (USER-001 "What others see"; access spec §7.1, §14). */
+export interface PublicIdentity {
+  readonly firstName: string | null;
+  readonly lastNameInitial: string | null;
+  /** The "KYC verified" badge: KYC status VERIFIED now (not while re-verification is required). */
+  readonly kycVerified: boolean;
+}
+
+/**
+ * Profile reads for other modules (access spec §9.5, §14): notification preferences and contact (comms, P2-09) and
+ * the public identity (marketplace, network). Each runs on the caller's transaction when there is one.
+ */
+@Injectable()
+export class AccessProfiles {
+  constructor(
+    private readonly db: Db,
+    private readonly crypto: Crypto,
+    private readonly clock: Clock,
+  ) {}
+
+  /**
+   * `access.getNotificationPreferences(userIds[])`: `{ status, language, whatsappOptIn, marketingOptIn }` per known
+   * user, keyed by user id; unknown ids are absent. Read-only, no decryption.
+   */
+  async getNotificationPreferences(
+    userIds: readonly string[],
+  ): Promise<ReadonlyMap<string, NotificationPreferences>> {
+    const ids = [...new Set(userIds.map((id) => id.toLowerCase()))];
+    if (ids.length === 0) return new Map();
+    const rows = await this.db.query(notificationPreferences, ids);
+    return new Map(
+      rows.map((row) => [
+        row.user_id,
+        {
+          status: knownStatus(row.status),
+          language: knownLanguage(row.language),
+          whatsappOptIn: row.whatsapp_opt_in,
+          marketingOptIn: row.marketing_opt_in,
+        },
+      ]),
+    );
+  }
+
+  /**
+   * `access.getContactForNotification(userId, notificationId)`: the account's number in E.164 and its language, or
+   * null for an unknown or DELETED account or a released number. Every decryption is logged in
+   * `idn_sensitive_access` (`CONTACT_DECRYPT`, field `phone`, viewer SYSTEM, purpose `notification:<id>`) on the
+   * caller's transaction (arch §8.13; schema §5.2a).
+   */
+  async getContactForNotification(
+    userId: string,
+    notificationId: string,
+  ): Promise<NotificationContact | null> {
+    const [row] = await this.db.query(notificationContact, userId);
+    if (row === undefined || row.status === 'DELETED' || row.phone_enc === null) return null;
+    const now = this.clock.now();
+    await this.db.execute(
+      insertSensitiveAccess,
+      uuidv7({ msecs: now.getTime() }),
+      now,
+      userId,
+      'CONTACT_DECRYPT' satisfies SensitiveAccessKind,
+      'phone',
+      'SYSTEM',
+      null,
+      `notification:${notificationId}`,
+    );
+    const phoneE164 = (
+      await this.crypto.decrypt(Buffer.from(row.phone_enc), `idn_user.phone_enc:${userId}`)
+    ).toString('utf8');
+    return { phoneE164, language: knownLanguage(row.language) };
+  }
+
+  /** `access.getPublicIdentity(userId)`: null for an unknown or DELETED account. */
+  async getPublicIdentity(userId: string): Promise<PublicIdentity | null> {
+    const [row] = await this.db.query(publicIdentity, userId);
+    if (row === undefined) return null;
+    return {
+      firstName: row.display_first_name,
+      lastNameInitial: row.last_name_initial,
+      kycVerified: row.kyc_status === 'VERIFIED',
+    };
+  }
+}
+
+function knownStatus(value: string): UserStatus {
+  if (!(USER_STATUSES as readonly string[]).includes(value)) {
+    throw new Error(`idn_user.status ${value} is not a known status`);
+  }
+  return value as UserStatus;
+}
+
+function knownLanguage(value: string | null): Language {
+  return value !== null && (LANGUAGES as readonly string[]).includes(value)
+    ? (value as Language)
+    : 'en';
 }
 
 function assertContractPurpose(purpose: string): void {

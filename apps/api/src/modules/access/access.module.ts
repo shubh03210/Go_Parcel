@@ -5,14 +5,16 @@ import { AccessActorResolver } from './application/access-actor-resolver.js';
 import { Login } from './application/login.js';
 import { OtpIssuer } from './application/otp-issuer.js';
 import { OtpVerifier } from './application/otp-verifier.js';
+import { Profile } from './application/profile.js';
 import { RecordOtpDelivery } from './application/record-otp-delivery.js';
 import { SessionCache } from './application/session-cache.js';
 import { Sessions } from './application/sessions.js';
 import { StaffAdmin } from './application/staff-admin.js';
 import { StaffLogin } from './application/staff-login.js';
 import { JWT_KEYS, type JwtKeysConfig, Tokens } from './application/tokens.js';
-import { AccessOtp, AccessSessions } from './contracts/index.js';
+import { AccessOtp, AccessProfiles, AccessSessions } from './contracts/index.js';
 import { AccountStatusGuard } from './http/account-status.guard.js';
+import { MeController } from './http/me.controller.js';
 import { OtpController } from './http/otp.controller.js';
 import { SessionController } from './http/session.controller.js';
 import { StaffAuthController } from './http/staff-auth.controller.js';
@@ -74,6 +76,7 @@ export class AccessModule implements OnModuleInit {
       SessionCache,
       Sessions,
       AccessOtp,
+      AccessProfiles,
       AccessSessions,
       StaffAdmin,
     ];
@@ -82,24 +85,38 @@ export class AccessModule implements OnModuleInit {
         module: AccessModule,
         imports: [IdempotencyModule, MaintenanceModule],
         providers: common,
-        exports: [AccessOtp, AccessSessions, OtpVerifier],
+        exports: [AccessOtp, AccessProfiles, AccessSessions, OtpVerifier],
       };
     }
     if (options.jwt === undefined) throw new Error('AccessModule: serveHttp needs the JWT keys');
     return {
       module: AccessModule,
       imports: [IdempotencyModule, MaintenanceModule],
-      controllers: [OtpController, SessionController, StaffAuthController, StaffController],
+      controllers: [
+        OtpController,
+        SessionController,
+        MeController,
+        StaffAuthController,
+        StaffController,
+      ],
       providers: [
         ...common,
         { provide: JWT_KEYS, useValue: options.jwt },
         Tokens,
         Login,
+        Profile,
         StaffLogin,
         AccessActorResolver,
         AccountStatusGuard,
       ],
-      exports: [AccessOtp, AccessSessions, OtpVerifier, AccessActorResolver, Tokens],
+      exports: [
+        AccessOtp,
+        AccessProfiles,
+        AccessSessions,
+        OtpVerifier,
+        AccessActorResolver,
+        Tokens,
+      ],
     };
   }
 }

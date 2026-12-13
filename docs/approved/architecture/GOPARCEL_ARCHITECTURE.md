@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.9 — APPROVED** by the product owner with the P2-05 pull request: the staff lock ranks in §7.2 (`idn_staff_user`, then its `idn_staff_role_grant` rows, after the rank-0 approval; access specification OP-4) and the staff error codes `TOTP_INVALID` and `STATE_CONFLICT` in §9.1 (access specification §12). v1.8 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.8.md` |
+| Version | **1.10 — APPROVED** by the product owner with the P2-06 pull request: rank 1 of the canonical lock order in §7.2 now orders the user's own rows, `idn_user` → `idn_restriction` → `kyc_record` → `usr_profile` → `usr_saved_recipient` (access specification OP-4). v1.9 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.9.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
@@ -538,7 +538,7 @@ All flows run at `READ COMMITTED` with explicit row locks and conditional update
 | — | Kernel rows read for a guard: `plt_switch`, `plt_messaging_incident` | Plain read, no lock (the accept transaction, the payout run and `custody.issueOpsDeliveryCode` re-read them directly inside the transaction) |
 | 0 | The case row of a higher module that starts the flow: `dsp_dispute`, `dsp_custody_resolution_case`, `bkg_cancellation_review` (when the flow starts from it), `ops_support_case`, `ops_review_item`, `adm_pending_approval` (owned by backoffice) | FOR UPDATE |
 | 0.5 | Staff flows only (access specification OP-4): `idn_staff_user`, then its `idn_staff_role_grant` rows | FOR UPDATE in sign-in, TOTP enrolment, role grant and role removal; staff flows never lock user rows. The session revocation that follows a role removal is a plain conditional update |
-| 1 | `idn_user`, then its `idn_restriction` rows | `idn_user` FOR SHARE for eligibility; FOR UPDATE only in status changes (`access.restrict`, `liftRestriction`, `suspend`, deletion and its cancellation); restrict and lift also lock or insert the user's `idn_restriction` rows, and cancel deletion reads them |
+| 1 | `idn_user`, then its `idn_restriction` rows, then the user's `kyc_record`, `usr_profile` and `usr_saved_recipient` rows (access specification OP-4) | `idn_user` FOR SHARE for eligibility; FOR UPDATE only in status changes (`access.restrict`, `liftRestriction`, `suspend`, deletion and its cancellation); restrict and lift also lock or insert the user's `idn_restriction` rows, and cancel deletion reads them. `kyc_record` FOR SHARE when a flow depends on the KYC state (profile edit), FOR UPDATE when KYC changes it; `usr_profile` FOR UPDATE in profile and preference edits; `usr_saved_recipient` FOR UPDATE in the recycled-number reset (access specification §2.4) |
 | 2 | `trv_traveler_profile` | FOR UPDATE (serialises one traveler's accepts) |
 | 3 | `shp_shipment` | FOR UPDATE |
 | 4 | `bkg_booking` | FOR UPDATE |
@@ -1800,6 +1800,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.7** | 12 Dec 2026 | **Approved with the P2-03 pull request** (access specification 1.0, OP-3): access OTP error codes `OTP_INVALID`, `OTP_EXPIRED`, `OTP_LOCKED`, `OTP_ALREADY_USED`, `OTP_NOT_SENT` with their statuses in §9.1 |
 | **1.8** | 12 Dec 2026 | **Approved with the P2-04 pull request** (product-owner decision on the client address; access specification OP-3): §9.4 client address behind proxies (`TRUST_PROXY_HOPS`, Express `trust proxy`, calibration, security caveat); §14.2a hop count on Render; `ACCOUNT_SUSPENDED` with its status in §9.1; `access.session.reuse_detected` in the §7.5 catalogue |
 | **1.9** | 12 Dec 2026 | **Approved with the P2-05 pull request** (access specification OP-4 and §12): §7.2 rank 0.5 for the staff rows (`idn_staff_user`, then `idn_staff_role_grant`); `TOTP_INVALID` and `STATE_CONFLICT` with their statuses in §9.1 |
+| **1.10** | 12 Dec 2026 | **Approved with the P2-06 pull request** (access specification OP-4): §7.2 rank 1 extended with the user's `kyc_record`, `usr_profile` and `usr_saved_recipient` rows, so a profile edit (user share → KYC record share → profile) and the KYC result (user share → KYC record update → profile) cannot interleave |
 
 ---
 

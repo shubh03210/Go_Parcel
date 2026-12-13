@@ -119,6 +119,12 @@ export const LEGAL_DOCUMENTS: Readonly<
   KYC_PURPOSE: { current: '2026-12-01', minimumAccepted: '2026-12-01' },
 };
 
+/**
+ * Version recorded on a `MARKETING` consent row (access spec §7.2): the text of the marketing opt-in switch on
+ * `/settings/notifications`. Marketing is not a legal text with a minimum, so it is never in `reconsent[]`.
+ */
+export const MARKETING_CONSENT_VERSION = '2026-12-01';
+
 /** `idn_staff_user.status` (schema §5.7). */
 export const STAFF_USER_STATUSES = ['ACTIVE', 'DISABLED'] as const;
 export type StaffUserStatus = (typeof STAFF_USER_STATUSES)[number];
