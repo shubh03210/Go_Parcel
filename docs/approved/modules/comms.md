@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.0 — APPROVED** by the product owner on 11 December 2026 (P2 spec gate, Implementation Plan §2.1), together with platform specification v1.5 |
+| Version | **1.1 — APPROVED** by the product owner with the P2-09 pull request: implementation notes of P2-09 (§16). v1.0 archived unchanged at `docs/archive/modules/comms_v1.0.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-16 (§15) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 11 Dec 2026 |
 | Covers | Implementation Plan v1.4 task **P2-09** (notification core, M4); the comms side of **P2-02** (WhatsApp delivery reports, NOTIF-002) and of **P2-12** (tests); the detail of the in-app endpoints built in **P7-07**; the mechanism every later phase uses to add its templates |
@@ -494,10 +494,29 @@ No new config key. Constants of §3.2 live in contracts.
 
 ---
 
-## 16. Change log
+## 16. Implementation notes (P2-09, v1.1)
+
+Details decided while building P2-09. None changes a rule above; each fills a gap the text left open.
+
+| # | Where | Note |
+|---|---|---|
+| IN-1 | §5.4 steps 5, 7 | The kernel `messaging` refuses to run inside any transaction (platform spec §14.2). `comms.send-whatsapp` keeps the handler transaction of §5.4 (row lock, attempt count, decryption log) and calls `messaging.sendTemplate` through the kernel's `db.detached` (platform spec v1.8 §3.1): messaging writes its dispatch row in its own short transactions while the handler transaction waits. The send queue runs one job at a time per worker (the kernel works each queue's batch in order), inside the "at most 2" of §5.4 |
+| IN-2 | §5.4 step 6 | A failed attempt clears `provider_message_id` (the latest attempt has no message id); a `FAILED` set by a delivery report keeps it, so a late `DELIVERED` still finds the row (§4) |
+| IN-3 | §5.5 | If `CFG-NOTIF-RETRIES` was lowered after a failure, the sweeper sets a `FAILED` row whose attempts already reach `1 + CFG-NOTIF-RETRIES` to `DEAD` with the alert (error class `RETRIES_EXHAUSTED`) instead of queueing it |
+| IN-4 | §2.2 | The deep-link CHECK also refuses `/r/…` (the recipient page carries a token); a plain index on `created_at` serves `purgeExpired` |
+| IN-5 | §3.3, §3.4, OP-6 | P2 seed (migration `20261212130100_seed_ntf_templates_p2`): English `WHATSAPP` and `IN_APP` rows, `template_version = 1`, `active = true`, Meta names `goparcel_kyc_verified_v1`, `goparcel_kyc_rejected_v1`, `goparcel_account_restricted_v1`, `goparcel_account_suspended_v1`, `goparcel_kyc_reverify_v1`, `goparcel_account_reinstated_v1`. The same names are created on each environment's WhatsApp Business Account (category UTILITY, one URL button: base = the environment's app host, dynamic suffix = the deep link without its leading `/`). Until Meta approves them a send fails `CONFIGURATION` and is retried, then dead-lettered. The English bodies are drafts for product-owner review before submission. Hindi rows come from the DD-6 copy file (never machine-translated); until then sends use English with a warning and T-NTF-08 warns |
+| IN-6 | §7.1 | `ACCOUNT_RESTRICTED` sends no WhatsApp body parameter: `reason` is in `params` for the in-app text only |
+| IN-7 | §10 | `comms.whatsapp_attempts` outcomes are `NOTIFICATION_ATTEMPT_OUTCOMES`: `SENT`, a `MessageFailure`, `TEMPLATE_UNAVAILABLE` or `NO_CONTACT`. `comms.notifications_dead` counts only the dead rows that alert (not `NO_CONTACT` or the alpha block). Dimension names: `templateCode`, `channel`, `outcome`, `status` |
+| IN-8 | OP-14 | In the interim the failure-rate alert (constant `NOTIF_FAILURE_RATE_ALERT`) is computed per worker process over its own attempts, at most once per 15 minutes per process; `SUPPRESSED_ALPHA` and `NO_CONTACT` do not count. The CDK alarm on the metric (P10-00a) replaces it |
+| IN-9 | OP-15 | The contract is `CommsRetention.purgeExpired(now, batch = 5000)` (`modules/comms/contracts`), cutoff `NOTIF_RETENTION_MONTHS` = 12. Not scheduled until `backoffice.retention` (P9) |
+| IN-10 | §12 | Further contracts names: `NOTIFICATION_ATTEMPT_OUTCOMES`, `NOTIF_FAILURE_RATE_ALERT`, `NOTIF_RETENTION_MONTHS`, `RECIPIENT_LINK`, `DEEP_LINK_PATH` (constants and value lists; no new event, error or config key) |
+| IN-11 | §14 | T-NTF-25 runs in the API test suite (stub KYC over HTTP, the real worker with relay and pg-boss, the whatsapp-cloud adapter against the WhatsApp fake); the browser run belongs to the P2 web E2E. T-NTF-26 and T-NTF-27 come with the endpoints in P7-07 (OP-10). The web strings `notifications.<templateCode>` (OP-7) come with the list screen in P7-08 |
+
+## 17. Change log
 
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 11 Dec 2026 | First draft for product-owner review (P2-09 notification core; follows PD-59 / AD-38 WhatsApp-only messaging) |
 | 0.2 | 11 Dec 2026 | Aligned with platform specification v1.5 §14 before approval: messaging port and `SendResult`, `platform.message.delivery_reported`, webhook path, OTP budgets owned by platform, notification contracts with access |
 | **1.0** | 11 Dec 2026 | **Approved by the product owner**; every open point accepted as recommended |
+| **1.1** | 12 Dec 2026 | **Approved with the P2-09 pull request**: implementation notes IN-1 … IN-11 (§16) |

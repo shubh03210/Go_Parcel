@@ -115,6 +115,16 @@ export class Db {
     return this.context.getStore() !== undefined;
   }
 
+  /**
+   * Runs `work` outside the current transaction (platform spec §3.1): inside it `inTransaction()` is false and every
+   * statement or `tx` uses its own pooled connection, committing on its own. The surrounding transaction stays open
+   * and keeps its locks. For a handler that calls a provider port which must not run inside a transaction, such as
+   * `messaging` from `comms.send-whatsapp` (comms spec §5.4).
+   */
+  detached<T>(work: () => Promise<T>): Promise<T> {
+    return this.context.exit(work);
+  }
+
   /** The current transaction client, or the pooled client outside a transaction. */
   client(): TxClient {
     return this.context.getStore()?.client ?? this.prisma;

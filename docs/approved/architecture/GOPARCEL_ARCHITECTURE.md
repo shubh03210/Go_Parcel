@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.13 — APPROVED** by the product owner with the P2-08a pull request: the restriction error codes `ACCOUNT_RESTRICTED` (403, safe extra `restrictionReasons`) and `RESTRICTION_NOT_LIFTABLE` (409, staff lift of `DUES`, PD-58) in the §9.1 access table (access specification §10, §12, OP-3). v1.12 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.12.md` |
+| Version | **1.14 — APPROVED** by the product owner with the P2-09 pull request (comms specification OP-1, OP-6, OP-14, OP-16): `comms.notification.queued` in the §7.5 catalogue, the sweeper `comms.sweep-retry` in §7.6, Meta template names in `ntf_template` (§8.13), the notification failure-rate and dead-letter alerts (§14.5). v1.13 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.13.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
@@ -669,6 +669,7 @@ sequenceDiagram
 | `access.user.restricted` (payload includes `reason`), `access.user.suspended`, `access.user.reinstated` (v1.12: named in full); `access.kyc.verified`, `access.kyc.reverify_required` | access | marketplace (cascade, resume publish), comms |
 | `access.user.personal_data_reset` (v1.12; access specification §9.2, PD-42) | access | shipments (deletes never-published drafts, P3) |
 | `access.kyc.in_review`, `access.kyc.rejected` (v1.11; access specification §8.3, §13) | access | comms ("KYC result"); trust (duplicate-identity flag from `access.kyc.in_review`, P8) |
+| `comms.notification.queued` (v1.14; comms specification §7.3, OP-16): a WhatsApp notification row is due for its next attempt | comms | comms (`comms.send-whatsapp`; its own event) |
 | `money.attempt.captured` | money | marketplace (confirm or auto-refund) |
 | `access.recovery.rematch_failed` | access | backoffice (opens an `ops_support_case`, §8.1) |
 | `access.session.reuse_detected` (v1.8; access specification §5.2, §13) | access | trust (FRAUD-001 flag, P8) |
@@ -711,6 +712,7 @@ sequenceDiagram
 | `ops_review_item.sla_due_at` (items OPEN or IN_PROGRESS, `sla_alerted_at` NULL) | backoffice | `backoffice.sweep-review-item-sla` (15 min; alert and escalation only, no state change; sets `sla_alerted_at`, so each SLA period alerts once) |
 | `pay_refund`, `pay_payout_leg` in UNKNOWN | money | `money.resolve-unknown` (2 min) |
 | `pay_release_instruction` in UNKNOWN, or FAILED with retries left (`attempt_no` below `CFG-REFUND-RETRIES`); due index `status IN ('UNKNOWN','FAILED')` | money | `money.sweep-release-instructions` (2 min; §8.7) |
+| `ntf_notification.updated_at` (FAILED rows after their backoff, QUEUED rows untouched for 10 min); due index `status IN ('QUEUED','FAILED')` | comms | `comms.sweep-retry` (1 min; v1.14, comms specification §5.5, OP-1: retries are driven by the row, then dead letter) |
 
 **SLA alerts once per period.** The due indexes of the two SLA sweepers cover only the open states above and filter `sla_alerted_at IS NULL`. Whenever `sla_due_at` is set to a new value (for example a dispute is appealed, or a review item is reassigned with a new SLA), `sla_alerted_at` is reset to NULL in the same transaction, so the new SLA period alerts once.
 
@@ -1164,7 +1166,7 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
 
 - Notifications consumes outbox events. It composes messages from read contracts. For phone numbers it calls `getContactForNotification(subject)`, and for the recipient link `custody.getRecipientLink(deliveryId)` (§9.3). Every decryption is logged with the notification ID.
 - **Messages never contain handover codes** (BR-42).
-- Channels: WhatsApp (opt-in, approved templates) and on-screen notifications; no SMS (PD-59). Retries `CFG-NOTIF-RETRIES`, then dead letter with an ops alert, critical events included. Templates in English and Hindi with their Meta template names in config.
+- Channels: WhatsApp (opt-in, approved templates) and on-screen notifications; no SMS (PD-59). Retries `CFG-NOTIF-RETRIES`, then dead letter with an ops alert, critical events included. Templates in English and Hindi; their Meta template names are stored in `ntf_template.provider_template_id`, seeded by migration, the same names on each environment's WhatsApp Business Account (v1.14, comms specification OP-6).
 - Masked calling: a session opens when a booking is CONFIRMED (sender ↔ traveler, recipient ↔ traveler) and closes `CFG-MASKED-CALL-WINDOW-HOURS` after the delivery is terminal.
 - Timeline (TRACK-001): built from events into `trk_timeline_event`, shown to the parties.
 - Analytics (NFR-OBS-03): `trk_analytics_event(event_name, actor_pseudo = HMAC(user_id), entity refs, properties without free text, occurred_at)`. Reports by SQL views and CSV.
@@ -1641,7 +1643,7 @@ Dependency and secret scanning on every PR. Releases are tagged; Sentry release 
 
 - **Logs:** structured, request ID, pseudonymous actor.
 - **Metrics:** latency and errors per route; outbox lag; queue age and depth; dead letters; sweeper backlog; provider errors per adapter; webhook failures; OTP budget use; notification failure rate; overdue, pending-sync and unverified-at-sync-deadline handovers; reconciliation items; payout leg failures by class; money items in UNKNOWN by age; ledger balance-proof result; switch states; database connections and CPU.
-- **Alerts (minimum), via SNS to on-call:** outbox lag > 2 min; any queue age > 5 min; payment webhook failures; the WhatsApp channel failing (also opens the PD-29 messaging incident); OTP budget tripped; balance-proof mismatch; reconciliation or payout run failed; money UNKNOWN older than `CFG-UNKNOWN-MONEY-ALERT-MINUTES`; orphan check failed; database saturation.
+- **Alerts (minimum), via SNS to on-call:** outbox lag > 2 min; any queue age > 5 min; payment webhook failures; the WhatsApp channel failing (also opens the PD-29 messaging incident); OTP budget tripped; balance-proof mismatch; reconciliation or payout run failed; money UNKNOWN older than `CFG-UNKNOWN-MONEY-ALERT-MINUTES`; each dead-lettered notification (comms specification §5.6); notification failure rate above 20 % of at least 20 WhatsApp attempts in 15 minutes [PROPOSED] (v1.14, comms specification OP-14); orphan check failed; database saturation.
 - On-call hours match support hours (OQ-14) [EXTERNAL]; outside them, P1 alerts page the engineer on call.
 
 ### 14.6 Cost model
@@ -1812,6 +1814,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.11** | 12 Dec 2026 | **Approved with the P2-07 pull request** (access specification §12, §13, OP-3): §7.5 catalogue names `access.kyc.verified` and `access.kyc.reverify_required` in full and adds `access.kyc.in_review` and `access.kyc.rejected`; §9.1 adds `KYC_UNAVAILABLE` (503) and `KYC_SESSION_NOT_ALLOWED` (409) and extends `STATE_CONFLICT` to KYC commands; §9.5 KYC row lists `KYC_SESSION_NOT_ALLOWED` |
 | **1.12** | 12 Dec 2026 | **Approved with the P2-08 pull request** (access specification §9, §12, §13, OP-3, OP-10): §7.5 catalogue names `access.user.restricted`, `access.user.suspended` and `access.user.reinstated` in full and adds `access.user.personal_data_reset` (PD-42 reset → shipments); §9.1 adds `SELFIE_MISMATCH` (403) and `PHONE_IN_USE` (409); §9.5 recovery row lists both |
 | **1.13** | 12 Dec 2026 | **Approved with the P2-08a pull request** (access specification §10, §12, OP-3): §9.1 adds `ACCOUNT_RESTRICTED` (403, `restrictionReasons`) and `RESTRICTION_NOT_LIFTABLE` (409) to the access codes |
+| **1.14** | 12 Dec 2026 | **Approved with the P2-09 pull request** (comms specification OP-1, OP-6, OP-14, OP-16): §7.5 catalogue row `comms.notification.queued` (publisher and subscriber comms); §7.6 sweeper `comms.sweep-retry` on `ntf_notification`; §8.13 Meta template names in `ntf_template` (seeded), not config; §14.5 alerts for each dead-lettered notification and the notification failure rate |
 
 ---
 

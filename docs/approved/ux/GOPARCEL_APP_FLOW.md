@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel App Flow (navigation, screens, button destinations, journeys, phase mapping) |
-| Version | **1.5 — APPROVED** by the product owner with the P2-08 pull request: §3.2 `/recover` asks for the old number too, and the outcomes of an unknown old number and a new number in use (access specification OP-10). v1.4 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.4.md`; v1.3 at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.3.md` |
+| Version | **1.6 — APPROVED** by the product owner with the P2-09 pull request (comms specification OP-9, OP-12): unread badge on the header bell (§2.1); notifications for re-verification required and reinstatement (§10). v1.5 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.5.md` |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
 | Builds on | `GOPARCEL_MASTER_PRD.md` v2.4 · `GOPARCEL_ARCHITECTURE.md` v1.2 · `GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 (approved together with this one, in `docs/approved/`) |
@@ -68,6 +68,8 @@ This document says **which screen exists, what it shows, what every button does 
 | Bookings | `/bookings` | Bookings |
 | More | `/more` → Money (earnings, refunds, payouts, dues), Claims (`/disputes`), Help, Profile & settings, Language, Log out | Earnings & dues · Help · Profile & settings |
 | Header bell | `/notifications` | Notifications |
+
+The header bell shows an **unread badge** (the count, "99+" above 99) from `GET /notifications` `unreadCount`, read with `limit=1` (comms specification §8, OP-9; built with the list in P7).
 
 Desktop shows the same items in a left sidebar.
 
@@ -670,6 +672,8 @@ Messages never contain handover codes (BR-42). Login and gates apply.
 | Missed-delivery choice made | Sender, recipient, Travel Partner | `/deliveries/:id` / `/r/:token` / `/trips/:id/handovers` |
 | KYC result | User | `/kyc/status` (verified → resumes `returnTo`) |
 | Account restricted / suspended | User | `/account/status` |
+| Identity re-verification required | User | `/kyc` |
+| Account reinstated | User | `/account/status` |
 
 ---
 
@@ -836,3 +840,4 @@ For v1.1, the cross-document audit fixes are made in parallel drafts of all seve
 | **1.3** | 12 Dec 2026 | **Approved with the P2-05 pull request** (access specification OP-13): §11.2 "Create staff account (no roles)" ⚠, SA, matching PRD v2.6 §3.5 |
 | **1.4** | 12 Dec 2026 | **Approved with the P2-06 pull request** (access specification §7.3): §3.1 re-consent screen sends `PATCH /me { consents: [{ kind, version }] }` for each text in `reconsent[]`, instead of a single `consentVersion` |
 | **1.5** | 12 Dec 2026 | **Approved with the P2-08 pull request** (access specification OP-10): §3.2 `/recover` asks for the old and the new number; an old number without an account ends on the support page with no case; a new number that already has an account is refused after its code (`PHONE_IN_USE`); `/settings/phone` shows the same outcomes and calls the selfie step |
+| **1.6** | 12 Dec 2026 | **Approved with the P2-09 pull request** (comms specification OP-9, OP-12): §2.1 unread badge on the header bell from `GET /notifications` `unreadCount`; §10 rows "Identity re-verification required" → `/kyc` and "Account reinstated" → `/account/status` |
