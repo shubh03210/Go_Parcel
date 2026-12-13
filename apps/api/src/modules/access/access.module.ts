@@ -1,7 +1,18 @@
-import { type DynamicModule, Module, type OnModuleInit, type Provider } from '@nestjs/common';
+import type { AppStage } from '@goparcel/contracts';
+import {
+  type DynamicModule,
+  Inject,
+  Module,
+  type OnModuleInit,
+  Optional,
+  type Provider,
+} from '@nestjs/common';
 import { IdempotencyModule } from '../../platform/idempotency/index.js';
 import { MaintenanceModule, OrphanChecks } from '../../platform/maintenance/index.js';
+import { Stage } from '../../platform/stage/index.js';
 import { AccessActorResolver } from './application/access-actor-resolver.js';
+import { Kyc, KycReverify } from './application/kyc.js';
+import { KycProvider } from './application/kyc-provider.js';
 import { Login } from './application/login.js';
 import { OtpIssuer } from './application/otp-issuer.js';
 import { OtpVerifier } from './application/otp-verifier.js';
@@ -12,8 +23,16 @@ import { Sessions } from './application/sessions.js';
 import { StaffAdmin } from './application/staff-admin.js';
 import { StaffLogin } from './application/staff-login.js';
 import { JWT_KEYS, type JwtKeysConfig, Tokens } from './application/tokens.js';
-import { AccessOtp, AccessProfiles, AccessSessions } from './contracts/index.js';
+import {
+  AccessKyc,
+  AccessOtp,
+  AccessProfiles,
+  AccessRematch,
+  AccessSessions,
+} from './contracts/index.js';
 import { AccountStatusGuard } from './http/account-status.guard.js';
+import { KycController, KycSessionRateLimit } from './http/kyc.controller.js';
+import { KycStubController } from './http/kyc-stub.controller.js';
 import { MeController } from './http/me.controller.js';
 import { OtpController } from './http/otp.controller.js';
 import { SessionController } from './http/session.controller.js';
@@ -25,6 +44,10 @@ export interface AccessModuleOptions {
   readonly serveHttp?: boolean;
   /** JWT signing keys (access spec §5.1); required with `serveHttp`. */
   readonly jwt?: JwtKeysConfig;
+  /** The KYC adapter (KYC_ADAPTER, access spec §8.1); required with `serveHttp`. */
+  readonly kyc?: KycProvider;
+  /** APP_STAGE: the stub adapter refuses to load in pilot; its result route exists only in alpha (OP-16). */
+  readonly appStage?: AppStage;
 }
 
 /**
@@ -62,10 +85,22 @@ export const STAFF_ORPHAN_CHECKS = [
 
 @Module({})
 export class AccessModule implements OnModuleInit {
-  constructor(private readonly orphanChecks: OrphanChecks) {}
+  constructor(
+    private readonly orphanChecks: OrphanChecks,
+    private readonly stage: Stage,
+    @Optional() @Inject(KycProvider) private readonly kyc?: KycProvider,
+  ) {}
 
   onModuleInit(): void {
     for (const check of STAFF_ORPHAN_CHECKS) this.orphanChecks.register(check);
+    // Stage A guard (platform spec §7.6): the KYC adapter declares whether it holds live credentials.
+    const kyc = this.kyc;
+    if (kyc !== undefined) {
+      this.stage.registerLiveCredentialCheck({
+        adapter: `access.kyc-${kyc.name}`,
+        isLiveCredential: () => kyc.isLiveCredential(),
+      });
+    }
   }
 
   static forRoot(options: AccessModuleOptions = {}): DynamicModule {
@@ -78,6 +113,8 @@ export class AccessModule implements OnModuleInit {
       AccessOtp,
       AccessProfiles,
       AccessSessions,
+      KycReverify,
+      AccessKyc,
       StaffAdmin,
     ];
     if (options.serveHttp !== true) {
@@ -85,10 +122,20 @@ export class AccessModule implements OnModuleInit {
         module: AccessModule,
         imports: [IdempotencyModule, MaintenanceModule],
         providers: common,
-        exports: [AccessOtp, AccessProfiles, AccessSessions, OtpVerifier],
+        exports: [AccessOtp, AccessProfiles, AccessSessions, AccessKyc, OtpVerifier],
       };
     }
     if (options.jwt === undefined) throw new Error('AccessModule: serveHttp needs the JWT keys');
+    const kyc = options.kyc;
+    if (kyc === undefined || options.appStage === undefined) {
+      throw new Error('AccessModule: serveHttp needs the KYC adapter and the stage');
+    }
+    // §8.1: the stub refuses to load when APP_STAGE = pilot; its result route exists only in alpha (OP-16).
+    if (kyc.alphaOnly && options.appStage !== 'alpha') {
+      throw new Error(
+        `AccessModule: the ${kyc.name} KYC adapter refuses to load when APP_STAGE=pilot`,
+      );
+    }
     return {
       module: AccessModule,
       imports: [IdempotencyModule, MaintenanceModule],
@@ -96,15 +143,21 @@ export class AccessModule implements OnModuleInit {
         OtpController,
         SessionController,
         MeController,
+        KycController,
+        ...(kyc.alphaOnly ? [KycStubController] : []),
         StaffAuthController,
         StaffController,
       ],
       providers: [
         ...common,
         { provide: JWT_KEYS, useValue: options.jwt },
+        { provide: KycProvider, useValue: kyc },
         Tokens,
         Login,
         Profile,
+        Kyc,
+        AccessRematch,
+        KycSessionRateLimit,
         StaffLogin,
         AccessActorResolver,
         AccountStatusGuard,
@@ -113,6 +166,8 @@ export class AccessModule implements OnModuleInit {
         AccessOtp,
         AccessProfiles,
         AccessSessions,
+        AccessKyc,
+        AccessRematch,
         OtpVerifier,
         AccessActorResolver,
         Tokens,

@@ -16,6 +16,8 @@ import {
   reportError,
 } from './platform/logging/index.js';
 import { AppModule } from './app.module.js';
+import { kycProviderFromEnv } from './modules/access/infrastructure/kyc-from-env.js';
+import { SystemClock } from './platform/clock/index.js';
 import { loadApiEnv } from './env.js';
 
 // JSON logs from the first line (platform spec §9.1); the level follows LOG_LEVEL once the env is read.
@@ -47,6 +49,7 @@ async function bootstrap(): Promise<void> {
       files: filesConfigFromEnv(env),
       messaging: messagingConfigFromEnv(env),
       jwt: jwtSigningKeysOf(env),
+      kyc: kycProviderFromEnv(env, new SystemClock()),
     }),
     { logger },
   );

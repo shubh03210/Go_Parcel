@@ -5,6 +5,8 @@ import 'reflect-metadata';
 import { writeFileSync } from 'node:fs';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
+import { StubKycAdapter } from './modules/access/infrastructure/stub-kyc-adapter.js';
+import { SystemClock } from './platform/clock/index.js';
 import type { CryptoKeys } from './platform/crypto/index.js';
 import { objectStorageFromEnv } from './platform/files/index.js';
 import { buildOpenApiDocument } from './platform/http/openapi.js';
@@ -36,6 +38,8 @@ async function main(): Promise<void> {
       },
       messaging: { adapter: new ConsoleMessagingAdapter(false), allowList: [] },
       jwt: { keys: unused, activeKid: unused },
+      // The stub in alpha: the document includes the Stage A stub-result route the web stub panel calls.
+      kyc: new StubKycAdapter(new SystemClock()),
     }),
     { preview: true, logger: false, abortOnError: false },
   );

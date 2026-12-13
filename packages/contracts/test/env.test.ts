@@ -14,6 +14,7 @@ import {
   EnvError,
   apiEnvSchema,
   jwtSigningKeysOf,
+  kycAdapterOf,
   messagingAdapterOf,
   parseEnv,
   webEnvSchema,
@@ -577,6 +578,38 @@ describe('messaging (platform spec §14.12)', () => {
         'pilot',
       );
     }
+  });
+});
+
+describe('KYC adapter (access spec §8.1)', () => {
+  const prod = {
+    APP_ENV: 'production',
+    APP_STAGE: 'pilot',
+    DATABASE_URL: `${REMOTE_DB}?sslmode=verify-full`,
+    ...REAL_KEYS,
+    ...STORAGE,
+    ...WHATSAPP,
+    MESSAGING_ALPHA_ALLOWLIST: '',
+  };
+
+  it('defaults to the stub in alpha; the worker does not read it', () => {
+    expect(kycAdapterOf(parseEnv(apiEnvSchema, local, 'api'))).toBe('stub');
+    expect(parseEnv(apiEnvSchema, { ...local, KYC_ADAPTER: 'stub' }, 'api').KYC_ADAPTER).toBe(
+      'stub',
+    );
+    expect(ENV_KEYS.worker).not.toContain('KYC_ADAPTER');
+    expect(problems(() => parseEnv(apiEnvSchema, { ...local, KYC_ADAPTER: 'x' }, 'api'))).toEqual([
+      expect.stringMatching(/^KYC_ADAPTER: /),
+    ]);
+  });
+
+  it('the stub refuses to load when APP_STAGE=pilot', () => {
+    expect(problems(() => parseEnv(apiEnvSchema, { ...prod, KYC_ADAPTER: 'stub' }, 'api'))).toEqual(
+      ['KYC_ADAPTER: must not be stub when APP_STAGE=pilot'],
+    );
+    // Empty in pilot: no adapter exists before Stage P, so the API refuses to start.
+    const env = parseEnv(apiEnvSchema, prod, 'api');
+    expect(() => kycAdapterOf(env)).toThrow(/APP_STAGE=pilot/);
   });
 });
 

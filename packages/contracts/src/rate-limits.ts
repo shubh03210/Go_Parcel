@@ -56,3 +56,6 @@ export const REFRESH_IP_RATE_LIMIT = per(120, HOUR_SECONDS);
  * `POST /admin/auth/verify` and `POST /admin/auth/totp-enrolment`.
  */
 export const TOTP_STAFF_RATE_LIMIT = per(5, 15 * 60);
+
+/** `kyc:user:<user_id>` (access spec §4.6): 10 KYC sessions per day [PROPOSED] on `POST /kyc/sessions`. */
+export const KYC_SESSION_USER_RATE_LIMIT = per(10, DAY_SECONDS);
