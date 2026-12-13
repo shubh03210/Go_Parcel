@@ -252,6 +252,10 @@ model IdnUser {
   otpChallenges   IdnOtpChallenge[]
   sessions        IdnSession[]
   kycRecord       KycRecord?
+  trips           RteTrip[]
+  travelerProfile TrvTravelerProfile?
+  vehicles        TrvVehicle[]
+  shipments       ShpShipment[]
 
   @@map("idn_user")
   @@schema("app")
@@ -446,6 +450,8 @@ model IdnStaffUser {
   kycDecisions      KycRecord[]
   approvalsProposed AdmPendingApproval[] @relation("ApprovalProposedBy")
   approvalsDecided  AdmPendingApproval[] @relation("ApprovalDecidedBy")
+  ticketReviews     RteTicketProof[]
+  documentReviews   TrvVehicleDocument[]
 
   @@map("idn_staff_user")
   @@schema("app")
@@ -608,6 +614,552 @@ model KycStateEvent {
 
   @@index([aggregateId, createdAt])
   @@map("kyc_state_event")
+  @@schema("app")
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// network (L3) — schema §7.1, docs/approved/modules/network.md §2 (P3-01). CHECKs, partial indexes, the trip
+// overlap exclusion constraint and the read views are in the migration SQL (raw-objects.yaml); value lists are
+// packages/contracts/src/network.ts and config.ts (TRAVEL_MODES, SIZE_CLASSES).
+// ---------------------------------------------------------------------------------------------------------
+
+model RteCity {
+  id        String                               @id @db.Uuid
+  createdAt DateTime                             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime                             @map("updated_at") @db.Timestamptz
+  version   Int                                  @default(0)
+  name      String
+  nameHi    String?                              @map("name_hi")
+  state     String
+  centroid  Unsupported("geography(Point,4326)")
+  isPilot   Boolean                              @default(false) @map("is_pilot")
+  active    Boolean                              @default(true)
+
+  places              RtePlace[]
+  pairsAsA            RteCityPairDistance[] @relation("CityPairA")
+  pairsAsB            RteCityPairDistance[] @relation("CityPairB")
+  shipmentOrigins     ShpShipment[]         @relation("ShipmentOrigin")
+  shipmentDestination ShpShipment[]         @relation("ShipmentDestination")
+
+  @@unique([name, state])
+  @@index([centroid], type: Gist)
+  @@map("rte_city")
+  @@schema("app")
+}
+
+model RtePlace {
+  id        String                               @id @db.Uuid
+  createdAt DateTime                             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime                             @map("updated_at") @db.Timestamptz
+  version   Int                                  @default(0)
+  cityId    String                               @map("city_id") @db.Uuid
+  type      String
+  name      String
+  nameHi    String?                              @map("name_hi")
+  // Station code; partial UNIQUE (type, code) WHERE code IS NOT NULL (migration SQL)
+  code      String?
+  location  Unsupported("geography(Point,4326)")
+  address   String?
+  isPublic  Boolean                              @default(true) @map("is_public")
+  active    Boolean                              @default(true)
+
+  city         RteCity              @relation(fields: [cityId], references: [id])
+  segmentsFrom RteSegmentDistance[] @relation("SegmentFrom")
+  segmentsTo   RteSegmentDistance[] @relation("SegmentTo")
+  tripStops    RteTripStop[]
+
+  @@index([cityId, type])
+  @@index([location], type: Gist)
+  @@map("rte_place")
+  @@schema("app")
+}
+
+/// One row per unordered city pair; its id is the scope of SWITCH-CITY-PAIR (schema §7.1).
+model RteCityPairDistance {
+  id        String   @id @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @map("updated_at") @db.Timestamptz
+  version   Int      @default(0)
+  cityAId   String   @map("city_a_id") @db.Uuid
+  cityBId   String   @map("city_b_id") @db.Uuid
+  distanceM Int      @map("distance_m")
+  updatedBy String   @map("updated_by")
+
+  cityA RteCity @relation("CityPairA", fields: [cityAId], references: [id])
+  cityB RteCity @relation("CityPairB", fields: [cityBId], references: [id])
+
+  @@unique([cityAId, cityBId])
+  @@index([cityBId])
+  @@map("rte_city_pair_distance")
+  @@schema("app")
+}
+
+/// Segment distance cache and ops overrides (network spec §7.1, §7.4); no std columns (schema §7.1).
+model RteSegmentDistance {
+  fromPlaceId    String   @map("from_place_id") @db.Uuid
+  toPlaceId      String   @map("to_place_id") @db.Uuid
+  mode           String
+  distanceM      Int      @map("distance_m")
+  source         String
+  fetchedAt      DateTime @map("fetched_at") @db.Timestamptz
+  overrideReason String?  @map("override_reason")
+
+  fromPlace RtePlace @relation("SegmentFrom", fields: [fromPlaceId], references: [id])
+  toPlace   RtePlace @relation("SegmentTo", fields: [toPlaceId], references: [id])
+
+  @@id([fromPlaceId, toPlaceId, mode])
+  @@index([toPlaceId])
+  @@map("rte_segment_distance")
+  @@schema("app")
+}
+
+model RteTrip {
+  id               String    @id @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @map("updated_at") @db.Timestamptz
+  version          Int       @default(0)
+  travelerId       String    @map("traveler_id") @db.Uuid
+  mode             String
+  status           String    @default("DRAFT")
+  trainNumber      String?   @map("train_number")
+  // NULL only in DRAFT (network spec OP-5; CHECK in the migration SQL)
+  travelDate       DateTime? @map("travel_date") @db.Date
+  vehicleId        String?   @map("vehicle_id") @db.Uuid
+  coachEnc         Bytes?    @map("coach_enc")
+  seatEnc          Bytes?    @map("seat_enc")
+  seatPositionEnc  Bytes?    @map("seat_position_enc")
+  pnrEnc           Bytes?    @map("pnr_enc")
+  cashEnabled      Boolean   @default(false) @map("cash_enabled")
+  firstDepartureAt DateTime? @map("first_departure_at") @db.Timestamptz
+  lastArrivalAt    DateTime? @map("last_arrival_at") @db.Timestamptz
+  distanceReview   Boolean   @default(false) @map("distance_review")
+  publishedAt      DateTime? @map("published_at") @db.Timestamptz
+  withdrawnAt      DateTime? @map("withdrawn_at") @db.Timestamptz
+  cancelledAt      DateTime? @map("cancelled_at") @db.Timestamptz
+  cancelReason     String?   @map("cancel_reason")
+
+  traveler        IdnUser              @relation(fields: [travelerId], references: [id])
+  vehicle         TrvVehicle?          @relation(fields: [vehicleId], references: [id])
+  stops           RteTripStop[]
+  capacity        RteTripCapacity[]
+  weight          RteTripWeight?
+  ticketProofs    RteTicketProof[]
+  sensitiveAccess RteSensitiveAccess[]
+  delays          RteTripDelay[]
+  quotes          PrcQuote[]
+
+  // Exclusion constraint on (traveler_id, scheduled time range) and partial indexes (migration SQL)
+  @@index([travelerId, status])
+  @@index([vehicleId])
+  @@map("rte_trip")
+  @@schema("app")
+}
+
+model RteTripStop {
+  id             String    @id @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @map("updated_at") @db.Timestamptz
+  version        Int       @default(0)
+  tripId         String    @map("trip_id") @db.Uuid
+  seq            Int       @db.SmallInt
+  placeId        String    @map("place_id") @db.Uuid
+  schedArrival   DateTime? @map("sched_arrival") @db.Timestamptz
+  schedDeparture DateTime? @map("sched_departure") @db.Timestamptz
+  estArrival     DateTime? @map("est_arrival") @db.Timestamptz
+  estDeparture   DateTime? @map("est_departure") @db.Timestamptz
+  haltMinutes    Int?      @map("halt_minutes") @db.SmallInt
+  cumDistanceM   Int?      @map("cum_distance_m")
+  distanceSource String?   @map("distance_source")
+
+  trip           RteTrip    @relation(fields: [tripId], references: [id])
+  place          RtePlace   @relation(fields: [placeId], references: [id])
+  pickupQuotes   PrcQuote[] @relation("QuotePickup")
+  deliveryQuotes PrcQuote[] @relation("QuoteDelivery")
+
+  @@unique([tripId, seq])
+  @@unique([tripId, placeId])
+  @@index([placeId, schedDeparture])
+  @@map("rte_trip_stop")
+  @@schema("app")
+}
+
+model RteTripCapacity {
+  tripId     String @map("trip_id") @db.Uuid
+  sizeClass  String @map("size_class")
+  slotsTotal Int    @map("slots_total") @db.SmallInt
+  slotsUsed  Int    @default(0) @map("slots_used") @db.SmallInt
+  version    Int    @default(0)
+
+  trip RteTrip @relation(fields: [tripId], references: [id])
+
+  @@id([tripId, sizeClass])
+  @@map("rte_trip_capacity")
+  @@schema("app")
+}
+
+model RteTripWeight {
+  tripId      String @id @map("trip_id") @db.Uuid
+  weightCapG  Int    @map("weight_cap_g")
+  weightUsedG Int    @default(0) @map("weight_used_g")
+  version     Int    @default(0)
+
+  trip RteTrip @relation(fields: [tripId], references: [id])
+
+  @@map("rte_trip_weight")
+  @@schema("app")
+}
+
+model RteTicketProof {
+  id                 String    @id @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime  @map("updated_at") @db.Timestamptz
+  version            Int       @default(0)
+  tripId             String    @map("trip_id") @db.Uuid
+  objectKey          String    @map("object_key")
+  sha256             Bytes?
+  ocrStatus          String    @default("NOT_STARTED") @map("ocr_status")
+  ocrResultEnc       Bytes?    @map("ocr_result_enc")
+  verificationStatus String    @default("PENDING") @map("verification_status")
+  reviewedByStaffId  String?   @map("reviewed_by_staff_id") @db.Uuid
+  reviewedAt         DateTime? @map("reviewed_at") @db.Timestamptz
+  rejectReason       String?   @map("reject_reason")
+
+  trip            RteTrip       @relation(fields: [tripId], references: [id])
+  reviewedByStaff IdnStaffUser? @relation(fields: [reviewedByStaffId], references: [id])
+
+  @@index([verificationStatus])
+  @@index([tripId, createdAt])
+  @@index([reviewedByStaffId])
+  @@map("rte_ticket_proof")
+  @@schema("app")
+}
+
+/// append-only
+model RteSensitiveAccess {
+  id              String   @id @db.Uuid
+  createdAt       DateTime @map("created_at") @db.Timestamptz
+  tripId          String   @map("trip_id") @db.Uuid
+  kind            String
+  viewerActorType String   @map("viewer_actor_type")
+  viewerActorId   String?  @map("viewer_actor_id") @db.Uuid
+  // → bkg_booking, no FK (higher module; schema §9.2)
+  bookingId       String?  @map("booking_id") @db.Uuid
+  purpose         String
+
+  trip RteTrip @relation(fields: [tripId], references: [id])
+
+  @@index([tripId, createdAt])
+  @@map("rte_sensitive_access")
+  @@schema("app")
+}
+
+/// append-only — delay reports with their reason (network spec §4.7, §12.1, OP-6)
+model RteTripDelay {
+  id           String   @id @db.Uuid
+  createdAt    DateTime @map("created_at") @db.Timestamptz
+  tripId       String   @map("trip_id") @db.Uuid
+  fromSeq      Int      @map("from_seq") @db.SmallInt
+  delayMinutes Int      @map("delay_minutes") @db.SmallInt
+  reason       String
+  source       String
+  actorType    String   @map("actor_type")
+  actorId      String?  @map("actor_id") @db.Uuid
+
+  trip RteTrip @relation(fields: [tripId], references: [id])
+
+  @@index([tripId, createdAt])
+  @@map("rte_trip_delay")
+  @@schema("app")
+}
+
+/// append-only
+model RteStateEvent {
+  id            String   @id @db.Uuid
+  createdAt     DateTime @map("created_at") @db.Timestamptz
+  aggregateType String   @map("aggregate_type")
+  aggregateId   String   @map("aggregate_id") @db.Uuid
+  fromStatus    String?  @map("from_status")
+  toStatus      String   @map("to_status")
+  cause         String
+  actorType     String   @map("actor_type")
+  actorId       String?  @map("actor_id") @db.Uuid
+  requestId     String   @map("request_id")
+
+  @@index([aggregateId, createdAt])
+  @@map("rte_state_event")
+  @@schema("app")
+}
+
+model TrvTravelerProfile {
+  userId          String    @id @map("user_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @map("updated_at") @db.Timestamptz
+  version         Int       @default(0)
+  cashOptIn       Boolean   @default(false) @map("cash_opt_in")
+  cashOptInAt     DateTime? @map("cash_opt_in_at") @db.Timestamptz
+  rulesAcceptedAt DateTime? @map("rules_accepted_at") @db.Timestamptz
+
+  user IdnUser @relation(fields: [userId], references: [id])
+
+  @@map("trv_traveler_profile")
+  @@schema("app")
+}
+
+model TrvVehicle {
+  id               String    @id @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @map("updated_at") @db.Timestamptz
+  version          Int       @default(0)
+  ownerId          String    @map("owner_id") @db.Uuid
+  registrationEnc  Bytes     @map("registration_enc")
+  // Blind index kind REGISTRATION
+  registrationHmac Bytes     @unique @map("registration_hmac")
+  makeModel        String    @map("make_model")
+  colour           String
+  status           String    @default("PENDING")
+  verifiedAt       DateTime? @map("verified_at") @db.Timestamptz
+
+  owner     IdnUser              @relation(fields: [ownerId], references: [id])
+  documents TrvVehicleDocument[]
+  trips     RteTrip[]
+
+  @@index([ownerId])
+  @@map("trv_vehicle")
+  @@schema("app")
+}
+
+model TrvVehicleDocument {
+  id                String    @id @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @map("updated_at") @db.Timestamptz
+  version           Int       @default(0)
+  vehicleId         String    @map("vehicle_id") @db.Uuid
+  kind              String
+  objectKey         String    @map("object_key")
+  numberEnc         Bytes?    @map("number_enc")
+  nameOnDocEnc      Bytes?    @map("name_on_doc_enc")
+  expiresOn         DateTime? @map("expires_on") @db.Date
+  status            String    @default("UPLOADING")
+  reviewedByStaffId String?   @map("reviewed_by_staff_id") @db.Uuid
+  reviewedAt        DateTime? @map("reviewed_at") @db.Timestamptz
+
+  vehicle         TrvVehicle    @relation(fields: [vehicleId], references: [id])
+  reviewedByStaff IdnStaffUser? @relation(fields: [reviewedByStaffId], references: [id])
+
+  @@index([vehicleId, kind])
+  @@index([reviewedByStaffId])
+  @@map("trv_vehicle_document")
+  @@schema("app")
+}
+
+/// append-only
+model TrvStateEvent {
+  id            String   @id @db.Uuid
+  createdAt     DateTime @map("created_at") @db.Timestamptz
+  aggregateType String   @map("aggregate_type")
+  aggregateId   String   @map("aggregate_id") @db.Uuid
+  fromStatus    String?  @map("from_status")
+  toStatus      String   @map("to_status")
+  cause         String
+  actorType     String   @map("actor_type")
+  actorId       String?  @map("actor_id") @db.Uuid
+  requestId     String   @map("request_id")
+
+  @@index([aggregateId, createdAt])
+  @@map("trv_state_event")
+  @@schema("app")
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// shipments (L4) — schema §7.2, docs/approved/modules/shipments.md §2 (P3-01). CHECKs, partial indexes and the
+// distance-band exclusion constraint are in the migration SQL (raw-objects.yaml); value lists are
+// packages/contracts/src/shipments.ts and config.ts (SIZE_CLASSES).
+// ---------------------------------------------------------------------------------------------------------
+
+model ShpCategory {
+  id         String   @id @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @map("updated_at") @db.Timestamptz
+  version    Int      @default(0)
+  code       String   @unique
+  name       String
+  nameHi     String?  @map("name_hi")
+  prohibited Boolean  @default(false)
+  active     Boolean  @default(true)
+
+  shipments ShpShipment[]
+
+  @@map("shp_category")
+  @@schema("app")
+}
+
+/// Input columns are NULL-able while DRAFT (shipments spec OP-1); a CHECK requires them once published.
+model ShpShipment {
+  id                 String    @id @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime  @map("updated_at") @db.Timestamptz
+  version            Int       @default(0)
+  senderId           String    @map("sender_id") @db.Uuid
+  status             String    @default("DRAFT")
+  originCityId       String?   @map("origin_city_id") @db.Uuid
+  destinationCityId  String?   @map("destination_city_id") @db.Uuid
+  sizeClass          String?   @map("size_class")
+  weightG            Int?      @map("weight_g")
+  categoryId         String?   @map("category_id") @db.Uuid
+  description        String?
+  declaredValuePaise Int?      @map("declared_value_paise")
+  fragile            Boolean   @default(false)
+  windowStart        DateTime? @map("window_start") @db.Timestamptz
+  windowEnd          DateTime? @map("window_end") @db.Timestamptz
+  recipientNameEnc   Bytes?    @map("recipient_name_enc")
+  recipientPhoneEnc  Bytes?    @map("recipient_phone_enc")
+  // Shared phone blind-index key (schema §1.3a)
+  recipientPhoneHmac Bytes?    @map("recipient_phone_hmac")
+  recipientIsSender  Boolean   @default(false) @map("recipient_is_sender")
+  recipientConsent   Boolean   @default(false) @map("recipient_consent")
+  paymentMethod      String?   @map("payment_method")
+  publishedAt        DateTime? @map("published_at") @db.Timestamptz
+  expiresAt          DateTime? @map("expires_at") @db.Timestamptz
+  cancelledAt        DateTime? @map("cancelled_at") @db.Timestamptz
+
+  sender          IdnUser              @relation(fields: [senderId], references: [id])
+  originCity      RteCity?             @relation("ShipmentOrigin", fields: [originCityId], references: [id])
+  destinationCity RteCity?             @relation("ShipmentDestination", fields: [destinationCityId], references: [id])
+  category        ShpCategory?         @relation(fields: [categoryId], references: [id])
+  declarations    ShpDeclaration[]
+  sensitiveAccess ShpSensitiveAccess[]
+  quotes          PrcQuote[]
+
+  // Partial indexes: OPEN by city pair, sweep (expires_at), draft retention (updated_at) (migration SQL)
+  @@index([senderId, status])
+  @@index([originCityId])
+  @@index([destinationCityId])
+  @@index([categoryId])
+  @@map("shp_shipment")
+  @@schema("app")
+}
+
+/// append-only — one per publish (schema §7.2)
+model ShpDeclaration {
+  id           String   @id @db.Uuid
+  createdAt    DateTime @map("created_at") @db.Timestamptz
+  shipmentId   String   @map("shipment_id") @db.Uuid
+  textVersion  String   @map("text_version")
+  typedNameEnc Bytes    @map("typed_name_enc")
+  ipHmac       Bytes?   @map("ip_hmac")
+  signedAt     DateTime @map("signed_at") @db.Timestamptz
+
+  shipment ShpShipment @relation(fields: [shipmentId], references: [id])
+
+  @@index([shipmentId, signedAt])
+  @@map("shp_declaration")
+  @@schema("app")
+}
+
+/// append-only
+model ShpSensitiveAccess {
+  id              String   @id @db.Uuid
+  createdAt       DateTime @map("created_at") @db.Timestamptz
+  shipmentId      String   @map("shipment_id") @db.Uuid
+  kind            String
+  field           String
+  viewerActorType String   @map("viewer_actor_type")
+  viewerActorId   String?  @map("viewer_actor_id") @db.Uuid
+  purpose         String
+
+  shipment ShpShipment @relation(fields: [shipmentId], references: [id])
+
+  @@index([shipmentId, createdAt])
+  @@map("shp_sensitive_access")
+  @@schema("app")
+}
+
+/// append-only
+model ShpStateEvent {
+  id            String   @id @db.Uuid
+  createdAt     DateTime @map("created_at") @db.Timestamptz
+  aggregateType String   @map("aggregate_type")
+  aggregateId   String   @map("aggregate_id") @db.Uuid
+  fromStatus    String?  @map("from_status")
+  toStatus      String   @map("to_status")
+  cause         String
+  actorType     String   @map("actor_type")
+  actorId       String?  @map("actor_id") @db.Uuid
+  requestId     String   @map("request_id")
+
+  @@index([aggregateId, createdAt])
+  @@map("shp_state_event")
+  @@schema("app")
+}
+
+/// Effective-dated distance bands; no overlap within an effective period (exclusion constraint, migration SQL).
+model PrcDistanceBand {
+  id            String    @id @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime  @map("updated_at") @db.Timestamptz
+  version       Int       @default(0)
+  code          String
+  minM          Int       @map("min_m")
+  maxM          Int?      @map("max_m")
+  effectiveFrom DateTime  @map("effective_from") @db.Timestamptz
+  effectiveTo   DateTime? @map("effective_to") @db.Timestamptz
+
+  prices PrcPriceTable[]
+
+  @@unique([code, effectiveFrom])
+  @@map("prc_distance_band")
+  @@schema("app")
+}
+
+model PrcPriceTable {
+  id            String    @id @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime  @map("updated_at") @db.Timestamptz
+  version       Int       @default(0)
+  sizeClass     String    @map("size_class")
+  bandId        String    @map("band_id") @db.Uuid
+  pricePaise    Int       @map("price_paise")
+  effectiveFrom DateTime  @map("effective_from") @db.Timestamptz
+  effectiveTo   DateTime? @map("effective_to") @db.Timestamptz
+  configVersion String    @map("config_version")
+
+  band PrcDistanceBand @relation(fields: [bandId], references: [id])
+
+  @@unique([sizeClass, bandId, effectiveFrom])
+  @@index([bandId])
+  @@map("prc_price_table")
+  @@schema("app")
+}
+
+/// append-only — the price of one (parcel, trip, pickup, delivery, method) (PRICE-001; shipments spec §8.3)
+model PrcQuote {
+  id              String   @id @db.Uuid
+  createdAt       DateTime @map("created_at") @db.Timestamptz
+  shipmentId      String   @map("shipment_id") @db.Uuid
+  tripId          String   @map("trip_id") @db.Uuid
+  pickupStopId    String   @map("pickup_stop_id") @db.Uuid
+  deliveryStopId  String   @map("delivery_stop_id") @db.Uuid
+  distanceM       Int      @map("distance_m")
+  distanceSource  String   @map("distance_source")
+  bandCode        String   @map("band_code")
+  pricePaise      Int      @map("price_paise")
+  commissionPaise Int      @map("commission_paise")
+  gstPaise        Int      @map("gst_paise")
+  earningPaise    Int      @map("earning_paise")
+  paymentMethod   String   @map("payment_method")
+  configVersion   String   @map("config_version")
+  validUntil      DateTime @map("valid_until") @db.Timestamptz
+
+  shipment     ShpShipment @relation(fields: [shipmentId], references: [id])
+  trip         RteTrip     @relation(fields: [tripId], references: [id])
+  pickupStop   RteTripStop @relation("QuotePickup", fields: [pickupStopId], references: [id])
+  deliveryStop RteTripStop @relation("QuoteDelivery", fields: [deliveryStopId], references: [id])
+
+  @@index([shipmentId, tripId, createdAt])
+  @@index([tripId])
+  @@index([pickupStopId])
+  @@index([deliveryStopId])
+  @@map("prc_quote")
   @@schema("app")
 }
 

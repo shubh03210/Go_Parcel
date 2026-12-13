@@ -1,0 +1,89 @@
+// Network module value lists (routes, trips, Travel Partners): Database Schema §7.1; docs/approved/modules/
+// network.md §2, §3, §4. Each list is exactly a CHECK constraint in the P3-01 migration; the database test
+// compares them, so the code and the database cannot drift apart. The trip modes and size classes are
+// TRAVEL_MODES and SIZE_CLASSES in config.ts (shared with CFG-MODE-SIZE-CLASSES).
+
+/** `rte_trip.status` (schema §7.1; architecture §7.1; network spec §3.1). */
+export const TRIP_STATUSES = [
+  'DRAFT',
+  'PENDING_VERIFICATION',
+  'PUBLISHED',
+  'WITHDRAWN',
+  'IN_PROGRESS',
+  'COMPLETED',
+  'CANCELLED',
+  'EXPIRED',
+] as const;
+export type TripStatus = (typeof TRIP_STATUSES)[number];
+
+/** Trip states that hold the traveler's time slot (schema §7.1 exclusion constraint; `TRIP_OVERLAP`). */
+export const TRIP_OVERLAP_STATUSES = [
+  'PENDING_VERIFICATION',
+  'PUBLISHED',
+  'WITHDRAWN',
+  'IN_PROGRESS',
+] as const satisfies readonly TripStatus[];
+
+/** `rte_trip.cancel_reason` (network spec §4.6, OP-7 b). `OTHER` needs a note (≤ 200 characters). */
+export const TRIP_CANCEL_REASONS = [
+  'PLANS_CHANGED',
+  'TRAVEL_CANCELLED_BY_OPERATOR',
+  'PERSONAL_EMERGENCY',
+  'OTHER',
+] as const;
+export type TripCancelReason = (typeof TRIP_CANCEL_REASONS)[number];
+
+/** `rte_trip_delay.reason` (network spec §4.7, OP-6; App Flow §6.3 "Outside my control" / "My reason"). */
+export const TRIP_DELAY_REASONS = ['OUTSIDE_CONTROL', 'OWN'] as const;
+export type TripDelayReason = (typeof TRIP_DELAY_REASONS)[number];
+
+/** `rte_trip_delay.source` (network spec §4.7, §12.1, OP-6). */
+export const TRIP_DELAY_SOURCES = ['TRAVELER', 'RUNNING_STATUS'] as const;
+export type TripDelaySource = (typeof TRIP_DELAY_SOURCES)[number];
+
+/** Largest delay a traveler may report, in minutes (network spec §4.7). */
+export const DELAY_MAX_MINUTES = 1440;
+
+/** Train number format (network spec §2.1, OP-26: five digits, Indian Railways) [PROPOSED]. */
+export const TRAIN_NUMBER_PATTERN = /^[0-9]{5}$/;
+
+/** `rte_place.type` (schema §7.1). A STATION always has its station code. */
+export const PLACE_TYPES = ['STATION', 'BUS_STAND', 'MEETING_POINT'] as const;
+export type PlaceType = (typeof PLACE_TYPES)[number];
+
+/** `rte_trip_stop.distance_source` (schema §7.1; network spec §7.1). An override segment shows `ROUTING` (OP-18). */
+export const STOP_DISTANCE_SOURCES = ['SCHEDULE', 'ROUTING', 'CITY_PAIR_FALLBACK'] as const;
+export type StopDistanceSource = (typeof STOP_DISTANCE_SOURCES)[number];
+
+/** `rte_segment_distance.source` (schema §7.1; network spec §7.1, §7.4). */
+export const SEGMENT_DISTANCE_SOURCES = ['SCHEDULE', 'ROUTING', 'OPS_OVERRIDE'] as const;
+export type SegmentDistanceSource = (typeof SEGMENT_DISTANCE_SOURCES)[number];
+
+/** `rte_ticket_proof.verification_status` (schema §7.1; network spec §3.2). */
+export const TICKET_VERIFICATION_STATUSES = [
+  'PENDING',
+  'VERIFIED',
+  'REJECTED',
+  'NEEDS_REUPLOAD',
+] as const;
+export type TicketVerificationStatus = (typeof TICKET_VERIFICATION_STATUSES)[number];
+
+/** `rte_ticket_proof.ocr_status` (network spec §3.2, OP-15). */
+export const TICKET_OCR_STATUSES = ['NOT_STARTED', 'DONE', 'FAILED', 'UNAVAILABLE'] as const;
+export type TicketOcrStatus = (typeof TICKET_OCR_STATUSES)[number];
+
+/** `rte_sensitive_access.kind` (schema §7.1; network spec §11.2). */
+export const TRIP_SENSITIVE_ACCESS_KINDS = ['SEAT_REVEAL', 'PNR_VIEW'] as const;
+export type TripSensitiveAccessKind = (typeof TRIP_SENSITIVE_ACCESS_KINDS)[number];
+
+/** `trv_vehicle.status` (schema §7.1; network spec §3.3). */
+export const VEHICLE_STATUSES = ['PENDING', 'VERIFIED', 'REJECTED', 'EXPIRED'] as const;
+export type VehicleStatus = (typeof VEHICLE_STATUSES)[number];
+
+/** `trv_vehicle_document.kind` (schema §7.1; KYC-005). */
+export const VEHICLE_DOCUMENT_KINDS = ['DRIVING_LICENCE', 'REGISTRATION', 'INSURANCE'] as const;
+export type VehicleDocumentKind = (typeof VEHICLE_DOCUMENT_KINDS)[number];
+
+/** `trv_vehicle_document.status` (network spec §3.3, OP-14). */
+export const VEHICLE_DOCUMENT_STATUSES = ['UPLOADING', 'PENDING', 'VERIFIED', 'REJECTED'] as const;
+export type VehicleDocumentStatus = (typeof VEHICLE_DOCUMENT_STATUSES)[number];

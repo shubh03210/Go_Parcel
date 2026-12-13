@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Implementation Plan (exact build sequence, tasks, gates, definition of done) |
-| Version | **1.6 — APPROVED** by the product owner with the P2-09 pull request: §5 lists the sweeper `comms.sweep-retry` in P2 (comms specification OP-1). v1.5 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.5.md` |
+| Version | **1.7 — APPROVED** by the product owner with the P3-01 pull request: P3-01 also creates `rte_trip_delay` (network specification OP-6). v1.6 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.6.md` |
 | Date | 9 December 2026 |
 | Product owner | Shubham |
 | Builds on | PRD v2.4 · Architecture v1.4 (§14.1 spike and its outcome, §14.2a interim hosting, §16 build sequence, §19 change control) · TRD v1.3 · Spike Report v1.0 · App Flow v1.1 (§12 phase mapping) · UI/UX Design Brief v1.1 · Database Schema v1.1 |
@@ -201,7 +201,7 @@ flowchart LR
 
 | ID | Task | Tag |
 |---|---|---|
-| P3-01 | Tables: `rte_city`, `rte_place`, `rte_city_pair_distance`, `rte_segment_distance`, `rte_trip`, `rte_trip_stop`, `rte_trip_capacity`, `rte_trip_weight`, `rte_ticket_proof`, `rte_sensitive_access`, `rte_state_event`, `trv_traveler_profile`, `trv_vehicle`, `trv_vehicle_document`, `trv_state_event`, `shp_category`, `shp_shipment`, `shp_declaration`, `shp_sensitive_access`, `shp_state_event`, `prc_distance_band`, `prc_price_table`, `prc_quote`; views `rte_v_matchable_stop`, `trv_v_cash_eligibility` | [BE] |
+| P3-01 | Tables: `rte_city`, `rte_place`, `rte_city_pair_distance`, `rte_segment_distance`, `rte_trip`, `rte_trip_stop`, `rte_trip_capacity`, `rte_trip_weight`, `rte_ticket_proof`, `rte_sensitive_access`, `rte_trip_delay`, `rte_state_event`, `trv_traveler_profile`, `trv_vehicle`, `trv_vehicle_document`, `trv_state_event`, `shp_category`, `shp_shipment`, `shp_declaration`, `shp_sensitive_access`, `shp_state_event`, `prc_distance_band`, `prc_price_table`, `prc_quote`; views `rte_v_matchable_stop`, `trv_v_cash_eligibility` | [BE] |
 | P3-02 | Seeds: pilot cities, places, city-pair distances, distance bands, draft price table, categories | [BE] |
 | P3-03 | Train data + routing ports (fake + sandbox); route distance and segment cache; fallback flag; job **`network.train-status`** | [BE] |
 | P3-04 | Trips (network commands; from P4 the multi-aggregate versions run through P4-11): draft/autosave, publish, ticket upload (P1 files) + OCR stub, edit rules (`TRIP_LOCKED`), cancel with reason, delay with reason, overlap exclusion; **publish-time switch checks (architecture §7.7):** `SWITCH-MODE-<mode>`, and `SWITCH-TRAVELER-ONBOARDING` for a traveler who has never had a PUBLISHED trip — either off → `SERVICE_PAUSED`; **account guard on publish** (architecture §8.1, §9.5): a RESTRICTED traveler → `ACCOUNT_RESTRICTED` (response lists the open reasons), a SUSPENDED traveler → `ACCOUNT_SUSPENDED` | [BE] |
@@ -462,3 +462,4 @@ Posting rules by phase: E1, E4, E4f, E10, E11, E14, E15, E21, E22, E24, E26, E27
 | **1.4** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
 | **1.5** | 12 Dec 2026 | **Approved with the P2-05 pull request** (access specification OP-13, OP-15): P2-05 names staff account creation and the backoffice approval endpoints built in P2; the approval screens stay in P9-07 |
 | **1.6** | 12 Dec 2026 | **Approved with the P2-09 pull request** (comms specification OP-1): §5 row `comms.sweep-retry` in P2 |
+| **1.7** | 13 Dec 2026 | **Approved with the P3-01 pull request** (network specification OP-6): P3-01 table list adds `rte_trip_delay` |

@@ -13,6 +13,7 @@ export type RawKind =
   | 'partial_index'
   | 'unique_nulls_not_distinct'
   | 'check'
+  | 'exclusion'
   | 'trigger'
   | 'view';
 
@@ -53,6 +54,7 @@ export async function presentRawObjects(client: pg.Client): Promise<Set<string>>
     SELECT 'partial_index', ic.relname FROM pg_index i
       JOIN pg_class ic ON ic.oid = i.indexrelid JOIN pg_class tc ON tc.oid = i.indrelid
       WHERE tc.relnamespace = 'app'::regnamespace AND NOT tc.relispartition AND i.indpred IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM pg_constraint x WHERE x.conindid = i.indexrelid AND x.contype = 'x')
     UNION ALL
     SELECT 'unique_nulls_not_distinct', ic.relname FROM pg_index i
       JOIN pg_class ic ON ic.oid = i.indexrelid JOIN pg_class tc ON tc.oid = i.indrelid
@@ -60,6 +62,9 @@ export async function presentRawObjects(client: pg.Client): Promise<Set<string>>
     UNION ALL
     SELECT 'check', con.conname FROM pg_constraint con JOIN pg_class tc ON tc.oid = con.conrelid
       WHERE tc.relnamespace = 'app'::regnamespace AND NOT tc.relispartition AND con.contype = 'c'
+    UNION ALL
+    SELECT 'exclusion', con.conname FROM pg_constraint con JOIN pg_class tc ON tc.oid = con.conrelid
+      WHERE tc.relnamespace = 'app'::regnamespace AND NOT tc.relispartition AND con.contype = 'x'
     UNION ALL
     SELECT 'trigger', t.tgname FROM pg_trigger t JOIN pg_class tc ON tc.oid = t.tgrelid
       WHERE tc.relnamespace = 'app'::regnamespace AND NOT t.tgisinternal AND t.tgparentid = 0
