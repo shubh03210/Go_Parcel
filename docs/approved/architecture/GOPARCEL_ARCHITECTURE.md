@@ -3,12 +3,12 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.8 — APPROVED** by the product owner with the P2-04 pull request: client address behind proxies (`TRUST_PROXY_HOPS`, §9.4, §14.2a; decision of the product owner) the session error code `ACCOUNT_SUSPENDED` in §9.1 (access specification OP-3) and the event `access.session.reuse_detected` in §7.5. v1.7 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.7.md` |
+| Version | **1.9 — APPROVED** by the product owner with the P2-05 pull request: the staff lock ranks in §7.2 (`idn_staff_user`, then its `idn_staff_role_grant` rows, after the rank-0 approval; access specification OP-4) and the staff error codes `TOTP_INVALID` and `STATE_CONFLICT` in §9.1 (access specification §12). v1.8 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.8.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
 | Inputs | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 (decisions PD-01..PD-58 in Appendix C); round-1 audit (AUD-001..049) and round-2 audit (AUD2-001..025) in `docs/archive/reviews/architecture-audits/`; App Flow reviews recorded in `docs/approved/ux/GOPARCEL_APP_FLOW.md` §14; cross-document audit of 30 Nov 2026 (audit-1 F1–F11, audit-2 M1–M4 and L1–L6, audit-3 F3, audit-5 item 10), the round-2 re-audit (r2-audit-1 to r2-audit-5) and its fix specification in `docs/archive/reviews/cross-document/` |
-| Previous versions | v0.1, v0.2, v1.0, v1.1, v1.2, v1.3, v1.4, v1.5, v1.6, v1.7 archived unchanged in `docs/archive/architecture/` |
+| Previous versions | v0.1, v0.2, v1.0, v1.1, v1.2, v1.3, v1.4, v1.5, v1.6, v1.7, v1.8 archived unchanged in `docs/archive/architecture/` |
 | Development status | **No development is authorised by this document.** Development starts only when the product owner says "START DEVELOPMENT". The foundation spike (§14.1) is the first task after "START DEVELOPMENT". |
 
 This document says **how** GoParcel is built. The PRD says **what** is built.
@@ -537,6 +537,7 @@ All flows run at `READ COMMITTED` with explicit row locks and conditional update
 |---|---|---|
 | — | Kernel rows read for a guard: `plt_switch`, `plt_messaging_incident` | Plain read, no lock (the accept transaction, the payout run and `custody.issueOpsDeliveryCode` re-read them directly inside the transaction) |
 | 0 | The case row of a higher module that starts the flow: `dsp_dispute`, `dsp_custody_resolution_case`, `bkg_cancellation_review` (when the flow starts from it), `ops_support_case`, `ops_review_item`, `adm_pending_approval` (owned by backoffice) | FOR UPDATE |
+| 0.5 | Staff flows only (access specification OP-4): `idn_staff_user`, then its `idn_staff_role_grant` rows | FOR UPDATE in sign-in, TOTP enrolment, role grant and role removal; staff flows never lock user rows. The session revocation that follows a role removal is a plain conditional update |
 | 1 | `idn_user`, then its `idn_restriction` rows | `idn_user` FOR SHARE for eligibility; FOR UPDATE only in status changes (`access.restrict`, `liftRestriction`, `suspend`, deletion and its cancellation); restrict and lift also lock or insert the user's `idn_restriction` rows, and cancel deletion reads them |
 | 2 | `trv_traveler_profile` | FOR UPDATE (serialises one traveler's accepts) |
 | 3 | `shp_shipment` | FOR UPDATE |
@@ -1213,6 +1214,8 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
   | `OTP_ALREADY_USED` | 409 | the challenge was already consumed (AUTH-002) |
   | `OTP_NOT_SENT` | 503 | the WhatsApp send failed at once (AUTH-001); safe extra `resendAfterSeconds` |
   | `ACCOUNT_SUSPENDED` | 403 | a SUSPENDED user on a route that does not serve that status (access specification §11.3), and the use-case checks of §7.3 |
+  | `TOTP_INVALID` | 401 | staff sign-in or TOTP enrolment: a wrong, missing or replayed authenticator code (access specification §6.1); the one-time code is not consumed, one attempt is counted |
+  | `STATE_CONFLICT` | 409 | a staff command that does not fit the current state (safe extra `currentStatus`): a phone number already used by a staff account, a role already held or not held, a disabled staff member, a removal that would leave fewer than two senior administrators |
 - Cursor pagination on lists.
 - No personal data in URLs. The recipient token is the only path secret; URLs carrying it are redacted in logs.
 - Every mutation requires `Idempotency-Key` (§7.4). `202 PENDING_SYNC` is returned for reports held under PD-27.
@@ -1796,6 +1799,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.6** | 11 Dec 2026 | **Approved by the product owner** (together with PRD v2.5, Architecture v1.6, Schema v1.3, App Flow v1.2, Implementation Plan v1.4 and platform specification v1.4: WhatsApp-only messaging, PD-59) |
 | **1.7** | 12 Dec 2026 | **Approved with the P2-03 pull request** (access specification 1.0, OP-3): access OTP error codes `OTP_INVALID`, `OTP_EXPIRED`, `OTP_LOCKED`, `OTP_ALREADY_USED`, `OTP_NOT_SENT` with their statuses in §9.1 |
 | **1.8** | 12 Dec 2026 | **Approved with the P2-04 pull request** (product-owner decision on the client address; access specification OP-3): §9.4 client address behind proxies (`TRUST_PROXY_HOPS`, Express `trust proxy`, calibration, security caveat); §14.2a hop count on Render; `ACCOUNT_SUSPENDED` with its status in §9.1; `access.session.reuse_detected` in the §7.5 catalogue |
+| **1.9** | 12 Dec 2026 | **Approved with the P2-05 pull request** (access specification OP-4 and §12): §7.2 rank 0.5 for the staff rows (`idn_staff_user`, then `idn_staff_role_grant`); `TOTP_INVALID` and `STATE_CONFLICT` with their statuses in §9.1 |
 
 ---
 

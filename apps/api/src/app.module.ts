@@ -1,6 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import type { AppStage } from '@goparcel/contracts';
 import { AccessModule } from './modules/access/access.module.js';
+import { BackofficeModule, PendingApprovalStore } from './modules/backoffice/backoffice.module.js';
 import { AccessActorResolver } from './modules/access/application/access-actor-resolver.js';
 import type { JwtKeysConfig } from './modules/access/application/tokens.js';
 import { ApprovalsModule } from './platform/approvals/index.js';
@@ -63,7 +64,8 @@ export class AppModule {
         LoggingModule,
         ConfigModule.forRoot({ stage: config.appStage }),
         AuditModule,
-        ApprovalsModule.forRoot(),
+        // Two-person approvals on backoffice's adm_pending_approval (access spec §6.5).
+        ApprovalsModule.forRoot({ storeClass: PendingApprovalStore }),
         SwitchesModule.forRoot(),
         RateLimitModule,
         FilesModule.forRoot(config.files),
@@ -75,6 +77,7 @@ export class AppModule {
         MessagingModule.forRoot(config.messaging, { serveWebhook: true }),
         // Domain modules (architecture §6.1), lowest layer first.
         access,
+        BackofficeModule.forRoot({ serveHttp: true }),
       ],
     };
   }

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.1 — APPROVED** by the product owner with the P2-04 pull request: the verify request carries the phone number (§4.3, §11.1), legal-version format and the re-consent rule for missing consents (§7.3), logout scope (§5.3). v1.0 (approved 11 December 2026, P2 spec gate, together with platform specification v1.5) archived unchanged at `docs/archive/modules/access_v1.0.md` |
+| Version | **1.2 — APPROVED** by the product owner with the P2-05 pull request: staff details found while building P2-05 (§6.1 unknown numbers, seeded secrets, enrolment refusals; §6.4 reason codes, revoker, the two-senior-administrator floor; §6.5 status CHECKs and the approval endpoints; §2.4 ranks; §11.2). v1.1 archived unchanged at `docs/archive/modules/access_v1.1.md`; v1.0 at `docs/archive/modules/access_v1.0.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-24 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 11 Dec 2026 |
 | Covers | Implementation Plan v1.4 tasks **P2-01, P2-03, P2-04, P2-05, P2-06, P2-07, P2-08, P2-08a**, and the backend side of **P2-10** (endpoints the screens call) and **P2-12** (tests) |
@@ -120,7 +120,7 @@ Access flows follow arch §7.2 rank 1: `idn_user` (FOR UPDATE in status changes,
 | `requireReverify`, KYC result, KYC re-match success | user(update) → kyc_record |
 | Phone change / recovery success | user(update) → kyc_record(share) → idn_session (bulk revoke) |
 | Recycled no-KYC reset | user(update) → usr_profile → usr_saved_recipient |
-| Role grant / revoke (approval execution) | approval(0) → idn_staff_user → idn_staff_role_grant → idn_session (revoke on role removal) |
+| Role grant / revoke (approval execution) | approval(0) → idn_staff_user → idn_staff_role_grant → idn_session (revoke on role removal). Arch §7.2 (v1.9) ranks the staff rows 0.5; staff sign-in and TOTP enrolment lock `idn_staff_user` only |
 | OTP verify, refresh rotation | no explicit lock: one conditional `UPDATE … RETURNING` each (arch §8.1, schema §3.2) |
 
 ### 2.5 Orphan checks (platform spec §5.7)
@@ -332,9 +332,13 @@ Every mutation other than refresh needs the access token in `Authorization`; coo
 
 ### 6.1 Login (schema §3.3, ADMIN-001, PD-02)
 
-1. `POST /admin/auth/otp { phone }` → OTP `STAFF_LOGIN` to an ACTIVE staff number (§4.1 rules for unknown numbers).
+1. `POST /admin/auth/otp { phone }` → OTP `STAFF_LOGIN` to an ACTIVE staff number (§4.1 rules for unknown numbers). The challenge's `context_ref` is `staff:<staffUserId>`. An unknown or DISABLED number takes the same `otp:num` budget and a per-number cooldown bucket with the resend cooldown, so its 429s match a known number's; it gets a random `challengeId` and `expiresAt`, and no row or send. Every response is padded to `OTP_REQUEST_MIN_MS`.
 2. `POST /admin/auth/verify { challengeId, code, totp }` — one transaction: consume the OTP (§4.2), then check the TOTP with `otpauth` against the decrypted `totp_secret_enc` (±1 step); refuse a step `<= totp_last_step` (replay); set `totp_last_step`, `last_login_at`; create the staff session. A wrong TOTP rolls back to the savepoint, so the OTP is **not** consumed, and the after-rollback hook counts one OTP attempt; the response is `TOTP_INVALID` (new). Both factors are checked before any session exists.
 3. If `totp_enrolled_at` is NULL: the OTP is consumed and the response is `{ result: 'TOTP_ENROLMENT_REQUIRED', stepToken, otpauthUri }` (new secret, stored encrypted, not yet enrolled). `POST /admin/auth/totp-enrolment { stepToken, totp }` confirms the first code, sets `totp_enrolled_at` and creates the session. Window and conditions: **OP-14**.
+   - A secret created by the seed (§6.3) is confirmed at verify: an unenrolled staff member who sends `totp` with the OTP and whose stored secret matches is enrolled and signed in at once; without `totp`, a new secret replaces it through step 3.
+   - Enrolment (at verify or `totp-enrolment`) is refused with `FORBIDDEN` when the staff member holds no role grant yet, or when more than `TOTP_ENROLMENT_WINDOW_HOURS` (72) have passed since the first grant; the failure is audited with reason `TOTP_ENROLMENT_WINDOW`. The step token's purpose is `TOTP_ENROLMENT`; it is accepted only while the person is ACTIVE and unenrolled and its challenge was consumed for them.
+   - An enrolled staff member who sends no `totp` gets `TOTP_INVALID` (one attempt counted). The `totp:staff` bucket is keyed by staff id and taken before the transaction.
+   - TOTP parameters (`STAFF_TOTP` in contracts): SHA-1, 6 digits, 30 s, ±1 step, 20-byte secret; issuer `GoParcel`, label `staff-<first 8 characters of the id>` (no name or number in the URI). The secret is encrypted with the context `idn_staff_user.totp_secret_enc:<id>`.
 4. Every login, failure and enrolment is written to `plt_audit_log` (actor STAFF or SYSTEM, no personal data).
 
 ### 6.2 Staff sessions
@@ -343,7 +347,7 @@ Same transport as users, admin host only (arch §8.1). Idle `CFG-STAFF-SESSION-I
 
 ### 6.3 First senior administrators (P2-05)
 
-A command `pnpm --filter api staff:seed` creates staff users with `SENIOR_ADMIN` grants. It is run by an operator with the runtime credential, reads name and phone from interactive input (never from a file in the repository), refuses to run when an active `SENIOR_ADMIN` already exists, requires **at least two** people (so the two-person rule can work), prints each person's `otpauth` URI once to the operator's terminal, and writes `plt_audit_log` rows with actor `SYSTEM`. Seed grants have `granted_by`, `approved_by`, `approval_id` NULL (**OP-14**).
+A command `pnpm --filter api staff:seed` creates staff users with `SENIOR_ADMIN` grants. It is run by an operator with the runtime credential, reads name and phone from interactive input (never from a file in the repository), refuses to run when an active `SENIOR_ADMIN` already exists, requires **at least two** people (so the two-person rule can work), prints each person's `otpauth` URI once to the operator's terminal, and writes `plt_audit_log` rows with actor `SYSTEM`. Seed grants have `granted_by`, `approved_by`, `approval_id` NULL (**OP-14**). It accepts 2 to 10 Indian mobile numbers, refuses a repeated number, runs in one transaction serialised by an advisory lock, needs an interactive terminal, and audits each person as `STAFF_SEED` with reason `FIRST_SENIOR_ADMINISTRATORS`. The secret is stored unenrolled and confirmed by the person's first sign-in (§6.1), within the enrolment window counted from the seed.
 
 ### 6.4 Staff commands owned by access
 
@@ -359,6 +363,14 @@ All names are new (§15). Roles follow PRD §3.5 and App Flow §11.2.
 | `USER_LIFT_RESTRICTION` | OPS, SA | ⚠ | `access.liftRestriction(userId, reason ∈ STAFF, RISK, RELIABILITY, staff)` | backoffice P9-07b |
 | `USER_REINSTATE` | SA | ✋ | `access.reinstate` | backoffice P9-07b |
 | `KYC_REQUIRE_REVERIFY` | OPS, SA | ⚠ | `access.requireReverify` | backoffice P8-04a |
+
+Details of the staff commands (P2-05):
+
+- `reason` is a reason code, `^[A-Z][A-Z0-9_]{2,63}$` (`STAFF_REASON_CODE`), never free text.
+- `STAFF_CREATE`: a number already used by a staff account → `STATE_CONFLICT`. Audited with `after { staffUserId, status, roles: [], phoneLast4 }`.
+- `STAFF_ROLE_GRANT`: unknown staff → `NOT_FOUND`; DISABLED → `STATE_CONFLICT` (`currentStatus`); a role already held → `STATE_CONFLICT`. Checked again when the approval executes.
+- `STAFF_ROLE_REVOKE`: a role not held → `NOT_FOUND`. `revoked_by` is the proposer; the approver is in the audit row. A removal that would leave fewer than two active senior administrators is refused with `STATE_CONFLICT` (`currentStatus: LAST_SENIOR_ADMINS`), at proposal and at execution, so two-person commands always stay possible.
+- The audit rows of an executed grant or removal are written by the approver's transaction, actor = approver, with `grantedBy` / `revokedBy` and `approvedBy` in `after`.
 
 `RISK` restrictions opened from the risk queue use trust's own command (P8-04a), which calls `access.restrict(userId, 'RISK', staff)`. The approval action handlers (`STAFF_ROLE_GRANT`, `STAFF_ROLE_REVOKE`, `USER_REINSTATE`) are registered by access with `approvals.register` (platform spec §7.2).
 
@@ -376,6 +388,12 @@ Backoffice-owned code, created early (Plan §10). It implements the kernel port 
 | status `PENDING` / `EXECUTED` | `PENDING` / `APPROVED` with `decided_*` and `executed_at` |
 
 `getForUpdate` takes `FOR UPDATE` on the row (rank 0, arch §7.2). An expired PENDING row is set to EXPIRED when read. The approve and reject endpoints: **OP-15**.
+
+Built in P2-05:
+
+- CHECKs beyond the schema's: `status IN ('PENDING','APPROVED','REJECTED','EXPIRED')`; the decision columns are set exactly when the status is APPROVED or REJECTED; `executed_at` is set exactly when the status is APPROVED (execution is in the approving transaction).
+- `GET /admin/approvals` (`@StaffSession()`): PENDING, unexpired approvals of the two-person commands the caller's roles may run, oldest first, at most 100 (expired rows are first set to EXPIRED). `POST /admin/approvals/{id}/approve` and `/reject` (`@StaffSession()`; the kernel checks the role of the action and that the decider is not the proposer) → `204`. A refused decider is `FORBIDDEN` with an `AUTHZ_DENIED` audit row; an unknown, expired or decided approval is `NOT_FOUND`.
+- Backoffice registers the orphan checks for approval ids (`backoffice.staff-grant-approval`, `backoffice.switch-approval`, `backoffice.switch-change-approval`); access registers those for the kernel's staff ids.
 
 ---
 
@@ -529,15 +547,15 @@ The `/settings/privacy` controls (`GET /me/export`, `POST`/`DELETE /me/deletion`
 | Method + path | Actor | PRD | Request → response | Rate limit | Idem. | Errors |
 |---|---|---|---|---|---|---|
 | POST /admin/auth/otp | public (**OP-1**) | ADMIN-001 | `{ phone }` → `200 { challengeId, expiresAt }` (constant) | `otp:num`, `otp:ip` | exempt | VALIDATION_FAILED, RATE_LIMITED |
-| POST /admin/auth/verify | public | ADMIN-001 | `{ challengeId, code, totp? }` → `SESSION` (+ `gp_srt` cookie) \| `TOTP_ENROLMENT_REQUIRED` (`stepToken`, `otpauthUri`) | `otp-verify:ip`, `totp:staff` | exempt | OTP_INVALID, OTP_EXPIRED, OTP_LOCKED, OTP_ALREADY_USED, TOTP_INVALID, RATE_LIMITED |
-| POST /admin/auth/totp-enrolment | public with step token | ADMIN-001 | `{ stepToken, totp }` → `SESSION` | `totp:staff` | exempt | UNAUTHENTICATED, TOTP_INVALID, RATE_LIMITED |
+| POST /admin/auth/verify | public | ADMIN-001 | `{ challengeId, code, totp? }` → `SESSION` (+ `gp_srt` cookie) \| `TOTP_ENROLMENT_REQUIRED` (`stepToken`, `otpauthUri`) | `otp-verify:ip`, `totp:staff` | exempt | OTP_INVALID, OTP_EXPIRED, OTP_LOCKED, OTP_ALREADY_USED, TOTP_INVALID, FORBIDDEN (enrolment refused, §6.1), RATE_LIMITED |
+| POST /admin/auth/totp-enrolment | public with step token | ADMIN-001 | `{ stepToken, totp }` → `SESSION` | `totp:staff` | exempt | UNAUTHENTICATED, TOTP_INVALID, FORBIDDEN (enrolment refused), RATE_LIMITED |
 | POST /admin/auth/refresh | staff refresh cookie | ADMIN-001 | → `{ accessToken, expiresAt }` + new cookie | `refresh:ip` | exempt | UNAUTHENTICATED |
 | POST /admin/auth/logout | any staff (**OP-2**) | ADMIN-001 | → `204` | write | yes | UNAUTHENTICATED |
 | GET /admin/me | any staff (**OP-2**) | ADMIN-001 | → `{ id, name, roles[] }` | — | — | UNAUTHENTICATED |
 | POST /admin/staff | `@Staff(STAFF_CREATE)` | §3.5 (**OP-13**) | `{ name, phone, reason }` → `201 { staffUserId }` | write | yes | VALIDATION_FAILED, FORBIDDEN, STATE_CONFLICT (phone exists) |
-| POST /admin/staff/{id}/role-grants | `@Staff(STAFF_ROLE_GRANT)` | §3.5 "Grant staff roles ✋" | `{ role, reason }` → `202 APPROVAL_REQUIRED { approvalId }` | write | yes | FORBIDDEN, NOT_FOUND, STATE_CONFLICT (already granted) |
-| POST /admin/staff/{id}/role-grants/{role}/revoke | `@Staff(STAFF_ROLE_REVOKE)` | §3.5 | `{ reason }` → `202 APPROVAL_REQUIRED` | write | yes | FORBIDDEN, NOT_FOUND |
-| GET /admin/approvals; POST /admin/approvals/{id}/approve \| /reject | backoffice-owned (**OP-15**) | §3.5 ✋ | — | write | yes | FORBIDDEN, NOT_FOUND |
+| POST /admin/staff/{id}/role-grants | `@Staff(STAFF_ROLE_GRANT)` | §3.5 "Grant staff roles ✋" | `{ role, reason }` → `202 APPROVAL_REQUIRED { approvalId }` | write | yes | FORBIDDEN, NOT_FOUND, STATE_CONFLICT (already granted, DISABLED) |
+| POST /admin/staff/{id}/role-grants/{role}/revoke | `@Staff(STAFF_ROLE_REVOKE)` | §3.5 | `{ reason }` → `202 APPROVAL_REQUIRED { approvalId }` | write | yes | FORBIDDEN, NOT_FOUND (role not held), STATE_CONFLICT (last two senior administrators) |
+| GET /admin/approvals; POST /admin/approvals/{id}/approve \| /reject | backoffice-owned (**OP-15**), `@StaffSession()` | §3.5 ✋ | → `200 { items[] }`; approve, reject → `204` (§6.5) | write | yes | FORBIDDEN, NOT_FOUND |
 
 Staff endpoints for the user commands of §6.4 are backoffice (P8-04a, P9-07b).
 
@@ -564,7 +582,7 @@ Each user route declares the statuses it serves (metadata read by an access guar
 | `OTP_LOCKED` (new) | 401 | verify at the attempt limit | — |
 | `OTP_ALREADY_USED` (new) | 409 | verify of a consumed challenge (AUTH-002 AC 1) | — |
 | `OTP_NOT_SENT` (new) | 503 | WhatsApp send failed synchronously (AUTH-001) | `resendAfterSeconds` |
-| `TOTP_INVALID` (new) | 401 | wrong or replayed TOTP | — |
+| `TOTP_INVALID` (new) | 401 | wrong, missing or replayed TOTP | — |
 | `SELFIE_MISMATCH` ✓ | 403 | re-match failed | — |
 | `PHONE_IN_USE` (new) | 409 | new number belongs to another account (**OP-10**) | — |
 | `KYC_UNAVAILABLE` ✓ | 503 | provider down | — |
@@ -762,3 +780,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | 0.2 | 11 Dec 2026 | Aligned with platform specification v1.5 §14 before approval: messaging port and `SendResult`, `platform.message.delivery_reported`, webhook path, OTP budgets owned by platform, notification contracts with access |
 | **1.0** | 11 Dec 2026 | **Approved by the product owner**; every open point accepted as recommended |
 | **1.1** | 12 Dec 2026 | **Approved with the P2-04 pull request** (details found while building sessions): the verify request carries `phone`, checked against the challenge's `phone_hmac` (§4.3, §11.1); legal versions are dates `YYYY-MM-DD` and `reconsent[]` also lists a missing or refused `TERMS` / `PRIVACY` (§7.3); logout revokes every unrevoked row of the session's family (§5.3) |
+| **1.2** | 12 Dec 2026 | **Approved with the P2-05 pull request** (details found while building staff login, the seed and approvals): §6.1 unknown and DISABLED staff numbers (same budget, cooldown bucket, padding), seeded secrets confirmed at the first verify, enrolment refusals (`FORBIDDEN`), missing `totp`, TOTP parameters; §6.3 seed limits and audit; §6.4 reason-code format, `revoked_by` = proposer, at least two senior administrators, grant refusals; §6.5 status CHECKs, list and decision endpoints, orphan checks; §2.4 ranks (arch v1.9); §11.2 responses and errors |

@@ -4,6 +4,210 @@
  */
 
 export interface paths {
+  '/api/v1/admin/approvals': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Pending two-person approvals the caller may decide, oldest first */
+    get: operations['listPendingApprovals'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/approvals/{id}/approve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Approve and execute a pending approval (not by its proposer) */
+    post: operations['approveApproval'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/approvals/{id}/reject': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reject a pending approval (not by its proposer); nothing is executed */
+    post: operations['rejectApproval'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/auth/logout': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Sign the staff member out of this device */
+    post: operations['staffLogout'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/auth/otp': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send a staff sign-in code by WhatsApp (same answer for every number) */
+    post: operations['requestStaffOtp'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/auth/refresh': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** A new staff access token from the staff refresh cookie; the cookie is rotated */
+    post: operations['refreshStaffSession'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/auth/totp-enrolment': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Confirm the first authenticator code and sign in */
+    post: operations['confirmStaffTotpEnrolment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/auth/verify': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Verify the staff sign-in code and authenticator code */
+    post: operations['verifyStaffSignIn'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/me': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The signed-in staff member and roles */
+    get: operations['getStaffMe'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/staff': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create a staff account with no roles (senior administrator) */
+    post: operations['createStaffUser'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/staff/{id}/role-grants': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Propose a role grant; a second senior administrator approves it */
+    post: operations['proposeStaffRoleGrant'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/staff/{id}/role-grants/{role}/revoke': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Propose removing a role; on approval the person's sessions are revoked */
+    post: operations['proposeStaffRoleRevoke'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/auth/logout': {
     parameters: {
       query?: never;
@@ -117,6 +321,22 @@ export interface components {
       /** Format: date-time */
       expiresAt: string;
     };
+    /** @description Stored as a pending approval; a second staff member must approve it. */
+    ApprovalRequired: {
+      /** Format: uuid */
+      approvalId: string;
+      /** @enum {string} */
+      code: 'APPROVAL_REQUIRED';
+      errors?: {
+        code: string;
+        path: string;
+      }[];
+      requestId: string | null;
+      status: number;
+      title: string;
+      /** @example urn:goparcel:problem:NOT_FOUND */
+      type: string;
+    };
     /** @description Deployment stage, for the SIMULATION banner, and whether a messaging incident is open. */
     Meta: {
       /** @description A messaging incident is open (WhatsApp channel failing, PD-29): the login page shows a status message. */
@@ -156,6 +376,31 @@ export interface components {
       /** @description The number the code was sent to (as in the OTP request). It must match the challenge; a new account stores it encrypted. */
       phone: string;
     };
+    /** @description A two-person command waiting for its approver. */
+    PendingApproval: {
+      /** @enum {string} */
+      command: 'SWITCH_RESUME' | 'STAFF_ROLE_GRANT' | 'STAFF_ROLE_REVOKE';
+      /** Format: date-time */
+      createdAt: string;
+      /** @description Command input: ids and codes only. */
+      data: unknown;
+      /** Format: date-time */
+      expiresAt: string;
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      proposedBy: string;
+      reason: string;
+      /** @enum {string} */
+      status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
+      /** Format: uuid */
+      targetId: string | null;
+      targetType: string;
+    };
+    /** @description Pending approvals, oldest first. */
+    PendingApprovalList: {
+      items: components['schemas']['PendingApproval'][];
+    };
     /** @description Error response (application/problem+json). */
     Problem: {
       /** @enum {string} */
@@ -176,7 +421,9 @@ export interface components {
         | 'OTP_LOCKED'
         | 'OTP_ALREADY_USED'
         | 'OTP_NOT_SENT'
-        | 'ACCOUNT_SUSPENDED';
+        | 'ACCOUNT_SUSPENDED'
+        | 'TOTP_INVALID'
+        | 'STATE_CONFLICT';
       errors?: {
         code: string;
         path: string;
@@ -204,6 +451,88 @@ export interface components {
       /** @enum {string} */
       status: 'ACTIVE' | 'RESTRICTED' | 'SUSPENDED' | 'PENDING_DELETION' | 'DELETED';
     };
+    /** @description Create a staff account with no roles. */
+    StaffCreateRequest: {
+      name: string;
+      phone: string;
+      /**
+       * @description Reason code of the command (PRD §3.5 rule 3); a code, never free text.
+       * @example NEW_HIRE
+       */
+      reason: string;
+    };
+    /** @description The new staff account (no roles yet). */
+    StaffCreated: {
+      /** Format: uuid */
+      staffUserId: string;
+    };
+    /** @description The signed-in staff member and their active roles. */
+    StaffMe: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      roles: ('SUPPORT' | 'OPS' | 'FINANCE' | 'SENIOR_ADMIN')[];
+    };
+    /** @description A code was sent (or the request looks the same as if it was). */
+    StaffOtpChallenge: {
+      /** Format: uuid */
+      challengeId: string;
+      /** Format: date-time */
+      expiresAt: string;
+    };
+    /** @description Ask for a staff sign-in code by WhatsApp. */
+    StaffOtpRequest: {
+      phone: string;
+    };
+    /** @description Propose a role grant (two-person). */
+    StaffRoleGrantRequest: {
+      /**
+       * @description Reason code of the command (PRD §3.5 rule 3); a code, never free text.
+       * @example NEW_HIRE
+       */
+      reason: string;
+      /** @enum {string} */
+      role: 'SUPPORT' | 'OPS' | 'FINANCE' | 'SENIOR_ADMIN';
+    };
+    /** @description Propose a role removal (two-person). */
+    StaffRoleRevokeRequest: {
+      /**
+       * @description Reason code of the command (PRD §3.5 rule 3); a code, never free text.
+       * @example NEW_HIRE
+       */
+      reason: string;
+    };
+    /** @description Signed in; the staff refresh cookie is set. */
+    StaffSession: {
+      /** @description EdDSA JWT for the Authorization header; keep it in memory only. */
+      accessToken: string;
+      /** Format: date-time */
+      expiresAt: string;
+      /** @enum {string} */
+      result: 'SESSION';
+    };
+    /** @description Confirm the first authenticator code; signs in. */
+    StaffTotpEnrolmentRequest: {
+      stepToken: string;
+      totp: string;
+    };
+    /** @description Add the authenticator, then confirm its first code to sign in. */
+    StaffTotpEnrolmentRequired: {
+      /** @description otpauth:// URI of the new authenticator secret (shown once, as a QR code). */
+      otpauthUri: string;
+      /** @enum {string} */
+      result: 'TOTP_ENROLMENT_REQUIRED';
+      /** @description Short-lived token for POST /api/v1/admin/auth/totp-enrolment. */
+      stepToken: string;
+    };
+    /** @description Verify a staff sign-in code and authenticator code. */
+    StaffVerifyRequest: {
+      /** Format: uuid */
+      challengeId: string;
+      code: string;
+      /** @description The authenticator code. Required once TOTP is enrolled; omitted at the first sign-in. */
+      totp?: string;
+    };
   };
   responses: never;
   parameters: never;
@@ -213,6 +542,375 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  listPendingApprovals: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PendingApprovalList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  approveApproval: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Approved; the command was executed. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  rejectApproval: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Rejected. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  staffLogout: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Signed out; the staff refresh cookie is cleared. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  requestStaffOtp: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StaffOtpRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StaffOtpChallenge'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  refreshStaffSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AccessToken'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  confirmStaffTotpEnrolment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StaffTotpEnrolmentRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StaffSession'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  verifyStaffSignIn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StaffVerifyRequest'];
+      };
+    };
+    responses: {
+      /** @description A staff session, or the TOTP enrolment step (by `result`). */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['StaffSession']
+            | components['schemas']['StaffTotpEnrolmentRequired'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getStaffMe: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StaffMe'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  createStaffUser: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StaffCreateRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StaffCreated'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  proposeStaffRoleGrant: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StaffRoleGrantRequest'];
+      };
+    };
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApprovalRequired'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  proposeStaffRoleRevoke: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        role: 'SUPPORT' | 'OPS' | 'FINANCE' | 'SENIOR_ADMIN';
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StaffRoleRevokeRequest'];
+      };
+    };
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApprovalRequired'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
   logout: {
     parameters: {
       query?: never;

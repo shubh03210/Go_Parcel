@@ -50,3 +50,9 @@ export const OTP_VERIFY_IP_RATE_LIMIT = per(30, 10 * 60);
  * (`POST /auth/refresh`, `POST /admin/auth/refresh`).
  */
 export const REFRESH_IP_RATE_LIMIT = per(120, HOUR_SECONDS);
+
+/**
+ * `totp:staff:<staff_user_id>` (access spec §4.6): 5 TOTP checks per 15 minutes [PROPOSED] on
+ * `POST /admin/auth/verify` and `POST /admin/auth/totp-enrolment`.
+ */
+export const TOTP_STAFF_RATE_LIMIT = per(5, 15 * 60);

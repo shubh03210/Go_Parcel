@@ -72,6 +72,26 @@ export const STEP_TOKEN_TTL_SECONDS = 600;
 export const STAFF_SESSION_MAX_HOURS = 12;
 
 /**
+ * Staff TOTP enrolment window (access spec §6.1 step 3, OP-14 (a)): a staff member may enrol only within this
+ * many hours after their first role grant was approved (or after the seed); later a senior administrator must
+ * reset the enrolment (a later command).
+ */
+export const TOTP_ENROLMENT_WINDOW_HOURS = 72;
+
+/**
+ * Staff TOTP parameters (schema §3.3; RFC 6238 defaults that every authenticator app supports): SHA-1, six digits,
+ * 30-second steps, accepted within ±1 step; the issuer shown in the app.
+ */
+export const STAFF_TOTP = {
+  issuer: 'GoParcel',
+  algorithm: 'SHA1',
+  digits: 6,
+  periodSeconds: 30,
+  window: 1,
+  secretBytes: 20,
+} as const;
+
+/**
  * JWT `typ` claim (access spec §5.1, OP-9): `user` and `staff` access tokens; `step` tokens are refused by every
  * route except the step routes of access spec §11.
  */
