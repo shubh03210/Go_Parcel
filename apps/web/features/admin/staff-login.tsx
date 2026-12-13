@@ -41,6 +41,7 @@ export function StaffLogin() {
   const [code, setCode] = useState('');
   const [totp, setTotp] = useState('');
   const [error, setError] = useState<string | undefined>();
+  const [codeError, setCodeError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
 
   const done = (session: { accessToken: string; expiresAt: string }): void => {
@@ -76,7 +77,7 @@ export function StaffLogin() {
   const verify = async (e: SyntheticEvent, challengeId: string): Promise<void> => {
     e.preventDefault();
     if (!sixDigits(code)) {
-      setError(t('codeRequired'));
+      setCodeError(t('codeRequired'));
       return;
     }
     if (totp !== '' && !sixDigits(totp)) {
@@ -85,6 +86,7 @@ export function StaffLogin() {
     }
     setBusy(true);
     setError(undefined);
+    setCodeError(undefined);
     const result = await call(
       api.POST('/api/v1/admin/auth/verify', {
         body: { challengeId, code, ...(totp === '' ? {} : { totp }) },
@@ -96,10 +98,12 @@ export function StaffLogin() {
       else if (c === 'TOTP_INVALID') {
         setTotp('');
         fail(t('totpWrong'));
-      } else {
+      } else if (c?.startsWith('OTP_') === true) {
+        // About the WhatsApp code: shown under the boxes, which are cleared and take focus again.
         setCode('');
-        fail(problemText(result));
-      }
+        setBusy(false);
+        setCodeError(problemText(result));
+      } else fail(problemText(result));
       return;
     }
     const body = result.data;
@@ -200,9 +204,13 @@ export function StaffLogin() {
           <p className="text-body font-semibold">{t('whatsappCode')}</p>
           <OtpInput
             value={code}
-            onChange={setCode}
+            onChange={(v) => {
+              setCode(v);
+              if (v.length > 0) setCodeError(undefined);
+            }}
             label={t('whatsappCode')}
             digitLabel={(n, total) => tc('digitLabel', { n, total })}
+            error={codeError}
             disabled={busy}
             compact
             autoFocus
@@ -231,6 +239,7 @@ export function StaffLogin() {
             setCode('');
             setTotp('');
             setError(undefined);
+            setCodeError(undefined);
           }}
         >
           {t('startAgain')}

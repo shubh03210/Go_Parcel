@@ -47,6 +47,14 @@ function isProblem(value: unknown): value is ProblemBody {
 
 export type Failure = Extract<Outcome<unknown>, { ok: false }>;
 
+/** A success answer the screen did not expect: shown as the generic "Something went wrong (code 500)". */
+export const UNEXPECTED: Failure = {
+  ok: false,
+  problem: undefined,
+  status: 500,
+  retryAfter: undefined,
+};
+
 export const codeOf = (failure: Failure): string | undefined => failure.problem?.code;
 
 /** Field paths of a VALIDATION_FAILED problem (e.g. `displayFirstName`, `emergencyContact.phone`). */
