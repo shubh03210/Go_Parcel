@@ -11,12 +11,14 @@ import { IdempotencyModule } from '../../platform/idempotency/index.js';
 import { MaintenanceModule, OrphanChecks } from '../../platform/maintenance/index.js';
 import { Stage } from '../../platform/stage/index.js';
 import { AccessActorResolver } from './application/access-actor-resolver.js';
+import { AccountStatus } from './application/account-status.js';
 import { Kyc, KycReverify } from './application/kyc.js';
 import { KycProvider } from './application/kyc-provider.js';
 import { Login } from './application/login.js';
 import { OtpIssuer } from './application/otp-issuer.js';
 import { OtpVerifier } from './application/otp-verifier.js';
 import { Profile } from './application/profile.js';
+import { Recovery } from './application/recovery.js';
 import { RecordOtpDelivery } from './application/record-otp-delivery.js';
 import { SessionCache } from './application/session-cache.js';
 import { Sessions } from './application/sessions.js';
@@ -24,6 +26,7 @@ import { StaffAdmin } from './application/staff-admin.js';
 import { StaffLogin } from './application/staff-login.js';
 import { JWT_KEYS, type JwtKeysConfig, Tokens } from './application/tokens.js';
 import {
+  AccessAccounts,
   AccessKyc,
   AccessOtp,
   AccessProfiles,
@@ -35,6 +38,8 @@ import { KycController, KycSessionRateLimit } from './http/kyc.controller.js';
 import { KycStubController } from './http/kyc-stub.controller.js';
 import { MeController } from './http/me.controller.js';
 import { OtpController } from './http/otp.controller.js';
+import { RecoveryController } from './http/recovery.controller.js';
+import { SelfieStubController } from './http/selfie-stub.controller.js';
 import { SessionController } from './http/session.controller.js';
 import { StaffAuthController } from './http/staff-auth.controller.js';
 import { StaffController } from './http/staff.controller.js';
@@ -116,13 +121,22 @@ export class AccessModule implements OnModuleInit {
       KycReverify,
       AccessKyc,
       StaffAdmin,
+      AccountStatus,
+      AccessAccounts,
     ];
     if (options.serveHttp !== true) {
       return {
         module: AccessModule,
         imports: [IdempotencyModule, MaintenanceModule],
         providers: common,
-        exports: [AccessOtp, AccessProfiles, AccessSessions, AccessKyc, OtpVerifier],
+        exports: [
+          AccessOtp,
+          AccessProfiles,
+          AccessSessions,
+          AccessKyc,
+          AccessAccounts,
+          OtpVerifier,
+        ],
       };
     }
     if (options.jwt === undefined) throw new Error('AccessModule: serveHttp needs the JWT keys');
@@ -142,9 +156,10 @@ export class AccessModule implements OnModuleInit {
       controllers: [
         OtpController,
         SessionController,
+        RecoveryController,
         MeController,
         KycController,
-        ...(kyc.alphaOnly ? [KycStubController] : []),
+        ...(kyc.alphaOnly ? [KycStubController, SelfieStubController] : []),
         StaffAuthController,
         StaffController,
       ],
@@ -154,6 +169,7 @@ export class AccessModule implements OnModuleInit {
         { provide: KycProvider, useValue: kyc },
         Tokens,
         Login,
+        Recovery,
         Profile,
         Kyc,
         AccessRematch,
@@ -167,6 +183,7 @@ export class AccessModule implements OnModuleInit {
         AccessProfiles,
         AccessSessions,
         AccessKyc,
+        AccessAccounts,
         AccessRematch,
         OtpVerifier,
         AccessActorResolver,

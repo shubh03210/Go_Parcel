@@ -223,6 +223,32 @@ export const KYC_REMATCH_PURPOSES = [
 export type KycRematchPurpose = (typeof KYC_REMATCH_PURPOSES)[number];
 
 /**
+ * Re-match purposes of the selfie step `POST /auth/recovery/selfie` (access spec §9.1, §9.3): a recycled number with
+ * KYC (after a `LOGIN` verify), logged-out recovery (`RECOVERY`) and logged-in phone change (`PHONE_CHANGE`).
+ */
+export const SELFIE_STEP_PURPOSES = [
+  'RECYCLED_REMATCH',
+  'RECOVERY_REMATCH',
+  'PHONE_CHANGE_REMATCH',
+] as const satisfies readonly KycRematchPurpose[];
+export type SelfieStepPurpose = (typeof SELFIE_STEP_PURPOSES)[number];
+
+/** Why a recovery or recycled-number re-match ended without access (access spec §9, §13.1). */
+export const REMATCH_FAILURE_CAUSES = ['NO_MATCH', 'NO_KYC_ON_FILE'] as const;
+export type RematchFailureCause = (typeof REMATCH_FAILURE_CAUSES)[number];
+
+/** Statuses a reinstatement or the last lift leads to (access spec §3.1, §9.4, §13.1 `access.user.reinstated`). */
+export const REINSTATED_STATUSES = [
+  'ACTIVE',
+  'RESTRICTED',
+] as const satisfies readonly UserStatus[];
+export type ReinstatedStatus = (typeof REINSTATED_STATUSES)[number];
+
+/** Outcomes a tester picks on the Stage A selfie stub panel (`/kyc/selfie`; access spec §8.1, §9). */
+export const SELFIE_STUB_OUTCOMES = ['MATCH', 'NO_MATCH'] as const;
+export type SelfieStubOutcome = (typeof SELFIE_STUB_OUTCOMES)[number];
+
+/**
  * The action that sent the user to KYC and resumes on VERIFIED (access spec §8.4, OP-12; App Flow §3.3 "KYC
  * needed": Publish a parcel or a trip, Request, Send offer, Accept, Accept offer).
  */

@@ -9,6 +9,7 @@ import {
   type OtpPurpose,
   type SensitiveAccessKind,
   type SessionRevokeReason,
+  type SuspensionReason,
   USER_STATUSES,
   type UserStatus,
 } from '@goparcel/contracts';
@@ -18,6 +19,7 @@ import { Clock } from '../../../platform/clock/index.js';
 import { Crypto } from '../../../platform/crypto/index.js';
 import { Db } from '../../../platform/db/index.js';
 import { DomainError } from '../../../platform/errors/index.js';
+import { AccountStatus } from '../application/account-status.js';
 import { Kyc, KycReverify, type RematchOutcome } from '../application/kyc.js';
 import { type IssuedOtp, OtpIssuer } from '../application/otp-issuer.js';
 import { OtpVerifier } from '../application/otp-verifier.js';
@@ -234,6 +236,40 @@ export class AccessKyc {
    */
   requireReverify(userId: string, cause: KycReverifyCause, actor: Actor): Promise<boolean> {
     return this.reverify.requireReverify(userId, cause, actor);
+  }
+}
+
+/**
+ * Account status commands (access spec §9.4, §14): `access.suspend` and the `access.reinstate` proposal. Their staff
+ * endpoints are backoffice (P8-04a, P9-07b), which checks the staff command (`USER_SUSPEND`, `USER_REINSTATE`) first.
+ */
+@Injectable()
+export class AccessAccounts {
+  constructor(private readonly status: AccountStatus) {}
+
+  /**
+   * ACTIVE or RESTRICTED → SUSPENDED with the reason (`status_reason`), every session revoked (`SUSPENDED`), a state
+   * event, `access.user.suspended { userId, stateEventId }` and the audit row, on the caller's transaction
+   * (`db.tx` joins). Returns false (no-op) when already SUSPENDED. Errors: `NOT_FOUND`, `STATE_CONFLICT`
+   * (`currentStatus`) from PENDING_DELETION or DELETED, `FORBIDDEN` (a staff actor without OPS or SENIOR_ADMIN; the
+   * system may suspend).
+   */
+  suspend(userId: string, reason: SuspensionReason, actor: Actor): Promise<boolean> {
+    return this.status.suspend(userId, reason, actor);
+  }
+
+  /**
+   * Proposes the two-person `USER_REINSTATE` (✋ senior administrators); a second senior administrator's approval
+   * runs `access.reinstate`: SUSPENDED → ACTIVE, or RESTRICTED while restriction rows are open (none is lifted),
+   * `access.user.reinstated { userId, status }`. Returns the approval id (`202 APPROVAL_REQUIRED`). Errors:
+   * `NOT_FOUND`, `STATE_CONFLICT` (not SUSPENDED), `VALIDATION_FAILED` (reason code), `FORBIDDEN`.
+   */
+  proposeReinstate(
+    userId: string,
+    reasonCode: string,
+    actor: Actor,
+  ): Promise<{ approvalId: string }> {
+    return this.status.proposeReinstate(userId, reasonCode, actor);
   }
 }
 
