@@ -10,7 +10,7 @@ import { Banner, Button } from '@goparcel/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { call, codeOf, invalidPaths } from './call';
+import { call, codeOf, invalidPaths, UNEXPECTED, type Failure } from './call';
 import { api } from './client';
 import { CodeStep } from './code-step';
 import { selfieStep, type SelfieStep } from './flow-store';
@@ -126,7 +126,7 @@ export function NumberChangeFlow({ mode }: { mode: Mode }) {
     );
   }
   if (stage.kind === 'code') {
-    const verify = async (code: string): Promise<string | undefined> => {
+    const verify = async (code: string): Promise<Failure | undefined> => {
       const result = await call(
         api.POST('/api/v1/auth/otp/verify', {
           body: { challengeId: stage.challengeId, code, phone: stage.newPhone },
@@ -137,7 +137,7 @@ export function NumberChangeFlow({ mode }: { mode: Mode }) {
           setStage({ kind: 'in-use' });
           return undefined;
         }
-        return problemText(result);
+        return result;
       }
       if (result.data.result === 'SUPPORT_NEEDED') {
         setStage({ kind: 'support' });
@@ -155,11 +155,11 @@ export function NumberChangeFlow({ mode }: { mode: Mode }) {
         setStage({ kind: 'selfie', step });
         return undefined;
       }
-      return problemText({ ok: false, problem: undefined, status: 500, retryAfter: undefined });
+      return UNEXPECTED;
     };
-    const resend = async (): Promise<string | undefined> => {
+    const resend = async (): Promise<Failure | undefined> => {
       const result = await request(stage.newPhone, stage.oldPhone);
-      if (!result.ok) return problemText(result);
+      if (!result.ok) return result;
       setStage({
         ...stage,
         challengeId: result.data.challengeId,

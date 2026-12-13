@@ -55,14 +55,24 @@ export async function mockStaffSession(page: Page, staff: StaffMe = FAKE_STAFF):
   await page.route('**/api/v1/admin/me', (route) => route.fulfill({ json: staff }));
 }
 
-/** An RFC 9457 problem body as the API sends it. */
+/** An RFC 9457 problem body as the API sends it, with optional safe extras and headers (Retry-After). */
 export function problem(
   status: number,
   code: string,
-): { status: number; contentType: string; body: string } {
+  extra: Readonly<Record<string, unknown>> = {},
+  headers: Readonly<Record<string, string>> = {},
+): { status: number; contentType: string; body: string; headers: Record<string, string> } {
   return {
     status,
     contentType: 'application/problem+json',
-    body: JSON.stringify({ type: 'about:blank', title: code, status, code, requestId: 'e2e' }),
+    headers: { ...headers },
+    body: JSON.stringify({
+      type: 'about:blank',
+      title: code,
+      status,
+      code,
+      requestId: 'e2e',
+      ...extra,
+    }),
   };
 }

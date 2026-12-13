@@ -7,18 +7,16 @@ import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { call } from './call';
+import { call, UNEXPECTED, type Failure } from './call';
 import { api, signIn } from './client';
 import { CodeStep } from './code-step';
 import { pendingLogin, selfieStep } from './flow-store';
 import { destinationAfterSignIn } from './navigation';
-import { useProblemText } from './problem-text';
 
 export function VerifyForm({ consent }: { consent: { terms: string; privacy: string } }) {
   const t = useTranslations('auth');
   const locale = useLocale();
   const router = useRouter();
-  const problemText = useProblemText();
   const [pending, setPending] = useState(pendingLogin.get);
 
   if (pending === undefined) {
@@ -32,13 +30,13 @@ export function VerifyForm({ consent }: { consent: { terms: string; privacy: str
     );
   }
 
-  const submit = async (code: string): Promise<string | undefined> => {
+  const submit = async (code: string): Promise<Failure | undefined> => {
     const result = await call(
       api.POST('/api/v1/auth/otp/verify', {
         body: { challengeId: pending.challengeId, code, phone: pending.phone, consent },
       }),
     );
-    if (!result.ok) return problemText(result);
+    if (!result.ok) return result;
     const body = result.data;
     if (body.result === 'SESSION') {
       signIn('user', body);
@@ -58,16 +56,16 @@ export function VerifyForm({ consent }: { consent: { terms: string; privacy: str
       return undefined;
     }
     // SUPPORT_NEEDED belongs to recovery, never to a LOGIN challenge.
-    return problemText({ ok: false, problem: undefined, status: 500, retryAfter: undefined });
+    return UNEXPECTED;
   };
 
-  const resend = async (): Promise<string | undefined> => {
+  const resend = async (): Promise<Failure | undefined> => {
     const result = await call(
       api.POST('/api/v1/auth/otp', {
         body: { phone: pending.phone, purpose: 'LOGIN', language: locale === 'hi' ? 'hi' : 'en' },
       }),
     );
-    if (!result.ok) return problemText(result);
+    if (!result.ok) return result;
     const next = {
       ...pending,
       challengeId: result.data.challengeId,
