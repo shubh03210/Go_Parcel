@@ -1,0 +1,335 @@
+# GoParcel — Module Specification: `backoffice` (review-item core and P3 review queues)
+
+| | |
+|---|---|
+| Version | **0.1 — Draft** for product-owner review |
+| Status | Draft in `docs/drafts/modules/`. Not in force. No code for these parts of the backoffice module until this is approved (Implementation Plan §2.1, architecture §19). Open points OP-1 … OP-15 (§18) need an answer at approval. The `adm_pending_approval` store and approval endpoints built in P2-05 stay as specified in access specification v1.6 §6.5 and platform specification v1.8 §7.2; this document does not change them |
+| Date | 13 Dec 2026 |
+| Covers | Implementation Plan v1.6 tasks **P3-08** (review-item core: `ops_review_item`, `ops_state_event`, event subscriber for `network.trip.distance_fallback`, SLA sweeper `backoffice.sweep-review-item-sla`) and **P3-10a** (backend of the `/admin/kyc`, `/admin/tickets`, `/admin/routes` queues: KYC-002 approve / reject / ask to resubmit; TRIP-002 ticket decision; route-distance accept fallback / override segment distance), the backoffice part of **P3-11** (SLA sweeper tests), and the endpoints the **P3-10** screens call |
+| Sources | PRD v2.8 §3.5, KYC-002, TRIP-002, ADMIN-004, admin common acceptance criteria (§4.18), BR-19, Appendix A (`CFG-KYC-REVIEW-SLA`, `CFG-KYC-MAX-RETRIES`); Architecture v1.14 §6.1, §6.3, §7.1, §7.2, §7.5, §7.6, §8.2, §8.12, §9.1, §9.2, §9.5, §10.1, §11.3, §13.4, §16 step 3, §19; Database Schema v1.5 §1.3, §1.3a, §5.8, §5.9, §7.1, §8.4, §9, §12; App Flow v1.6 §11.1, §11.2; Implementation Plan v1.6 §2, P3-08, P3-10, P3-10a, P3-11, P4-01, P4-08a, P6-01, P6-05, P7-03, P9-02, §5; platform specification v1.8 §5.7 (orphan checks), §7.2–§7.4 (approvals, audit, authz), §9 (`sweep`); access specification v1.6 §2, §8, §14; network specification draft v0.1 §7.4, §8.3, §9, §14; code read for exact names: `packages/contracts/src/{permissions,events,errors,config}.ts`, `apps/api/src/modules/backoffice/` |
+
+---
+
+## 0. How to read this specification
+
+- This document **only adds detail** to the approved documents (architecture §19 step 1); changes to approved documents are listed in **§18 Open points**.
+- "backoffice" = `apps/api/src/modules/backoffice/`, layer **L8**, owning `ops_`, `adm_`, `prv_` (arch §6.1). It may call every lower module's contracts (L1–L7) and never owns their rules: a decision in a queue **calls the owning module's command**, which enforces that module's state machine (arch §6.3, schema §8.4 "Decisions call the owning module's command").
+- Code layout follows the P2 backoffice code: `application/`, `infrastructure/`, `http/`, plus a domain folder `review-items/` for the core (arch §6.2).
+- Every staff command uses kernel `authz` (`@Staff(command)`), `audit` (actor, reason, before/after, in the command's transaction) and `idempotency` (platform spec §4, §7.3, §7.4). Every staff route is on the admin host only (`admin.<domain>/api/v1/admin`, arch §9.2).
+- A ✓ marks a name already in an approved document; other names are new and listed in §15.
+
+---
+
+## 1. Scope
+
+### 1.1 In scope (P3)
+
+| Area | Plan task | Delivered in P3 |
+|---|---|---|
+| `ops_review_item`, `ops_state_event` (§2) | P3-08 | Full, with the first type `ROUTE_DISTANCE_FALLBACK` and the `trip_id` FK |
+| Review-item subscriber framework and the first mapping `network.trip.distance_fallback` → `ROUTE_DISTANCE_FALLBACK` (§4) | P3-08 | Full |
+| SLA sweeper `backoffice.sweep-review-item-sla` with `sla_alerted_at` (§5) | P3-08 | Full |
+| Route-distance queue backend `/admin/routes` (§6) | P3-10a | Full |
+| Ticket queue backend `/admin/tickets` (§7) | P3-10a | Full |
+| KYC review queue backend `/admin/kyc` (§8) | P3-10a | Full against the stub KYC adapter |
+| Vehicle-document queue (§9) | — | Only if network **OP-14** / §18 **OP-6** is accepted (P3-10a extension) |
+| Staff commands for these queues in contracts `permissions.ts` (§10) | P3-10a | Full |
+| Backoffice part of P3-11 (§17) | P3-11 | Full |
+
+### 1.2 Out of scope here
+
+| Item | Where |
+|---|---|
+| Other review-item types and their subscribers: `RELIABILITY_REVIEW` (+ `user_id` column) | P4-08a |
+| `booking_id` FK; `delivery_id` FK; `EARLY_DELIVERY`, `DELIVERY_OVERDUE`, `PHOTO_MISSING`, `HANDOVER_SYNC_OVERDUE`, `PACKING_GAP` | P4-01; P6-01, P6-05 |
+| `RETURN_NEEDED` | P7-03 |
+| Decision commands for the later types | P9-02 and their phases |
+| Console screens (`/admin/kyc`, `/admin/tickets`, `/admin/routes`) | P3-10 (frontend) |
+| Dashboard counts and ageing across all queues (`/admin`) | P9-07 (this spec provides per-queue counts, §11) |
+| Support cases (`ops_support_case`) | P6 |
+| Trip search/monitor (`/admin/trips`, ADMIN-005), ops trip cancel (PD-48) | P9 |
+| Duplicate-identity risk flag on `access.kyc.in_review` | trust P8 |
+
+### 1.3 Dependencies
+
+| Needs | From |
+|---|---|
+| `network.trip.distance_fallback` ✓ event; `routes.listReview`, `routes.acceptFallback`, `routes.overrideSegment`; `tickets.listPending`, `tickets.getForReview`, `tickets.decide`; `trips.getFacts` | network spec §7.3, §7.4, §9, §14 |
+| KYC review contracts `kyc.listInReview`, `kyc.getForReview`, `kyc.decideReview` (**new**, **OP-1**) | access (spec v1.7) |
+| Kernel `outbox` handlers (`plt_processed_event`), `sweep`, `audit`, `authz`, `idempotency`, `db`, `clock`, `files.createDownloadUrl` | platform spec v1.8 |
+
+---
+
+## 2. Database (P3-08)
+
+### 2.1 Tables
+
+Columns exactly as schema §8.4 and §1.3; this section adds types, NULL rules, defaults, indexes and checks. P3 creates only the columns whose targets exist; later tasks add their columns and types in their own migrations (Plan P3-08, P4-01, P4-08a, P6-01).
+
+| Table | Columns in P3, with types | Indexes and constraints |
+|---|---|---|
+| `ops_review_item` (std, sweep) | `type text NOT NULL`, `trip_id uuid NULL` FK → `rte_trip`, `source_event_id uuid NOT NULL`, `status text NOT NULL DEFAULT 'OPEN'`, `decision text NULL`, `decided_by_staff_id uuid NULL` FK → `idn_staff_user`, `decided_at timestamptz NULL`, `sla_due_at timestamptz NOT NULL`, `sla_alerted_at timestamptz NULL` | CHECK `type IN ('ROUTE_DISTANCE_FALLBACK')` in P3 — each later task widens it with its type (schema lists the final set); UNIQUE `(source_event_id)` (schema); CHECK `status IN ('OPEN','IN_PROGRESS','DECIDED','CLOSED')` (schema); due index `(sla_due_at) WHERE sla_alerted_at IS NULL AND status IN ('OPEN','IN_PROGRESS')` (schema); **added:** CHECK `(decision IS NULL) = (decided_at IS NULL)`; CHECK `status NOT IN ('DECIDED') OR decision IS NOT NULL`; CHECK `type <> 'ROUTE_DISTANCE_FALLBACK' OR trip_id IS NOT NULL`; index `(type, status, created_at)` for the queues; index `(trip_id)` (FK); partial UNIQUE `(type, trip_id) WHERE status IN ('OPEN','IN_PROGRESS') AND type = 'ROUTE_DISTANCE_FALLBACK'` (one open route item per trip, §4.2) |
+| `ops_state_event` (append) | as schema §1.3; `aggregate_type` `review_item` (support cases join in P6) | index `(aggregate_id, created_at)` |
+
+`user_id` (P4-08a), `booking_id` (P4-01) and `delivery_id` (P6-01) are added by those tasks with their FKs (schema §8.4, arch §11.3 "backoffice → lower").
+
+### 2.2 Grants and orphan checks
+
+Platform spec §2.2 defaults; no DELETE. `source_event_id` references `plt_outbox` ids without an FK (different lifetime); it is a dedupe key, not checked by the nightly orphan job (schema §9.2 lists FK-less references; **OP-11** adds it to that list as "not checked").
+
+### 2.3 Lock order
+
+`ops_review_item` FOR UPDATE at **rank 0** (arch §7.2 "case rows"), then the owning module's command runs its own ranks (e.g. `rte_trip` rank 6). Staff rows (rank 0.5) are not locked by these commands.
+
+---
+
+## 3. Review-item state machine
+
+| From | To | Command | Notes |
+|---|---|---|---|
+| — | OPEN | subscriber (§4) | `sla_due_at` per §5.1 |
+| OPEN | IN_PROGRESS | `start` (staff opens the item for work) | the staff actor is in the state event (no assignee column, **OP-2**) |
+| OPEN, IN_PROGRESS | DECIDED | `decide` (type-specific, §6) | `decision`, `decided_by_staff_id`, `decided_at` |
+| DECIDED | CLOSED | same transaction as `decide` when the decision needs no follow-up (every P3 decision) | later types may close later (e.g. after a refund runs) |
+| OPEN, IN_PROGRESS | CLOSED | `closeMoot` — the subject no longer needs a decision (trip cancelled, expired or completed) | decision `SUBJECT_CLOSED`, actor SYSTEM or staff (**OP-3**) |
+
+Each transition: conditional UPDATE, zero rows → `STATE_CONFLICT` (`currentStatus`); one `ops_state_event` (cause = command or decision) in the same transaction. Any write that sets a new `sla_due_at` also sets `sla_alerted_at = NULL` (arch §7.6, P3-08).
+
+---
+
+## 4. Subscriber framework (P3-08)
+
+### 4.1 Mapping
+
+A registry `REVIEW_ITEM_SOURCES` maps an event name to `{ type, keyFields, slaPolicy }`. Each mapping is a kernel event handler (`@OnEvent`, worker) named `backoffice.open-review-item:<type>` that inserts an item with `source_event_id = event.id` and `ON CONFLICT (source_event_id) DO NOTHING` (replay-safe in addition to `plt_processed_event`). P3 registers one mapping:
+
+| Event | Type | Keys | SLA |
+|---|---|---|---|
+| `network.trip.distance_fallback` ✓ | `ROUTE_DISTANCE_FALLBACK` ✓ | `trip_id = payload.tripId` | §5.1 |
+
+Later phases add rows (arch §7.5 event → type mapping) without changing the framework.
+
+### 4.2 Duplicates per trip
+
+A trip can fall back again (edit before booking, network spec §4.4) while its item is still open. The insert then hits the partial unique `(type, trip_id)` for open items: the handler leaves the open item in place (no new item, `sla_due_at` unchanged) and records nothing else; the queue shows the trip's current fallback segments read live from network. A fallback after the previous item was CLOSED opens a new item.
+
+---
+
+## 5. SLA sweeper (P3-08, arch §7.6)
+
+### 5.1 SLA values
+
+`sla_due_at` = `created_at + REVIEW_ITEM_SLA[type]`; for `ROUTE_DISTANCE_FALLBACK` the earlier of `created_at + 24 h` [PROPOSED] and the trip's `first_departure_at − 2 h` (an unreviewed fallback should be looked at before the trip runs). No PRD config key exists for review-item SLAs (**OP-4**).
+
+### 5.2 `backoffice.sweep-review-item-sla`
+
+- Every 15 min (arch §7.6), via kernel `sweep.run({ sweeper: 'backoffice.sweep-review-item-sla', listDue, lease, work })`.
+- `listDue(now)`: ids from the due index (`sla_due_at ≤ now`, `sla_alerted_at IS NULL`, status OPEN or IN_PROGRESS), oldest first, batch 100.
+- `work(id)`: one short transaction; lock the item FOR UPDATE (rank 0); re-check the due condition (another worker or a decision may have changed it); set `sla_alerted_at = now`; emit `backoffice.review_item.sla_breached { reviewItemId, type, overdueSeconds }` (new, **OP-5**) and increment `backoffice.review_item.sla_breached_total{type}`. **No status change** (arch §7.6 "alert and escalation only").
+- Result: each item alerts once per SLA period; a CLOSED or DECIDED item never alerts; a new `sla_due_at` (set NULL on `sla_alerted_at`) alerts again once (P3-08, P3-11).
+- Escalation "in the ops queue": the queue lists breached items first with an "Overdue" flag (`sla_alerted_at IS NOT NULL`).
+
+---
+
+## 6. Route-distance queue (P3-10a; App Flow §11.1 `/admin/routes`, §11.2)
+
+- List: open `ROUTE_DISTANCE_FALLBACK` items (OPEN, IN_PROGRESS), overdue first then oldest, with `network.routes.listReview(tripIds)` facts: mode, cities, stops, which segments fell back, the city-pair distance used, first departure.
+- Detail: the item, its state events, and `trips.getFacts` stops with `cumDistanceM` and `distanceSource`.
+- **Accept fallback** (`ROUTE_DISTANCE_DECIDE`, decision `ACCEPT_FALLBACK`): one transaction — item FOR UPDATE (rank 0), status OPEN/IN_PROGRESS else `STATE_CONFLICT`; `network.routes.acceptFallback(tripId, staff)`; item → DECIDED → CLOSED; audit (reason code, before/after: `distance_review` true → false).
+- **Override segment distance** (`ROUTE_DISTANCE_DECIDE`, decision `OVERRIDE_SEGMENT`): body `{ fromSeq, toSeq, distanceM, reason, note? }` (`toSeq = fromSeq + 1`, `distanceM` 1…5,000,000); one transaction — item FOR UPDATE; `network.routes.overrideSegment(...)` (network spec §7.4: writes `OPS_OVERRIDE` segment, recomputes later stops, clears `distance_review` when no fallback is left). If `distance_review` is now false the item → DECIDED → CLOSED (decision `OVERRIDE_SEGMENT`); otherwise the item stays OPEN/IN_PROGRESS and the response lists the remaining fallback segments, so staff can override the next one or accept the rest (**OP-7**: one item per trip, several overrides). Each override is audited with before/after distances.
+- Trip already terminal → network returns `STATE_CONFLICT`; staff use `closeMoot` (§3, **OP-3**).
+- Existing quotes and bookings keep their distances (PRICE-003, network spec §7.4).
+
+---
+
+## 7. Ticket queue (P3-10a, TRIP-002; App Flow `/admin/tickets`)
+
+Tickets are not review items: the queue reads `rte_ticket_proof` rows through network (schema §8.4: review items are "ops queue items that have no table of their own").
+
+- List (`TICKET_REVIEW_DECIDE`): `network.tickets.listPending` — current proofs in PENDING whose OCR finished (or was unavailable), trips not EXPIRED/CANCELLED; oldest first; per row: mode, train/bus number, travel date, origin → destination, OCR status, mismatch hints (`nameMatch`, `dateMatch`, `numberMatch`, `routeMatch`), age.
+- Detail: `network.tickets.getForReview(proofId, staff, purpose)` → OCR result, trip facts, the KYC name comparison **result** (never the legal name, network OP-11), a 5-minute download URL for the ticket image (`files.createDownloadUrl`), and the PNR — every detail read writes `rte_sensitive_access` `PNR_VIEW` (network spec §9, §11.2). `purpose` = `TICKET_REVIEW` (constant).
+- **Approve** (decision APPROVE): `network.tickets.decide(proofId, 'APPROVE', null, staff)` in the request's transaction → trip PENDING_VERIFICATION → PUBLISHED (re-checks account, KYC, lead time, switches; a failure is returned to staff as the typed error) or proof only when the trip is still DRAFT.
+- **Reject** (REJECT, reason required) / **Ask to resubmit** (ASK_REUPLOAD, reason required): trip → DRAFT, `network.trip.ticket_rejected` → comms notifies the traveler (TRIP-002).
+- Audit for each decision (reason code, proof id, trip id, before/after statuses). Idempotent.
+- SLA: no config key and no review item; the queue shows age and the metric `network.ticket.pending_age_seconds` alerts (network spec §15, **OP-8**).
+
+---
+
+## 8. KYC review queue (P3-10a, KYC-002; App Flow `/admin/kyc`)
+
+KYC records in IN_REVIEW are the queue (access owns `kyc_record`; schema §5.8 `decided_by_staff_id` "manual review"). Backoffice calls new access contracts (**OP-1**):
+
+| Contract (access) | Behaviour |
+|---|---|
+| `kyc.listInReview({ cursor })` | IN_REVIEW records, oldest first: `{ kycRecordId, userId, cause (KYC_IN_REVIEW_CAUSES ✓), method, faceScoreBp, docType, docLast4, duplicateMatches: count, inReviewSince, slaDueAt = inReviewSince + CFG-KYC-REVIEW-SLA }` — no names |
+| `kyc.getForReview(kycRecordId, staff, purpose)` | adds legal name and DOB (decrypted), provider result and attempt history (`kyc_attempt` status, `face_score_bp`, `failure_reason`), duplicate signals with the **matched** record's masked facts (KYC status, `doc_last4`, created date; no name), and document images "where the provider returns them" (KYC-002) through a KYC port method `getReviewMaterial(providerRef)` (stub: none, **OP-9**). Writes `idn_sensitive_access` `STAFF_REVEAL` rows for `legal_name` and `dob` with the staff actor and purpose, in the same transaction |
+| `kyc.decideReview(kycRecordId, decision, input, staff)` | §8.1 |
+
+### 8.1 Decisions (`KYC_REVIEW_DECIDE`, ⚠ O, SA — PRD §3.5 "KYC approve / reject (manual)")
+
+All in one transaction: `kyc_record` FOR UPDATE (rank 1, after `idn_user` share); status must be IN_REVIEW else `STATE_CONFLICT`; `decided_by_staff_id = staff`; `kyc_state_event` with cause = decision; audit with reason code.
+
+| Decision | Input | Effect |
+|---|---|---|
+| `APPROVE` | `reason`; `legalName` and `dob` **required** when the record has none (cause `NAME_UNREADABLE` or missing DOB), else optional corrections refused | → VERIFIED, `verified_at`, display name from the legal name (as auto-pass, access §8.3); a VERIFIED record with the same `dedup_key_hmac` (partial UNIQUE, schema §5.8) → `STATE_CONFLICT` with `extra.cause = 'DUPLICATE_VERIFIED_IDENTITY'` (the reviewer must reject); emits `access.kyc.verified` ✓ (comms, resume) |
+| `REJECT` | `reason ∈ KYC_REVIEW_REJECT_REASONS` (`DOCUMENT_UNREADABLE` ✓, `FACE_MISMATCH` ✓, `DUPLICATE_IDENTITY`, `UNDER_AGE` ✓, `SUSPECTED_FRAUD`, `OTHER`), note | → REJECTED, `outcome_reason`, `retries_used + 1`; `DUPLICATE_IDENTITY` and `SUSPECTED_FRAUD` set `retries_used = CFG-KYC-MAX-RETRIES` (no self-service retry; support path) (**OP-10**); emits `access.kyc.rejected` ✓ with `retriesLeft` |
+| `REQUEST_RESUBMISSION` | `reason ∈ { DOCUMENT_UNREADABLE, FACE_UNCLEAR, WRONG_DOCUMENT, OTHER }`, note | → REJECTED with `outcome_reason = 'RESUBMISSION_REQUESTED'` and **no** retry counted, so `POST /kyc/sessions` is allowed again (access §8.2 rule for REJECTED with retries left) (**OP-10**); emits `access.kyc.rejected` with `retriesLeft` and `outcomeReason` |
+
+Duplicate-identity flags for trust are P8. The resume action stored on the attempt is carried by `access.kyc.verified` as in auto-pass.
+
+### 8.2 KYC SLA
+
+`CFG-KYC-REVIEW-SLA` ✓ (24 h) is shown per item (`slaDueAt`) and alerted by a gauge `access.kyc.in_review_oldest_seconds` > SLA (no sweeper and no review item for KYC; Plan §5 lists none) (**OP-8**).
+
+---
+
+## 9. Vehicle-document queue (only if network OP-14 is accepted)
+
+A "Vehicles" tab in `/admin/kyc`: list `network.vehicles.listPendingDocuments`, detail `vehicles.getDocumentForReview` (document image download URL, decrypted number and name on document, KYC name comparison result; audited by the command, network spec §11.2), decisions `APPROVE` (with `nameMatchConfirmed` when the comparison is not MATCH) and `REJECT` (reason `UNREADABLE`, `NAME_MISMATCH`, `EXPIRED`, `WRONG_DOCUMENT`, `OTHER`) through `vehicles.decideDocument`; staff command `VEHICLE_REVIEW_DECIDE` (⚠ O, SA) (**OP-6**).
+
+---
+
+## 10. Staff commands (contracts `permissions.ts`)
+
+| Command | Roles | Mode | PRD §3.5 row |
+|---|---|---|---|
+| `KYC_REVIEW_DECIDE` | OPS, SENIOR_ADMIN | AUDITED ⚠ | "KYC approve / reject (manual)" ✓ |
+| `TICKET_REVIEW_DECIDE` | OPS, SENIOR_ADMIN | AUDITED ⚠ | none yet — App Flow §11.2 "KYC, tickets" (**OP-12**) |
+| `ROUTE_DISTANCE_DECIDE` | OPS, SENIOR_ADMIN | AUDITED ⚠ | none yet — App Flow §11.2 "Route distance" (**OP-12**) |
+| `VEHICLE_REVIEW_DECIDE` | OPS, SENIOR_ADMIN | AUDITED ⚠ | none (**OP-6**) |
+
+Read routes of a queue use `@Staff(<that queue's decide command>)` for the role check; reads write no audit row (only the sensitive-access rows of §7, §8), and a refused read records `AUTHZ_DENIED` like any staff route (platform spec §7.4) (**OP-13**). Every decision requires `reason` matching `STAFF_REASON_CODE` ✓ (and the per-decision enum where listed) plus an optional `note` (≤ 500 chars, stored in the audit row).
+
+---
+
+## 11. Endpoints (`admin.<domain>/api/v1/admin`)
+
+All mutations: `Idempotency-Key` required; kernel write limit. Cursor pagination on lists. None of these routes exist in arch §9.5 by path (it lists `/admin/*` generically) — **OP-14**.
+
+| Method + path | Actor | PRD | Request → response | Idem. | Errors |
+|---|---|---|---|---|---|
+| GET /admin/review-items | `@Staff(ROUTE_DISTANCE_DECIDE)` in P3 (per-type command later) | ADMIN-004, TRIP-001 workflow 3 | `?type=ROUTE_DISTANCE_FALLBACK&status=OPEN,IN_PROGRESS&cursor` → `{ items: [{ id, type, status, tripId, slaDueAt, overdue, createdAt, facts }], nextCursor, counts: { open, overdue } }` | — | FORBIDDEN, VALIDATION_FAILED |
+| GET /admin/review-items/{id} | as above | as above | → item, state events, trip facts with stops | — | FORBIDDEN, NOT_FOUND |
+| POST /admin/review-items/{id}/start | as above | — | — → `200 { status: 'IN_PROGRESS' }` | yes | STATE_CONFLICT, NOT_FOUND |
+| POST /admin/review-items/{id}/route-distance/accept-fallback | `@Staff(ROUTE_DISTANCE_DECIDE)` | App Flow §11.2 | `{ reason, note? }` → `200 { status: 'CLOSED' }` | yes | STATE_CONFLICT, VALIDATION_FAILED, NOT_FOUND |
+| POST /admin/review-items/{id}/route-distance/override | `@Staff(ROUTE_DISTANCE_DECIDE)` | App Flow §11.2 | `{ fromSeq, toSeq, distanceM, reason, note? }` → `200 { status, remainingFallbackSegments }` | yes | STATE_CONFLICT, VALIDATION_FAILED, NOT_FOUND |
+| POST /admin/review-items/{id}/close | `@Staff(ROUTE_DISTANCE_DECIDE)` | — | `{ reason }` → `200 { status: 'CLOSED' }` (moot or done, **OP-3**, **OP-7**) | yes | STATE_CONFLICT |
+| GET /admin/tickets | `@Staff(TICKET_REVIEW_DECIDE)` | TRIP-002, ADMIN-004 | → `{ items, nextCursor, counts }` (§7) | — | FORBIDDEN |
+| GET /admin/tickets/{proofId} | `@Staff(TICKET_REVIEW_DECIDE)` | TRIP-002 | → §7 detail (logs `PNR_VIEW`) | — | FORBIDDEN, NOT_FOUND |
+| POST /admin/tickets/{proofId}/approve \| /reject \| /request-reupload | `@Staff(TICKET_REVIEW_DECIDE)` | TRIP-002 | `{ reason, note? }` (reject and re-upload: `reason ∈ TICKET_REJECT_REASONS`) → `200 { proofStatus, tripStatus }` | yes | STATE_CONFLICT, VALIDATION_FAILED, NOT_FOUND; approve also the publish re-check codes (`ACCOUNT_RESTRICTED`, `ACCOUNT_SUSPENDED`, `KYC_REQUIRED`, `TRIP_TOO_SOON`, `SERVICE_PAUSED`) |
+| GET /admin/kyc/reviews | `@Staff(KYC_REVIEW_DECIDE)` | KYC-002 | → `{ items, nextCursor, counts }` (§8) | — | FORBIDDEN |
+| GET /admin/kyc/reviews/{kycRecordId} | `@Staff(KYC_REVIEW_DECIDE)` | KYC-002 | → §8 detail (logs `STAFF_REVEAL`) | — | FORBIDDEN, NOT_FOUND |
+| POST /admin/kyc/reviews/{kycRecordId}/approve | `@Staff(KYC_REVIEW_DECIDE)` | KYC-002 | `{ reason, legalName?, dob?, note? }` → `200 { status: 'VERIFIED' }` | yes | STATE_CONFLICT, VALIDATION_FAILED, NOT_FOUND |
+| POST /admin/kyc/reviews/{kycRecordId}/reject | `@Staff(KYC_REVIEW_DECIDE)` | KYC-002 | `{ reason, note? }` → `200 { status: 'REJECTED', retriesLeft }` | yes | STATE_CONFLICT, VALIDATION_FAILED, NOT_FOUND |
+| POST /admin/kyc/reviews/{kycRecordId}/request-resubmission | `@Staff(KYC_REVIEW_DECIDE)` | KYC-002 | `{ reason, note? }` → `200 { status: 'REJECTED', retriesLeft }` | yes | STATE_CONFLICT, VALIDATION_FAILED, NOT_FOUND |
+| GET /admin/vehicle-documents; GET …/{id}; POST …/{id}/approve \| /reject | `@Staff(VEHICLE_REVIEW_DECIDE)` | KYC-005 | §9 (only with **OP-6**) | yes (POST) | as above |
+
+---
+
+## 12. Error codes
+
+No new codes. Uses `STATE_CONFLICT` (access spec §12) with `currentStatus` or `extra.cause`, kernel `VALIDATION_FAILED`, `FORBIDDEN`, `NOT_FOUND`, and the network/access codes surfaced by the owning commands.
+
+---
+
+## 13. Events
+
+| Event | Direction | Payload | Notes |
+|---|---|---|---|
+| `network.trip.distance_fallback` ✓ | consumed | `{ tripId, fallbackSegments }` | §4 |
+| `backoffice.review_item.sla_breached` (new, **OP-5**) | emitted | `{ reviewItemId, type, overdueSeconds }` | no subscriber in P3 (metric and queue flag); a staff alert channel can subscribe later |
+| `access.kyc.verified` ✓, `access.kyc.rejected` ✓ | emitted by access on KYC decisions | as access spec §13 | comms notifies the user |
+| `network.trip.published` ✓, `network.trip.verified`, `network.trip.ticket_rejected` | emitted by network on ticket decisions | network spec §13 | comms |
+
+---
+
+## 14. Jobs and handlers
+
+| Name | Kind | Schedule / trigger | Plan §5 |
+|---|---|---|---|
+| `backoffice.sweep-review-item-sla` | sweeper | every 15 min | ✓ P3 |
+| `backoffice.open-review-item:ROUTE_DISTANCE_FALLBACK` | handler | `network.trip.distance_fallback` | (handler; not a job) |
+
+---
+
+## 15. Names, config, privacy, metrics
+
+**Config keys used:** `CFG-KYC-REVIEW-SLA` ✓ (display and alert), `CFG-KYC-MAX-RETRIES` ✓ (through access). New: review-item SLA per type (**OP-4**).
+
+**New names for `packages/contracts`:** staff commands `KYC_REVIEW_DECIDE`, `TICKET_REVIEW_DECIDE`, `ROUTE_DISTANCE_DECIDE`, (`VEHICLE_REVIEW_DECIDE`); review-item type `ROUTE_DISTANCE_FALLBACK` ✓ and statuses (schema); decisions `ACCEPT_FALLBACK`, `OVERRIDE_SEGMENT`, `SUBJECT_CLOSED`; `KYC_REVIEW_DECISIONS` (`APPROVE`, `REJECT`, `REQUEST_RESUBMISSION`), `KYC_REVIEW_REJECT_REASONS`, `KYC_RESUBMISSION_REASONS`, outcome reason `RESUBMISSION_REQUESTED`; event `backoffice.review_item.sla_breached`; constants `REVIEW_ITEM_SLA` (per type), `REVIEW_NOTE_MAX` (500), `TICKET_REVIEW_PURPOSE`, `KYC_REVIEW_PURPOSE`; registry `REVIEW_ITEM_SOURCES`.
+
+**Privacy:** queue lists never include names, phones, PNR or legal names; detail views decrypt only what the decision needs and log it (`rte_sensitive_access` `PNR_VIEW`, `idn_sensitive_access` `STAFF_REVEAL`); download URLs are short-lived (5 min) and not logged in request logs; staff notes may not contain personal data (UI hint; notes are stored in the audit row, which is masked per platform audit rules).
+
+**Metrics:** `backoffice.review_item.open{type}`, `backoffice.review_item.oldest_age_seconds{type}`, `backoffice.review_item.sla_breached_total{type}`, `backoffice.decisions_total{queue,decision}`. **Alerts:** any `sla_breached_total` increase (warning to the ops channel, arch §13.4); `access.kyc.in_review_oldest_seconds > CFG-KYC-REVIEW-SLA`; `network.ticket.pending_age_seconds` > 12 h [PROPOSED]; sweeper not run for 1 h.
+
+---
+
+## 16. Stubs and test doubles
+
+| Dependency | In P3 |
+|---|---|
+| Network | real network module with fake providers; fallback produced by the fake routing adapter's "no route" pairs |
+| KYC review material | stub adapter returns no document images; IN_REVIEW records produced with the access stub outcomes (`INCONCLUSIVE`, `NAME_UNREADABLE`, `DUPLICATE`) |
+| Time | `TestClock` for SLA due times and the 15-min sweeper |
+| Postgres | Testcontainers |
+
+---
+
+## 17. Requirement-to-test map
+
+| Requirement | Test | Level |
+|---|---|---|
+| P3-08: subscriber `network.trip.distance_fallback` → `ROUTE_DISTANCE_FALLBACK` | **T-REV-01** publish a trip with a fallback → one OPEN item with `trip_id`, `sla_due_at`; replay of the event → still one (unique `source_event_id`); second fallback while open → no new item; after CLOSED → new item | Int |
+| P3-08 / P3-11: SLA sweeper alerts once per overdue item | **T-REV-02** item past `sla_due_at` → one `sla_breached` event, `sla_alerted_at` set; second run → nothing; two workers in parallel → one alert (lease) | Int |
+| P3-11: never for a closed item | **T-REV-03** DECIDED/CLOSED item past due → no alert; due index excludes it (EXPLAIN uses the partial index) | Int |
+| P3-11: again after `sla_due_at` changes | **T-REV-04** alerted item gets a new `sla_due_at` → `sla_alerted_at` NULL in the same tx; alerts once more after the new due time | Int |
+| arch §7.6: sweeper makes no state change | covered by T-REV-02 (status unchanged) | Int |
+| TRIP-002: ops approve; trip → PUBLISHED | **T-REV-05** `/admin/tickets/{id}/approve` on a PENDING_VERIFICATION trip → PUBLISHED, `network.trip.published`, audit row with reason; staff without the role → 403 + `AUTHZ_DENIED`; approve while `SWITCH-MODE-TRAIN` paused → `SERVICE_PAUSED`, trip unchanged | Int |
+| TRIP-002: ops reject (reason) or ask for a new upload; rejected → DRAFT, traveler notified | **T-REV-06** reject and request-reupload → trip DRAFT, proof status and reason, `network.trip.ticket_rejected` → comms notification queued (WhatsApp template `TICKET_REJECTED`); missing reason → `VALIDATION_FAILED` | Int |
+| TRIP-002 / D-07: PNR only to ops; view logged | **T-REV-07** ticket detail returns the PNR and writes one `PNR_VIEW` row per read with staff id and purpose; list contains no PNR | Int |
+| KYC-002: queue shows provider result, face score, document images (when returned), duplicate flags | **T-REV-08** IN_REVIEW records (three causes) listed oldest first without names; detail shows attempt history, `faceScoreBp`, duplicate matches (masked), images empty with the stub; detail read writes `STAFF_REVEAL` rows for legal name and DOB | Int |
+| KYC-002: approve | **T-REV-09** approve INCONCLUSIVE → VERIFIED, `decided_by_staff_id`, `access.kyc.verified`; NAME_UNREADABLE without `legalName` → `VALIDATION_FAILED`, with → VERIFIED and display name set; duplicate of a VERIFIED identity → `STATE_CONFLICT` `DUPLICATE_VERIFIED_IDENTITY`; record not IN_REVIEW → `STATE_CONFLICT` | Int |
+| KYC-002: reject (reason code) | **T-REV-10** reject `FACE_MISMATCH` → REJECTED, retry counted, `access.kyc.rejected` with `retriesLeft`; reject `DUPLICATE_IDENTITY` → `retriesLeft` 0 and `POST /kyc/sessions` → `KYC_SESSION_NOT_ALLOWED` | Int |
+| KYC-002: request resubmission | **T-REV-11** → REJECTED (`RESUBMISSION_REQUESTED`), retries unchanged, user can start a new KYC session | Int |
+| KYC-002: decisions audited | **T-REV-12** each of the three decisions writes one audit row with actor, reason, masked before/after, in the decision's transaction; rollback leaves none | Int |
+| KYC-002: SLA `CFG-KYC-REVIEW-SLA` | **T-REV-13** list shows `slaDueAt = inReviewSince + SLA`; gauge reports the oldest age | Int |
+| App Flow §11.2 route distance: accept fallback | **T-REV-14** accept → item CLOSED with decision, trip `distance_review` false, audit | Int |
+| App Flow §11.2 route distance: override segment | **T-REV-15** override one of two fallback segments → item stays open (**OP-7**) with `remainingFallbackSegments = 1`; second override → item CLOSED, trip flag cleared; OPS_OVERRIDE row has the reason | Int |
+| Moot items | **T-REV-16** trip cancelled while item open → decide → `STATE_CONFLICT`; `close` with reason → CLOSED `SUBJECT_CLOSED` (**OP-3**) | Int |
+| Admin common AC 1: wrong role → 403 and logged | **T-REV-17** generated authorisation matrix over the new commands and their read routes (SUPPORT, FINANCE refused; OPS, SENIOR_ADMIN allowed) | Int |
+| Admin common AC 2 / BR-19: audit with actor, reason, before/after | covered by T-REV-05, T-REV-12, T-REV-14, T-REV-15 | Int |
+| Admin host isolation | T-SEC-02 (access) extended with the new admin routes | Int |
+| Schema checks of §2.1 | **T-DB-OPS-01** CHECKs, unique `source_event_id`, partial unique open item per trip, due index definition | Int |
+| P3-10 screens | **T-E2E-REV-01** staff logs in, sees a ticket in `/admin/tickets`, approves it; sees a KYC item in `/admin/kyc` and approves it; accepts a fallback in `/admin/routes` | E2E |
+
+Deferred to their owners: the other review-item types and their tests (P4-08a, P6-05, P7-03), their decisions (P9-02), dashboard (P9-07).
+
+---
+
+## 18. Open points for approval
+
+| # | Point | Recommendation |
+|---|---|---|
+| **OP-1** | KYC-002 needs access contracts to list, read (with logged reveal) and decide IN_REVIEW records; access spec v1.6 deferred the backend to P3-10a without naming them | Accept §8: `kyc.listInReview`, `kyc.getForReview`, `kyc.decideReview` in access. **Doc change:** access spec v1.7 §8, §14 |
+| **OP-2** | `ops_review_item` has status IN_PROGRESS but no assignee column | Accept: IN_PROGRESS means "a staff member started it"; who and when come from `ops_state_event`; no assignment in the pilot. No doc change |
+| **OP-3** | A review item whose subject ended (trip cancelled, expired, completed) has no defined exit; arch §7.6 forbids the sweeper from changing state | Accept: staff close it with `POST …/close` (decision `SUBJECT_CLOSED`); the list hides items whose trip is terminal behind a filter. Alternative: let the sweeper close moot items (doc change arch §7.6). No doc change if accepted as recommended |
+| **OP-4** | No PRD config key gives the SLA of a review item; `sla_due_at` is NOT NULL | Accept: constant `REVIEW_ITEM_SLA` per type; `ROUTE_DISTANCE_FALLBACK` = min(24 h, first departure − 2 h) [PROPOSED]. Alternative: new `CFG-REVIEW-ITEM-SLA` key. **Doc change** only for the alternative (PRD Appendix A) |
+| **OP-5** | The sweeper must "alert"; no document names the alert's form | Accept: event `backoffice.review_item.sla_breached` + metric and alert rule; the queue sorts overdue first. **Doc change:** architecture §7.5 catalogue |
+| **OP-6** | Vehicle documents need manual review (KYC-005, no provider in the pilot) but App Flow §11.1/§11.2, PRD §3.5 and Plan P3-10a have no vehicle queue or command | Accept: Vehicles tab in `/admin/kyc`, command `VEHICLE_REVIEW_DECIDE` (⚠ O, SA), built in P3-10/P3-10a (same as network OP-14). **Doc change:** App Flow §11.1–§11.2, PRD §3.5, Plan P3-10/P3-10a |
+| **OP-7** | A trip can have several fallback segments; one item per trip vs one decision per item | Accept: one item per trip; each override is audited; the item closes automatically when `distance_review` becomes false, or on "Accept fallback" (accepts the remaining fallback segments) or "Close". No doc change |
+| **OP-8** | KYC and ticket queues have SLAs (KYC: `CFG-KYC-REVIEW-SLA`; tickets: none) but no review-item type and no sweeper | Accept: gauges and alert rules only (no sweeper, no items) in the pilot; tickets alert at 12 h [PROPOSED]. No doc change |
+| **OP-9** | KYC-002 shows "document images (where the provider returns them)"; schema stores no document images and the KYC port has no method to fetch them | Accept: KYC port method `getReviewMaterial(providerRef)` returning short-lived image URLs or nothing; the stub returns nothing; images are never stored by GoParcel. **Doc change:** access spec §8.1 (port) |
+| **OP-10** | KYC-002 "reject" vs "request resubmission" have no defined effect on retries; schema has only REJECTED | Accept §8.1: reject counts one retry (duplicate identity or suspected fraud exhaust retries); request resubmission → REJECTED with `RESUBMISSION_REQUESTED` and no retry counted. **Doc change:** access spec §3 KYC transitions note; PRD KYC-002 one line |
+| **OP-11** | `ops_review_item.source_event_id` has no FK target and is not in schema §9.2's FK-less list | Accept: add it to §9.2 as "dedupe key, not checked". **Doc change:** schema §9.2 |
+| **OP-12** | App Flow §11.2 gives ticket and route-distance commands to O, SA, but PRD §3.5 has rows only for KYC | Accept: add PRD §3.5 rows "Ticket approve / reject / ask for new upload" and "Route distance: accept fallback / override segment" (⚠ O, SA). **Doc change:** PRD §3.5 |
+| **OP-13** | Queue read routes need a role check but are not commands; `@Staff(command)` is the only role guard | Accept: reads use `@Staff(<decide command>)` without writing an audit row (only sensitive-access rows). **Doc change:** platform spec §7.4 (one sentence: `@Staff` on a read route checks roles only) |
+| **OP-14** | Arch §9.5 lists no admin paths for these queues | Accept the paths in §11. **Doc change:** architecture §9.5 |
+| **OP-15** | Ticket approval re-checks publish conditions (account, KYC, lead time, switches); TRIP-002 does not say what happens when they fail at review time | Accept: approval fails with the typed error and the trip stays PENDING_VERIFICATION; it expires at departure (network OP-9) if never approved. No doc change |
+
+---
+
+## 19. Change log
+
+| Version | Date | Change |
+|---|---|---|
+| 0.1 | 13 Dec 2026 | First draft for product-owner review, against PRD v2.8, Architecture v1.14, Schema v1.5, App Flow v1.6, Implementation Plan v1.6, platform specification v1.8, access specification v1.6 and network specification draft v0.1 |
