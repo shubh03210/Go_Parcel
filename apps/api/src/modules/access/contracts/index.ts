@@ -7,6 +7,7 @@ import {
   LANGUAGES,
   type Language,
   type OtpPurpose,
+  type RestrictionReason,
   type SensitiveAccessKind,
   type SessionRevokeReason,
   type SuspensionReason,
@@ -19,7 +20,7 @@ import { Clock } from '../../../platform/clock/index.js';
 import { Crypto } from '../../../platform/crypto/index.js';
 import { Db } from '../../../platform/db/index.js';
 import { DomainError } from '../../../platform/errors/index.js';
-import { AccountStatus } from '../application/account-status.js';
+import { AccountStatus, type RestrictResult } from '../application/account-status.js';
 import { Kyc, KycReverify, type RematchOutcome } from '../application/kyc.js';
 import { type IssuedOtp, OtpIssuer } from '../application/otp-issuer.js';
 import { OtpVerifier } from '../application/otp-verifier.js';
@@ -32,6 +33,7 @@ import {
   publicIdentity,
 } from '../infrastructure/profile.sql.js';
 
+export type { RestrictResult } from '../application/account-status.js';
 export type { IssuedOtp } from '../application/otp-issuer.js';
 export type { SessionSubject } from '../application/sessions.js';
 
@@ -240,12 +242,57 @@ export class AccessKyc {
 }
 
 /**
- * Account status commands (access spec §9.4, §14): `access.suspend` and the `access.reinstate` proposal. Their staff
- * endpoints are backoffice (P8-04a, P9-07b), which checks the staff command (`USER_SUSPEND`, `USER_REINSTATE`) first.
+ * Account status commands and the eligibility check (access spec §9.4, §10, §14): `access.restrict`,
+ * `access.liftRestriction`, `access.requireActive`, `access.suspend` and the `access.reinstate` proposal. Their staff
+ * endpoints are backoffice (P8-04a, P9-07b), which checks the staff command (`USER_RESTRICT`,
+ * `USER_LIFT_RESTRICTION`, `USER_SUSPEND`, `USER_REINSTATE`) first.
  */
 @Injectable()
 export class AccessAccounts {
   constructor(private readonly status: AccountStatus) {}
+
+  /**
+   * Opens a restriction for `reason` on the caller's transaction (`db.tx` joins); a no-op returning the open row
+   * when one is already open (`opened: false`). ACTIVE → RESTRICTED emits `access.user.restricted
+   * { userId, reason, restrictionId }` once; a second reason changes only `status_reason` (the oldest open reason);
+   * a SUSPENDED, PENDING_DELETION or DELETED account gets the row only. Who may open (§3.2): `DUES` and
+   * `RELIABILITY` the system; `RISK` the system or staff; `STAFF` staff; a staff actor needs OPS or SENIOR_ADMIN
+   * (`USER_RESTRICT`) and is audited. Errors: `FORBIDDEN`, `NOT_FOUND`.
+   */
+  restrict(
+    userId: string,
+    reason: RestrictionReason,
+    actor: Actor,
+    note?: string,
+  ): Promise<RestrictResult> {
+    return this.status.restrict(userId, reason, actor, note);
+  }
+
+  /**
+   * Lifts the open restriction of `reason` on the caller's transaction; false (no-op) when none is open. The last
+   * lift of a RESTRICTED account → ACTIVE and `access.user.reinstated { userId, status: 'ACTIVE' }`. Who may lift
+   * (§3.2): `DUES` only the system (staff → `RESTRICTION_NOT_LIFTABLE`, PD-58); the others staff with OPS or
+   * SENIOR_ADMIN (`USER_LIFT_RESTRICTION`), audited. Errors: `RESTRICTION_NOT_LIFTABLE`, `FORBIDDEN`, `NOT_FOUND`.
+   */
+  liftRestriction(
+    userId: string,
+    reason: RestrictionReason,
+    actor: Actor,
+    note?: string,
+  ): Promise<boolean> {
+    return this.status.liftRestriction(userId, reason, actor, note);
+  }
+
+  /**
+   * The eligibility check of publish, request, offer and accept (P3+; AUTH-005 AC 3; arch §8.1), on the caller's
+   * transaction: locks the user FOR SHARE (FOR UPDATE with `forUpdate`) and returns only for an ACTIVE account.
+   * RESTRICTED → `ACCOUNT_RESTRICTED` with safe extra `restrictionReasons` (every open reason: `DUES`,
+   * `RELIABILITY`, then the others by opening time); SUSPENDED → `ACCOUNT_SUSPENDED`; PENDING_DELETION →
+   * `FORBIDDEN`; DELETED or unknown → `NOT_FOUND`.
+   */
+  requireActive(userId: string, options: { forUpdate?: boolean } = {}): Promise<void> {
+    return this.status.requireActive(userId, options);
+  }
 
   /**
    * ACTIVE or RESTRICTED → SUSPENDED with the reason (`status_reason`), every session revoked (`SUSPENDED`), a state
