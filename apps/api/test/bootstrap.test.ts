@@ -18,6 +18,7 @@ import { ConsoleMessagingAdapter } from '../src/platform/messaging/index.js';
 import { WorkerModule } from '../src/worker.module.js';
 import { startMigratedDatabase, type MigratedDatabase } from './support/database';
 import { TEST_CRYPTO_KEYS, TEST_JWT_KEYS } from './support/fake-crypto';
+import { TEST_BUCKETS } from './support/in-memory-storage';
 
 describe('api bootstrap', () => {
   let database: MigratedDatabase;
@@ -41,7 +42,7 @@ describe('api bootstrap', () => {
           env: {},
           files: {
             storage: new UnconfiguredStorage(),
-            buckets: { evidence: { primary: 'evidence', replica: 'evidence-replica' } },
+            buckets: TEST_BUCKETS,
           },
           messaging: { adapter: new ConsoleMessagingAdapter(false), allowList: [] },
           jwt: TEST_JWT_KEYS,
@@ -92,7 +93,7 @@ describe('api bootstrap', () => {
           env: {},
           files: {
             storage: new UnconfiguredStorage(),
-            buckets: { evidence: { primary: 'evidence', replica: 'evidence-replica' } },
+            buckets: TEST_BUCKETS,
           },
           messaging: { adapter: new ConsoleMessagingAdapter(false), allowList: [] },
         }),

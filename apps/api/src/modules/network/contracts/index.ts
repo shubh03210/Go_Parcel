@@ -1,0 +1,185 @@
+// Contracts `network` offers to other modules (network spec §5, §14; architecture §6.2). The only files of this
+// module another module may import. Commands run on the caller's transaction (`db.tx` joins) and assume the caller
+// holds the higher-ranked locks (arch §7.2).
+import type {
+  Actor,
+  SizeClass,
+  TicketDecision,
+  TicketRejectReason,
+  TripCancelReason,
+} from '@goparcel/contracts';
+import { Injectable } from '@nestjs/common';
+import type { DistanceOutcome } from '../routes/application/route-distance.js';
+import {
+  type PendingTicket,
+  type TicketReview,
+  TripTickets,
+} from '../trips/application/tickets.js';
+import {
+  type CapacityView,
+  type MatchableStop,
+  NetworkLookups,
+  TripCapacityLedger,
+} from '../trips/application/trip-reads.js';
+import {
+  type EditOptions,
+  type TripFacts,
+  type TripPatch,
+  Trips,
+} from '../trips/application/trips.js';
+
+export type { CapacityView, MatchableStop } from '../trips/application/trip-reads.js';
+export type { PendingTicket, TicketReview } from '../trips/application/tickets.js';
+export type { EditOptions, TripFacts, TripPatch } from '../trips/application/trips.js';
+export type { DistanceOutcome } from '../routes/application/route-distance.js';
+
+/** `trips.*` (§5, §14): lifecycle commands, sweeper reads, facts, locks, seat reveal and retention. */
+@Injectable()
+export class NetworkTrips {
+  constructor(private readonly trips: Trips) {}
+
+  /** Before the caller's transaction: the distance plan an edit of a submitted trip's route needs (§4.4). */
+  prepareEdit(tripId: string, patch: TripPatch): Promise<DistanceOutcome | undefined> {
+    return this.trips.prepareEdit(tripId, patch);
+  }
+
+  /** §4.4: `{ material }`; `TRIP_LOCKED` with a live booking unless only capacity increases. */
+  edit(tripId: string, patch: TripPatch, options: EditOptions): Promise<{ material: boolean }> {
+    return this.trips.edit(tripId, patch, options);
+  }
+
+  /** §4.6: `CANCEL_NOT_ALLOWED` outside DRAFT, PENDING_VERIFICATION, PUBLISHED; `note` required for OTHER. */
+  cancel(tripId: string, reason: TripCancelReason, actor: Actor, note?: string): Promise<void> {
+    return this.trips.cancel(tripId, reason, actor, note);
+  }
+
+  withdraw(tripId: string, cause: string, actor?: Actor): Promise<void> {
+    return this.trips.withdraw(tripId, cause, actor);
+  }
+
+  restore(tripId: string, actor?: Actor): Promise<void> {
+    return this.trips.restore(tripId, actor);
+  }
+
+  start(tripId: string, actor?: Actor): Promise<void> {
+    return this.trips.start(tripId, actor);
+  }
+
+  expire(tripId: string, actor?: Actor): Promise<void> {
+    return this.trips.expire(tripId, actor);
+  }
+
+  complete(tripId: string, actor?: Actor): Promise<void> {
+    return this.trips.complete(tripId, actor);
+  }
+
+  listDueStart(now: Date, limit?: number): Promise<string[]> {
+    return this.trips.listDueStart(now, limit);
+  }
+
+  listDueExpire(now: Date, limit?: number): Promise<string[]> {
+    return this.trips.listDueExpire(now, limit);
+  }
+
+  getFacts(tripId: string): Promise<TripFacts> {
+    return this.trips.getFacts(tripId);
+  }
+
+  lockForShare(tripId: string): Promise<void> {
+    return this.trips.lock(tripId, 'share');
+  }
+
+  lockForUpdate(tripId: string): Promise<void> {
+    return this.trips.lock(tripId, 'update');
+  }
+
+  /** §11.2: logged (`SEAT_REVEAL`, booking id) in the same transaction. */
+  revealSeat(
+    tripId: string,
+    bookingId: string,
+    viewer: Actor,
+  ): Promise<{ coach: string | null; seat: string | null; seatPosition: string | null }> {
+    return this.trips.revealSeat(tripId, bookingId, viewer);
+  }
+
+  /** §11.3 (P9 retention): returns how many trips were purged. */
+  purgeTripSecrets(before: Date): Promise<number> {
+    return this.trips.purgeTripSecrets(before);
+  }
+}
+
+/** `capacity.*` (§5, §14; rank 7). */
+@Injectable()
+export class NetworkCapacity {
+  constructor(private readonly ledger: TripCapacityLedger) {}
+
+  get(tripId: string): Promise<CapacityView | null> {
+    return this.ledger.get(tripId);
+  }
+
+  reserve(tripId: string, sizeClass: SizeClass, weightG: number): Promise<void> {
+    return this.ledger.reserve(tripId, sizeClass, weightG);
+  }
+
+  release(tripId: string, sizeClass: SizeClass, weightG: number): Promise<void> {
+    return this.ledger.release(tripId, sizeClass, weightG);
+  }
+}
+
+/** `matchable.listStops`, `cash.getEligibility`, `cities.get`, `cityPairs.find` (§14). */
+@Injectable()
+export class NetworkMatching {
+  constructor(private readonly lookups: NetworkLookups) {}
+
+  listStops(
+    filter: { cityIds?: readonly string[]; tripIds?: readonly string[] },
+    options: { shortHaltMinutes: number },
+  ): Promise<MatchableStop[]> {
+    return this.lookups.listStops(filter, options);
+  }
+
+  cashEligibility(
+    tripIds: readonly string[],
+  ): Promise<{ tripId: string; travelerId: string; cashAllowed: boolean }[]> {
+    return this.lookups.cashEligibility(tripIds);
+  }
+
+  cities(
+    ids: readonly string[],
+  ): Promise<
+    { id: string; name: string; nameHi: string | null; state: string; isPilot: boolean }[]
+  > {
+    return this.lookups.cities(ids);
+  }
+
+  cityPair(cityA: string, cityB: string): Promise<{ id: string; distanceM: number } | null> {
+    return this.lookups.cityPair(cityA, cityB);
+  }
+}
+
+/** `tickets.*` (§9; backoffice P3-10a). */
+@Injectable()
+export class NetworkTickets {
+  constructor(private readonly tickets: TripTickets) {}
+
+  listPending(options?: {
+    cursor?: string;
+    limit?: number;
+  }): Promise<{ items: PendingTicket[]; nextCursor: string | null }> {
+    return this.tickets.listPending(options);
+  }
+
+  /** Writes one `PNR_VIEW` row with the staff actor and purpose (§11.2). */
+  getForReview(proofId: string, staff: Actor, purpose: string): Promise<TicketReview> {
+    return this.tickets.getForReview(proofId, staff, purpose);
+  }
+
+  decide(
+    proofId: string,
+    decision: TicketDecision,
+    reason: TicketRejectReason | null,
+    staff: Actor,
+  ): Promise<void> {
+    return this.tickets.decide(proofId, decision, reason, staff);
+  }
+}

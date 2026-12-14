@@ -57,6 +57,7 @@ export function sniffContentType(bytes: Uint8Array): FileContentType | null {
   const ascii = (from: number, to: number): string =>
     String.fromCharCode(...bytes.subarray(from, to));
   if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
+  if (bytes.length >= 5 && ascii(0, 5) === '%PDF-') return 'application/pdf';
   return null;
 }
 
@@ -80,10 +81,8 @@ export class Files {
   async createUploadUrl(request: UploadRequest): Promise<{ uploadUrl: string }> {
     const parts = this.parse(request.objectKey, request.purpose);
     const spec = FILE_PURPOSES[request.purpose];
-    if (
-      parts.contentType !== request.contentType ||
-      !spec.contentTypes.includes(request.contentType)
-    ) {
+    const allowed: readonly FileContentType[] = spec.contentTypes;
+    if (parts.contentType !== request.contentType || !allowed.includes(request.contentType)) {
       throw new Error(`content type ${request.contentType} does not fit ${request.purpose} key`);
     }
     if (
@@ -198,8 +197,7 @@ export class Files {
 
   private parse(objectKey: string, purpose?: FilePurpose): ObjectKeyParts {
     const parts = parseObjectKey(objectKey);
-    const wanted: string | undefined = purpose; // widened: one purpose today, more later
-    if (parts === null || (wanted !== undefined && wanted !== parts.purpose)) {
+    if (parts === null || (purpose !== undefined && purpose !== parts.purpose)) {
       throw new Error(`not a ${purpose ?? 'file'} object key`);
     }
     return parts;

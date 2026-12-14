@@ -809,3 +809,13 @@
 - kind: view
   name: trv_v_cash_eligibility
   migration: 20261213120000_network_shipments_tables
+
+# 20261214130000_trip_cancel_note (P3-04; network spec §4.6)
+- kind: check
+  name: rte_trip_cancel_note_chk
+  table: rte_trip
+  migration: 20261214130000_trip_cancel_note
+- kind: check
+  name: rte_trip_cancel_note_reason_chk
+  table: rte_trip
+  migration: 20261214130000_trip_cancel_note

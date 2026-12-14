@@ -737,6 +737,8 @@ model RteTrip {
   withdrawnAt      DateTime? @map("withdrawn_at") @db.Timestamptz
   cancelledAt      DateTime? @map("cancelled_at") @db.Timestamptz
   cancelReason     String?   @map("cancel_reason")
+  // ≤ 200 characters, only with a cancel reason (network spec §4.6; CHECKs in the migration SQL)
+  cancelNote       String?   @map("cancel_note")
 
   traveler        IdnUser              @relation(fields: [travelerId], references: [id])
   vehicle         TrvVehicle?          @relation(fields: [vehicleId], references: [id])

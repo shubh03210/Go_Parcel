@@ -9,15 +9,35 @@ export interface FilePurposeSpec {
   readonly maxBytes: number;
 }
 
-export const FILE_EXTENSIONS = { 'image/jpeg': 'jpg', 'image/webp': 'webp' } as const;
+export const FILE_EXTENSIONS = {
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'application/pdf': 'pdf',
+} as const;
 export type FileContentType = keyof typeof FILE_EXTENSIONS;
 
 export const FILE_PURPOSES = {
   /** Handover and delivery evidence photos (bucket `evidence`, replica `evidence-replica`). */
   evidence: { contentTypes: ['image/jpeg', 'image/webp'], maxBytes: 10 * 1024 * 1024 },
+  /**
+   * Trip ticket proofs, an image or a PDF (bucket `ticket`, replica `ticket-replica`; network spec §4.5, OP-3;
+   * TRIP-001). Deleted 180 days after the trip ends (schema §10).
+   */
+  ticket: {
+    contentTypes: ['image/jpeg', 'image/webp', 'application/pdf'],
+    maxBytes: 10 * 1024 * 1024,
+  },
 } as const satisfies Record<string, FilePurposeSpec>;
 
 export type FilePurpose = keyof typeof FILE_PURPOSES;
+
+/**
+ * Bucket names of the purposes added after P1 (platform spec §8): fixed, so no new environment variable is needed;
+ * `storage:setup` creates them in every project. Only `evidence` takes its names from the environment.
+ */
+export const FIXED_BUCKETS = {
+  ticket: { primary: 'ticket', replica: 'ticket-replica' },
+} as const satisfies Partial<Record<FilePurpose, { primary: string; replica: string }>>;
 export const FILE_PURPOSE_NAMES = Object.keys(FILE_PURPOSES) as [FilePurpose, ...FilePurpose[]];
 
 export function isFilePurpose(value: string): value is FilePurpose {

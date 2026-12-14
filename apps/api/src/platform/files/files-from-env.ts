@@ -1,4 +1,4 @@
-import type { ApiEnv, WorkerEnv } from '@goparcel/contracts';
+import { type ApiEnv, FIXED_BUCKETS, type WorkerEnv } from '@goparcel/contracts';
 import type { FilesModuleConfig } from './files.module.js';
 import { type ObjectStorage, UnconfiguredStorage } from './object-storage.js';
 import { SupabaseObjectStorage } from './supabase-storage.js';
@@ -14,12 +14,16 @@ export function objectStorageFromEnv(env: StorageEnv): ObjectStorage {
     : new UnconfiguredStorage();
 }
 
-/** Storage and bucket names from the validated environment (env.ts requires them outside local and ci). */
+/**
+ * Storage and bucket names from the validated environment (env.ts requires them outside local and ci); the purposes
+ * added after P1 use fixed names (FIXED_BUCKETS).
+ */
 export function filesConfigFromEnv(env: StorageEnv): FilesModuleConfig {
   return {
     storage: objectStorageFromEnv(env),
     buckets: {
       evidence: { primary: env.STORAGE_BUCKET_EVIDENCE, replica: env.STORAGE_BUCKET_REPLICA },
+      ...FIXED_BUCKETS,
     },
   };
 }

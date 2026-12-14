@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.16 — APPROVED** by the product owner with the P3-03 pull request (network specification OP-1, OP-10, OP-17): §8.2 — same-city fallback distance; §8.14 — running status polls every published train trip in the window; §9.1 — network code `ROUTE_NOT_SUPPORTED` 409. v1.15 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.15.md` |
+| Version | **1.17 — APPROVED** by the product owner with the P3-04 pull request (network specification OP-1, OP-2, OP-4, OP-8, OP-9, OP-15): §7.1 — trip transitions PUBLISHED → PENDING_VERIFICATION and PENDING_VERIFICATION → EXPIRED; §7.2 — vehicle rows ranked; §7.5 — trip and ticket events; §9.1 — network trip codes; §9.5 — ticket upload completion route. v1.16 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.16.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
@@ -492,7 +492,7 @@ Overdue is never a state change; it raises an alert and an ops item (HAND-013).
 
 #### Trip (`rte_trip`) — owner: network (multi-aggregate transitions run by marketplace)
 
-`DRAFT → PENDING_VERIFICATION → PUBLISHED`; `PENDING_VERIFICATION → DRAFT` (ticket rejected); `PUBLISHED → WITHDRAWN` (traveler restricted, suspended or re-verification required: no new requests or offers, live bookings continue under ops); `WITHDRAWN → PUBLISHED` (reinstated or re-verified before first departure); `PUBLISHED/WITHDRAWN → IN_PROGRESS` (first departure passed with at least one live booking or an accepted return leg, PD-53); `PUBLISHED/WITHDRAWN → EXPIRED` (first departure passed with neither); `IN_PROGRESS → COMPLETED` (every linked delivery terminal, including deliveries linked through `return_trip_id`; never by timer, BR-11); `DRAFT/PENDING_VERIFICATION/PUBLISHED → CANCELLED` (TRIP-004).
+`DRAFT → PENDING_VERIFICATION → PUBLISHED`; `PENDING_VERIFICATION → DRAFT` (ticket rejected); `PUBLISHED → PENDING_VERIFICATION` (v1.17, network specification OP-8: a ticket-related edit with no live booking; a new ticket upload is required and the trip leaves matching meanwhile); `PENDING_VERIFICATION → EXPIRED` (v1.17, OP-9: first departure passed before ops reviewed the ticket; P4-05 expiry sweeper); `PUBLISHED → WITHDRAWN` (traveler restricted, suspended or re-verification required: no new requests or offers, live bookings continue under ops); `WITHDRAWN → PUBLISHED` (reinstated or re-verified before first departure); `PUBLISHED/WITHDRAWN → IN_PROGRESS` (first departure passed with at least one live booking or an accepted return leg, PD-53); `PUBLISHED/WITHDRAWN → EXPIRED` (first departure passed with neither); `IN_PROGRESS → COMPLETED` (every linked delivery terminal, including deliveries linked through `return_trip_id`; never by timer, BR-11); `DRAFT/PENDING_VERIFICATION/PUBLISHED → CANCELLED` (TRIP-004).
 
 #### Account (`idn_user.status`) — owner: access
 
@@ -539,11 +539,11 @@ All flows run at `READ COMMITTED` with explicit row locks and conditional update
 | 0 | The case row of a higher module that starts the flow: `dsp_dispute`, `dsp_custody_resolution_case`, `bkg_cancellation_review` (when the flow starts from it), `ops_support_case`, `ops_review_item`, `adm_pending_approval` (owned by backoffice) | FOR UPDATE |
 | 0.5 | Staff flows only (access specification OP-4): `idn_staff_user`, then its `idn_staff_role_grant` rows | FOR UPDATE in sign-in, TOTP enrolment, role grant and role removal; staff flows never lock user rows. The session revocation that follows a role removal is a plain conditional update |
 | 1 | `idn_user`, then its `idn_restriction` rows, then the user's `kyc_record`, `usr_profile` and `usr_saved_recipient` rows (access specification OP-4) | `idn_user` FOR SHARE for eligibility; FOR UPDATE only in status changes (`access.restrict`, `liftRestriction`, `suspend`, deletion and its cancellation); restrict and lift also lock or insert the user's `idn_restriction` rows, and cancel deletion reads them. `kyc_record` FOR SHARE when a flow depends on the KYC state (profile edit), FOR UPDATE when KYC changes it; `usr_profile` FOR UPDATE in profile and preference edits; `usr_saved_recipient` FOR UPDATE in the recycled-number reset (access specification §2.4) |
-| 2 | `trv_traveler_profile` | FOR UPDATE (serialises one traveler's accepts) |
+| 2 | `trv_traveler_profile`, then `trv_vehicle`, then its `trv_vehicle_document` rows (v1.17, network specification OP-2) | FOR UPDATE (the profile serialises one traveler's accepts); vehicle rows FOR SHARE in a car trip publish, FOR UPDATE in vehicle and document commands |
 | 3 | `shp_shipment` | FOR UPDATE |
 | 4 | `bkg_booking` | FOR UPDATE |
 | 5 | `bkg_pending_report` | FOR UPDATE |
-| 6 | `rte_trip` | FOR SHARE in request, offer, accept, pickup, confirm; FOR UPDATE in trip edit, cancel, withdraw |
+| 6 | `rte_trip` | FOR SHARE in request, offer, accept, pickup, confirm; FOR UPDATE in trip edit, publish, cancel, delay, withdraw and ticket commands. `rte_trip_stop` and `rte_ticket_proof` rows are changed only under their trip's lock and are not locked themselves; `rte_segment_distance` is written by upsert, never locked (v1.17, OP-2) |
 | 7 | `rte_trip_weight`, then `rte_trip_capacity` (S, M, L) | FOR UPDATE |
 | 8 | `cur_delivery` | FOR UPDATE |
 | 9 | `cur_handover_stage` (delivery, stage, round), then its `cur_handover_code` rows (side) | FOR UPDATE (attempts, lockout and regeneration live on the stage, §8.9) |
@@ -677,7 +677,9 @@ sequenceDiagram
 | `money.dues.changed` | money | money (`money.dues-policy`, §8.6) |
 | `money.dues.paid` | money | marketplace (re-enable cash), comms |
 | `marketplace.reliability.threshold_reached` | marketplace | backoffice (opens a `RELIABILITY_REVIEW` item), comms |
-| `network.trip.published` / `.capacity_increased` / `.delay_reported` | network | marketplace (alerts to senders, re-estimates), comms |
+| `network.trip.published` / `.capacity_increased` / `.delay_reported` (v1.17: `network.trip.capacity_increased` named in full) | network | marketplace (alerts to senders, re-estimates), comms |
+| `network.trip.verified`, `network.trip.ticket_rejected` (v1.17; network specification §13, OP-15) | network | comms ("trip is live", "ticket rejected") |
+| `network.ticket.submitted` (v1.17; network specification §13, OP-15): a completed ticket upload is ready for OCR | network | network (`network.ocr-ticket`; its own event) |
 | `network.trip.distance_fallback` | network | backoffice (`ROUTE_DISTANCE_FALLBACK` review item, §8.2) |
 | `shipments.shipment.published` | shipments | marketplace (alerts to travelers) |
 | `custody.delivery.seat_revealed` / `.overdue` / `.photo_missing` / `.handover_claimed` / `.sync_overdue` / `.early_delivered` / `.packing_gap` | custody (`.overdue` by `custody.sweep-overdue`, `.photo_missing` by `custody.sweep-photos`, `.sync_overdue` by `custody.sweep-sync`, `.early_delivered` from the delivery plausibility check §8.9, `.packing_gap` from the packing-gap check §8.10) | comms, backoffice (opens the review item, §6.3 row 15), trust (fraud rules) |
@@ -1233,6 +1235,14 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
   | Code | Status | When |
   |---|---|---|
   | `ROUTE_NOT_SUPPORTED` | 409 | trip publish: a segment has neither a computed distance nor a city-pair distance (§8.2) |
+  | `TICKET_REQUIRED` | 409 | train or bus trip publish without a completed ticket upload (TRIP-001 AC 1) (v1.17) |
+  | `TRIP_TOO_SOON` | 409 | trip publish: first departure sooner than `CFG-TRIP-MIN-LEAD` (v1.17) |
+  | `TRIP_LOCKED` | 409 | trip edit with a live booking other than a capacity increase or a delay (TRIP-003, §8.2) (v1.17) |
+  | `TRIP_OVERLAP` | 409 | trip publish or edit: the scheduled times overlap another submitted trip of the traveler (§11.4) (v1.17) |
+  | `VEHICLE_INSURANCE_EXPIRED` | 409 | car trip publish: the vehicle insurance is not valid on every date of the trip (KYC-005, network specification OP-13) (v1.17) |
+  | `KYC_REQUIRED` | 403 | publish without KYC VERIFIED (KYC-001 AC 1); safe extra `kycStatus` (v1.17) |
+  | `CANCEL_NOT_ALLOWED` | 409 | trip cancel from a status that does not allow it (TRIP-004 step 5) (v1.17) |
+  | `TRAVEL_SETUP_REQUIRED` | 409 | trip or vehicle creation before the Travel Partner profile with the rules accepted (network specification OP-24) (v1.17) |
 - Cursor pagination on lists.
 - No personal data in URLs. The recipient token is the only path secret; URLs carrying it are redacted in logs.
 - Every mutation requires `Idempotency-Key` (§7.4). `202 PENDING_SYNC` is returned for reports held under PD-27.
@@ -1280,7 +1290,7 @@ All mutations require `Idempotency-Key`. "Own" = the use case checks ownership. 
 | POST /kyc/sessions; GET /kyc/status | user | KYC-001 | KYC_UNAVAILABLE, KYC_SESSION_NOT_ALLOWED |
 | POST /me/beneficiaries | user | KYC-004 (WhatsApp OTP + selfie) | BENEFICIARY_INVALID |
 | POST /vehicles; POST /vehicles/{id}/documents | traveler | KYC-005; adding a vehicle checks `SWITCH-TRAVELER-ONBOARDING` (§7.7) | VEHICLE_INSURANCE_EXPIRED, SERVICE_PAUSED |
-| POST /trips; PATCH /trips/{id}; POST /trips/{id}/publish \| /cancel \| /delay; POST /trips/{id}/ticket | traveler (own) | TRIP-001..005; publish checks `SWITCH-MODE-<mode>` and, for a first trip, `SWITCH-TRAVELER-ONBOARDING` (§7.7) | TICKET_REQUIRED, TRIP_TOO_SOON, ROUTE_NOT_SUPPORTED, TRIP_LOCKED, TRIP_OVERLAP, VEHICLE_INSURANCE_EXPIRED, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
+| POST /trips; PATCH /trips/{id}; POST /trips/{id}/publish \| /cancel \| /delay; POST /trips/{id}/ticket; POST /trips/{id}/ticket/{proofId}/complete (v1.17, network specification OP-4) | traveler (own) | TRIP-001..005; publish checks `SWITCH-MODE-<mode>` and, for a first trip, `SWITCH-TRAVELER-ONBOARDING` (§7.7) | TICKET_REQUIRED, TRIP_TOO_SOON, ROUTE_NOT_SUPPORTED, TRIP_LOCKED, TRIP_OVERLAP, VEHICLE_INSURANCE_EXPIRED, KYC_REQUIRED, CANCEL_NOT_ALLOWED, TRAVEL_SETUP_REQUIRED, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
 | GET /trips/{id}/open-parcels; POST /trips/{id}/offers | traveler (own) | MATCH-006, BOOK-008 | OFFER_LIMIT_REACHED, NO_LONGER_MATCHES, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
 | POST /shipments; PATCH /shipments/{id}; POST /shipments/{id}/publish \| /withdraw; GET /shipments/{id}/estimate | sender (own) | SHIP-001..004, PD-37; publish checks `SWITCH-NEW-BOOKINGS` and `SWITCH-CITY-PAIR` (§7.7) | DECLARED_VALUE_ABOVE_CAP, DUES_BLOCKED, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
 | GET /shipments/{id}/matches | sender (own) | MATCH-001/002 | SERVICE_PAUSED |
@@ -1824,6 +1834,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.14** | 12 Dec 2026 | **Approved with the P2-09 pull request** (comms specification OP-1, OP-6, OP-14, OP-16): §7.5 catalogue row `comms.notification.queued` (publisher and subscriber comms); §7.6 sweeper `comms.sweep-retry` on `ntf_notification`; §8.13 Meta template names in `ntf_template` (seeded), not config; §14.5 alerts for each dead-lettered notification and the notification failure rate |
 | **1.15** | 14 Dec 2026 | **Approved with the P3-02 pull request** (shipments specification OP-9, OP-10): §8.4 band and price come from the current effective set in `prc_distance_band` / `prc_price_table`, which the handler `shipments.sync-price-config` projects from the config keys `CFG-DISTANCE-BANDS` and `PRICE_TABLE` (the source, with ADMIN-007 history) on `platform.config.changed`; §12 Stage P startup check: a stored value equal to the key's alpha-draft value counts as not set (shipments specification OP-9, network specification OP-22) |
 | **1.16** | 14 Dec 2026 | **Approved with the P3-03 pull request** (network specification OP-1, OP-10, OP-17): §8.2 two consecutive stops in the same city fall back to the geodesic distance × 1.3 (OP-17); §8.14 the worker polls every PUBLISHED/WITHDRAWN/IN_PROGRESS train trip in the window, because network cannot read bookings (OP-10); §9.1 network code `ROUTE_NOT_SUPPORTED` 409 (OP-1; the other OP-1 codes are added with the tasks that raise them) |
+| **1.17** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification OP-1, OP-2, OP-4, OP-8, OP-9, OP-15): §7.1 trip transitions `PUBLISHED → PENDING_VERIFICATION` (ticket-related edit, OP-8) and `PENDING_VERIFICATION → EXPIRED` (first departure before review, OP-9); §7.2 `trv_vehicle` and `trv_vehicle_document` at rank 2 after the profile, stop and proof rows only under the trip lock (OP-2); §7.5 `network.trip.capacity_increased` named in full, new `network.trip.verified`, `network.trip.ticket_rejected`, `network.ticket.submitted` (OP-15); §9.1 network codes `TICKET_REQUIRED`, `TRIP_TOO_SOON`, `TRIP_LOCKED`, `TRIP_OVERLAP`, `VEHICLE_INSURANCE_EXPIRED`, `CANCEL_NOT_ALLOWED`, `TRAVEL_SETUP_REQUIRED` 409 and `KYC_REQUIRED` 403 (OP-1); §9.5 ticket upload completion route (OP-4) |
 
 ---
 

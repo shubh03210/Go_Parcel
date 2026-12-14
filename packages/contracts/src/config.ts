@@ -44,6 +44,7 @@ export type ConfigOwner =
 export const TRAVEL_MODES = ['TRAIN', 'BUS', 'CAR'] as const;
 export type TravelMode = (typeof TRAVEL_MODES)[number];
 export const SIZE_CLASSES = ['S', 'M', 'L'] as const;
+export type SizeClass = (typeof SIZE_CLASSES)[number];
 
 const positiveInt = z.number().int().positive();
 const nonNegativeInt = z.number().int().nonnegative();

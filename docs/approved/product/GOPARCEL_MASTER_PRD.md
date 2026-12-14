@@ -5,7 +5,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Master PRD |
-| Version | **2.9 — APPROVED** by the product owner with the P3-02 pull request (shipments specification OP-2, OP-9; network specification OP-22): Appendix A notes the alpha-draft values for Stage A of `CFG-SIZE-DIMENSIONS` (now with a weight limit per size class), `CFG-MODE-WEIGHT-CAP`, `CFG-DISTANCE-BANDS`, `PRICE_TABLE`, `CFG-MIN-COMMISSION` and `CFG-MIN-TRAVELER-EARNING` (still TBD for Stage P); OQ-12 and OQ-13 note the alpha values and the alpha seed corridor Indore – Bhopal – Satna. v2.8 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.8.md` |
+| Version | **2.10 — APPROVED** by the product owner with the P3-04 pull request (network specification OP-8, OP-9): TRIP-006 — a ticket-related edit of a published trip sends it back to PENDING_VERIFICATION; a trip still PENDING_VERIFICATION at its first departure expires. v2.9 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.9.md` |
 | Status | Approved. In force from `docs/approved/product/` (see `docs/README.md`). |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
@@ -33,6 +33,7 @@
 | **2.7** | 12 Dec 2026 | **Approved with the P2-06 pull request** (access specification OP-19): USER-001 pilot note — no profile photo in the pilot; email stored unverified until an email channel is decided by a new PD (no email sender exists; PD-59 channels are WhatsApp and on-screen) |
 | **2.8** | 12 Dec 2026 | **Approved with the P2-09 pull request** (comms specification OP-3, OP-12): NOTIF-001 table adds "Identity re-verification required" and "Account restricted / suspended / reinstated"; NOTIF-002 says permanent delivery errors are dead-lettered without retries |
 | **2.9** | 14 Dec 2026 | **Approved with the P3-02 pull request** (shipments specification OP-2, OP-9; network specification OP-22): Appendix A notes the product owner's alpha-draft values for Stage A (sizes with a weight limit per class, weight cap per mode, distance bands, price table, minimum commission, minimum traveler earning); they stay TBD for Stage P, whose startup check refuses alpha-draft values. OQ-12 and OQ-13 note the alpha values and the alpha seed corridor Indore – Bhopal – Satna; the pilot cities stay open |
+| **2.10** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification OP-8, OP-9): TRIP-006 states — PUBLISHED → PENDING_VERIFICATION after a ticket-related edit with no live booking (a new ticket upload is required; the trip leaves matching meanwhile); PENDING_VERIFICATION → EXPIRED when the first departure passes before ops reviewed the ticket |
 
 ---
 
@@ -718,7 +719,7 @@ Routes / Tracking · A, P · [CONFIRMED] policies §9 (delay row)
 ### TRIP-006 — Trip lifecycle and completion
 Routes · A, P · [CONFIRMED] PRD v1.0 FR-JRN-05/08, BR-11
 
-States: DRAFT → PENDING_VERIFICATION → PUBLISHED → IN_PROGRESS (first departure time passed) → COMPLETED; DRAFT/PENDING_VERIFICATION/PUBLISHED → CANCELLED; PUBLISHED with no bookings past departure → EXPIRED; PUBLISHED → **WITHDRAWN** when the traveler is restricted, suspended or must re-verify KYC (AUTH-005) — no new requests or offers, live bookings continue under ops; WITHDRAWN → PUBLISHED on reinstatement before departure; WITHDRAWN → IN_PROGRESS / COMPLETED / EXPIRED by the same time rules [CONFIRMED, PD-26].
+States: DRAFT → PENDING_VERIFICATION → PUBLISHED → IN_PROGRESS (first departure time passed) → COMPLETED; DRAFT/PENDING_VERIFICATION/PUBLISHED → CANCELLED; PUBLISHED with no bookings past departure → EXPIRED; PUBLISHED → PENDING_VERIFICATION after a ticket-related edit with no live booking (TRIP-003; a new ticket upload is required and the trip is not matchable meanwhile); PENDING_VERIFICATION past first departure (ticket not reviewed in time) → EXPIRED [v2.10, network specification OP-8, OP-9]; PUBLISHED → **WITHDRAWN** when the traveler is restricted, suspended or must re-verify KYC (AUTH-005) — no new requests or offers, live bookings continue under ops; WITHDRAWN → PUBLISHED on reinstatement before departure; WITHDRAWN → IN_PROGRESS / COMPLETED / EXPIRED by the same time rules [CONFIRMED, PD-26].
 
 - A trip is COMPLETED only when every linked delivery is terminal (DELIVERED, RETURNED, LOST, ABANDONED, CANCELLED).
 - A timer never marks a delivery complete. If a trip passes its final arrival time + `CFG-TRIP-OVERDUE-GRACE` with an undelivered parcel, the system escalates to ops; it does not complete anything [CONFIRMED, PRD v1.0 WF-4].

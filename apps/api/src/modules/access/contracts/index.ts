@@ -4,7 +4,10 @@ import {
   type Actor,
   type KycRematchPurpose,
   type KycReverifyCause,
+  KYC_STATUSES,
+  type KycStatus,
   LANGUAGES,
+  type LegalNameComparison,
   type Language,
   type OtpPurpose,
   type RestrictionReason,
@@ -21,10 +24,12 @@ import { Crypto } from '../../../platform/crypto/index.js';
 import { Db } from '../../../platform/db/index.js';
 import { DomainError } from '../../../platform/errors/index.js';
 import { AccountStatus, type RestrictResult } from '../application/account-status.js';
-import { Kyc, KycReverify, type RematchOutcome } from '../application/kyc.js';
+import { Kyc, kycContext, KycReverify, type RematchOutcome } from '../application/kyc.js';
+import { compareNames } from '../application/kyc-rules.js';
 import { type IssuedOtp, OtpIssuer } from '../application/otp-issuer.js';
 import { OtpVerifier } from '../application/otp-verifier.js';
 import { type SessionSubject, Sessions } from '../application/sessions.js';
+import { kycStatusOfUser, verifiedLegalName } from '../infrastructure/kyc.sql.js';
 import { userContact } from '../infrastructure/otp-challenge.sql.js';
 import {
   insertSensitiveAccess,
@@ -232,7 +237,44 @@ export class AccessProfiles {
 /** `access.requireReverify` (access spec §8.5, §14; KYC-003). */
 @Injectable()
 export class AccessKyc {
-  constructor(private readonly reverify: KycReverify) {}
+  constructor(
+    private readonly reverify: KycReverify,
+    private readonly db: Db,
+    private readonly crypto: Crypto,
+  ) {}
+
+  /**
+   * `access.getKycStatus` (access spec §14; `kyc_v_kyc_status`): the user's KYC status, `NOT_STARTED` when the user
+   * has no KYC record. A plain read on the caller's transaction (the publish guards of network and shipments).
+   */
+  async getKycStatus(userId: string): Promise<KycStatus> {
+    const [row] = await this.db.query(kycStatusOfUser, userId);
+    if (row === undefined) return 'NOT_STARTED';
+    if (!(KYC_STATUSES as readonly string[]).includes(row.kyc_status)) {
+      throw new Error(`kyc_record.status ${row.kyc_status} is not a known status`);
+    }
+    return row.kyc_status as KycStatus;
+  }
+
+  /**
+   * `access.compareLegalName(userId, candidate)` (access spec §14, v1.7; network spec OP-11): compares a name read
+   * from a document with the user's verified KYC legal name, which never leaves access (only the result does).
+   * `NOT_PRESENT` for an empty candidate (the document shows no name); `NO_KYC_NAME` without a VERIFIED record that
+   * holds a legal name. Rule: `compareNames` (case, accents, punctuation, initials and word order do not matter).
+   */
+  async compareLegalName(userId: string, candidate: string): Promise<LegalNameComparison> {
+    const [row] = await this.db.query(verifiedLegalName, userId);
+    if (row?.legal_name_enc === null || row?.legal_name_enc === undefined) {
+      return candidate.trim() === '' ? 'NOT_PRESENT' : 'NO_KYC_NAME';
+    }
+    const legalName = (
+      await this.crypto.decrypt(
+        Buffer.from(row.legal_name_enc),
+        kycContext('legal_name_enc', row.id),
+      )
+    ).toString('utf8');
+    return compareNames(legalName, candidate);
+  }
 
   /**
    * VERIFIED → REVERIFY_REQUIRED with `reverify_requested_at`, a state event (cause, actor) and

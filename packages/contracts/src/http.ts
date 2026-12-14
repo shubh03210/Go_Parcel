@@ -21,8 +21,27 @@ import {
   STAFF_REASON_CODE,
   STAFF_ROLES,
 } from './permissions.js';
+import { TRAVEL_MODES } from './config.js';
 import { APP_STAGES } from './env.js';
 import { ERROR_CODES, type ErrorCode } from './errors.js';
+import { FILE_PURPOSES, SHA256_HEX } from './files.js';
+import {
+  CANCEL_NOTE_MAX,
+  COACH_PATTERN,
+  DELAY_MAX_MINUTES,
+  PNR_PATTERN,
+  SEAT_MAX,
+  SEAT_POSITION_MAX,
+  STOP_DISTANCE_SOURCES,
+  TICKET_REJECT_REASONS,
+  TICKET_VERIFICATION_STATUSES,
+  TRAIN_NUMBER_PATTERN,
+  TRIP_CANCEL_REASONS,
+  TRIP_DELAY_REASONS,
+  TRIP_SLOTS_MAX,
+  TRIP_STATUSES,
+  TRIP_STOPS_MAX,
+} from './network.js';
 import { InvalidPhoneError, normalizePhoneE164 } from './phone.js';
 
 const errorCodes = Object.keys(ERROR_CODES) as [ErrorCode, ...ErrorCode[]];
@@ -723,3 +742,271 @@ export const trainScheduleSchema = z
   .meta({ id: 'TrainSchedule', description: 'A train schedule for prefilling trip stops.' });
 
 export type TrainScheduleResponse = z.infer<typeof trainScheduleSchema>;
+
+// ---------------------------------------------------------------------------------------------------------
+// Trips (network spec §4, §10.1; P3-04)
+// ---------------------------------------------------------------------------------------------------------
+
+const instant = z.iso.datetime({ offset: true });
+
+/** `POST /api/v1/trips` (network spec §4.1): step 1 of the wizard creates a DRAFT. */
+export const tripCreateRequestSchema = z
+  .object({
+    mode: z.enum(TRAVEL_MODES).meta({ description: 'Train, bus or car (TRIP-001, D-06a).' }),
+  })
+  .strict()
+  .meta({ id: 'TripCreateRequest' });
+
+export type TripCreateRequest = z.infer<typeof tripCreateRequestSchema>;
+
+/** One stop as the traveler sends it; the whole ordered list replaces the stops (network spec §4.1, OP-7). */
+export const tripStopInputSchema = z
+  .object({
+    placeId: z
+      .uuid()
+      .meta({ description: 'A station, bus stand or meeting point of the master list.' }),
+    schedArrival: instant.nullable().optional().meta({
+      description:
+        'Scheduled arrival; at the origin of a train trip it may be null (then = departure).',
+    }),
+    schedDeparture: instant.nullable().optional().meta({
+      description:
+        'Train only (from the schedule); bus and car departures are arrival + halt, set by the server.',
+    }),
+    haltMinutes: z.int().min(0).max(DELAY_MAX_MINUTES).nullable().optional(),
+  })
+  .strict()
+  .meta({ id: 'TripStopInput' });
+
+const slots = z.int().min(0).max(TRIP_SLOTS_MAX);
+
+/** Capacity for the whole trip (PD-18): slots per size class and the weight cap in grams. */
+export const tripCapacityInputSchema = z
+  .object({
+    S: slots.optional(),
+    M: slots.optional(),
+    L: slots.optional(),
+    weightCapG: z.int().min(0).max(1_000_000),
+  })
+  .strict()
+  .meta({ id: 'TripCapacityInput', description: 'Absent classes have no slots.' });
+
+/** `PATCH /api/v1/trips/{id}` (network spec §4.1, §4.4): any subset of the editable fields (autosave). */
+export const tripUpdateRequestSchema = z
+  .object({
+    trainNumber: z.string().regex(TRAIN_NUMBER_PATTERN).nullable().optional(),
+    travelDate: z.iso.date().nullable().optional().meta({
+      description:
+        "Train: the train's start date the schedule is read for (YYYY-MM-DD, India time).",
+    }),
+    vehicleId: z.uuid().nullable().optional(),
+    stops: z.array(tripStopInputSchema).max(TRIP_STOPS_MAX).optional(),
+    coach: z.string().regex(COACH_PATTERN).nullable().optional(),
+    seat: z
+      .string()
+      .regex(new RegExp(`^[A-Z0-9/-]{1,${String(SEAT_MAX)}}$`))
+      .nullable()
+      .optional(),
+    seatPosition: z.string().trim().min(1).max(SEAT_POSITION_MAX).nullable().optional().meta({
+      description: 'GEN coach: where the traveler sits, instead of a seat (D-07).',
+    }),
+    pnr: z.string().regex(PNR_PATTERN).nullable().optional().meta({
+      description: 'Train PNR, 10 digits; stored encrypted and never returned (D-07).',
+    }),
+    capacity: tripCapacityInputSchema.optional(),
+    cashEnabled: z.boolean().optional(),
+  })
+  .strict()
+  .meta({ id: 'TripUpdateRequest' });
+
+export type TripUpdateRequest = z.infer<typeof tripUpdateRequestSchema>;
+
+export const tripStopSchema = z
+  .object({
+    id: z.uuid(),
+    seq: z.int().nonnegative(),
+    placeId: z.uuid(),
+    schedArrival: instant.nullable(),
+    schedDeparture: instant.nullable(),
+    estArrival: instant.nullable(),
+    estDeparture: instant.nullable(),
+    haltMinutes: z.int().nonnegative().nullable(),
+    shortHalt: z.boolean().meta({ description: 'Halt below CFG-SHORT-HALT-WARN-MINUTES.' }),
+    cumDistanceM: z.int().nonnegative().nullable().meta({
+      description: "Route distance from the trip's origin in metres; set at publish.",
+    }),
+    distanceSource: z.enum(STOP_DISTANCE_SOURCES).nullable(),
+  })
+  .meta({ id: 'TripStop' });
+
+const classCapacity = z.object({ total: z.int().nonnegative(), used: z.int().nonnegative() });
+
+export const tripCapacitySchema = z
+  .object({
+    S: classCapacity,
+    M: classCapacity,
+    L: classCapacity,
+    weightCapG: z.int().nonnegative(),
+    weightUsedG: z.int().nonnegative(),
+  })
+  .meta({ id: 'TripCapacity' });
+
+export const tripTicketSchema = z
+  .object({
+    proofId: z.uuid(),
+    status: z.enum(TICKET_VERIFICATION_STATUSES),
+    uploaded: z.boolean().meta({ description: 'The upload was completed and verified.' }),
+    rejectReason: z.enum(TICKET_REJECT_REASONS).nullable(),
+  })
+  .meta({ id: 'TripTicket', description: 'The current (newest) ticket proof.' });
+
+/** `GET /api/v1/trips/{id}` (network spec §4.8): the owner's view. The PNR is never returned, only `pnrSet`. */
+export const tripSchema = z
+  .object({
+    id: z.uuid(),
+    mode: z.enum(TRAVEL_MODES),
+    status: z.enum(TRIP_STATUSES),
+    trainNumber: z.string().nullable(),
+    travelDate: z.iso.date().nullable(),
+    vehicleId: z.uuid().nullable(),
+    coach: z.string().nullable(),
+    seat: z.string().nullable(),
+    seatPosition: z.string().nullable(),
+    pnrSet: z.boolean(),
+    cashEnabled: z.boolean(),
+    distanceReview: z.boolean(),
+    firstDepartureAt: instant.nullable(),
+    lastArrivalAt: instant.nullable(),
+    publishedAt: instant.nullable(),
+    cancelledAt: instant.nullable(),
+    cancelReason: z.enum(TRIP_CANCEL_REASONS).nullable(),
+    stops: z.array(tripStopSchema),
+    capacity: tripCapacitySchema.nullable(),
+    ticket: tripTicketSchema.nullable(),
+    createdAt: instant,
+    updatedAt: instant,
+  })
+  .meta({ id: 'Trip' });
+
+export type TripResponse = z.infer<typeof tripSchema>;
+export type TripStopResponse = z.infer<typeof tripStopSchema>;
+
+export const tripSummarySchema = z
+  .object({
+    id: z.uuid(),
+    mode: z.enum(TRAVEL_MODES),
+    status: z.enum(TRIP_STATUSES),
+    originPlaceId: z.uuid().nullable(),
+    destinationPlaceId: z.uuid().nullable(),
+    firstDepartureAt: instant.nullable(),
+    lastArrivalAt: instant.nullable(),
+    createdAt: instant,
+  })
+  .meta({ id: 'TripSummary' });
+
+export const tripListQuerySchema = z
+  .object({
+    cursor: z.string().max(200).optional(),
+    limit: z.coerce.number().int().min(1).max(50).optional(),
+  })
+  .strict()
+  .meta({ id: 'TripListQuery' });
+
+export type TripListQuery = z.infer<typeof tripListQuerySchema>;
+
+/** `GET /api/v1/trips` (network spec §4.8): own trips, newest first, with a cursor for the next page. */
+export const tripListSchema = z
+  .object({ items: z.array(tripSummarySchema), nextCursor: z.string().nullable() })
+  .meta({ id: 'TripList' });
+
+export type TripListResponse = z.infer<typeof tripListSchema>;
+
+/** `POST /api/v1/trips/{id}/publish` (network spec §4.3). */
+export const tripPublishSchema = z
+  .object({
+    status: z.enum(['PENDING_VERIFICATION', 'PUBLISHED']),
+    distanceReview: z.boolean(),
+  })
+  .meta({ id: 'TripPublishResult' });
+
+export type TripPublishResponse = z.infer<typeof tripPublishSchema>;
+
+/** `POST /api/v1/trips/{id}/ticket` (network spec §4.5 step 1): image or PDF, camera or file. */
+export const ticketUploadRequestSchema = z
+  .object({
+    contentType: z.enum(FILE_PURPOSES.ticket.contentTypes),
+    byteSize: z.int().min(1).max(FILE_PURPOSES.ticket.maxBytes),
+  })
+  .strict()
+  .meta({ id: 'TicketUploadRequest' });
+
+export type TicketUploadRequest = z.infer<typeof ticketUploadRequestSchema>;
+
+export const ticketUploadSchema = z
+  .object({
+    proofId: z.uuid(),
+    upload: z.object({
+      url: z.string(),
+      method: z.literal('PUT'),
+      headers: z.record(z.string(), z.string()),
+    }),
+  })
+  .meta({
+    id: 'TicketUpload',
+    description: 'PUT the file to the signed URL, then complete the upload.',
+  });
+
+export type TicketUploadResponse = z.infer<typeof ticketUploadSchema>;
+
+/** `POST /api/v1/trips/{id}/ticket/{proofId}/complete` (network spec §4.5 step 2): the file's SHA-256. */
+export const ticketCompleteRequestSchema = z
+  .object({ sha256: z.string().regex(SHA256_HEX).meta({ description: 'Lowercase hex SHA-256.' }) })
+  .strict()
+  .meta({ id: 'TicketCompleteRequest' });
+
+export type TicketCompleteRequest = z.infer<typeof ticketCompleteRequestSchema>;
+
+export const ticketCompleteSchema = z
+  .object({ ticketStatus: z.enum(TICKET_VERIFICATION_STATUSES) })
+  .meta({ id: 'TicketCompleteResult' });
+
+export type TicketCompleteResponse = z.infer<typeof ticketCompleteSchema>;
+
+/** `POST /api/v1/trips/{id}/cancel` (network spec §4.6; TRIP-004): `note` is required for `OTHER`. */
+export const tripCancelRequestSchema = z
+  .object({
+    reason: z.enum(TRIP_CANCEL_REASONS),
+    note: z.string().trim().min(1).max(CANCEL_NOTE_MAX).optional(),
+  })
+  .strict()
+  .meta({ id: 'TripCancelRequest' });
+
+export type TripCancelRequest = z.infer<typeof tripCancelRequestSchema>;
+
+export const tripCancelSchema = z
+  .object({ status: z.literal('CANCELLED') })
+  .meta({ id: 'TripCancelResult' });
+
+export type TripCancelResponse = z.infer<typeof tripCancelSchema>;
+
+/** `POST /api/v1/trips/{id}/delay` (network spec §4.7; TRIP-005). */
+export const tripDelayRequestSchema = z
+  .object({
+    delayMinutes: z.int().min(1).max(DELAY_MAX_MINUTES),
+    fromSeq: z.int().nonnegative().optional().meta({
+      description: 'First stop the delay applies to; default the next stop not yet departed.',
+    }),
+    reason: z
+      .enum(TRIP_DELAY_REASONS)
+      .meta({ description: '"Outside my control" or "My reason".' }),
+  })
+  .strict()
+  .meta({ id: 'TripDelayRequest' });
+
+export type TripDelayRequest = z.infer<typeof tripDelayRequestSchema>;
+
+export const tripDelaySchema = z
+  .object({ stops: z.array(tripStopSchema) })
+  .meta({ id: 'TripDelayResult', description: 'The stops with their new estimates.' });
+
+export type TripDelayResponse = z.infer<typeof tripDelaySchema>;

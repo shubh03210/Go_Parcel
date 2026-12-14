@@ -4,7 +4,7 @@
 // Usage: SUPABASE_URL=… SUPABASE_SECRET_KEY=… node scripts/storage-setup.mts
 // (`pnpm --filter @goparcel/api storage:setup` reads ../../.env). Errors never include the key.
 import { fileURLToPath } from 'node:url';
-import { FILE_PURPOSES, type FilePurpose } from '@goparcel/contracts';
+import { FILE_PURPOSES, FIXED_BUCKETS, type FilePurpose } from '@goparcel/contracts';
 import { createClient } from '@supabase/supabase-js';
 
 export interface BucketNames {
@@ -18,7 +18,7 @@ export type BucketSetupResult = Record<string, 'created' | 'updated'>;
 export async function setupStorage(
   url: string,
   secretKey: string,
-  buckets: Readonly<Record<FilePurpose, BucketNames>>,
+  buckets: Readonly<Partial<Record<FilePurpose, BucketNames>>>,
 ): Promise<BucketSetupResult> {
   const client = createClient(url, secretKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -31,7 +31,9 @@ export async function setupStorage(
       allowedMimeTypes: [...spec.contentTypes],
       fileSizeLimit: spec.maxBytes,
     };
-    for (const bucket of [buckets[purpose].primary, buckets[purpose].replica]) {
+    const pair = buckets[purpose];
+    if (pair === undefined) continue;
+    for (const bucket of [pair.primary, pair.replica]) {
       const existing = await client.storage.getBucket(bucket);
       const { error } =
         existing.error === null
@@ -59,6 +61,7 @@ async function main(): Promise<void> {
       primary: name('STORAGE_BUCKET_EVIDENCE', 'evidence'),
       replica: name('STORAGE_BUCKET_REPLICA', 'evidence-replica'),
     },
+    ...FIXED_BUCKETS,
   });
   for (const [bucket, action] of Object.entries(result)) {
     process.stdout.write(`[storage-setup] ${bucket}: ${action}\n`);
