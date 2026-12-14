@@ -16,7 +16,7 @@ These are the only documents used for implementation. The lifecycle is in [../RE
 | Module spec: access (identity, profile, KYC) | [modules/access.md](modules/access.md) | 1.6 | Product owner | 12 Dec 2026 (with the P2-08a pull request) | v1.5, v1.4, v1.3, v1.2, v1.1, v1.0 in `archive/modules/` |
 | Module spec: comms (notification core) | [modules/comms.md](modules/comms.md) | 1.1 | Product owner | 12 Dec 2026 (with the P2-09 pull request) | v1.0 in `archive/modules/` |
 | Module spec: network (routes, trips, Travel Partners) | [modules/network.md](modules/network.md) | 1.0 | Product owner | 13 Dec 2026 | — (new) |
-| Module spec: shipments (parcels, declarations, pricing) | [modules/shipments.md](modules/shipments.md) | 1.0 | Product owner | 13 Dec 2026 | — (new) |
+| Module spec: shipments (parcels, declarations, pricing) | [modules/shipments.md](modules/shipments.md) | 1.1 | Product owner | 14 Dec 2026 | [v1.0](../archive/modules/shipments_v1.0.md) |
 | Module spec: backoffice (review items, P3 queues) | [modules/backoffice.md](modules/backoffice.md) | 1.0 | Product owner | 13 Dec 2026 | — (new) |
 | Decision: WhatsApp-only OTP and notifications | [technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md](technical-decisions/GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md) | 1.0 | Product owner | 11 Dec 2026 | — (new); recorded as PRD PD-59 / architecture AD-38 |
 
