@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Implementation Plan (exact build sequence, tasks, gates, definition of done) |
-| Version | **1.8 — APPROVED** by the product owner with the P3-02 pull request (shipments specification OP-10): P3-02 seeds the alpha config values of the distance bands and price table; the `prc_*` tables are filled from config by `shipments.sync-price-config` (P3-07). v1.7 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.7.md` |
+| Version | **1.9 — APPROVED** by the product owner with the P3-03 pull request (network specification OP-23): P3 is built on the fake train-data and routing adapters; the vendor sandbox is a follow-up task, no longer the P3 gate. v1.8 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.8.md` |
 | Date | 9 December 2026 |
 | Product owner | Shubham |
 | Builds on | PRD v2.4 · Architecture v1.4 (§14.1 spike and its outcome, §14.2a interim hosting, §16 build sequence, §19 change control) · TRD v1.3 · Spike Report v1.0 · App Flow v1.1 (§12 phase mapping) · UI/UX Design Brief v1.1 · Database Schema v1.1 |
@@ -102,7 +102,7 @@ flowchart LR
 | Supabase Storage keys (dev) | **P0** (spike P0-07) | Product owner | ✅ used in P0-07; a new key is created for P1 |
 | Render account (free tier for `web` and `api`; region Singapore; optional paid `worker`) | **P0** (spike P0-04) | Product owner | ✅ |
 | AWS account (ap-south-1), billing alerts, deploy access | **P10** (migration P10-00a) | Product owner | Account and zero-spend budget created (8 Dec 2026); CLI sign-in pending |
-| Train schedule/status + routing vendor sandbox | **Before P3** (P0-09 check, then P3-03) | Product owner | Pending (OQ-19) |
+| Train schedule/status + routing vendor sandbox | Follow-up task after P3 (P0-09 check, then the sandbox adapters; P3 runs on the fakes, network specification OP-23) | Product owner | Pending (OQ-19) |
 | Staging Supabase project in **Mumbai** | **P10** (migration P10-00a; the interim staging uses the Mumbai dev project) | Product owner | Pending |
 | Domain + DNS access | P1 | Product owner | Pending |
 | Sentry projects (api, web) | P1 | Engineer | CLI signed in |
@@ -197,7 +197,7 @@ flowchart LR
 
 ### P3 — network + shipments + review-item core (≈ 12–14 days)
 
-**Gate:** train data + routing vendor sandbox, with the P0-09 check passed.
+**Gate:** none to start. P3 is built and merged against the fake train-data and routing adapters (network specification OP-23); the sandbox adapters, their contract tests and the P3 exit demo on real schedule data are a follow-up task when the vendor is chosen (OQ-19, P0-09 check). P4 may start on the fakes.
 
 | ID | Task | Tag |
 |---|---|---|
@@ -464,3 +464,4 @@ Posting rules by phase: E1, E4, E4f, E10, E11, E14, E15, E21, E22, E24, E26, E27
 | **1.6** | 12 Dec 2026 | **Approved with the P2-09 pull request** (comms specification OP-1): §5 row `comms.sweep-retry` in P2 |
 | **1.7** | 13 Dec 2026 | **Approved with the P3-01 pull request** (network specification OP-6): P3-01 table list adds `rte_trip_delay` |
 | **1.8** | 14 Dec 2026 | **Approved with the P3-02 pull request** (shipments specification OP-10): P3-02 wording — seeds the config values of `CFG-DISTANCE-BANDS` and `PRICE_TABLE` (alpha-draft), not the tables; P3-07 adds the handler `shipments.sync-price-config`, which also projects the current values once when first deployed |
+| **1.9** | 14 Dec 2026 | **Approved with the P3-03 pull request** (network specification OP-23): P3 gate — built and merged on the fake train-data and routing adapters; the vendor sandbox, its contract tests and the exit demo on real schedule data are a follow-up task; prerequisites row updated |

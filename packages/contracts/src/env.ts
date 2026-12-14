@@ -465,6 +465,88 @@ function checkKyc(
   }
 }
 
+/**
+ * Train-data and routing adapters (network spec §6.2; INT-06, INT-07): `fake` (in-process fixtures) or the
+ * `sandbox` slot, which stays empty until the vendor is chosen (OQ-19, network OP-23): selecting it refuses
+ * startup. The real adapters join these lists then.
+ */
+export const TRAIN_DATA_ADAPTERS = ['fake', 'sandbox'] as const;
+export type TrainDataAdapterName = (typeof TRAIN_DATA_ADAPTERS)[number];
+export const ROUTING_ADAPTERS = ['fake', 'sandbox'] as const;
+export type RoutingAdapterName = (typeof ROUTING_ADAPTERS)[number];
+/** Ticket OCR adapter (network spec §6.2; INT-09): `stub` (every ticket to manual review) or the `sandbox` slot. */
+export const TICKET_OCR_ADAPTERS = ['stub', 'sandbox'] as const;
+export type TicketOcrAdapterName = (typeof TICKET_OCR_ADAPTERS)[number];
+
+const providerKey = z.string().min(8, 'must be a provider API key');
+
+/** Both processes: the API (schedule prefill, route distance) and the worker (`network.train-status`, OCR). */
+const networkProviders = {
+  /** `fake` (the default when empty) or `sandbox` (not built until the vendor is chosen). Refused in pilot. */
+  TRAIN_DATA_ADAPTER: z.enum(TRAIN_DATA_ADAPTERS).optional(),
+  /** `fake` (the default when empty) or `sandbox` (not built until the vendor is chosen). Refused in pilot. */
+  ROUTING_ADAPTER: z.enum(ROUTING_ADAPTERS).optional(),
+  /** `stub` (the default when empty: manual ticket review) or `sandbox` (after the vendor). Refused in pilot. */
+  TICKET_OCR_ADAPTER: z.enum(TICKET_OCR_ADAPTERS).optional(),
+  /**
+   * Vendor credentials, for the sandbox and live adapters only. Registered with the stage guard: until the vendor
+   * fixes how a sandbox key is told from a live one, any key set counts as live, so all stay empty in alpha.
+   */
+  TRAIN_DATA_API_KEY: providerKey.optional(),
+  ROUTING_API_KEY: providerKey.optional(),
+  TICKET_OCR_API_KEY: providerKey.optional(),
+};
+
+type NetworkProviderFields = StageFields & {
+  TRAIN_DATA_ADAPTER?: TrainDataAdapterName | undefined;
+  ROUTING_ADAPTER?: RoutingAdapterName | undefined;
+  TICKET_OCR_ADAPTER?: TicketOcrAdapterName | undefined;
+};
+
+/**
+ * The network adapters a process runs: each variable, or `fake` / `stub` when it is empty. Throws when APP_STAGE =
+ * pilot, where the fakes and the stub refuse to start (network spec §6.2) and no live adapter exists yet.
+ */
+export function networkAdaptersOf(env: Readonly<NetworkProviderFields>): {
+  readonly trainData: TrainDataAdapterName;
+  readonly routing: RoutingAdapterName;
+  readonly ticketOcr: TicketOcrAdapterName;
+} {
+  const chosen = {
+    trainData: env.TRAIN_DATA_ADAPTER ?? 'fake',
+    routing: env.ROUTING_ADAPTER ?? 'fake',
+    ticketOcr: env.TICKET_OCR_ADAPTER ?? 'stub',
+  } as const;
+  if (env.APP_STAGE === 'pilot') {
+    const refused = Object.entries(chosen)
+      .filter(([, name]) => name === 'fake' || name === 'stub')
+      .map(([port, name]) => `${port}=${name}`);
+    if (refused.length > 0) {
+      throw new Error(
+        `network adapters ${refused.join(', ')} refuse to start when APP_STAGE=pilot (network spec §6.2)`,
+      );
+    }
+  }
+  return chosen;
+}
+
+function checkNetworkProviders(env: NetworkProviderFields, ctx: z.core.$RefinementCtx): void {
+  if (env.APP_STAGE !== 'pilot') return;
+  for (const [key, fake] of [
+    ['TRAIN_DATA_ADAPTER', 'fake'],
+    ['ROUTING_ADAPTER', 'fake'],
+    ['TICKET_OCR_ADAPTER', 'stub'],
+  ] as const) {
+    if (env[key] === fake) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key],
+        message: `must not be ${fake} when APP_STAGE=pilot`,
+      });
+    }
+  }
+}
+
 interface StageFields {
   APP_ENV: AppEnv;
   APP_STAGE: AppStage;
@@ -574,6 +656,7 @@ export const apiEnvSchema = z
     ...messaging,
     ...messagingWebhook,
     ...kyc,
+    ...networkProviders,
   })
   .superRefine((env, ctx) => {
     checkStage(env, ctx);
@@ -583,6 +666,7 @@ export const apiEnvSchema = z
     checkStorage(env, ctx);
     checkMessaging(env, ctx, ['WHATSAPP_APP_SECRET', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN']);
     checkKyc(env, ctx);
+    checkNetworkProviders(env, ctx);
     // The pool plus the one LISTEN connection of the live-location relay (AD-30, TRD §3.2).
     if (env.DB_POOL_MAX + 1 > env.DB_ROLE_CONNECTION_BUDGET) {
       ctx.addIssue({
@@ -608,6 +692,7 @@ export const workerEnvSchema = z
     ...storage,
     ...observability,
     ...messaging,
+    ...networkProviders,
   })
   .superRefine((env, ctx) => {
     checkStage(env, ctx);
@@ -615,6 +700,7 @@ export const workerEnvSchema = z
     checkCryptoKeys(env, ctx);
     checkStorage(env, ctx);
     checkMessaging(env, ctx, []);
+    checkNetworkProviders(env, ctx);
     // Spike report §4b rule 3: the worker refuses to start over its per-role budget.
     if (env.DB_POOL_MAX + env.PGBOSS_POOL_MAX > env.DB_ROLE_CONNECTION_BUDGET) {
       ctx.addIssue({

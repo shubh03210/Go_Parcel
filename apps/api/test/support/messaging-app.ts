@@ -10,6 +10,7 @@ import {
 } from '@goparcel/contracts';
 import { AppModule } from '../../src/app.module.js';
 import type { KycProvider } from '../../src/modules/access/application/kyc-provider.js';
+import type { NetworkAdapterFactories } from '../../src/modules/network/routes/infrastructure/adapters-from-env.js';
 import { StubKycAdapter } from '../../src/modules/access/infrastructure/stub-kyc-adapter.js';
 import { Clock, type TestClock } from '../../src/platform/clock/index.js';
 import { UnconfiguredStorage } from '../../src/platform/files/index.js';
@@ -47,6 +48,8 @@ export interface MessagingAppOptions {
   readonly metricLines: string[];
   /** Default: the Stage A stub on the test clock. */
   readonly kyc?: KycProvider;
+  /** Default: the fake train-data and routing adapters and the OCR stub (network spec §6.2). */
+  readonly network?: NetworkAdapterFactories;
 }
 
 export async function startMessagingApp(options: MessagingAppOptions): Promise<INestApplication> {
@@ -75,6 +78,7 @@ export async function startMessagingApp(options: MessagingAppOptions): Promise<I
         messaging: options.messaging,
         jwt: TEST_JWT_KEYS,
         kyc: options.kyc ?? new StubKycAdapter(options.clock),
+        ...(options.network === undefined ? {} : { network: options.network }),
       }),
     ],
   })

@@ -36,6 +36,11 @@ import {
 export type { RestrictResult } from '../application/account-status.js';
 export type { IssuedOtp } from '../application/otp-issuer.js';
 export type { SessionSubject } from '../application/sessions.js';
+/**
+ * The account-status route guard (access spec §11.3): every module's user routes use it (`@UseGuards`), so a
+ * SUSPENDED account gets `ACCOUNT_SUSPENDED` unless the route says `@ServesAccountStatus('SUSPENDED')`.
+ */
+export { AccountStatusGuard, ServesAccountStatus } from '../http/account-status.guard.js';
 
 /** Purposes other modules request through `access.otp.*` (access spec §4.4): money P5, backoffice P9-06, custody P6. */
 export const CONTRACT_OTP_PURPOSES = [

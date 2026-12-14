@@ -2,7 +2,8 @@
 // to AUTH-001 … AUTH-005 or to the P2-08a restriction model must appear in at least one test file (in the test
 // name or a comment), so `grep T-xxx-nn` finds its test. Reads the requirement-to-test tables of access spec §17,
 // comms spec §14 and platform spec §14 (messaging). Later phases add their own patterns here: P3-02 adds the
-// ROUTE-001 row of network spec §17 (T-NET-08, seeds).
+// ROUTE-001 row of network spec §17 (T-NET-08, seeds); P3-03 adds the train-data, route-distance, train-status,
+// provider-timeout and stage-guard rows (T-NET-01 … T-NET-07, T-NET-11, T-NET-12).
 // The root turbo.json lists docs/approved/modules and apps/web/e2e as inputs of this package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -11,6 +12,9 @@ import { describe, expect, it } from 'vitest';
 const ROOT = resolve(__dirname, '../../..');
 /** Table rows whose requirement column names one of these is in scope. */
 const P2_SCOPE = /P2-12|AUTH-00[1-5]|P2-08a/;
+/** Network spec §17 rows of P3-02 (seeds) and P3-03 (train data, route distance, train status, providers). */
+const P3_NETWORK_SCOPE =
+  /ROUTE-001|INT-06|TRIP-001 workflow 3|arch §8\.2: neither|Distance properties|TRIP-005: train running status|Provider timeouts|Stage guard/;
 /** Each specification with the requirement pattern of its in-scope rows. */
 const spec = (file: string, scope: RegExp): [string, RegExp] => [
   join(ROOT, 'docs/approved/modules', file),
@@ -20,7 +24,7 @@ const SPECS = [
   spec('access.md', P2_SCOPE),
   spec('comms.md', P2_SCOPE),
   spec('platform.md', P2_SCOPE),
-  spec('network.md', /ROUTE-001/),
+  spec('network.md', P3_NETWORK_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e'].map((d) => join(ROOT, d));
 const TEST_ID = /\bT-[A-Z]+(?:-[A-Z]+)*-\d+\b/g;
@@ -67,6 +71,9 @@ describe('phase 2 traceability (P2-12)', () => {
     expect(required.get('T-MSG-08')).toMatch(/platform\.md$/);
     expect(required.get('T-MSG-12')).toBeDefined();
     expect(required.get('T-NET-08')).toMatch(/network\.md$/);
+    for (const id of ['T-NET-01', 'T-NET-05', 'T-NET-07', 'T-NET-11', 'T-NET-12']) {
+      expect(required.get(id)).toMatch(/network\.md$/);
+    }
   });
 
   it('every test id in scope appears in a test file', () => {

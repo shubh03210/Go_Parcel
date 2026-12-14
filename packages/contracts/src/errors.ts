@@ -70,10 +70,20 @@ export const ACCESS_ERRORS = {
   RESTRICTION_NOT_LIFTABLE: { status: 409, title: 'This restriction cannot be lifted by staff' },
 } as const satisfies Record<string, ErrorDefinition>;
 
-export const ERROR_CODES = { ...KERNEL_ERRORS, ...ACCESS_ERRORS } as const satisfies Record<
-  string,
-  ErrorDefinition
->;
+/**
+ * Codes raised by `network` (network spec §15, OP-1; architecture §9.1). Further network codes are added with the
+ * tasks that raise them (P3-04 onward).
+ */
+export const NETWORK_ERRORS = {
+  /** A route segment with neither a provider distance nor a city-pair distance (network spec §7.1; arch §8.2). */
+  ROUTE_NOT_SUPPORTED: { status: 409, title: 'This route is not supported yet' },
+} as const satisfies Record<string, ErrorDefinition>;
+
+export const ERROR_CODES = {
+  ...KERNEL_ERRORS,
+  ...ACCESS_ERRORS,
+  ...NETWORK_ERRORS,
+} as const satisfies Record<string, ErrorDefinition>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;
 

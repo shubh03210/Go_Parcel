@@ -42,6 +42,7 @@ export type ConfigOwner =
   | 'comms';
 
 export const TRAVEL_MODES = ['TRAIN', 'BUS', 'CAR'] as const;
+export type TravelMode = (typeof TRAVEL_MODES)[number];
 export const SIZE_CLASSES = ['S', 'M', 'L'] as const;
 
 const positiveInt = z.number().int().positive();

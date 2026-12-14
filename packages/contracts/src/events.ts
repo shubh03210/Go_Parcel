@@ -19,6 +19,7 @@ import {
   MESSAGE_FAILURE_CLASSES,
   MESSAGE_SUBJECT_TYPES,
 } from './messaging.js';
+import { DELAY_MAX_MINUTES, TRIP_DELAY_REASONS, TRIP_DELAY_SOURCES } from './network.js';
 
 export const SWITCH_STATES = ['ON', 'PAUSED'] as const;
 export type SwitchState = (typeof SWITCH_STATES)[number];
@@ -167,6 +168,41 @@ export const EVENTS = {
    */
   'comms.notification.queued': z
     .object({ notificationId: z.uuid(), attempt: z.int().positive() })
+    .strict(),
+
+  // network (network specification §13.1). Ids, sequence numbers, minutes and codes only (§11.4).
+  /**
+   * New estimates for a trip's stops from `fromSeq` on (network spec §4.7, §12.1; TRIP-005): reported by the
+   * traveler (`TRAVELER`, reason as chosen) or by the train-status job (`RUNNING_STATUS`, always `OUTSIDE_CONTROL`).
+   */
+  'network.trip.delay_reported': z
+    .object({
+      tripId: z.uuid(),
+      fromSeq: z.int().nonnegative(),
+      delayMinutes: z.int().min(1).max(DELAY_MAX_MINUTES),
+      reason: z.enum(TRIP_DELAY_REASONS),
+      source: z.enum(TRIP_DELAY_SOURCES),
+    })
+    .strict()
+    .refine((p) => p.source !== 'RUNNING_STATUS' || p.reason === 'OUTSIDE_CONTROL', {
+      error: 'a running-status delay is always OUTSIDE_CONTROL',
+    }),
+  /**
+   * A trip's route distance fell back to the city-pair table for these segments (network spec §7.3; arch §8.2);
+   * backoffice opens one `ROUTE_DISTANCE_FALLBACK` review item. A segment runs from stop `fromSeq` to `toSeq`.
+   */
+  'network.trip.distance_fallback': z
+    .object({
+      tripId: z.uuid(),
+      fallbackSegments: z
+        .array(
+          z
+            .object({ fromSeq: z.int().nonnegative(), toSeq: z.int().positive() })
+            .strict()
+            .refine((s) => s.toSeq > s.fromSeq, { error: 'toSeq must follow fromSeq' }),
+        )
+        .min(1),
+    })
     .strict(),
 } as const satisfies Record<string, z.ZodType>;
 

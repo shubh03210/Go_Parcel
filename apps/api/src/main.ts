@@ -17,6 +17,7 @@ import {
 } from './platform/logging/index.js';
 import { AppModule } from './app.module.js';
 import { kycProviderFromEnv } from './modules/access/infrastructure/kyc-from-env.js';
+import { networkAdaptersFromEnv } from './modules/network/routes/infrastructure/adapters-from-env.js';
 import { SystemClock } from './platform/clock/index.js';
 import { loadApiEnv } from './env.js';
 
@@ -50,6 +51,7 @@ async function bootstrap(): Promise<void> {
       messaging: messagingConfigFromEnv(env),
       jwt: jwtSigningKeysOf(env),
       kyc: kycProviderFromEnv(env, new SystemClock()),
+      network: networkAdaptersFromEnv(env),
     }),
     { logger },
   );

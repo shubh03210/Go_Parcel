@@ -66,3 +66,9 @@ export const SELFIE_STEP_RATE_LIMIT = per(3, DAY_SECONDS);
 
 /** `kyc:user:<user_id>` (access spec §4.6): 10 KYC sessions per day [PROPOSED] on `POST /kyc/sessions`. */
 export const KYC_SESSION_USER_RATE_LIMIT = per(10, DAY_SECONDS);
+
+/**
+ * `train-schedule:user:<user_id>` (network spec §10.1): 20 schedule look-ups per minute [PROPOSED] on
+ * `GET /trains/{number}/schedule` (each one may call the train-data provider).
+ */
+export const TRAIN_SCHEDULE_RATE_LIMIT = per(20, 60);

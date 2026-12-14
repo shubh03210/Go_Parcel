@@ -672,7 +672,8 @@
               "SELFIE_MISMATCH",
               "PHONE_IN_USE",
               "ACCOUNT_RESTRICTED",
-              "RESTRICTION_NOT_LIFTABLE"
+              "RESTRICTION_NOT_LIFTABLE",
+              "ROUTE_NOT_SUPPORTED"
             ],
             "type": "string"
           },
@@ -1056,6 +1057,75 @@
           }
         },
         "required": ["result"],
+        "type": "object"
+      },
+      "TrainSchedule": {
+        "description": "A train schedule for prefilling trip stops.",
+        "properties": {
+          "available": {
+            "description": "False when the train-data provider cannot be reached; `stops` is then absent.",
+            "type": "boolean"
+          },
+          "droppedStations": {
+            "description": "Scheduled stops left out because the station is not on the master list (OP-16).",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/TrainScheduleStop"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["available"],
+        "type": "object"
+      },
+      "TrainScheduleStop": {
+        "properties": {
+          "cumDistanceM": {
+            "description": "Route distance from the train's origin station, in metres (from the schedule).",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "haltMinutes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "placeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "schedArrival": {
+            "description": "Null at the train origin.",
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "schedDeparture": {
+            "description": "Null at the train destination.",
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "stationCode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "placeId",
+          "stationCode",
+          "schedArrival",
+          "schedDeparture",
+          "haltMinutes",
+          "cumDistanceM"
+        ],
         "type": "object"
       }
     }
@@ -2104,6 +2174,56 @@
         },
         "summary": "Deployment stage and messaging status",
         "tags": ["meta"]
+      }
+    },
+    "/api/v1/trains/{number}/schedule": {
+      "get": {
+        "operationId": "getTrainSchedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Travel date, YYYY-MM-DD (India time).",
+            "in": "query",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainSchedule"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "A train's scheduled stops on master-list stations, to prefill a trip; available false when the provider is down",
+        "tags": ["network"]
       }
     }
   },

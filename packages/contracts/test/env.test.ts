@@ -16,6 +16,7 @@ import {
   jwtSigningKeysOf,
   kycAdapterOf,
   messagingAdapterOf,
+  networkAdaptersOf,
   parseEnv,
   webEnvSchema,
   workerEnvSchema,
@@ -610,6 +611,61 @@ describe('KYC adapter (access spec §8.1)', () => {
     // Empty in pilot: no adapter exists before Stage P, so the API refuses to start.
     const env = parseEnv(apiEnvSchema, prod, 'api');
     expect(() => kycAdapterOf(env)).toThrow(/APP_STAGE=pilot/);
+  });
+});
+
+describe('network adapters (network spec §6.2)', () => {
+  const prod = {
+    APP_ENV: 'production',
+    APP_STAGE: 'pilot',
+    DATABASE_URL: `${REMOTE_DB}?sslmode=verify-full`,
+    ...REAL_KEYS,
+    ...STORAGE,
+    ...WHATSAPP,
+    MESSAGING_ALPHA_ALLOWLIST: '',
+  };
+
+  it('default to fake and stub in alpha, in both processes', () => {
+    expect(networkAdaptersOf(parseEnv(apiEnvSchema, local, 'api'))).toEqual({
+      trainData: 'fake',
+      routing: 'fake',
+      ticketOcr: 'stub',
+    });
+    for (const name of ['TRAIN_DATA_ADAPTER', 'ROUTING_ADAPTER', 'TICKET_OCR_ADAPTER']) {
+      expect(ENV_KEYS.api).toContain(name);
+      expect(ENV_KEYS.worker).toContain(name);
+    }
+    expect(
+      parseEnv(workerEnvSchema, { ...local, TRAIN_DATA_ADAPTER: 'sandbox' }, 'worker')
+        .TRAIN_DATA_ADAPTER,
+    ).toBe('sandbox');
+    expect(
+      problems(() => parseEnv(apiEnvSchema, { ...local, ROUTING_ADAPTER: 'x' }, 'api')),
+    ).toEqual([expect.stringMatching(/^ROUTING_ADAPTER: /)]);
+  });
+
+  it('T-NET-12: fake and stub refuse to start when APP_STAGE=pilot', () => {
+    expect(
+      problems(() =>
+        parseEnv(
+          apiEnvSchema,
+          {
+            ...prod,
+            TRAIN_DATA_ADAPTER: 'fake',
+            ROUTING_ADAPTER: 'fake',
+            TICKET_OCR_ADAPTER: 'stub',
+          },
+          'api',
+        ),
+      ),
+    ).toEqual([
+      'TRAIN_DATA_ADAPTER: must not be fake when APP_STAGE=pilot',
+      'ROUTING_ADAPTER: must not be fake when APP_STAGE=pilot',
+      'TICKET_OCR_ADAPTER: must not be stub when APP_STAGE=pilot',
+    ]);
+    // Empty in pilot means the fakes, which refuse: no live adapter exists before the vendor is chosen.
+    const env = parseEnv(apiEnvSchema, prod, 'api');
+    expect(() => networkAdaptersOf(env)).toThrow(/APP_STAGE=pilot/);
   });
 });
 
