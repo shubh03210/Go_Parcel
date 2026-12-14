@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   CONFIG,
   EVENTS,
+  canonicalConfigJson as canonical,
   isConfigKey,
   isStoredConfigKey,
   type StoredConfigKey,
@@ -36,18 +37,6 @@ const entrySchema = z
   });
 
 type Entry = z.infer<typeof entrySchema>;
-
-/** JSON with object keys sorted, so equal values compare equal whatever the key order. */
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  if (value !== null && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
-      a < b ? -1 : a > b ? 1 : 0,
-    );
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}`;
-  }
-  return JSON.stringify(value);
-}
 
 /** Reads and validates the file; throws listing every bad key and field. */
 export function loadConfigFile(file: string = CONFIG_FILE): Map<StoredConfigKey, Entry> {

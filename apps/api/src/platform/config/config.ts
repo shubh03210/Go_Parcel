@@ -6,6 +6,8 @@ import {
   CONFIG,
   type ConfigValue,
   type StoredConfigKey,
+  alphaDraftConfigKeys,
+  isAlphaDraftValue,
   isStoredConfigKey,
   pilotRequiredConfigKeys,
 } from '@goparcel/contracts';
@@ -31,10 +33,27 @@ export class ConfigNotSetError extends Error {
   }
 }
 
-/** Stage P startup check failure (platform spec §6.2). Names keys only. */
+/**
+ * Stage P startup check failure (platform spec §6.2). Names keys only: `missing` have no value, `alphaDraft`
+ * still hold their Stage A alpha-draft value (shipments OP-9, network OP-22).
+ */
 export class ConfigStartupError extends Error {
-  constructor(readonly missing: readonly string[]) {
-    super(`Stage P requires config values that are not set: ${missing.join(', ')}`);
+  constructor(
+    readonly missing: readonly string[],
+    readonly alphaDraft: readonly string[] = [],
+  ) {
+    super(
+      [
+        missing.length > 0
+          ? `Stage P requires config values that are not set: ${missing.join(', ')}`
+          : '',
+        alphaDraft.length > 0
+          ? `Stage P does not accept alpha-draft config values: ${alphaDraft.join(', ')}`
+          : '',
+      ]
+        .filter((part) => part !== '')
+        .join('; '),
+    );
     this.name = 'ConfigStartupError';
   }
 }
@@ -69,13 +88,25 @@ export class Config implements OnModuleInit {
     @Inject(CONFIG_OPTIONS) private readonly options: ConfigOptions,
   ) {}
 
-  /** Loads the cache and runs the Stage P startup check (refuses to start on missing keys in pilot). */
+  /**
+   * Loads the cache and runs the Stage P startup check: in pilot it refuses to start on missing keys and on
+   * keys still holding their alpha-draft value; in alpha it only warns.
+   */
   async onModuleInit(): Promise<void> {
     await this.reload();
     const missing = pilotRequiredConfigKeys().filter((k) => !this.values.has(k));
-    if (missing.length === 0) return;
-    if (this.options.stage === 'pilot') throw new ConfigStartupError(missing);
-    this.logger.warn(`not set (required before Stage P): ${missing.join(', ')}`);
+    const alphaDraft = alphaDraftConfigKeys().filter((k) => {
+      const cached = this.values.get(k);
+      return cached !== undefined && isAlphaDraftValue(k, cached.value);
+    });
+    if (missing.length === 0 && alphaDraft.length === 0) return;
+    if (this.options.stage === 'pilot') throw new ConfigStartupError(missing, alphaDraft);
+    if (missing.length > 0) {
+      this.logger.warn(`not set (required before Stage P): ${missing.join(', ')}`);
+    }
+    if (alphaDraft.length > 0) {
+      this.logger.warn(`alpha-draft values (replace before Stage P): ${alphaDraft.join(', ')}`);
+    }
   }
 
   /** True once the cache has been loaded (readiness, platform spec §9.4). */

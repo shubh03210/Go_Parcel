@@ -1,19 +1,28 @@
 // Phase 2 traceability (Plan P2-12): every test id that the approved module specifications map to a P2-12 item,
 // to AUTH-001 … AUTH-005 or to the P2-08a restriction model must appear in at least one test file (in the test
 // name or a comment), so `grep T-xxx-nn` finds its test. Reads the requirement-to-test tables of access spec §17,
-// comms spec §14 and platform spec §14 (messaging). Later phases can add their own patterns here.
+// comms spec §14 and platform spec §14 (messaging). Later phases add their own patterns here: P3-02 adds the
+// ROUTE-001 row of network spec §17 (T-NET-08, seeds).
 // The root turbo.json lists docs/approved/modules and apps/web/e2e as inputs of this package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = resolve(__dirname, '../../..');
-const SPECS = ['access.md', 'comms.md', 'platform.md'].map((f) =>
-  join(ROOT, 'docs/approved/modules', f),
-);
-const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e'].map((d) => join(ROOT, d));
 /** Table rows whose requirement column names one of these is in scope. */
-const IN_SCOPE = /P2-12|AUTH-00[1-5]|P2-08a/;
+const P2_SCOPE = /P2-12|AUTH-00[1-5]|P2-08a/;
+/** Each specification with the requirement pattern of its in-scope rows. */
+const spec = (file: string, scope: RegExp): [string, RegExp] => [
+  join(ROOT, 'docs/approved/modules', file),
+  scope,
+];
+const SPECS = [
+  spec('access.md', P2_SCOPE),
+  spec('comms.md', P2_SCOPE),
+  spec('platform.md', P2_SCOPE),
+  spec('network.md', /ROUTE-001/),
+];
+const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e'].map((d) => join(ROOT, d));
 const TEST_ID = /\bT-[A-Z]+(?:-[A-Z]+)*-\d+\b/g;
 
 function filesUnder(dir: string): string[] {
@@ -28,12 +37,12 @@ function filesUnder(dir: string): string[] {
 }
 
 /** Test ids in the requirement-to-test rows in scope: `| requirement | test | level |`. */
-function idsInScope(markdown: string): string[] {
+function idsInScope(markdown: string, inScope: RegExp): string[] {
   const ids = new Set<string>();
   for (const line of markdown.split('\n')) {
     const cells = line.split('|').map((c) => c.trim());
     // ['', requirement, test, level, ''] — a three-column table row whose test cell names ids.
-    if (cells.length !== 5 || !IN_SCOPE.test(cells[1] ?? '')) continue;
+    if (cells.length !== 5 || !inScope.test(cells[1] ?? '')) continue;
     for (const id of (cells[2] ?? '').match(TEST_ID) ?? []) ids.add(id);
   }
   return [...ids].sort();
@@ -41,8 +50,8 @@ function idsInScope(markdown: string): string[] {
 
 describe('phase 2 traceability (P2-12)', () => {
   const required = new Map<string, string>();
-  for (const spec of SPECS) {
-    for (const id of idsInScope(readFileSync(spec, 'utf8'))) required.set(id, spec);
+  for (const [file, inScope] of SPECS) {
+    for (const id of idsInScope(readFileSync(file, 'utf8'), inScope)) required.set(id, file);
   }
   const corpus = TEST_DIRS.flatMap(filesUnder)
     .filter((f) => !f.endsWith('traceability.test.ts'))
@@ -57,6 +66,7 @@ describe('phase 2 traceability (P2-12)', () => {
     expect(required.get('T-NTF-15')).toMatch(/comms\.md$/);
     expect(required.get('T-MSG-08')).toMatch(/platform\.md$/);
     expect(required.get('T-MSG-12')).toBeDefined();
+    expect(required.get('T-NET-08')).toMatch(/network\.md$/);
   });
 
   it('every test id in scope appears in a test file', () => {

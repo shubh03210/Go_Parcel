@@ -1,0 +1,10 @@
+# Network seed: city-pair distances (network spec §2.6; ROUTE-001, PD-37; P3-02). Loaded by scripts/network-seed.mts.
+# One row per unordered pair (both directions; schema §7.1). Every pair of pilot cities must have a row
+# (T-NET-08; shipments OP-17). Used for the parcel draft estimate and as the fallback route distance.
+# Alpha (Stage A) seed corridor Indore - Bhopal - Satna (product owner, 14 Dec 2026; pilot choice open, OQ-13).
+# Approximate road distances in whole km, compiled from public sources. MUST BE REVIEWED BY OPS BEFORE THE PILOT.
+# Columns: city_a, city_b (keys of cities.csv), distance_km.
+city_a,city_b,distance_km
+indore,bhopal,195
+bhopal,satna,465
+indore,satna,660

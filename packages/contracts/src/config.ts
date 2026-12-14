@@ -2,7 +2,9 @@
 // PRD Appendix A is here with its Zod schema, unit, owning module and PRD status; test T-CFG-01 fails if
 // the registry and the PRD disagree. Values live in plt_config_value, set from
 // apps/api/prisma/config/config.yaml by `config:apply`; `proposed` is the PRD's proposed value, used only
-// to write that file and never read at runtime.
+// to write that file and never read at runtime. `alphaDraft` is a product-owner value for Stage A only on a
+// TBD key (shipments OP-9, network OP-22): config.yaml carries it in alpha, and the Stage P startup check
+// treats a stored value equal to it as not set, so Stage P still needs the final value.
 //
 // Units follow the schema conventions (schema §1.2): money in integer paise, percentages in basis points
 // (15 % = 1500), weights in grams, lengths in millimetres; durations in the unit the PRD states.
@@ -48,8 +50,14 @@ const paise = nonNegativeInt;
 const basisPoints = z.number().int().min(0).max(10_000);
 const sizeClass = z.enum(SIZE_CLASSES);
 
+/** Largest parcel of a size class: dimensions and weight (shipments OP-2: per-class weight limit). */
 const dimensions = z
-  .object({ lengthMm: positiveInt, widthMm: positiveInt, heightMm: positiveInt })
+  .object({
+    lengthMm: positiveInt,
+    widthMm: positiveInt,
+    heightMm: positiveInt,
+    maxWeightG: positiveInt,
+  })
   .strict();
 
 /** Distance bands on route distance (PD-37): contiguous from 0 m, the last one open-ended. */
@@ -94,9 +102,34 @@ interface ConfigKeyDef<S extends z.ZodType> {
   readonly status: ConfigStatus;
   /** The PRD's proposed or confirmed value; absent when the PRD gives none (TBD). */
   readonly proposed?: z.infer<S>;
+  /** TBD keys only: the alpha-draft value (Stage A); not accepted as a final value in Stage P. */
+  readonly alphaDraft?: z.infer<S>;
   /** Derived from other keys, never stored (CFG-MIN-PAYMENT-HOLD, DEC-051). */
   readonly derived?: true;
 }
+
+/** Alpha-draft distance bands on route distance (product owner, 14 Dec 2026; shipments OP-9). */
+const ALPHA_DISTANCE_BANDS = [
+  { code: 'D0_100', fromM: 0, toM: 100_000 },
+  { code: 'D100_250', fromM: 100_000, toM: 250_000 },
+  { code: 'D250_500', fromM: 250_000, toM: 500_000 },
+  { code: 'D500_PLUS', fromM: 500_000, toM: null },
+];
+
+/** Alpha-draft prices in paise, per size class in band order (product owner, 14 Dec 2026; L is car only). */
+const ALPHA_PRICE_TABLE = (
+  [
+    ['S', [9900, 14_900, 19_900, 24_900]],
+    ['M', [14_900, 19_900, 27_900, 34_900]],
+    ['L', [19_900, 27_900, 37_900, 47_900]],
+  ] as const
+).flatMap(([sizeClass, prices]) =>
+  prices.map((pricePaise, i) => ({
+    sizeClass,
+    band: ALPHA_DISTANCE_BANDS[i]?.code ?? '',
+    pricePaise,
+  })),
+);
 
 const key = <S extends z.ZodType>(
   def: Omit<ConfigKeyDef<S>, 'derived'>,
@@ -337,6 +370,7 @@ export const CONFIG = {
     unit: 'STRUCTURE', // grams per mode
     owner: 'network',
     status: 'TBD',
+    alphaDraft: { TRAIN: 15_000, BUS: 15_000, CAR: 30_000 }, // network OP-22
   }),
   'CFG-TRIP-MIN-LEAD': key({
     schema: nonNegativeInt,
@@ -377,9 +411,14 @@ export const CONFIG = {
   }),
   'CFG-SIZE-DIMENSIONS': key({
     schema: z.object({ S: dimensions, M: dimensions, L: dimensions }).strict(),
-    unit: 'STRUCTURE', // millimetres per size class
+    unit: 'STRUCTURE', // millimetres and grams per size class
     owner: 'shipments',
     status: 'TBD',
+    alphaDraft: {
+      S: { lengthMm: 300, widthMm: 200, heightMm: 100, maxWeightG: 2000 },
+      M: { lengthMm: 450, widthMm: 350, heightMm: 200, maxWeightG: 7000 },
+      L: { lengthMm: 600, widthMm: 450, heightMm: 300, maxWeightG: 15_000 },
+    },
   }),
   'CFG-DECLARED-VALUE-CAP': key({
     schema: paise,
@@ -393,6 +432,7 @@ export const CONFIG = {
     unit: 'STRUCTURE',
     owner: 'shipments',
     status: 'TBD',
+    alphaDraft: ALPHA_DISTANCE_BANDS,
   }),
   PRICE_TABLE: key({
     schema: z
@@ -401,6 +441,7 @@ export const CONFIG = {
     unit: 'STRUCTURE', // price per size class × distance band, in paise
     owner: 'shipments',
     status: 'TBD',
+    alphaDraft: ALPHA_PRICE_TABLE,
   }),
   'CFG-QUOTE-TTL': key({
     schema: positiveInt,
@@ -416,7 +457,13 @@ export const CONFIG = {
     status: 'CONFIRMED',
     proposed: 1500,
   }),
-  'CFG-MIN-COMMISSION': key({ schema: paise, unit: 'PAISE', owner: 'shipments', status: 'TBD' }),
+  'CFG-MIN-COMMISSION': key({
+    schema: paise,
+    unit: 'PAISE',
+    owner: 'shipments',
+    status: 'TBD',
+    alphaDraft: 1500,
+  }),
   'CFG-GST-RATE': key({
     schema: basisPoints,
     unit: 'BASIS_POINTS',
@@ -429,6 +476,7 @@ export const CONFIG = {
     unit: 'PAISE',
     owner: 'shipments',
     status: 'TBD',
+    alphaDraft: 5000,
   }),
 
   // marketplace — requests, offers, bookings, cancellations, reputation
@@ -778,6 +826,29 @@ export function pilotRequiredConfigKeys(): StoredConfigKey[] {
   return CONFIG_KEYS.filter(isStoredConfigKey).filter(
     (k) => required.has(k) || CONFIG[k].status === 'TBD',
   );
+}
+
+/** JSON with object keys sorted, so equal values compare equal whatever the key order. */
+export function canonicalConfigJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalConfigJson).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    );
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalConfigJson(v)}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/** Keys that carry an alpha-draft value (shipments OP-9, network OP-22). */
+export function alphaDraftConfigKeys(): StoredConfigKey[] {
+  return CONFIG_KEYS.filter(isStoredConfigKey).filter((k) => 'alphaDraft' in CONFIG[k]);
+}
+
+/** True when `value` is the key's alpha-draft value (Stage P does not accept it as final). */
+export function isAlphaDraftValue(k: StoredConfigKey, value: unknown): boolean {
+  const def = CONFIG[k];
+  return 'alphaDraft' in def && canonicalConfigJson(def.alphaDraft) === canonicalConfigJson(value);
 }
 
 /** Parses a stored value with its key's schema; throws a ZodError naming the field, never the value. */

@@ -5,14 +5,14 @@
 # product owner approves, ADMIN-007) and reason. Only changed keys get a new version and a history row.
 # Units are in packages/contracts/src/config.ts (paise, basis points, grams, millimetres; durations as named).
 #
+# Alpha-draft values (PRD TBD; set for Stage A only, shipments OP-9 and network OP-22). Each equals the key's
+# `alphaDraft` in packages/contracts/src/config.ts; the API and worker refuse to start in Stage P while a stored
+# value is still the alpha draft. Setting the final value: change it here and remove `alphaDraft` from the key.
+#   CFG-MODE-WEIGHT-CAP, CFG-SIZE-DIMENSIONS, CFG-DISTANCE-BANDS, PRICE_TABLE, CFG-MIN-COMMISSION,
+#   CFG-MIN-TRAVELER-EARNING
+#
 # Not set yet (PRD TBD; the API and worker refuse to start in Stage P until each has a value):
 #   CFG-PAYOUT-RUN-SCHEDULE
-#   CFG-MODE-WEIGHT-CAP
-#   CFG-SIZE-DIMENSIONS
-#   CFG-DISTANCE-BANDS
-#   PRICE_TABLE
-#   CFG-MIN-COMMISSION
-#   CFG-MIN-TRAVELER-EARNING
 #   CFG-SENDER-CANCEL-FEE
 #   CFG-SENDER-LATE-REFUND-PCT
 #   CFG-TRAVELER-COMP-SHARE
@@ -179,6 +179,14 @@ CFG-MODE-SIZE-CLASSES:
   changedBy: engineering
   approvedBy: product-owner
   reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-MODE-WEIGHT-CAP: # grams per trip
+  value:
+    TRAIN: 15000
+    BUS: 15000
+    CAR: 30000
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: Alpha-draft value from the product owner, 14 Dec 2026 (shipments OP-9, network OP-22); Stage A only, not accepted in Stage P (P3-02 seed)
 CFG-TRIP-MIN-LEAD:
   value: 3
   changedBy: engineering
@@ -204,11 +212,89 @@ CFG-DRAFT-RETENTION-DAYS:
   changedBy: engineering
   approvedBy: product-owner
   reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-SIZE-DIMENSIONS: # largest parcel per size class, millimetres and grams
+  value:
+    S:
+      lengthMm: 300
+      widthMm: 200
+      heightMm: 100
+      maxWeightG: 2000
+    M:
+      lengthMm: 450
+      widthMm: 350
+      heightMm: 200
+      maxWeightG: 7000
+    L:
+      lengthMm: 600
+      widthMm: 450
+      heightMm: 300
+      maxWeightG: 15000
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: Alpha-draft value from the product owner, 14 Dec 2026 (shipments OP-9, network OP-22); Stage A only, not accepted in Stage P (P3-02 seed)
 CFG-DECLARED-VALUE-CAP:
   value: 500000
   changedBy: engineering
   approvedBy: product-owner
   reason: PRD v2.4 Appendix A confirmed value (P1-11 seed)
+CFG-DISTANCE-BANDS: # route distance in metres (0–100, 100–250, 250–500, 500+ km)
+  value:
+    - code: D0_100
+      fromM: 0
+      toM: 100000
+    - code: D100_250
+      fromM: 100000
+      toM: 250000
+    - code: D250_500
+      fromM: 250000
+      toM: 500000
+    - code: D500_PLUS
+      fromM: 500000
+      toM: null
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: Alpha-draft value from the product owner, 14 Dec 2026 (shipments OP-9, network OP-22); Stage A only, not accepted in Stage P (P3-02 seed)
+PRICE_TABLE: # paise the sender pays; L is car only (CFG-MODE-SIZE-CLASSES)
+  value:
+    - sizeClass: S
+      band: D0_100
+      pricePaise: 9900
+    - sizeClass: S
+      band: D100_250
+      pricePaise: 14900
+    - sizeClass: S
+      band: D250_500
+      pricePaise: 19900
+    - sizeClass: S
+      band: D500_PLUS
+      pricePaise: 24900
+    - sizeClass: M
+      band: D0_100
+      pricePaise: 14900
+    - sizeClass: M
+      band: D100_250
+      pricePaise: 19900
+    - sizeClass: M
+      band: D250_500
+      pricePaise: 27900
+    - sizeClass: M
+      band: D500_PLUS
+      pricePaise: 34900
+    - sizeClass: L
+      band: D0_100
+      pricePaise: 19900
+    - sizeClass: L
+      band: D100_250
+      pricePaise: 27900
+    - sizeClass: L
+      band: D250_500
+      pricePaise: 37900
+    - sizeClass: L
+      band: D500_PLUS
+      pricePaise: 47900
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: Alpha-draft value from the product owner, 14 Dec 2026 (shipments OP-9, network OP-22); Stage A only, not accepted in Stage P (P3-02 seed)
 CFG-QUOTE-TTL:
   value: 30
   changedBy: engineering
@@ -219,11 +305,21 @@ CFG-COMMISSION-PCT:
   changedBy: engineering
   approvedBy: product-owner
   reason: PRD v2.4 Appendix A confirmed value (P1-11 seed)
+CFG-MIN-COMMISSION: # paise (INR 15)
+  value: 1500
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: Alpha-draft value from the product owner, 14 Dec 2026 (shipments OP-9, network OP-22); Stage A only, not accepted in Stage P (P3-02 seed)
 CFG-GST-RATE:
   value: 1800
   changedBy: engineering
   approvedBy: product-owner
   reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-MIN-TRAVELER-EARNING: # paise (INR 50)
+  value: 5000
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: Alpha-draft value from the product owner, 14 Dec 2026 (shipments OP-9, network OP-22); Stage A only, not accepted in Stage P (P3-02 seed)
 CFG-MAX-CONCURRENT-REQUESTS:
   value: 3
   changedBy: engineering

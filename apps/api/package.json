@@ -17,6 +17,7 @@
     "db:bootstrap": "node scripts/db-bootstrap.mts",
     "db:migrate": "node --env-file-if-exists=../../.env scripts/prisma.mts migrate deploy",
     "config:apply": "node --env-file-if-exists=../../.env scripts/config-apply.mts",
+    "seed:network": "node scripts/network-seed.mts",
     "db:pgboss": "node --env-file-if-exists=../../.env scripts/pgboss-install.mts",
     "prisma": "node --env-file-if-exists=../../.env scripts/prisma.mts",
     "clean": "rm -rf dist .turbo",

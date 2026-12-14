@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Version | **1.0 — APPROVED** by the product owner on 13 Dec 2026 (draft 0.1, P3 spec gate) |
+| Version | **1.1 — APPROVED** by the product owner with the P3-02 pull request (1.0 approved 13 Dec 2026, P3 spec gate) |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-20 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
-| Date | 13 Dec 2026 |
+| Date | 14 Dec 2026 |
 | Covers | Implementation Plan v1.6 tasks **P3-01** (shipments and pricing tables), **P3-02** (category, distance-band and price seeds), **P3-06** (shipments: draft and autosave, declaration, publish gates, withdraw, cancel), **P3-07** (pricing function, quotes, draft estimate), the `money` dues stub P3-06 needs, the shipments part of **P3-11** (tests), and the backend side of **P3-09** (parcel screens) |
 | Sources | PRD v2.8 §3.5, SHIP-001 … SHIP-006, PRICE-001 … PRICE-003, PAY-010, AUTH-004 (PD-42 drafts), AUTH-005, KYC-001 AC 1, ADMIN-007, ADMIN-010, Appendix A (`CFG-DRAFT-RETENTION-DAYS`, `CFG-SIZE-DIMENSIONS`, `CFG-DECLARED-VALUE-CAP`, `CFG-DISTANCE-BANDS`, `PRICE_TABLE`, `CFG-QUOTE-TTL`, `CFG-COMMISSION-PCT`, `CFG-MIN-COMMISSION`, `CFG-GST-RATE`, `CFG-MIN-TRAVELER-EARNING`), PD-14, PD-15, PD-17, PD-37, PD-40, PD-42, PD-58, PD-59, D-20; Architecture v1.14 §6.1–§6.4, §7.1–§7.7, §8.1, §8.4, §8.13, §9.1, §9.5, §10.2, §11.3, §11.4, §12, §19; Database Schema v1.5 §1.2, §1.3, §1.3a, §2, §7.2, §9, §10, §11, §12; App Flow v1.6 §2.4, §2.5, §3.3, §5.1, §9; Implementation Plan v1.6 §2, P3, P4-05, P4-07, P4-11, P5-07, §5, §8; platform specification v1.8; access specification v1.6 §10, §11.3, §13 (`access.user.personal_data_reset`), §14, OP-22; network specification draft v0.1 (contracts `cityPairs.find`, `trips.getFacts`); code read for exact names: `packages/contracts/src/{errors,events,config,switches,access}.ts`, `apps/api/src/modules/access/contracts/index.ts` |
 
@@ -97,7 +97,7 @@ User commands: `idn_user` FOR SHARE via `requireActive` (rank 1) → `shp_shipme
 ### 2.5 Seeds (P3-02)
 
 - `shp_category`: pilot categories with `prohibited = true` for the PRD SHIP-002 baseline (narcotics, weapons, hazardous, cash and instruments, jewellery, alcohol and tobacco, prescription medicines, live animals and plants, perishable food). The list is [PROPOSED] pending product owner and counsel; changes go through seed migrations (ADMIN-010).
-- `prc_distance_band`, `prc_price_table`: a draft table from the PRD values when they exist; while `CFG-DISTANCE-BANDS` and `PRICE_TABLE` are TBD, P3-02 seeds the **alpha** values given by the product owner, marked `config_version = 'alpha-draft'` (**OP-9**, **OP-10**).
+- `CFG-DISTANCE-BANDS`, `PRICE_TABLE` (and the other alpha keys): P3-02 seeds the **alpha** values given by the product owner into `config.yaml`, marked alpha-draft in the config registry (**OP-9**). Per **OP-10** the config keys are the single source; P3-02 writes no `prc_distance_band` / `prc_price_table` rows. `shipments.sync-price-config` (P3-07) fills the tables, including a one-time projection of the current config when it is first deployed.
 
 ---
 
@@ -450,3 +450,4 @@ Consumed: `access.user.personal_data_reset` ✓; `platform.config.changed` ✓ (
 |---|---|---|
 | 0.1 | 13 Dec 2026 | First draft for product-owner review, against PRD v2.8, Architecture v1.14, Schema v1.5, App Flow v1.6, Implementation Plan v1.6, platform specification v1.8, access specification v1.6 and network specification draft v0.1 |
 | 1.0 | 13 Dec 2026 | **Approved** by the product owner (P3 spec gate). OP-1 … OP-20 accepted as recommended; no other change from 0.1 |
+| 1.1 | 14 Dec 2026 | §2.5 aligned with accepted OP-10: P3-02 seeds the alpha values as config only; the price tables are filled by the P3-07 handler. Approved with the P3-02 pull request |
