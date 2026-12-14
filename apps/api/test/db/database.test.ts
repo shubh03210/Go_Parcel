@@ -25,11 +25,17 @@ const PURGED = [
   'plt_message_dispatch',
 ];
 
-/** Tables the API may delete rows from (platform spec §2.2): saved recipients (access spec OP-7). */
-const API_DELETES = ['usr_saved_recipient'];
+/**
+ * Tables the API may delete rows from (platform spec §2.2): saved recipients (access spec OP-7), a DRAFT trip's
+ * stops when its stop list is replaced (network spec OP-7 a).
+ */
+const API_DELETES = ['usr_saved_recipient', 'rte_trip_stop'];
 
 /** Module tables only the worker may delete from (platform spec §2.2): notifications past retention (comms OP-15). */
 const WORKER_DELETES = ['ntf_notification'];
+
+/** Tables both runtime roles may delete from: never-published drafts (shipments spec OP-11). */
+const BOTH_DELETE = ['shp_shipment'];
 
 const ALL_PRIVILEGES = [
   'SELECT',
@@ -96,8 +102,58 @@ function appendRow(table: string): [string, unknown[]] {
          SELECT $4, $2, id, 'DOC_HMAC', gen_random_bytes(32) FROM k`,
         [randomUUID(), now, randomUUID(), randomUUID()],
       ];
+    // Network and shipments tables (P3-01): a traveler, a city with two places, a bus trip with two stops and a
+    // draft shipment are created in the same statement.
+    case 'rte_sensitive_access':
+    case 'rte_trip_delay':
+    case 'shp_declaration':
+    case 'shp_sensitive_access':
+    case 'prc_quote': {
+      const parents = `WITH u AS (INSERT INTO app.idn_user (id, updated_at, status, phone_hmac)
+                    VALUES ($1, $2, 'ACTIVE', gen_random_bytes(32)) RETURNING id),
+              c AS (INSERT INTO app.rte_city (id, updated_at, name, state, centroid)
+                    VALUES ($3, $2, 'City', $9, 'POINT(77.2 28.6)') RETURNING id),
+              p AS (INSERT INTO app.rte_place (id, updated_at, city_id, type, name, location)
+                    SELECT x, $2, c.id, 'BUS_STAND', 'Stand', 'POINT(77.2 28.6)'
+                      FROM c, unnest(ARRAY[$4::uuid, $5::uuid]) AS x RETURNING id),
+              t AS (INSERT INTO app.rte_trip (id, updated_at, traveler_id, mode) SELECT $6, $2, id, 'BUS' FROM u RETURNING id),
+              s AS (INSERT INTO app.rte_trip_stop (id, updated_at, trip_id, seq, place_id)
+                    SELECT p.id, $2, t.id, CASE WHEN p.id = $4::uuid THEN 0 ELSE 1 END, p.id FROM t, p RETURNING id),
+              sh AS (INSERT INTO app.shp_shipment (id, updated_at, sender_id) SELECT $7, $2, id FROM u RETURNING id)`;
+      const insert: Record<string, string> = {
+        rte_sensitive_access: `INSERT INTO app.rte_sensitive_access (id, created_at, trip_id, kind, viewer_actor_type, purpose)
+          SELECT $8, $2, id, 'PNR_VIEW', 'STAFF', 'ticket_review' FROM t`,
+        rte_trip_delay: `INSERT INTO app.rte_trip_delay (id, created_at, trip_id, from_seq, delay_minutes, reason, source, actor_type)
+          SELECT $8, $2, id, 0, 30, 'OWN', 'TRAVELER', 'USER' FROM t`,
+        shp_declaration: `INSERT INTO app.shp_declaration (id, created_at, shipment_id, text_version, typed_name_enc, signed_at)
+          SELECT $8, $2, id, '2026-12-01', gen_random_bytes(48), $2 FROM sh`,
+        shp_sensitive_access: `INSERT INTO app.shp_sensitive_access (id, created_at, shipment_id, kind, field, viewer_actor_type, purpose)
+          SELECT $8, $2, id, 'STAFF_REVEAL', 'recipient_phone', 'STAFF', 'support' FROM sh`,
+        prc_quote: `INSERT INTO app.prc_quote (id, created_at, shipment_id, trip_id, pickup_stop_id, delivery_stop_id,
+            distance_m, distance_source, band_code, price_paise, commission_paise, gst_paise, earning_paise,
+            payment_method, config_version, valid_until)
+          SELECT $8, $2, sh.id, t.id, $4, $5, 1000, 'ROUTING', 'B1', 10000, 2000, 360, 7640, 'ONLINE', 'v1', $2 FROM sh, t`,
+      };
+      return [
+        `${parents} ${insert[table] ?? ''}`,
+        [
+          randomUUID(),
+          now,
+          randomUUID(),
+          randomUUID(),
+          randomUUID(),
+          randomUUID(),
+          randomUUID(),
+          randomUUID(),
+          randomUUID(),
+        ],
+      ];
+    }
     case 'idn_state_event':
     case 'kyc_state_event':
+    case 'rte_state_event':
+    case 'trv_state_event':
+    case 'shp_state_event':
       return [
         `INSERT INTO app.${table} (id, created_at, aggregate_type, aggregate_id, to_status, cause, actor_type, request_id)
          VALUES ($1, $2, 'user', $3, 'ACTIVE', 'SIGN_UP', 'SYSTEM', 'req-test')`,
@@ -202,6 +258,14 @@ describe('database foundation (P1-05)', () => {
         'plt_audit_log',
         'plt_config_change',
         'plt_switch_change',
+        'prc_quote',
+        'rte_sensitive_access',
+        'rte_state_event',
+        'rte_trip_delay',
+        'shp_declaration',
+        'shp_sensitive_access',
+        'shp_state_event',
+        'trv_state_event',
         'usr_consent',
       ]);
     });
@@ -218,6 +282,7 @@ describe('database foundation (P1-05)', () => {
       const expected = (table: string, role: string): string[] => {
         if (table === '_prisma_migrations') return [];
         if (APPEND_ONLY.includes(table)) return ['SELECT', 'INSERT'];
+        if (BOTH_DELETE.includes(table)) return ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
         if ((PURGED.includes(table) || WORKER_DELETES.includes(table)) && role === 'worker_rw')
           return ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
         if (API_DELETES.includes(table) && role === 'api_rw')

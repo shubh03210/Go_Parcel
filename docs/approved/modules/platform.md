@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.8 — APPROVED** by the product owner with the P2-09 pull request: `db.detached(fn)` (§3.1), so a handler can call the `messaging` port, which never runs inside a transaction (§14.2), while the kernel handler transaction holds its row lock (comms specification §5.4). v1.7 archived unchanged at `docs/archive/modules/platform_v1.7.md` |
+| Version | **1.9 — APPROVED** by the product owner with the P3-01 pull request: §2.2 grant rule rows for `rte_trip_stop` (network specification OP-7) and `shp_shipment` (shipments specification OP-11). v1.8 archived unchanged at `docs/archive/modules/platform_v1.8.md` |
 | Status | Approved. §0–§11 built in P1-05 … P1-17; §14 is built in P2-02. OP-1 … OP-17 accepted as recommended; their changes to other approved documents are made in the pull requests of the tasks that need them (§15) |
 | Date | 11 Dec 2026 |
 | Covers | Implementation Plan v1.3 tasks **P1-05 … P1-17** (the kernel part of P1); Implementation Plan v1.4 task **P2-02** (`platform/messaging`, §14) |
@@ -78,6 +78,8 @@ Every migration that creates a table ends with its grants, following this rule (
 | Purged kernel tables (`plt_idempotency_record`, `plt_sweep_lease`, `plt_outbox`, `plt_processed_event`, `plt_rate_limit_bucket`; from P2-02 also `plt_message_dispatch`, §14.4) | as mutable | as mutable **+ DELETE** (only `platform.cleanup` deletes) — see **OP-2** |
 | `usr_saved_recipient` (from P2-06; access specification OP-7) | as mutable **+ DELETE** (PD-42 reset, deletion) | as mutable |
 | `ntf_notification` (from P2-09; comms specification OP-15) | as mutable | as mutable **+ DELETE** (only comms `purgeExpired`, called by `backoffice.retention`) |
+| `rte_trip_stop` (from P3-01; network specification OP-7) | as mutable **+ DELETE** (only to shorten a DRAFT trip's stop list; the command checks the status) | as mutable |
+| `shp_shipment` (from P3-01; shipments specification OP-11) | as mutable **+ DELETE** (PD-42 reset of never-published drafts) | as mutable **+ DELETE** (draft-retention sweeper; never-published drafts only) |
 
 Nobody gets `TRUNCATE`, `REFERENCES` or `TRIGGER`. `DELETE` is granted on no table outside this list.
 
@@ -789,3 +791,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **1.6** | 12 Dec 2026 | **Approved with the P2-03 pull request.** `idempotency.runExempt` (§4.2): the after-rollback hooks for idempotency-exempt routes that count attempts, as access specification §4.2 requires ("the kernel's savepoint is used the same way") |
 | **1.7** | 12 Dec 2026 | **Approved with the P2-05 pull request** (access specification §6.5, OP-15): §7.2 the `ApprovalStore` methods (`getForUpdate(id, now)` with EXPIRED on read, `markExecuted`, `markRejected`), `ApprovalsModule.forRoot({ storeClass })`, `approvals.reject`, `AUTHZ_DENIED` for a refused approver; §5.7 the orphan checks registered in P2-05 |
 | **1.8** | 12 Dec 2026 | **Approved with the P2-09 pull request** (comms specification §5.4): §3.1 `db.detached(fn)` |
+| **1.9** | 13 Dec 2026 | **Approved with the P3-01 pull request** (network specification OP-7, shipments specification OP-11): §2.2 grant rule rows for `rte_trip_stop` and `shp_shipment` |
