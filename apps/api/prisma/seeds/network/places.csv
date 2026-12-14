@@ -1,0 +1,51 @@
+# Network seed: places (network spec §2.6; ROUTE-001, ROUTE-002, PD-04; P3-02). Loaded by scripts/network-seed.mts.
+# Alpha (Stage A) seed corridor Indore - Bhopal - Satna (product owner, 14 Dec 2026; pilot choice open, OQ-13).
+# Stations: the main stops of the Indore - Bhopal routes (via Dewas and Maksi, and via Ujjain and Maksi) and
+# of the Bhopal - Satna routes (via Vidisha, Bina, Sagar, Damoh and Katni Murwara; and via Rani Kamlapati,
+# Narmadapuram, Itarsi, Jabalpur and Katni), with Indian Railways station codes. Smaller halts whose code was
+# not verified are left out (seed review checklist, OP-16: every stopping station of the pilot trains).
+# Bus stands and meeting points: well-known public places only (ROUTE-002).
+# Compiled from public sources (Indian Railways station names and codes, public maps). Coordinates are
+# approximate (about 3 decimals). MUST BE REVIEWED BY OPS BEFORE THE PILOT: coordinates, the station list and
+# the codes. Official station-data source: TBD (ROUTE-001). name_hi stays empty (never machine-translated).
+# Columns: key (stable; the row id is uuidv5 of it), city (a key of cities.csv), type (STATION, BUS_STAND,
+# MEETING_POINT), name, name_hi, code (station code; required for STATION), lat, lon, address, is_public, active.
+key,city,type,name,name_hi,code,lat,lon,address,is_public,active
+indb,indore,STATION,Indore Junction,,INDB,22.718,75.868,,true,true
+lmnr,indore,STATION,Laxmibai Nagar,,LMNR,22.736,75.848,,true,true
+dwx,dewas,STATION,Dewas Junction,,DWX,22.965,76.056,,true,true
+ujn,ujjain,STATION,Ujjain Junction,,UJN,23.177,75.784,,true,true
+mkc,maksi,STATION,Maksi Junction,,MKC,23.257,76.146,,true,true
+sjp,shujalpur,STATION,Shujalpur,,SJP,23.394,76.707,,true,true
+seh,sehore,STATION,Sehore,,SEH,23.204,77.085,,true,true
+shrn,bhopal,STATION,Sant Hirdaram Nagar,,SHRN,23.270,77.338,,true,true
+bpl,bhopal,STATION,Bhopal Junction,,BPL,23.267,77.413,,true,true
+rkmp,bhopal,STATION,Rani Kamlapati,,RKMP,23.222,77.439,,true,true
+bhs,vidisha,STATION,Vidisha,,BHS,23.522,77.811,,true,true
+baq,ganj-basoda,STATION,Ganj Basoda,,BAQ,23.851,77.935,,true,true
+bina,bina,STATION,Bina Junction,,BINA,24.176,78.193,,true,true
+sgo,sagar,STATION,Saugor (Sagar),,SGO,23.841,78.765,,true,true
+dmo,damoh,STATION,Damoh,,DMO,23.836,79.442,,true,true
+kmz,katni,STATION,Katni Murwara,,KMZ,23.834,80.393,,true,true
+kte,katni,STATION,Katni Junction,,KTE,23.819,80.404,,true,true
+myr,maihar,STATION,Maihar,,MYR,24.268,80.760,,true,true
+sta,satna,STATION,Satna,,STA,24.587,80.828,,true,true
+ndpm,narmadapuram,STATION,Narmadapuram,,NDPM,22.744,77.727,,true,true
+et,itarsi,STATION,Itarsi Junction,,ET,22.614,77.761,,true,true
+ppi,pipariya,STATION,Pipariya,,PPI,22.756,78.354,,true,true
+gar,gadarwara,STATION,Gadarwara,,GAR,22.922,78.786,,true,true
+nu,narsinghpur,STATION,Narsinghpur,,NU,22.950,79.193,,true,true
+jbp,jabalpur,STATION,Jabalpur,,JBP,23.166,79.951,,true,true
+idr-bs-sarwate,indore,BUS_STAND,Sarwate Bus Stand,,,22.715,75.870,Near Indore Junction,true,true
+idr-bs-gangwal,indore,BUS_STAND,Gangwal Bus Stand,,,22.717,75.836,Jawahar Marg,true,true
+bpl-bs-isbt,bhopal,BUS_STAND,ISBT Bhopal (Inter State Bus Terminal),,,23.234,77.435,Near Rani Kamlapati station,true,true
+bpl-bs-nadra,bhopal,BUS_STAND,Nadra Bus Stand,,,23.265,77.404,Near Bhopal Junction,true,true
+sta-bs-main,satna,BUS_STAND,Satna Bus Stand,,,24.579,80.829,,true,true
+idr-mp-indb,indore,MEETING_POINT,Indore Junction main entrance,,,22.717,75.868,,true,true
+idr-mp-sarwate,indore,MEETING_POINT,Sarwate Bus Stand entrance,,,22.715,75.870,Near Indore Junction,true,true
+idr-mp-rajwada,indore,MEETING_POINT,Rajwada (palace front),,,22.719,75.855,,true,true
+bpl-mp-bpl,bhopal,MEETING_POINT,Bhopal Junction main entrance (platform 1 side),,,23.266,77.412,,true,true
+bpl-mp-rkmp,bhopal,MEETING_POINT,Rani Kamlapati station main entrance,,,23.222,77.438,,true,true
+bpl-mp-isbt,bhopal,MEETING_POINT,ISBT Bhopal entrance,,,23.234,77.435,Near Rani Kamlapati station,true,true
+sta-mp-sta,satna,MEETING_POINT,Satna station main entrance,,,24.587,80.827,,true,true
+sta-mp-bs,satna,MEETING_POINT,Satna Bus Stand entrance,,,24.579,80.829,,true,true

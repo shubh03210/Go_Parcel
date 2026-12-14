@@ -1,0 +1,9 @@
+# Test corridor places. Station codes are made up and must not be codes of the real seed.
+key,city,type,name,name_hi,code,lat,lon,address,is_public,active
+t-alphapur-jn,alphapur,STATION,Alphapur Junction,,TQAP,21.101,79.001,,true,true
+t-gammaganj,gammaganj,STATION,Gammaganj,,TQGG,21.301,79.401,,true,true
+t-betanagar,betanagar,STATION,Betanagar,,TQBN,21.501,79.801,,true,true
+t-alphapur-bs,alphapur,BUS_STAND,Alphapur Bus Stand,,,21.102,79.002,"Station Road, Alphapur",true,true
+t-alphapur-mp,alphapur,MEETING_POINT,Alphapur Junction entrance,,,21.101,79.002,,true,true
+t-betanagar-mp,betanagar,MEETING_POINT,Betanagar station entrance,,,21.501,79.802,,true,true
+t-betanagar-private,betanagar,MEETING_POINT,Private yard,,,21.502,79.803,,false,true

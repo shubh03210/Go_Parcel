@@ -5,7 +5,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Master PRD |
-| Version | **2.8 — APPROVED** by the product owner with the P2-09 pull request (comms specification OP-3, OP-12): NOTIF-001 rows for re-verification required and account restricted / suspended / reinstated; NOTIF-002 dead-letters permanent delivery errors without retries. v2.7 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.7.md` |
+| Version | **2.9 — APPROVED** by the product owner with the P3-02 pull request (shipments specification OP-2, OP-9; network specification OP-22): Appendix A notes the alpha-draft values for Stage A of `CFG-SIZE-DIMENSIONS` (now with a weight limit per size class), `CFG-MODE-WEIGHT-CAP`, `CFG-DISTANCE-BANDS`, `PRICE_TABLE`, `CFG-MIN-COMMISSION` and `CFG-MIN-TRAVELER-EARNING` (still TBD for Stage P); OQ-12 and OQ-13 note the alpha values and the alpha seed corridor Indore – Bhopal – Satna. v2.8 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.8.md` |
 | Status | Approved. In force from `docs/approved/product/` (see `docs/README.md`). |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
@@ -32,6 +32,7 @@
 | **2.6** | 12 Dec 2026 | **Approved with the P2-05 pull request** (access specification OP-13): §3.5 row "Create staff accounts (no roles)", senior admin ⚠. A staff account must exist before a role can be granted, and an approval may hold no personal data, so the account is created by one senior administrator with a reason code; it has no roles, and so no power, until a two-person grant |
 | **2.7** | 12 Dec 2026 | **Approved with the P2-06 pull request** (access specification OP-19): USER-001 pilot note — no profile photo in the pilot; email stored unverified until an email channel is decided by a new PD (no email sender exists; PD-59 channels are WhatsApp and on-screen) |
 | **2.8** | 12 Dec 2026 | **Approved with the P2-09 pull request** (comms specification OP-3, OP-12): NOTIF-001 table adds "Identity re-verification required" and "Account restricted / suspended / reinstated"; NOTIF-002 says permanent delivery errors are dead-lettered without retries |
+| **2.9** | 14 Dec 2026 | **Approved with the P3-02 pull request** (shipments specification OP-2, OP-9; network specification OP-22): Appendix A notes the product owner's alpha-draft values for Stage A (sizes with a weight limit per class, weight cap per mode, distance bands, price table, minimum commission, minimum traveler earning); they stay TBD for Stage P, whose startup check refuses alpha-draft values. OQ-12 and OQ-13 note the alpha values and the alpha seed corridor Indore – Bhopal – Satna; the pilot cities stay open |
 
 ---
 
@@ -2109,6 +2110,8 @@ See Appendix D (OQ-01 to OQ-21) and Appendix A.
 
 All values are configuration (ADMIN-007). "PROPOSED" values need product-owner approval; every value marked **TBD** must be set before Stage P. Emergency switches (PD-40) are not configuration values; they are listed in ADMIN-007.
 
+**Alpha-draft values** (product owner, 14 Dec 2026; shipments specification OP-9, network specification OP-22): some TBD keys carry a value for Stage A only, noted "alpha-draft" below. They are changeable by a reviewed configuration change and are **not** final: the key stays TBD and the Stage P startup check refuses to start while a stored value still equals its alpha-draft value.
+
 | Key | Proposed value | Status |
 |---|---|---|
 | CFG-OTP-TTL | 5 min | PROPOSED |
@@ -2126,21 +2129,21 @@ All values are configuration (ADMIN-007). "PROPOSED" values need product-owner a
 | CFG-RECYCLED-NUMBER-DAYS | 90 | CONFIRMED (PD-13; carrier period to verify) |
 | CFG-DELETION-GRACE-DAYS | 15 | PROPOSED |
 | CFG-DRAFT-RETENTION-DAYS | 30 | PROPOSED |
-| CFG-SIZE-DIMENSIONS | S / M / L dimensions | **TBD** |
+| CFG-SIZE-DIMENSIONS | S / M / L largest dimensions and weight per class (shipments OP-2). Alpha-draft: S 30 × 20 × 10 cm, 2 kg; M 45 × 35 × 20 cm, 7 kg; L 60 × 45 × 30 cm, 15 kg | **TBD** (alpha-draft set) |
 | CFG-MODE-SIZE-CLASSES | Train/bus: S, M; car: S, M, L | PROPOSED |
-| CFG-MODE-WEIGHT-CAP | Per mode | **TBD** |
+| CFG-MODE-WEIGHT-CAP | Per mode. Alpha-draft: train 15 kg, bus 15 kg, car 30 kg | **TBD** (alpha-draft set) |
 | CFG-DECLARED-VALUE-CAP | ₹5,000 | CONFIRMED (D-20) |
 | CFG-TRIP-MIN-LEAD | 3 h | PROPOSED |
 | CFG-SHORT-HALT-WARN-MINUTES | 5 (warning and acknowledgement only; no stop is excluded — `CFG-MIN-HALT-MINUTES` removed by PD-24) | PROPOSED |
 | CFG-TRIP-OVERDUE-GRACE | 2 h | PROPOSED |
 | CFG-DELIVERY-OVERDUE-GRACE | 2 h | PROPOSED |
-| CFG-DISTANCE-BANDS | e.g. 0–100, 100–250, 250–500, 500+ km, applied to route distance (PD-37) | **TBD** |
-| PRICE_TABLE | Size × band | **TBD** |
+| CFG-DISTANCE-BANDS | e.g. 0–100, 100–250, 250–500, 500+ km, applied to route distance (PD-37). Alpha-draft: 0–100, 100–250, 250–500, 500+ km | **TBD** (alpha-draft set) |
+| PRICE_TABLE | Size × band. Alpha-draft (₹ the sender pays, bands in the order above): S 99 / 149 / 199 / 249; M 149 / 199 / 279 / 349; L 199 / 279 / 379 / 479 (L by car only) | **TBD** (alpha-draft set) |
 | CFG-QUOTE-TTL | 30 min | PROPOSED |
 | CFG-COMMISSION-PCT | 15% | CONFIRMED (D-22) |
-| CFG-MIN-COMMISSION | — | **TBD** (from per-parcel costs) |
+| CFG-MIN-COMMISSION | Alpha-draft: ₹15 | **TBD** (from per-parcel costs; alpha-draft set) |
 | CFG-GST-RATE | 18% | PROPOSED (CA to confirm) |
-| CFG-MIN-TRAVELER-EARNING | — | TBD |
+| CFG-MIN-TRAVELER-EARNING | Alpha-draft: ₹50 | TBD (alpha-draft set) |
 | CFG-MAX-CONCURRENT-REQUESTS | 3 | PROPOSED |
 | CFG-REQUEST-TTL | 6 h | PROPOSED |
 | CFG-OFFER-TTL | 6 h (capped at booking cutoff) | PROPOSED |
@@ -2427,8 +2430,8 @@ Priority: **P1** blocks the pilot or core build · **P2** needed before the affe
 | OQ-09 | P1 | Approve D-15 missed-handover fallback; choose 12 h or 24 h final-destination window | HAND-008 is MVP but still Proposed | Approve / change | Approve with 24 h | Resolved: PD-05 (12 h) |
 | OQ-10 | P2 | Sender cancellation fee: policies say "minus platform fee", but commission is borne by the traveler | Refund calculation would be ambiguous | Fixed fee / % of price / none | Fixed fee, set in config | Resolved: PD-44 (fixed amount; value still OQ-16) |
 | OQ-11 | P2 | How are refunds paid to cash-paying senders with no UPI or bank account? | Traveler-fault refunds on cash bookings | Require UPI/bank for claims / cash via ops | Require a UPI or bank account to receive refunds | Resolved: PD-07 |
-| OQ-12 | P1 | Values: S/M/L dimensions, weight caps per mode, distance bands, price table, minimum commission | Pricing and matching cannot run without them | — | Set after per-parcel cost estimate | Open |
-| OQ-13 | P2 | Pilot cities and routes | Master data, ops staffing, liquidity | — | 1–3 dense city pairs with frequent trains and buses | Open |
+| OQ-12 | P1 | Values: S/M/L dimensions, weight caps per mode, distance bands, price table, minimum commission | Pricing and matching cannot run without them | — | Set after per-parcel cost estimate | Open for Stage P; alpha-draft values for Stage A set on 14 Dec 2026 (Appendix A) |
+| OQ-13 | P2 | Pilot cities and routes | Master data, ops staffing, liquidity | — | 1–3 dense city pairs with frequent trains and buses | Open for the pilot. Alpha (Stage A) seed corridor: Indore – Bhopal – Satna, Madhya Pradesh (product owner, 14 Dec 2026; seed data P3-02, to be reviewed by ops) |
 | OQ-14 | P2 | Support hours and channels | Handover issues happen early morning and late night | Business hours / extended / 24×7 | Extended hours covering train arrival peaks | Open |
 | OQ-15 | P3 | Pilot success targets | Exit criteria | — | Set after 4 weeks of baseline | Open |
 | OQ-16 | P2 | Late-cancel refund %, traveler compensation share, missed-handover fee and traveler share | Cancellation and fallback flows | — | — | Open |

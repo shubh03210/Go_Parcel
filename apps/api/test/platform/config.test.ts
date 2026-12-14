@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Test } from '@nestjs/testing';
-import { pilotRequiredConfigKeys } from '@goparcel/contracts';
+import { CONFIG, alphaDraftConfigKeys, pilotRequiredConfigKeys } from '@goparcel/contracts';
 import type pg from 'pg';
 import { parse, stringify } from 'yaml';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -34,14 +34,14 @@ const writeConfig = (content: ConfigFile): string => {
 };
 const seed = (): ConfigFile => parse(readFileSync(CONFIG_FILE, 'utf8')) as ConfigFile;
 
-/** Values for every key the Stage P check requires (test-only numbers). */
+/** Values for every key the Stage P check requires (test-only numbers, none equal to an alpha-draft value). */
 const PILOT_VALUES: Record<string, unknown> = {
   'CFG-PAYOUT-RUN-SCHEDULE': { frequency: 'DAILY', timeIst: '10:00' },
   'CFG-MODE-WEIGHT-CAP': { TRAIN: 5000, BUS: 5000, CAR: 10_000 },
   'CFG-SIZE-DIMENSIONS': {
-    S: { lengthMm: 300, widthMm: 200, heightMm: 100 },
-    M: { lengthMm: 450, widthMm: 350, heightMm: 200 },
-    L: { lengthMm: 600, widthMm: 400, heightMm: 400 },
+    S: { lengthMm: 300, widthMm: 200, heightMm: 100, maxWeightG: 1000 },
+    M: { lengthMm: 450, widthMm: 350, heightMm: 200, maxWeightG: 5000 },
+    L: { lengthMm: 600, widthMm: 400, heightMm: 400, maxWeightG: 10_000 },
   },
   'CFG-DISTANCE-BANDS': [
     { code: 'B1', fromM: 0, toM: 250_000 },
@@ -49,7 +49,7 @@ const PILOT_VALUES: Record<string, unknown> = {
   ],
   PRICE_TABLE: [{ sizeClass: 'S', band: 'B1', pricePaise: 19_900 }],
   'CFG-MIN-COMMISSION': 2000,
-  'CFG-MIN-TRAVELER-EARNING': 5000,
+  'CFG-MIN-TRAVELER-EARNING': 6000,
   'CFG-SENDER-CANCEL-FEE': 2900,
   'CFG-SENDER-LATE-REFUND-PCT': 5000,
   'CFG-TRAVELER-COMP-SHARE': 5000,
@@ -106,22 +106,35 @@ describe('kernel config (P1-11)', () => {
     await owner.query('TRUNCATE app.plt_config_value, app.plt_config_change, app.plt_outbox');
   });
 
-  it('the seed file parses: every PRD value, no TBD key, no derived key', () => {
+  it('the seed file parses: every PRD value, the alpha-draft values, no other TBD key, no derived key', () => {
     const entries = loadConfigFile();
-    expect(entries.size).toBe(71);
+    expect(entries.size).toBe(77);
+    const alphaDraft = new Set<string>(alphaDraftConfigKeys());
     for (const key of pilotRequiredConfigKeys()) {
-      if (key !== 'CFG-TRAVELER-CLAIM-TOTAL') expect(entries.has(key), key).toBe(false);
+      if (key === 'CFG-TRAVELER-CLAIM-TOTAL' || alphaDraft.has(key)) continue;
+      expect(entries.has(key), key).toBe(false);
     }
     expect(entries.has('CFG-TRAVELER-CLAIM-TOTAL')).toBe(true);
   });
 
+  it('P3-02: each alpha-draft key in the seed file holds exactly its registry alpha-draft value', () => {
+    const entries = loadConfigFile();
+    for (const key of alphaDraftConfigKeys()) {
+      const def = CONFIG[key];
+      expect(entries.get(key)?.value, key).toEqual(
+        'alphaDraft' in def ? def.alphaDraft : undefined,
+      );
+      expect(entries.get(key)?.reason, key).toMatch(/alpha-draft/i);
+    }
+  });
+
   it('T-CFG-02: config:apply writes value, version, change row and event once; a second run is a no-op', async () => {
     const first = await applyConfig(database.urls.owner, { now });
-    expect(first.changed).toHaveLength(71);
+    expect(first.changed).toHaveLength(77);
     expect(first.changed.every((c) => c.version === 1)).toBe(true);
-    expect(await rows('plt_config_value')).toHaveLength(71);
+    expect(await rows('plt_config_value')).toHaveLength(77);
     const changes = await rows('plt_config_change');
-    expect(changes).toHaveLength(71);
+    expect(changes).toHaveLength(77);
     expect(changes[0]).toMatchObject({
       old_value: null,
       changed_by: 'engineering',
@@ -130,11 +143,11 @@ describe('kernel config (P1-11)', () => {
     const events = await owner.query<{ payload: { key: string; version: number } }>(
       `SELECT payload FROM app.plt_outbox WHERE event_name = 'platform.config.changed'`,
     );
-    expect(events.rowCount).toBe(71);
+    expect(events.rowCount).toBe(77);
 
     const second = await applyConfig(database.urls.owner, { now });
     expect(second.changed).toEqual([]);
-    expect(await rows('plt_config_change')).toHaveLength(71);
+    expect(await rows('plt_config_change')).toHaveLength(77);
 
     // Change one value: only that key gets version 2, a change row with the old value, and one event.
     const changed = seed();
@@ -230,7 +243,7 @@ describe('kernel config (P1-11)', () => {
         { key: 'CFG-COMMISSION-PCT', version: 1, value: 1500 },
         { key: 'CFG-GST-RATE', version: 1, value: 1800 },
       ]);
-      await expect(config.get('PRICE_TABLE')).rejects.toBeInstanceOf(ConfigNotSetError);
+      await expect(config.get('CFG-ABANDON-DAYS')).rejects.toBeInstanceOf(ConfigNotSetError);
     } finally {
       await app.close();
     }
@@ -280,17 +293,21 @@ describe('kernel config (P1-11)', () => {
     }
   });
 
-  it('T-CFG-04: Stage P start with a missing TBD key fails naming the keys; alpha only warns', async () => {
+  it('T-CFG-04: Stage P start with a missing TBD key or an alpha-draft value fails naming the keys; alpha only warns', async () => {
     await applyConfig(database.urls.owner, { now });
     const alpha = await start('alpha');
+    expect(await alpha.config.get('PRICE_TABLE')).toHaveLength(12); // alpha runs on the alpha-draft values
     await alpha.app.close();
 
     const error = await start('pilot').catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ConfigStartupError);
-    const missing = (error as ConfigStartupError).missing;
-    expect(missing).toContain('PRICE_TABLE');
+    const { missing, alphaDraft } = error as ConfigStartupError;
     expect(missing).toContain('CFG-PRIVACY-REQUEST-SLA-DAYS');
     expect(missing).not.toContain('CFG-TRAVELER-CLAIM-TOTAL');
+    expect(missing).not.toContain('PRICE_TABLE');
+    // Shipments OP-9 / network OP-22: the alpha-draft values are set but not accepted as final.
+    expect([...alphaDraft].sort()).toEqual([...alphaDraftConfigKeys()].sort());
+    expect((error as Error).message).toMatch(/alpha-draft config values: .*PRICE_TABLE/);
 
     // With every required key set, Stage P starts.
     await applyConfig(database.urls.owner, { file: writeConfig(withPilotValues(seed())), now });
@@ -303,6 +320,21 @@ describe('kernel config (P1-11)', () => {
     const withoutClaimTotal = withPilotValues(seed());
     delete withoutClaimTotal['CFG-TRAVELER-CLAIM-TOTAL'];
     await applyConfig(database.urls.owner, { file: writeConfig(withoutClaimTotal), now });
-    await expect(start('pilot')).rejects.toMatchObject({ missing: ['CFG-TRAVELER-CLAIM-TOTAL'] });
+    await expect(start('pilot')).rejects.toMatchObject({
+      missing: ['CFG-TRAVELER-CLAIM-TOTAL'],
+      alphaDraft: [],
+    });
+
+    // One key back on its alpha-draft value is enough to refuse Stage P.
+    await owner.query(`TRUNCATE app.plt_config_value`);
+    const oneAlpha = withPilotValues(seed());
+    const seeded = seed()['CFG-MIN-COMMISSION'];
+    if (seeded === undefined) throw new Error('seed has no CFG-MIN-COMMISSION');
+    oneAlpha['CFG-MIN-COMMISSION'] = seeded;
+    await applyConfig(database.urls.owner, { file: writeConfig(oneAlpha), now });
+    await expect(start('pilot')).rejects.toMatchObject({
+      missing: [],
+      alphaDraft: ['CFG-MIN-COMMISSION'],
+    });
   });
 });

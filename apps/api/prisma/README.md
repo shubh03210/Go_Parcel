@@ -9,6 +9,8 @@ here only once their module specification is approved.
 | `migrations/<ts>_<name>/` | Committed SQL, applied in order by `prisma migrate deploy` with the `owner` role            |
 | `raw-objects.yaml`        | Every object Prisma cannot model (CHECKs, partial indexes, triggers, functions, partitions) |
 | `bootstrap/roles.sql`     | Roles, schemas and extensions; run once per environment by an administrator                 |
+| `seeds/network/*.csv`     | Reviewed network master data; `pnpm --filter @goparcel/api seed:network <name>` generates   |
+|                           | the seed migration from them (never edit a generated migration; generate a new one)         |
 
 ## Adding a migration
 

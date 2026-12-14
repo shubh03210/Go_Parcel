@@ -1,0 +1,30 @@
+# Network seed: cities (network spec §2.6; ROUTE-001, PD-04; P3-02). Loaded by scripts/network-seed.mts.
+# Alpha (Stage A) seed corridor Indore - Bhopal - Satna, Madhya Pradesh (product owner, 14 Dec 2026).
+# The pilot cities and routes stay open (PRD OQ-13); is_pilot marks the three corridor cities. The other
+# cities are here because their railway stations are stops of trains on the corridor (OP-16).
+# Compiled from public sources (Indian Railways station names and codes, public maps). Centroids are
+# approximate (about 3 decimals). MUST BE REVIEWED BY OPS BEFORE THE PILOT. Official station-data source: TBD
+# (ROUTE-001). name_hi stays empty: Hindi names come only from a native speaker, never machine translation.
+# Columns: key (stable; the row id is uuidv5 of it), name, name_hi, state, lat, lon (WGS 84), is_pilot, active.
+key,name,name_hi,state,lat,lon,is_pilot,active
+indore,Indore,,Madhya Pradesh,22.719,75.857,true,true
+bhopal,Bhopal,,Madhya Pradesh,23.259,77.413,true,true
+satna,Satna,,Madhya Pradesh,24.580,80.830,true,true
+dewas,Dewas,,Madhya Pradesh,22.966,76.053,false,true
+ujjain,Ujjain,,Madhya Pradesh,23.179,75.785,false,true
+maksi,Maksi,,Madhya Pradesh,23.260,76.146,false,true
+shujalpur,Shujalpur,,Madhya Pradesh,23.403,76.712,false,true
+sehore,Sehore,,Madhya Pradesh,23.200,77.084,false,true
+vidisha,Vidisha,,Madhya Pradesh,23.525,77.806,false,true
+ganj-basoda,Ganj Basoda,,Madhya Pradesh,23.852,77.937,false,true
+bina,Bina,,Madhya Pradesh,24.180,78.195,false,true
+sagar,Sagar,,Madhya Pradesh,23.838,78.738,false,true
+damoh,Damoh,,Madhya Pradesh,23.833,79.442,false,true
+katni,Katni,,Madhya Pradesh,23.834,80.394,false,true
+maihar,Maihar,,Madhya Pradesh,24.266,80.761,false,true
+narmadapuram,Narmadapuram,,Madhya Pradesh,22.752,77.721,false,true
+itarsi,Itarsi,,Madhya Pradesh,22.615,77.763,false,true
+pipariya,Pipariya,,Madhya Pradesh,22.757,78.355,false,true
+gadarwara,Gadarwara,,Madhya Pradesh,22.923,78.785,false,true
+narsinghpur,Narsinghpur,,Madhya Pradesh,22.947,79.194,false,true
+jabalpur,Jabalpur,,Madhya Pradesh,23.181,79.986,false,true

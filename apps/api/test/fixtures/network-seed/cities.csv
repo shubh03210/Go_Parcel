@@ -1,0 +1,5 @@
+# Test corridor for the network seed loader (network spec §2.6: fixtures use the same loader). Not real places.
+key,name,name_hi,state,lat,lon,is_pilot,active
+alphapur,Alphapur,,Test State,21.100,79.000,true,true
+betanagar,Betanagar,,Test State,21.500,79.800,true,true
+gammaganj,Gammaganj,,Test State,21.300,79.400,false,true

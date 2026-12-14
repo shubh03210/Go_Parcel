@@ -7,6 +7,8 @@ import {
   CONFIG,
   CONFIG_KEYS,
   PILOT_REQUIRED_CONFIG,
+  alphaDraftConfigKeys,
+  isAlphaDraftValue,
   isStoredConfigKey,
   parseConfigValue,
   pilotRequiredConfigKeys,
@@ -63,6 +65,64 @@ describe('configuration registry', () => {
     }
   });
 
+  it('alpha-draft values are only on TBD keys and parse (shipments OP-9, network OP-22)', () => {
+    const keys = alphaDraftConfigKeys();
+    expect([...keys].sort()).toEqual(
+      [
+        'CFG-DISTANCE-BANDS',
+        'CFG-MIN-COMMISSION',
+        'CFG-MIN-TRAVELER-EARNING',
+        'CFG-MODE-WEIGHT-CAP',
+        'CFG-SIZE-DIMENSIONS',
+        'PRICE_TABLE',
+      ].sort(),
+    );
+    for (const key of keys) {
+      const def = CONFIG[key];
+      expect(def.status, key).toBe('TBD');
+      expect(pilotRequiredConfigKeys(), key).toContain(key);
+      if ('alphaDraft' in def)
+        expect(() => parseConfigValue(key, def.alphaDraft), key).not.toThrow();
+    }
+  });
+
+  it('the alpha-draft price table covers every size class and band once', () => {
+    const bands = parseConfigValue('CFG-DISTANCE-BANDS', CONFIG['CFG-DISTANCE-BANDS'].alphaDraft);
+    const prices = parseConfigValue('PRICE_TABLE', CONFIG.PRICE_TABLE.alphaDraft);
+    expect(bands.map((b) => [b.fromM, b.toM])).toEqual([
+      [0, 100_000],
+      [100_000, 250_000],
+      [250_000, 500_000],
+      [500_000, null],
+    ]);
+    const cells = prices.map((p) => `${p.sizeClass}/${p.band}`);
+    expect(new Set(cells).size).toBe(12);
+    for (const size of ['S', 'M', 'L'] as const) {
+      const row = bands.map((b) => prices.find((p) => p.sizeClass === size && p.band === b.code));
+      expect(
+        row.every((p) => p !== undefined),
+        size,
+      ).toBe(true);
+    }
+    expect(prices.filter((p) => p.sizeClass === 'S').map((p) => p.pricePaise)).toEqual([
+      9900, 14_900, 19_900, 24_900,
+    ]);
+    expect(prices.filter((p) => p.sizeClass === 'L').map((p) => p.pricePaise)).toEqual([
+      19_900, 27_900, 37_900, 47_900,
+    ]);
+  });
+
+  it('isAlphaDraftValue ignores object key order and rejects other values', () => {
+    expect(
+      isAlphaDraftValue('CFG-MODE-WEIGHT-CAP', { CAR: 30_000, BUS: 15_000, TRAIN: 15_000 }),
+    ).toBe(true);
+    expect(
+      isAlphaDraftValue('CFG-MODE-WEIGHT-CAP', { CAR: 30_000, BUS: 15_000, TRAIN: 14_000 }),
+    ).toBe(false);
+    expect(isAlphaDraftValue('CFG-MIN-COMMISSION', 1500)).toBe(true);
+    expect(isAlphaDraftValue('CFG-OTP-TTL', 5)).toBe(false);
+  });
+
   it('the Stage P list matches architecture §12 and covers every TBD key', () => {
     const arch = approved('architecture/GOPARCEL_ARCHITECTURE.md');
     const line = arch.split('\n').find((l) => l.includes('**Stage P startup check:**')) ?? '';
@@ -96,6 +156,15 @@ describe('configuration registry', () => {
     ).toThrow();
     expect(() =>
       parseConfigValue('CFG-DISTANCE-BANDS', [{ code: 'B1', fromM: 0, toM: 100_000 }]),
+    ).toThrow();
+    // Size classes carry a weight limit (shipments OP-2).
+    const size = { lengthMm: 300, widthMm: 200, heightMm: 100, maxWeightG: 2000 };
+    expect(() =>
+      parseConfigValue('CFG-SIZE-DIMENSIONS', { S: size, M: size, L: size }),
+    ).not.toThrow();
+    const withoutWeight = { lengthMm: 300, widthMm: 200, heightMm: 100 };
+    expect(() =>
+      parseConfigValue('CFG-SIZE-DIMENSIONS', { S: withoutWeight, M: size, L: size }),
     ).toThrow();
     expect(() => parseConfigValue('CFG-COMMISSION-PCT', 15)).not.toThrow();
     expect(() => parseConfigValue('CFG-COMMISSION-PCT', 10_001)).toThrow();
