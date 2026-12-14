@@ -22,7 +22,11 @@ import { Clock, ClockModule, type TestClock } from '../../src/platform/clock/ind
 import { ConfigModule } from '../../src/platform/config/index.js';
 import { CryptoModule } from '../../src/platform/crypto/index.js';
 import { Db, DbModule } from '../../src/platform/db/index.js';
-import { FilesModule, UnconfiguredStorage } from '../../src/platform/files/index.js';
+import {
+  FilesModule,
+  type ObjectStorage,
+  UnconfiguredStorage,
+} from '../../src/platform/files/index.js';
 import { EventHandlers, type EventJobData, type Jobs } from '../../src/platform/jobs/index.js';
 import { createLogger, LoggingModule, PinoNestLogger } from '../../src/platform/logging/index.js';
 import { MaintenanceModule } from '../../src/platform/maintenance/index.js';
@@ -35,6 +39,7 @@ import { SweepModule } from '../../src/platform/sweep/index.js';
 import { SwitchesModule } from '../../src/platform/switches/index.js';
 import type { CapturedLogs } from './capture-logs';
 import { TEST_CRYPTO_KEYS } from './fake-crypto';
+import { TEST_BUCKETS } from './in-memory-storage';
 
 export interface TestWorkerOptions {
   /** worker_rw. */
@@ -46,7 +51,9 @@ export interface TestWorkerOptions {
   readonly logs: CapturedLogs;
   readonly metricLines: string[];
   /** Network adapters and provider settings (network spec §6); default the fakes. */
-  readonly network?: NetworkModuleOptions;
+  readonly network?: Omit<NetworkModuleOptions, 'access'>;
+  /** Object storage shared with the HTTP app (tickets); default unconfigured. */
+  readonly storage?: ObjectStorage;
 }
 
 export interface TestWorker {
@@ -91,8 +98,8 @@ export async function startTestWorker(options: TestWorkerOptions): Promise<TestW
       SwitchesModule.forRoot(),
       RateLimitModule,
       FilesModule.forRoot({
-        storage: new UnconfiguredStorage(),
-        buckets: { evidence: { primary: 'evidence', replica: 'evidence-replica' } },
+        storage: options.storage ?? new UnconfiguredStorage(),
+        buckets: TEST_BUCKETS,
       }),
       StageModule.forRoot({ stage: 'alpha', env: {} }),
       SweepModule,
@@ -101,7 +108,7 @@ export async function startTestWorker(options: TestWorkerOptions): Promise<TestW
       access,
       BackofficeModule.forRoot(),
       CommsModule.forRoot({ access }),
-      NetworkModule.forRoot({ ...options.network, worker: true }),
+      NetworkModule.forRoot({ ...options.network, access, worker: true }),
     ],
   })
     .overrideProvider(Clock)

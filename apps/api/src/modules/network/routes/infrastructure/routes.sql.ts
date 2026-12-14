@@ -33,6 +33,13 @@ export const stopPlaces = defineSql<[string], StopPlaceRow>(`
    WHERE s.trip_id = $1::uuid
    ORDER BY s.seq`);
 
+/** Places of a stop list that is not stored yet (`RouteDistance.resolveFor`); `seq` is filled in by the caller. */
+export const placesForStops = defineSql<[string[]], Omit<StopPlaceRow, 'seq'>>(`
+  SELECT p.id::text AS place_id, p.code, p.city_id::text,
+         ST_Y(p.location::geometry) AS lat, ST_X(p.location::geometry) AS lon
+    FROM app.rte_place p
+   WHERE p.id = ANY($1::uuid[])`);
+
 export interface SegmentRow {
   from_place_id: string;
   to_place_id: string;

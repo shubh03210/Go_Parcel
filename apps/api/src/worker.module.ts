@@ -74,8 +74,9 @@ export class WorkerModule {
         MessagingModule.forRoot(config.messaging),
         // Domain modules (architecture §6.1): their event handlers and contracts.
         access,
-        // Train-status polling (network spec §12.1).
+        // Train-status polling and the ticket OCR handler (network spec §12).
         NetworkModule.forRoot({
+          access,
           worker: true,
           ...(config.network === undefined ? {} : { adapters: config.network }),
         }),

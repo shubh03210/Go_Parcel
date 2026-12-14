@@ -71,12 +71,31 @@ export const ACCESS_ERRORS = {
 } as const satisfies Record<string, ErrorDefinition>;
 
 /**
- * Codes raised by `network` (network spec §15, OP-1; architecture §9.1). Further network codes are added with the
- * tasks that raise them (P3-04 onward).
+ * Codes raised by `network` (network spec §15, OP-1; architecture §9.1). `KYC_REQUIRED` and `CANCEL_NOT_ALLOWED`
+ * are shared with the modules above network (shipments, marketplace), which raise them for their own aggregates.
+ * Safe extension members: `KYC_REQUIRED` carries `kycStatus`.
  */
 export const NETWORK_ERRORS = {
   /** A route segment with neither a provider distance nor a city-pair distance (network spec §7.1; arch §8.2). */
   ROUTE_NOT_SUPPORTED: { status: 409, title: 'This route is not supported yet' },
+  /** Trip publish: a train or bus trip without a completed ticket upload (TRIP-001 AC 1; network spec §4.3). */
+  TICKET_REQUIRED: { status: 409, title: 'A ticket upload is required' },
+  /** Trip publish: the first departure is sooner than `CFG-TRIP-MIN-LEAD` (TRIP-001; network spec §4.3). */
+  TRIP_TOO_SOON: { status: 409, title: 'The departure is too soon' },
+  /** Trip edit with a live booking: only capacity increases and delays are allowed (TRIP-003, PD-16). */
+  TRIP_LOCKED: { status: 409, title: 'This trip can no longer be changed' },
+  /** Trip publish: the traveler has another trip in the same scheduled time (TRIP-001; schema §7.1). */
+  TRIP_OVERLAP: { status: 409, title: 'This trip overlaps another of your trips' },
+  /** Car trip publish or insurance upload: the insurance has expired for the trip's dates (KYC-005, OP-13). */
+  VEHICLE_INSURANCE_EXPIRED: { status: 409, title: 'The vehicle insurance has expired' },
+  /** Publish without KYC VERIFIED (TRIP-001, SHIP-003; KYC-001 AC 1); safe extra `kycStatus`. */
+  KYC_REQUIRED: { status: 403, title: 'Identity verification is required' },
+  /** Cancel from a status that does not allow it (TRIP-004 step 5, SHIP-006). */
+  CANCEL_NOT_ALLOWED: { status: 409, title: 'This cannot be cancelled now' },
+  /** A trip or vehicle before the Travel Partner setup (profile with the rules accepted; network spec OP-24). */
+  TRAVEL_SETUP_REQUIRED: { status: 409, title: 'Travel Partner setup is not complete' },
+  /** `capacity.reserve` on a trip without a free slot or weight (BOOK-002; network spec §5). */
+  CAPACITY_UNAVAILABLE: { status: 409, title: 'The trip has no free capacity for this parcel' },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export const ERROR_CODES = {

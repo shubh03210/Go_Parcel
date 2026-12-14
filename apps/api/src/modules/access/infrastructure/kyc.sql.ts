@@ -20,6 +20,17 @@ export const kycRecordByUser = defineSql<[string], KycRecordRow>(`
     FROM app.kyc_record k JOIN app.idn_user u ON u.id = k.user_id
    WHERE k.user_id = $1::uuid AND u.status <> 'DELETED'`);
 
+/** `access.getKycStatus` (access spec §14): the `kyc_v_kyc_status` read view. $1 user_id. */
+export const kycStatusOfUser = defineSql<[string], { kyc_status: string }>(`
+  SELECT kyc_status FROM app.kyc_v_kyc_status WHERE user_id = $1::uuid`);
+
+/** `access.compareLegalName` (access spec §14, v1.7): the legal-name ciphertext of a VERIFIED record. $1 user_id. */
+export const verifiedLegalName = defineSql<
+  [string],
+  { id: string; legal_name_enc: Buffer | null }
+>(`
+  SELECT id::text AS id, legal_name_enc FROM app.kyc_record WHERE user_id = $1::uuid AND status = 'VERIFIED'`);
+
 /**
  * The record's status moves (`POST /kyc/sessions`, `requireReverify`), conditional on the status read under the
  * lock. $1 id, $2 now, $3 from, $4 to, $5 reverify_requested_at (kept when NULL is passed and `$6` is false),

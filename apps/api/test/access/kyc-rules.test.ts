@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { KycProviderResult } from '../../src/modules/access/application/kyc-provider.js';
 import {
   ageOn,
+  compareNames,
   decideKyc,
   nameFromLegalName,
   storableDocLast4,
@@ -121,5 +122,17 @@ describe('KYC rules', () => {
     expect(resumeOf(null)).toBeNull();
     expect(resumeOf(`resume:FLY:${id}`)).toBeNull();
     expect(resumeOf('challenge:abc')).toBeNull();
+  });
+
+  it('compareNames (access spec §14 compareLegalName, network OP-11): case, accents, punctuation, initials and order do not matter', () => {
+    expect(compareNames('Asha Kumari Verma', 'ASHA VERMA')).toBe('MATCH');
+    expect(compareNames('Asha Kumari Verma', 'Verma, Asha K.')).toBe('MATCH');
+    expect(compareNames('Asha Kumari Verma', 'A. K. Verma')).toBe('MATCH');
+    expect(compareNames('José Dias', 'jose dias')).toBe('MATCH');
+    expect(compareNames('Asha Kumari Verma', 'Asha')).toBe('MISMATCH');
+    expect(compareNames('Asha Kumari Verma', 'A. K. V.')).toBe('MISMATCH');
+    expect(compareNames('Asha Kumari Verma', 'Ravi Verma')).toBe('MISMATCH');
+    expect(compareNames('Asha Verma', 'Asha Kumari Verma')).toBe('MISMATCH');
+    expect(compareNames('Asha Verma', '  ')).toBe('NOT_PRESENT');
   });
 });
