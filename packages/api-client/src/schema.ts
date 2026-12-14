@@ -448,6 +448,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/trains/{number}/schedule': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** A train's scheduled stops on master-list stations, to prefill a trip; available false when the provider is down */
+    get: operations['getTrainSchedule'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -720,7 +737,8 @@ export interface components {
         | 'SELFIE_MISMATCH'
         | 'PHONE_IN_USE'
         | 'ACCOUNT_RESTRICTED'
-        | 'RESTRICTION_NOT_LIFTABLE';
+        | 'RESTRICTION_NOT_LIFTABLE'
+        | 'ROUTE_NOT_SUPPORTED';
       errors?: {
         code: string;
         path: string;
@@ -872,6 +890,32 @@ export interface components {
     SupportNeeded: {
       /** @enum {string} */
       result: 'SUPPORT_NEEDED';
+    };
+    /** @description A train schedule for prefilling trip stops. */
+    TrainSchedule: {
+      /** @description False when the train-data provider cannot be reached; `stops` is then absent. */
+      available: boolean;
+      /** @description Scheduled stops left out because the station is not on the master list (OP-16). */
+      droppedStations?: number;
+      stops?: components['schemas']['TrainScheduleStop'][];
+    };
+    TrainScheduleStop: {
+      /** @description Route distance from the train's origin station, in metres (from the schedule). */
+      cumDistanceM: number;
+      haltMinutes: number;
+      /** Format: uuid */
+      placeId: string;
+      /**
+       * Format: date-time
+       * @description Null at the train origin.
+       */
+      schedArrival: string | null;
+      /**
+       * Format: date-time
+       * @description Null at the train destination.
+       */
+      schedDeparture: string | null;
+      stationCode: string;
     };
   };
   responses: never;
@@ -1731,6 +1775,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Meta'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getTrainSchedule: {
+    parameters: {
+      query: {
+        /** @description Travel date, YYYY-MM-DD (India time). */
+        date: string;
+      };
+      header?: never;
+      path: {
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TrainSchedule'];
         };
       };
       /** @description Error (problem+json) */

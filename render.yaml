@@ -74,6 +74,14 @@ services:
       # on the web stub panel. The stub refuses to load when APP_STAGE=pilot.
       - key: KYC_ADAPTER
         value: stub
+      # Train data, routing and ticket OCR (network spec §6.2; P3-03): the in-process fakes and the OCR stub until
+      # the vendor is chosen (OQ-19, OP-23); no credentials. They refuse to load when APP_STAGE=pilot.
+      - key: TRAIN_DATA_ADAPTER
+        value: fake
+      - key: ROUTING_ADAPTER
+        value: fake
+      - key: TICKET_OCR_ADAPTER
+        value: stub
 
   - type: web
     name: goparcel-web
@@ -136,3 +144,9 @@ services:
   #       sync: false
   #     - key: MESSAGING_ALPHA_ALLOWLIST
   #       sync: false
+  #     - key: TRAIN_DATA_ADAPTER
+  #       value: fake
+  #     - key: ROUTING_ADAPTER
+  #       value: fake
+  #     - key: TICKET_OCR_ADAPTER
+  #       value: stub

@@ -47,6 +47,27 @@ export const DELAY_MAX_MINUTES = 1440;
 /** Train number format (network spec §2.1, OP-26: five digits, Indian Railways) [PROPOSED]. */
 export const TRAIN_NUMBER_PATTERN = /^[0-9]{5}$/;
 
+/** Train-data, routing and OCR provider calls (network spec §6.1, TRD §3): timeout per call [PROPOSED]. */
+export const NETWORK_PROVIDER_TIMEOUT_MS = 4_000;
+
+/** `network.train-status` (network spec §12.1; arch §8.14): polling starts this long before first departure. */
+export const TRAIN_STATUS_LEAD = 3 * 60 * 60 * 1000;
+
+/** `network.train-status` schedule [PROPOSED; vendor quota-dependent, network spec §16.2]. */
+export const TRAIN_STATUS_POLL_MINUTES = 10;
+
+/**
+ * `network.train-status` (network spec §12.1): a new `network.trip.delay_reported` is emitted when the trip's
+ * running-status delay moved by at least this much since the last emitted value [PROPOSED].
+ */
+export const TRAIN_DELAY_EVENT_THRESHOLD_MINUTES = 15;
+
+/**
+ * Same-city fallback distance (network spec §7.1, OP-17): two consecutive stops in one city have no city-pair row,
+ * so the fallback is the geodesic distance between the two places times this factor [PROPOSED].
+ */
+export const SAME_CITY_FALLBACK_FACTOR = 1.3;
+
 /** `rte_place.type` (schema §7.1). A STATION always has its station code. */
 export const PLACE_TYPES = ['STATION', 'BUS_STAND', 'MEETING_POINT'] as const;
 export type PlaceType = (typeof PLACE_TYPES)[number];

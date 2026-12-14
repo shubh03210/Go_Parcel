@@ -12,6 +12,10 @@ import {
   PendingApprovalStore,
 } from '../../src/modules/backoffice/backoffice.module.js';
 import { CommsModule } from '../../src/modules/comms/comms.module.js';
+import {
+  NetworkModule,
+  type NetworkModuleOptions,
+} from '../../src/modules/network/network.module.js';
 import { ApprovalsModule } from '../../src/platform/approvals/index.js';
 import { AuditModule } from '../../src/platform/audit/index.js';
 import { Clock, ClockModule, type TestClock } from '../../src/platform/clock/index.js';
@@ -41,6 +45,8 @@ export interface TestWorkerOptions {
   readonly clock: TestClock;
   readonly logs: CapturedLogs;
   readonly metricLines: string[];
+  /** Network adapters and provider settings (network spec §6); default the fakes. */
+  readonly network?: NetworkModuleOptions;
 }
 
 export interface TestWorker {
@@ -95,6 +101,7 @@ export async function startTestWorker(options: TestWorkerOptions): Promise<TestW
       access,
       BackofficeModule.forRoot(),
       CommsModule.forRoot({ access }),
+      NetworkModule.forRoot({ ...options.network, worker: true }),
     ],
   })
     .overrideProvider(Clock)

@@ -3,6 +3,8 @@ import type { AppStage } from '@goparcel/contracts';
 import { AccessModule } from './modules/access/access.module.js';
 import { BackofficeModule, PendingApprovalStore } from './modules/backoffice/backoffice.module.js';
 import { CommsModule } from './modules/comms/comms.module.js';
+import { NetworkModule } from './modules/network/network.module.js';
+import type { NetworkAdapterFactories } from './modules/network/routes/infrastructure/adapters-from-env.js';
 import { ApprovalsModule } from './platform/approvals/index.js';
 import { AuditModule } from './platform/audit/index.js';
 import { ClockModule } from './platform/clock/index.js';
@@ -37,6 +39,8 @@ export interface WorkerModuleConfig {
   readonly messaging: MessagingOptions;
   /** PGBOSS_POOL_MAX (spike report §4b). */
   readonly pgBossPoolMax: number;
+  /** Train-data, routing and OCR adapters (network spec §6.2, `networkAdaptersFromEnv`); default the fakes. */
+  readonly network?: NetworkAdapterFactories;
 }
 
 /**
@@ -70,6 +74,11 @@ export class WorkerModule {
         MessagingModule.forRoot(config.messaging),
         // Domain modules (architecture §6.1): their event handlers and contracts.
         access,
+        // Train-status polling (network spec §12.1).
+        NetworkModule.forRoot({
+          worker: true,
+          ...(config.network === undefined ? {} : { adapters: config.network }),
+        }),
         BackofficeModule.forRoot(),
         // The notification consumer (comms spec, P2-09): event handlers, retry sweeper.
         CommsModule.forRoot({ access }),

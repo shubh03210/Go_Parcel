@@ -676,3 +676,50 @@ export const pendingApprovalListSchema = z
   .meta({ id: 'PendingApprovalList', description: 'Pending approvals, oldest first.' });
 
 export type PendingApprovalList = z.infer<typeof pendingApprovalListSchema>;
+
+/** `GET /api/v1/trains/{number}/schedule` query (network spec §4.1, §10.1, OP-4): the travel date (IST). */
+export const trainScheduleQuerySchema = z
+  .object({
+    date: z.iso.date().meta({ description: 'Travel date, YYYY-MM-DD (India time).' }),
+  })
+  .strict()
+  .meta({ id: 'TrainScheduleQuery' });
+
+export type TrainScheduleQuery = z.infer<typeof trainScheduleQuerySchema>;
+
+/** One stopping station of the schedule that is on the station master list (network spec §4.1). */
+export const trainScheduleStopSchema = z
+  .object({
+    placeId: z.uuid(),
+    stationCode: z.string(),
+    schedArrival: z.iso.datetime().nullable().meta({ description: 'Null at the train origin.' }),
+    schedDeparture: z.iso
+      .datetime()
+      .nullable()
+      .meta({ description: 'Null at the train destination.' }),
+    haltMinutes: z.int().nonnegative(),
+    cumDistanceM: z.int().nonnegative().meta({
+      description: "Route distance from the train's origin station, in metres (from the schedule).",
+    }),
+  })
+  .meta({ id: 'TrainScheduleStop' });
+
+/**
+ * `GET /api/v1/trains/{number}/schedule` (network spec §4.1, §10.1, OP-4, OP-16; INT-06): the scheduled stops mapped
+ * to master-list stations, or `available: false` when the train-data provider cannot be reached (the traveler then
+ * picks stations by hand, OP-20).
+ */
+export const trainScheduleSchema = z
+  .object({
+    available: z.boolean().meta({
+      description: 'False when the train-data provider cannot be reached; `stops` is then absent.',
+    }),
+    stops: z.array(trainScheduleStopSchema).optional(),
+    droppedStations: z.int().nonnegative().optional().meta({
+      description:
+        'Scheduled stops left out because the station is not on the master list (OP-16).',
+    }),
+  })
+  .meta({ id: 'TrainSchedule', description: 'A train schedule for prefilling trip stops.' });
+
+export type TrainScheduleResponse = z.infer<typeof trainScheduleSchema>;

@@ -5,6 +5,8 @@ import { BackofficeModule, PendingApprovalStore } from './modules/backoffice/bac
 import { AccessActorResolver } from './modules/access/application/access-actor-resolver.js';
 import type { KycProvider } from './modules/access/application/kyc-provider.js';
 import type { JwtKeysConfig } from './modules/access/application/tokens.js';
+import { NetworkModule } from './modules/network/network.module.js';
+import type { NetworkAdapterFactories } from './modules/network/routes/infrastructure/adapters-from-env.js';
 import { ApprovalsModule } from './platform/approvals/index.js';
 import { AuditModule } from './platform/audit/index.js';
 import { AuthzModule } from './platform/authz/index.js';
@@ -43,6 +45,8 @@ export interface AppModuleConfig {
   readonly jwt: JwtKeysConfig;
   /** The KYC adapter (KYC_ADAPTER, access spec §8.1). */
   readonly kyc: KycProvider;
+  /** Train-data, routing and OCR adapters (network spec §6.2, `networkAdaptersFromEnv`); default the fakes. */
+  readonly network?: NetworkAdapterFactories;
 }
 
 /**
@@ -85,6 +89,10 @@ export class AppModule {
         MessagingModule.forRoot(config.messaging, { serveWebhook: true }),
         // Domain modules (architecture §6.1), lowest layer first.
         access,
+        NetworkModule.forRoot({
+          serveHttp: true,
+          ...(config.network === undefined ? {} : { adapters: config.network }),
+        }),
         BackofficeModule.forRoot({ serveHttp: true }),
       ],
     };

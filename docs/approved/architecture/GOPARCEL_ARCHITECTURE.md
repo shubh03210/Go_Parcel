@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.15 — APPROVED** by the product owner with the P3-02 pull request (shipments specification OP-9, OP-10): §8.4 — the config keys `CFG-DISTANCE-BANDS` and `PRICE_TABLE` are the source of bands and prices, projected into `prc_distance_band` / `prc_price_table` by `shipments.sync-price-config`; §12 — the Stage P startup check refuses alpha-draft values (shipments OP-9). v1.14 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.14.md` |
+| Version | **1.16 — APPROVED** by the product owner with the P3-03 pull request (network specification OP-1, OP-10, OP-17): §8.2 — same-city fallback distance; §8.14 — running status polls every published train trip in the window; §9.1 — network code `ROUTE_NOT_SUPPORTED` 409. v1.15 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.15.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
@@ -796,6 +796,7 @@ Rules:
   - Train: cumulative distance from the railway schedule (`TrainDataProvider.getSchedule`). `distance_source = SCHEDULE`.
   - Bus and car: road distance between each pair of consecutive stops from `RoutingProvider.distance(a, b, mode)`, cached in `rte_segment_distance(from_place, to_place, mode, distance_m, source, fetched_at)`. `distance_source = ROUTING`.
   - Fallback when a segment cannot be computed: the ops-maintained `rte_city_pair_distance` for the cities involved. `distance_source = CITY_PAIR_FALLBACK`, and the trip goes to the ops review queue (it may still be published): network emits `network.trip.distance_fallback` and backoffice opens a `ROUTE_DISTANCE_FALLBACK` review item.
+  - Two consecutive stops in the same city have no city pair: the fallback is the geodesic distance between the two places × 1.3, also `CITY_PAIR_FALLBACK` and reviewed (network specification OP-17).
   - If neither exists (a city pair not set up), publishing fails with `ROUTE_NOT_SUPPORTED`.
   - The distance for a booking is `cum_distance_m[delivery stop] − cum_distance_m[pickup stop]`.
 - **Capacity (PD-18).** `rte_trip_capacity(trip, size_class, slots_total, slots_used)` and one `rte_trip_weight(trip, weight_cap_g, weight_used_g)` per trip, counted for the whole trip.
@@ -1174,7 +1175,7 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
 ### 8.14 network: train data and routing (INT-06, INT-07)
 
 - `TrainDataProvider`: `getSchedule(trainNo, date)` → stops with scheduled times, halt minutes and cumulative km (prefills TRIP-001); `getRunningStatus(trainNo, date)` → estimates.
-- The worker polls running status per (train, date) for trains with a live booking, starting about 3 h before first departure. Updates go to `rte_trip_stop.est_*` and emit `network.trip.delay_reported`. If the provider is down, ETAs are hidden and users rely on traveler taps.
+- The worker polls running status per (train, date) for every PUBLISHED, WITHDRAWN or IN_PROGRESS train trip, starting about 3 h before first departure (network cannot read bookings; if the vendor's quota needs it, polling is narrowed later to trips with a live booking — network specification OP-10). Updates go to `rte_trip_stop.est_*` and emit `network.trip.delay_reported`. If the provider is down, ETAs are hidden and users rely on traveler taps.
 - `RoutingProvider.distance(a, b, mode)`: cached forever per (place pair, mode) in `rte_segment_distance`; ops can override a row with a reason.
 - Vendors [EXTERNAL OQ-19].
 
@@ -1226,6 +1227,12 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
   | `PHONE_IN_USE` | 409 | recovery or phone change: the new number belongs to another account; answered after the new number's code, never at the request (access specification §9.3, OP-10) |
   | `ACCOUNT_RESTRICTED` | 403 | `access.requireActive` on a RESTRICTED account (publish, request, offer, accept; AUTH-005, §8.1); safe extra `restrictionReasons` (every open reason, `DUES` first, then `RELIABILITY`, then the others) (access specification §10) |
   | `RESTRICTION_NOT_LIFTABLE` | 409 | a staff lift of a `DUES` restriction: only the system lifts it (PD-58; access specification §3.2, §10) |
+
+  Network codes (network specification OP-1); further network codes are added with the tasks that raise them:
+
+  | Code | Status | When |
+  |---|---|---|
+  | `ROUTE_NOT_SUPPORTED` | 409 | trip publish: a segment has neither a computed distance nor a city-pair distance (§8.2) |
 - Cursor pagination on lists.
 - No personal data in URLs. The recipient token is the only path secret; URLs carrying it are redacted in logs.
 - Every mutation requires `Idempotency-Key` (§7.4). `202 PENDING_SYNC` is returned for reports held under PD-27.
@@ -1816,6 +1823,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.13** | 12 Dec 2026 | **Approved with the P2-08a pull request** (access specification §10, §12, OP-3): §9.1 adds `ACCOUNT_RESTRICTED` (403, `restrictionReasons`) and `RESTRICTION_NOT_LIFTABLE` (409) to the access codes |
 | **1.14** | 12 Dec 2026 | **Approved with the P2-09 pull request** (comms specification OP-1, OP-6, OP-14, OP-16): §7.5 catalogue row `comms.notification.queued` (publisher and subscriber comms); §7.6 sweeper `comms.sweep-retry` on `ntf_notification`; §8.13 Meta template names in `ntf_template` (seeded), not config; §14.5 alerts for each dead-lettered notification and the notification failure rate |
 | **1.15** | 14 Dec 2026 | **Approved with the P3-02 pull request** (shipments specification OP-9, OP-10): §8.4 band and price come from the current effective set in `prc_distance_band` / `prc_price_table`, which the handler `shipments.sync-price-config` projects from the config keys `CFG-DISTANCE-BANDS` and `PRICE_TABLE` (the source, with ADMIN-007 history) on `platform.config.changed`; §12 Stage P startup check: a stored value equal to the key's alpha-draft value counts as not set (shipments specification OP-9, network specification OP-22) |
+| **1.16** | 14 Dec 2026 | **Approved with the P3-03 pull request** (network specification OP-1, OP-10, OP-17): §8.2 two consecutive stops in the same city fall back to the geodesic distance × 1.3 (OP-17); §8.14 the worker polls every PUBLISHED/WITHDRAWN/IN_PROGRESS train trip in the window, because network cannot read bookings (OP-10); §9.1 network code `ROUTE_NOT_SUPPORTED` 409 (OP-1; the other OP-1 codes are added with the tasks that raise them) |
 
 ---
 

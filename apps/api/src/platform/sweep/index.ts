@@ -8,3 +8,4 @@ export {
 } from './sweep.js';
 export { SweepModule } from './sweep.module.js';
 export { SweeperRegistry } from './sweeper-registry.js';
+export { ScheduledJobRegistry, type ScheduledJobSpec } from './scheduled-job-registry.js';

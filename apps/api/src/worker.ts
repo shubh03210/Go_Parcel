@@ -14,6 +14,7 @@ import {
   reportError,
 } from './platform/logging/index.js';
 import { loadWorkerEnv } from './env.js';
+import { networkAdaptersFromEnv } from './modules/network/routes/infrastructure/adapters-from-env.js';
 import { WorkerModule } from './worker.module.js';
 
 // JSON logs from the first line (platform spec §9.1); the level follows LOG_LEVEL once the env is read.
@@ -45,6 +46,7 @@ async function bootstrap(): Promise<void> {
       env: process.env,
       files: filesConfigFromEnv(env),
       messaging: messagingConfigFromEnv(env),
+      network: networkAdaptersFromEnv(env),
     }),
     { logger },
   );
