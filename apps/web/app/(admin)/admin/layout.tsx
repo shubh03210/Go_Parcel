@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { ScopedMessages } from '../../../features/shell/scoped-messages';
 
 /** Message groups the console's client components read. */
-const ADMIN_GROUPS = ['admin', 'staffLogin', 'apiErrors'] as const;
+const ADMIN_GROUPS = ['admin', 'staffLogin', 'apiErrors', 'review'] as const;
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('admin');

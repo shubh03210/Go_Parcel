@@ -2,29 +2,32 @@
 // stricter CSP (architecture §9.4). Needs ADMIN_URL (CI: http://admin.localhost:3001); staging has no admin
 // host yet, so the suite is skipped there. The staff session is mocked (support/session.ts): staff accounts
 // are created only by the interactive seed (TOTP), so the sign-in screens run against mocked endpoints.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { seriousAxe } from './support/axe';
+import { collectCspErrors } from './support/csp';
+import { kycSummary, pendingTicket, reviewApi, reviewItem } from './support/review';
 import { FAKE_STAFF, mockStaffSession, problem } from './support/session';
 
 const ADMIN_URL = process.env['ADMIN_URL'];
 const DESKTOP = { width: 1280, height: 900 };
 
-/** Console messages about blocked resources: any means the CSP broke something. */
-function collectCspErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error' && /Content.Security.Policy|Refused to/i.test(m.text()))
-      errors.push(m.text());
-  });
-  page.on('pageerror', (e) => errors.push(e.message));
-  return errors;
-}
-
 test.describe('staff console', () => {
   test.skip(ADMIN_URL === undefined, 'no admin host in this environment');
 
-  test('desktop: sidebar menu, empty dashboard tiles, no CSP violations', async ({ page }) => {
+  test('desktop: sidebar menu, dashboard tiles (review queue counts), no CSP violations', async ({
+    page,
+  }) => {
     await mockStaffSession(page);
+    const api = await reviewApi(page);
+    api.on('GET', '/admin/kyc/reviews', {
+      json: { items: [kycSummary()], nextCursor: null, counts: { inReview: 4, overdue: 1 } },
+    });
+    api.on('GET', '/admin/tickets', {
+      json: { items: [pendingTicket()], nextCursor: null, counts: { pending: 2 } },
+    });
+    api.on('GET', '/admin/review-items', {
+      json: { items: [reviewItem()], nextCursor: null, counts: { open: 1, overdue: 0 } },
+    });
     await page.setViewportSize(DESKTOP);
     const errors = collectCspErrors(page);
     const res = await page.goto(`${ADMIN_URL}/`);
@@ -47,7 +50,14 @@ test.describe('staff console', () => {
       'aria-current',
       'page',
     );
-    await expect(page.getByTestId('queue-kyc')).toContainText('No data yet');
+    // P3-10: the KYC, ticket and route-distance tiles show their counts; the others are not built yet.
+    await expect(page.getByTestId('tile-count-kyc')).toHaveText('4');
+    await expect(page.getByTestId('queue-kyc')).toContainText('1 overdue');
+    await expect(page.getByTestId('tile-count-tickets')).toHaveText('2');
+    await expect(page.getByTestId('queue-tickets')).toContainText('Oldest 5 h');
+    await expect(page.getByTestId('tile-count-routes')).toHaveText('1');
+    await expect(page.getByTestId('queue-routes')).toContainText('Oldest');
+    await expect(page.getByTestId('queue-disputes')).toContainText('No data yet');
     await expect(page.locator('[data-testid^="queue-"]')).toHaveCount(11);
 
     // Client navigation through the rewrite keeps the visible URL and marks the new item.
@@ -125,8 +135,9 @@ test.describe('staff console', () => {
     });
     await page.route('**/api/v1/admin/auth/totp-enrolment', async (route) => {
       bodies['enrol'] = route.request().postDataJSON();
-      // From here on the console asks for the signed-in staff member.
+      // From here on the console asks for the signed-in staff member (and the dashboard for its queues).
       await mockStaffSession(page);
+      await reviewApi(page);
       return route.fulfill({
         json: {
           result: 'SESSION',

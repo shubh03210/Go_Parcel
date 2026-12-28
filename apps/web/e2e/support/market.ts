@@ -216,9 +216,17 @@ export interface ApiMock {
   calls: (method: string, path: string) => unknown[];
 }
 
+/** Session calls left to the session mocks (support/session.ts): user and staff refresh and "me". */
+const SESSION_PATHS = new Set([
+  '/api/v1/auth/refresh',
+  '/api/v1/me',
+  '/api/v1/admin/auth/refresh',
+  '/api/v1/admin/me',
+]);
+
 /**
- * One router for /api/v1/* registered after `mockUserSession` (so it wins); refresh and GET /me fall through to
- * the session mock. Master data and categories are answered by default. Unknown calls answer 404.
+ * One router for /api/v1/* registered after `mockUserSession` or `mockStaffSession` (so it wins); refresh and
+ * GET /me (user or staff) fall through to the session mock. Master data and categories are answered by default. Unknown calls answer 404.
  */
 export async function mockApi(page: Page): Promise<ApiMock> {
   const table: { method: string; path: string; re: RegExp; answer: Answer }[] = [];
@@ -234,7 +242,7 @@ export async function mockApi(page: Page): Promise<ApiMock> {
   await page.route('**/api/v1/**', async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
-    if (url.pathname === '/api/v1/auth/refresh' || url.pathname === '/api/v1/me') {
+    if (SESSION_PATHS.has(url.pathname)) {
       await route.fallback();
       return;
     }

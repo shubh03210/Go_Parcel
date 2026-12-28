@@ -19,6 +19,7 @@
     "@goparcel/contracts": "workspace:*",
     "@goparcel/ui": "workspace:*",
     "@serwist/turbopack": "9.6.0",
+    "get-nonce": "1.0.1",
     "lucide-react": "1.88.0",
     "next": "16.5.1",
     "next-intl": "4.16.4",

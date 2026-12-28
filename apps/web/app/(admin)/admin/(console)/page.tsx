@@ -1,10 +1,13 @@
 // Staff console dashboard (ADMIN-002, Design Brief §11.17 dashboard variant): one tile per queue with its
-// count and oldest-item age. Counts come from the queue read models added with each feature (P2–P9); until
-// then every tile shows "—".
+// count and oldest-item age. Counts come from the queue read models added with each feature (P2–P9): KYC, tickets
+// and route distance since P3-10 (read in the browser with the staff session); the other tiles show "—".
 import { Card } from '@goparcel/ui';
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 import { CONSOLE_ITEMS, consoleHref, navKey } from '../../../../features/admin/console-nav';
+import { type CountedQueue, QueueCount } from '../../../../features/review/queue-count';
+
+const COUNTED: ReadonlySet<string> = new Set<CountedQueue>(['kyc', 'tickets', 'routes']);
 
 export async function generateMetadata() {
   const t = await getTranslations('admin');
@@ -33,14 +36,18 @@ export default async function AdminDashboardPage() {
                   <Icon aria-hidden="true" className="size-4.5 text-primary" strokeWidth={2.2} />
                   {t(`nav.${navKey(slug)}`)}
                 </span>
-                <span className="flex items-baseline justify-between gap-2">
-                  <span className="text-amount text-dark" aria-label={t('noCount')}>
-                    —
+                {COUNTED.has(slug) ? (
+                  <QueueCount queue={slug as CountedQueue} />
+                ) : (
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="text-amount text-dark" aria-label={t('noCount')}>
+                      —
+                    </span>
+                    <span className="rounded-control bg-border px-2 py-0.5 text-small text-dark">
+                      {t('noData')}
+                    </span>
                   </span>
-                  <span className="rounded-control bg-border px-2 py-0.5 text-small text-dark">
-                    {t('noData')}
-                  </span>
-                </span>
+                )}
               </Card>
             </Link>
           </li>
