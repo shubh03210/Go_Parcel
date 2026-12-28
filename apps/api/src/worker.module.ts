@@ -4,6 +4,8 @@ import { AccessModule } from './modules/access/access.module.js';
 import { BackofficeModule, PendingApprovalStore } from './modules/backoffice/backoffice.module.js';
 import { CommsModule } from './modules/comms/comms.module.js';
 import { NetworkModule } from './modules/network/network.module.js';
+import { MoneyModule } from './modules/money/money.module.js';
+import { ShipmentsModule } from './modules/shipments/shipments.module.js';
 import type { NetworkAdapterFactories } from './modules/network/routes/infrastructure/adapters-from-env.js';
 import { ApprovalsModule } from './platform/approvals/index.js';
 import { AuditModule } from './platform/audit/index.js';
@@ -52,6 +54,12 @@ export class WorkerModule {
   static forRoot(config: WorkerModuleConfig): DynamicModule {
     // One instance: its contracts are also imported by comms (CommsModule.forRoot).
     const access = AccessModule.forRoot();
+    // One instance: its contracts are also imported by shipments.
+    const network = NetworkModule.forRoot({
+      access,
+      worker: true,
+      ...(config.network === undefined ? {} : { adapters: config.network }),
+    });
     return {
       module: WorkerModule,
       imports: [
@@ -75,11 +83,10 @@ export class WorkerModule {
         // Domain modules (architecture §6.1): their event handlers and contracts.
         access,
         // Train-status polling and the ticket OCR handler (network spec §12).
-        NetworkModule.forRoot({
-          access,
-          worker: true,
-          ...(config.network === undefined ? {} : { adapters: config.network }),
-        }),
+        network,
+        // The draft-retention sweeper and the PD-42 reset handler (shipments spec §7).
+        MoneyModule,
+        ShipmentsModule.forRoot({ access, network, money: MoneyModule, worker: true }),
         BackofficeModule.forRoot(),
         // The notification consumer (comms spec, P2-09): event handlers, retry sweeper.
         CommsModule.forRoot({ access }),

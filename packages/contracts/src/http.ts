@@ -21,7 +21,7 @@ import {
   STAFF_REASON_CODE,
   STAFF_ROLES,
 } from './permissions.js';
-import { TRAVEL_MODES } from './config.js';
+import { SIZE_CLASSES, TRAVEL_MODES } from './config.js';
 import { APP_STAGES } from './env.js';
 import { ERROR_CODES, type ErrorCode } from './errors.js';
 import { FILE_PURPOSES, SHA256_HEX } from './files.js';
@@ -48,6 +48,13 @@ import {
   VEHICLE_STATUSES,
   VEHICLE_TEXT_MAX,
 } from './network.js';
+import {
+  DECLARED_VALUE_PAISE,
+  DESCRIPTION_LENGTH,
+  PAYMENT_METHODS,
+  RECIPIENT_NAME_LENGTH,
+  SHIPMENT_STATUSES,
+} from './shipments.js';
 import { InvalidPhoneError, normalizePhoneE164 } from './phone.js';
 
 const errorCodes = Object.keys(ERROR_CODES) as [ErrorCode, ...ErrorCode[]];
@@ -1156,3 +1163,237 @@ export const vehicleDocumentCompleteSchema = z
   .meta({ id: 'VehicleDocumentCompleteResult' });
 
 export type VehicleDocumentCompleteResponse = z.infer<typeof vehicleDocumentCompleteSchema>;
+
+// ---------------------------------------------------------------------------------------------------------
+// Shipments (shipments spec §4, §5, §6, §9; P3-06)
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * The recipient (SHIP-001; shipments spec §4.1, OP-4): `{ isSender: true }` ("Send to myself": no name or phone is
+ * stored, consent is implied), or a name, an Indian mobile number and the recipient's consent. Consent may be saved
+ * as false in a draft; publish needs it.
+ */
+export const shipmentRecipientInputSchema = z
+  .object({
+    isSender: z.boolean().optional().meta({ description: 'Send to myself; default false.' }),
+    name: z
+      .string()
+      .trim()
+      .min(RECIPIENT_NAME_LENGTH.min)
+      .max(RECIPIENT_NAME_LENGTH.max)
+      .optional(),
+    phone: z
+      .string()
+      .max(32)
+      .refine(isIndianPhone, { error: 'not an Indian mobile number' })
+      .optional()
+      .meta({ description: 'Indian mobile number; stored encrypted. May be your own number.' }),
+    consent: z.boolean().optional().meta({
+      description: 'The recipient agreed to be contacted (required as true at publish).',
+    }),
+  })
+  .strict()
+  .superRefine((r, ctx) => {
+    if (r.isSender === true) {
+      for (const key of ['name', 'phone'] as const) {
+        if (r[key] !== undefined) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: 'not allowed when sending to yourself',
+          });
+        }
+      }
+      return;
+    }
+    for (const key of ['name', 'phone'] as const) {
+      if (r[key] === undefined) ctx.addIssue({ code: 'custom', path: [key], message: 'required' });
+    }
+  })
+  .meta({ id: 'ShipmentRecipientInput' });
+
+/**
+ * `POST /api/v1/shipments` and `PATCH /api/v1/shipments/{id}` (shipments spec §4.1; SHIP-001): any subset of the
+ * fields (autosave); `null` clears a field of the draft. Completeness is checked at publish.
+ */
+export const shipmentDraftRequestSchema = z
+  .object({
+    originCityId: z.uuid().nullable().optional(),
+    destinationCityId: z.uuid().nullable().optional(),
+    sizeClass: z.enum(SIZE_CLASSES).nullable().optional(),
+    weightG: z.int().positive().max(1_000_000).nullable().optional().meta({
+      description: 'Grams; at most the size class limit (CFG-SIZE-DIMENSIONS maxWeightG).',
+    }),
+    categoryId: z.uuid().nullable().optional(),
+    description: z
+      .string()
+      .trim()
+      .min(DESCRIPTION_LENGTH.min)
+      .max(DESCRIPTION_LENGTH.max)
+      .nullable()
+      .optional(),
+    declaredValuePaise: z
+      .int()
+      .min(DECLARED_VALUE_PAISE.min)
+      .max(2_000_000_000)
+      .nullable()
+      .optional()
+      .meta({
+        description: 'At least ₹1; above CFG-DECLARED-VALUE-CAP → DECLARED_VALUE_ABOVE_CAP.',
+      }),
+    fragile: z.boolean().optional(),
+    windowStart: instant.nullable().optional(),
+    windowEnd: instant.nullable().optional(),
+    recipient: shipmentRecipientInputSchema.nullable().optional(),
+    paymentMethod: z.enum(PAYMENT_METHODS).nullable().optional(),
+  })
+  .strict()
+  .meta({ id: 'ShipmentDraftRequest' });
+
+export type ShipmentDraftRequest = z.infer<typeof shipmentDraftRequestSchema>;
+
+/** `GET /api/v1/shipments/{id}` (shipments spec §4.2): every field; the recipient decrypted for the owner. */
+export const shipmentSchema = z
+  .object({
+    id: z.uuid(),
+    status: z.enum(SHIPMENT_STATUSES),
+    originCityId: z.uuid().nullable(),
+    destinationCityId: z.uuid().nullable(),
+    sizeClass: z.enum(SIZE_CLASSES).nullable(),
+    weightG: z.int().nullable(),
+    categoryId: z.uuid().nullable(),
+    description: z.string().nullable(),
+    declaredValuePaise: z.int().nullable(),
+    fragile: z.boolean(),
+    windowStart: instant.nullable(),
+    windowEnd: instant.nullable(),
+    recipient: z
+      .object({
+        isSender: z.boolean(),
+        name: z.string().nullable(),
+        phone: z.string().nullable().meta({ description: 'E.164.' }),
+        consent: z.boolean(),
+      })
+      .meta({ id: 'ShipmentRecipient' }),
+    paymentMethod: z.enum(PAYMENT_METHODS).nullable(),
+    published: z.boolean().meta({ description: 'The parcel was published at least once.' }),
+    publishedAt: instant.nullable(),
+    expiresAt: instant.nullable(),
+    cancelledAt: instant.nullable(),
+    declarationSignedAt: instant.nullable().meta({ description: 'The latest signed declaration.' }),
+    createdAt: instant,
+    updatedAt: instant,
+  })
+  .meta({ id: 'Shipment' });
+
+export type ShipmentResponse = z.infer<typeof shipmentSchema>;
+
+export const shipmentSummarySchema = z
+  .object({
+    id: z.uuid(),
+    status: z.enum(SHIPMENT_STATUSES),
+    originCityId: z.uuid().nullable(),
+    destinationCityId: z.uuid().nullable(),
+    sizeClass: z.enum(SIZE_CLASSES).nullable(),
+    windowEnd: instant.nullable(),
+    expiresAt: instant.nullable(),
+    createdAt: instant,
+    updatedAt: instant,
+  })
+  .meta({ id: 'ShipmentSummary' });
+
+export const shipmentListQuerySchema = z
+  .object({
+    status: z.enum(SHIPMENT_STATUSES).optional().meta({
+      description: 'Only this status. Without it every status except CANCELLED (OP-19).',
+    }),
+    cursor: z.string().max(200).optional(),
+    limit: z.coerce.number().int().min(1).max(50).optional(),
+  })
+  .strict()
+  .meta({ id: 'ShipmentListQuery' });
+
+export type ShipmentListQuery = z.infer<typeof shipmentListQuerySchema>;
+
+/** `GET /api/v1/shipments` (shipments spec §4.2): own parcels, newest first, with a cursor for the next page. */
+export const shipmentListSchema = z
+  .object({ items: z.array(shipmentSummarySchema), nextCursor: z.string().nullable() })
+  .meta({ id: 'ShipmentList' });
+
+export type ShipmentListResponse = z.infer<typeof shipmentListSchema>;
+
+/**
+ * `POST /api/v1/shipments/{id}/publish` (shipments spec §5.1, §5.3; SHIP-002, SHIP-003): the signed declaration.
+ * A missing or invalid declaration is refused after the dues, account and KYC checks (`VALIDATION_FAILED`, path
+ * `declaration`).
+ */
+export const shipmentPublishRequestSchema = z
+  .object({
+    declaration: z
+      .object({
+        textVersion: z
+          .string()
+          .max(40)
+          .meta({ description: 'The current DECLARATION_TEXT_VERSIONS entry.' }),
+        typedName: z
+          .string()
+          .max(200)
+          .meta({ description: 'Typed name, 2–80 characters after trimming.' }),
+        accepted: z.boolean(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .meta({ id: 'ShipmentPublishRequest' });
+
+export type ShipmentPublishRequest = z.infer<typeof shipmentPublishRequestSchema>;
+
+export const shipmentPublishSchema = z
+  .object({ status: z.literal('OPEN'), expiresAt: instant })
+  .meta({ id: 'ShipmentPublishResult' });
+
+export type ShipmentPublishResponse = z.infer<typeof shipmentPublishSchema>;
+
+/** `POST /api/v1/shipments/{id}/withdraw` (shipments spec §6.1; SHIP-004). */
+export const shipmentWithdrawSchema = z
+  .object({ status: z.literal('DRAFT') })
+  .meta({ id: 'ShipmentWithdrawResult' });
+
+export type ShipmentWithdrawResponse = z.infer<typeof shipmentWithdrawSchema>;
+
+/** `POST /api/v1/shipments/{id}/cancel` (shipments spec §6.2; SHIP-006, App Flow "Delete draft"). */
+export const shipmentCancelSchema = z
+  .object({ status: z.literal('CANCELLED') })
+  .meta({ id: 'ShipmentCancelResult' });
+
+export type ShipmentCancelResponse = z.infer<typeof shipmentCancelSchema>;
+
+/**
+ * `GET /api/v1/shipment-categories` (shipments spec §9, OP-8; T-SHP-02): selectable categories (active, not
+ * prohibited), the prohibited names for the declaration page, and each size class's largest dimensions and weight
+ * from `CFG-SIZE-DIMENSIONS` for the parcel form.
+ */
+export const shipmentCategoriesSchema = z
+  .object({
+    items: z.array(
+      z
+        .object({ id: z.uuid(), code: z.string(), name: z.string(), nameHi: z.string().nullable() })
+        .meta({ id: 'ShipmentCategory' }),
+    ),
+    prohibitedExamples: z.array(z.string()),
+    sizeClasses: z.array(
+      z
+        .object({
+          sizeClass: z.enum(SIZE_CLASSES),
+          lengthMm: z.int().positive(),
+          widthMm: z.int().positive(),
+          heightMm: z.int().positive(),
+          maxWeightG: z.int().positive(),
+        })
+        .meta({ id: 'ShipmentSizeClass' }),
+    ),
+  })
+  .meta({ id: 'ShipmentCategories' });
+
+export type ShipmentCategoriesResponse = z.infer<typeof shipmentCategoriesSchema>;

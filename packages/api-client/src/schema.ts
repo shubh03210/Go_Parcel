@@ -466,6 +466,110 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/shipment-categories': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Selectable parcel categories, the prohibited ones for the declaration, and the size classes */
+    get: operations['listShipmentCategories'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/shipments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Own parcels, newest first; cancelled ones only with status=CANCELLED */
+    get: operations['listShipments'];
+    put?: never;
+    /** Start a parcel draft with any of its fields (autosave); no KYC needed */
+    post: operations['createShipment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/shipments/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One own parcel with every field; the recipient decrypted for the owner */
+    get: operations['getShipment'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Autosave a draft: any subset of the fields; an OPEN parcel is never edited */
+    patch: operations['updateShipment'];
+    trace?: never;
+  };
+  '/api/v1/shipments/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel a draft or open parcel ("Delete draft"); the record is kept as CANCELLED */
+    post: operations['cancelShipment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/shipments/{id}/publish': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Sign the declaration and publish: dues, account, KYC, eligibility and switches are checked in that order */
+    post: operations['publishShipment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/shipments/{id}/withdraw': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Take an open parcel back to draft; publishing again needs a new declaration */
+    post: operations['withdrawShipment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/trains/{number}/schedule': {
     parameters: {
       query?: never;
@@ -938,7 +1042,9 @@ export interface components {
         | 'KYC_REQUIRED'
         | 'CANCEL_NOT_ALLOWED'
         | 'TRAVEL_SETUP_REQUIRED'
-        | 'CAPACITY_UNAVAILABLE';
+        | 'CAPACITY_UNAVAILABLE'
+        | 'DECLARED_VALUE_ABOVE_CAP'
+        | 'DUES_BLOCKED';
       errors?: {
         code: string;
         path: string;
@@ -1003,6 +1109,154 @@ export interface components {
       result: 'SESSION';
       /** @enum {string} */
       status: 'ACTIVE' | 'RESTRICTED' | 'SUSPENDED' | 'PENDING_DELETION' | 'DELETED';
+    };
+    Shipment: {
+      /** Format: date-time */
+      cancelledAt: string | null;
+      /** Format: uuid */
+      categoryId: string | null;
+      /** Format: date-time */
+      createdAt: string;
+      /**
+       * Format: date-time
+       * @description The latest signed declaration.
+       */
+      declarationSignedAt: string | null;
+      declaredValuePaise: number | null;
+      description: string | null;
+      /** Format: uuid */
+      destinationCityId: string | null;
+      /** Format: date-time */
+      expiresAt: string | null;
+      fragile: boolean;
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      originCityId: string | null;
+      /** @enum {string|null} */
+      paymentMethod: 'ONLINE' | 'CASH_PICKUP' | 'COD' | null;
+      /** @description The parcel was published at least once. */
+      published: boolean;
+      /** Format: date-time */
+      publishedAt: string | null;
+      recipient: components['schemas']['ShipmentRecipient'];
+      /** @enum {string|null} */
+      sizeClass: 'S' | 'M' | 'L' | null;
+      /** @enum {string} */
+      status: 'DRAFT' | 'OPEN' | 'LOCKED' | 'IN_DELIVERY' | 'CLOSED' | 'EXPIRED' | 'CANCELLED';
+      /** Format: date-time */
+      updatedAt: string;
+      weightG: number | null;
+      /** Format: date-time */
+      windowEnd: string | null;
+      /** Format: date-time */
+      windowStart: string | null;
+    };
+    ShipmentCancelResult: {
+      /** @enum {string} */
+      status: 'CANCELLED';
+    };
+    ShipmentCategories: {
+      items: components['schemas']['ShipmentCategory'][];
+      prohibitedExamples: string[];
+      sizeClasses: components['schemas']['ShipmentSizeClass'][];
+    };
+    ShipmentCategory: {
+      code: string;
+      /** Format: uuid */
+      id: string;
+      name: string;
+      nameHi: string | null;
+    };
+    ShipmentDraftRequest: {
+      /** Format: uuid */
+      categoryId?: string | null;
+      /** @description At least ₹1; above CFG-DECLARED-VALUE-CAP → DECLARED_VALUE_ABOVE_CAP. */
+      declaredValuePaise?: number | null;
+      description?: string | null;
+      /** Format: uuid */
+      destinationCityId?: string | null;
+      fragile?: boolean;
+      /** Format: uuid */
+      originCityId?: string | null;
+      /** @enum {string|null} */
+      paymentMethod?: 'ONLINE' | 'CASH_PICKUP' | 'COD' | null;
+      recipient?: components['schemas']['ShipmentRecipientInput'] | null;
+      /** @enum {string|null} */
+      sizeClass?: 'S' | 'M' | 'L' | null;
+      /** @description Grams; at most the size class limit (CFG-SIZE-DIMENSIONS maxWeightG). */
+      weightG?: number | null;
+      /** Format: date-time */
+      windowEnd?: string | null;
+      /** Format: date-time */
+      windowStart?: string | null;
+    };
+    ShipmentList: {
+      items: components['schemas']['ShipmentSummary'][];
+      nextCursor: string | null;
+    };
+    ShipmentPublishRequest: {
+      declaration?: {
+        accepted: boolean;
+        /** @description The current DECLARATION_TEXT_VERSIONS entry. */
+        textVersion: string;
+        /** @description Typed name, 2–80 characters after trimming. */
+        typedName: string;
+      };
+    };
+    ShipmentPublishResult: {
+      /** Format: date-time */
+      expiresAt: string;
+      /** @enum {string} */
+      status: 'OPEN';
+    };
+    ShipmentRecipient: {
+      consent: boolean;
+      isSender: boolean;
+      name: string | null;
+      /** @description E.164. */
+      phone: string | null;
+    };
+    ShipmentRecipientInput: {
+      /** @description The recipient agreed to be contacted (required as true at publish). */
+      consent?: boolean;
+      /** @description Send to myself; default false. */
+      isSender?: boolean;
+      name?: string;
+      /** @description Indian mobile number; stored encrypted. May be your own number. */
+      phone?: string;
+    };
+    ShipmentSizeClass: {
+      heightMm: number;
+      lengthMm: number;
+      maxWeightG: number;
+      /** @enum {string} */
+      sizeClass: 'S' | 'M' | 'L';
+      widthMm: number;
+    };
+    ShipmentSummary: {
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: uuid */
+      destinationCityId: string | null;
+      /** Format: date-time */
+      expiresAt: string | null;
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      originCityId: string | null;
+      /** @enum {string|null} */
+      sizeClass: 'S' | 'M' | 'L' | null;
+      /** @enum {string} */
+      status: 'DRAFT' | 'OPEN' | 'LOCKED' | 'IN_DELIVERY' | 'CLOSED' | 'EXPIRED' | 'CANCELLED';
+      /** Format: date-time */
+      updatedAt: string;
+      /** Format: date-time */
+      windowEnd: string | null;
+    };
+    ShipmentWithdrawResult: {
+      /** @enum {string} */
+      status: 'DRAFT';
     };
     /** @description Create a staff account with no roles. */
     StaffCreateRequest: {
@@ -2367,6 +2621,257 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Meta'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  listShipmentCategories: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShipmentCategories'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  listShipments: {
+    parameters: {
+      query?: {
+        /** @description Only this status. Without it every status except CANCELLED (OP-19). */
+        status?: 'DRAFT' | 'OPEN' | 'LOCKED' | 'IN_DELIVERY' | 'CLOSED' | 'EXPIRED' | 'CANCELLED';
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShipmentList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  createShipment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ShipmentDraftRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Shipment'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getShipment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Shipment'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  updateShipment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ShipmentDraftRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Shipment'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  cancelShipment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShipmentCancelResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  publishShipment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ShipmentPublishRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShipmentPublishResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  withdrawShipment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShipmentWithdrawResult'];
         };
       };
       /** @description Error (problem+json) */
