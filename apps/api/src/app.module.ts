@@ -6,6 +6,8 @@ import { AccessActorResolver } from './modules/access/application/access-actor-r
 import type { KycProvider } from './modules/access/application/kyc-provider.js';
 import type { JwtKeysConfig } from './modules/access/application/tokens.js';
 import { NetworkModule } from './modules/network/network.module.js';
+import { MoneyModule } from './modules/money/money.module.js';
+import { ShipmentsModule } from './modules/shipments/shipments.module.js';
 import type { NetworkAdapterFactories } from './modules/network/routes/infrastructure/adapters-from-env.js';
 import { ApprovalsModule } from './platform/approvals/index.js';
 import { AuditModule } from './platform/audit/index.js';
@@ -64,6 +66,12 @@ export class AppModule {
       kyc: config.kyc,
       appStage: config.appStage,
     });
+    // One instance: its contracts are also imported by shipments (cities, city pairs).
+    const network = NetworkModule.forRoot({
+      access,
+      serveHttp: true,
+      ...(config.network === undefined ? {} : { adapters: config.network }),
+    });
     return {
       module: AppModule,
       imports: [
@@ -89,11 +97,9 @@ export class AppModule {
         MessagingModule.forRoot(config.messaging, { serveWebhook: true }),
         // Domain modules (architecture §6.1), lowest layer first.
         access,
-        NetworkModule.forRoot({
-          access,
-          serveHttp: true,
-          ...(config.network === undefined ? {} : { adapters: config.network }),
-        }),
+        network,
+        MoneyModule,
+        ShipmentsModule.forRoot({ access, network, money: MoneyModule, serveHttp: true }),
         BackofficeModule.forRoot({ serveHttp: true }),
       ],
     };

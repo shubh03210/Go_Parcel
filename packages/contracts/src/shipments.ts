@@ -50,3 +50,63 @@ export const DESCRIPTION_LENGTH = { min: 5, max: 200 } as const;
  * key `CFG-DECLARED-VALUE-CAP` and may be lower (shipments spec OP-3).
  */
 export const DECLARED_VALUE_PAISE = { min: 100, max: 500_000 } as const;
+
+/**
+ * Causes written on `shp_state_event` (shipments spec §2.4). `UNPUBLISHED:<restriction>`, `UNLOCKED:<cause>` and
+ * `CLOSED:<outcome>` carry a suffix; deleted never-published drafts leave no event (§7).
+ */
+export const SHIPMENT_STATE_CAUSES = [
+  'CREATED',
+  'PUBLISHED',
+  'WITHDRAWN',
+  'UNPUBLISHED',
+  'CANCELLED',
+  'EXPIRED',
+  'LOCKED',
+  'UNLOCKED',
+  'PICKED_UP',
+  'CLOSED',
+  'REOPENED',
+] as const;
+export type ShipmentStateCause = (typeof SHIPMENT_STATE_CAUSES)[number];
+
+/**
+ * Versions of the sender's declaration text (SHIP-002; shipments spec §5.1), oldest first. A publish must carry the
+ * last one; a new text is added here by a reviewed pull request (like `LEGAL_DOCUMENTS`).
+ */
+export const DECLARATION_TEXT_VERSIONS = ['2026-12-28'] as const;
+export const CURRENT_DECLARATION_TEXT_VERSION = DECLARATION_TEXT_VERSIONS.at(-1) ?? '';
+
+/** Recipient name length after trimming (SHIP-001; shipments spec §4.1). */
+export const RECIPIENT_NAME_LENGTH = { min: 2, max: 60 } as const;
+
+/** Name typed under the declaration, after trimming (SHIP-002; shipments spec §5.1, OP-6: not matched to KYC). */
+export const TYPED_NAME_LENGTH = { min: 2, max: 80 } as const;
+
+/**
+ * Minimum time between publish and the end of the delivery window (shipments spec §5.2, OP-15) [PROPOSED 0]: the
+ * window only has to end in the future.
+ */
+export const PUBLISH_MIN_WINDOW_MINUTES = 0;
+
+/**
+ * Field rules of the parcel form (shipments spec §4.1, §5.1, §5.2) — the `reason` of a `VALIDATION_FAILED` issue
+ * the use cases add on top of the request schema's own issues.
+ */
+export const SHIPMENT_FIELD_ISSUES = [
+  'required',
+  'unknown',
+  'inactive',
+  'same_city',
+  'prohibited',
+  'above_class_limit',
+  'window_order',
+  'window_past',
+  'consent_required',
+  'above_cap',
+  'missing',
+  'not_accepted',
+  'old_version',
+  'name_length',
+] as const;
+export type ShipmentFieldIssue = (typeof SHIPMENT_FIELD_ISSUES)[number];

@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.18 — APPROVED** by the product owner with the P3-05 pull request (network specification OP-4): §9.5 — vehicle-document upload completion route and `GET /me/travel-settings`. v1.17 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.17.md` |
+| Version | **1.19 — APPROVED** by the product owner with the P3-06 pull request (shipments specification OP-5, OP-7, OP-8, OP-18): §7.5 payload of `shipments.shipment.published`; §9.1 shipments codes `DECLARED_VALUE_ABOVE_CAP` and `DUES_BLOCKED`; §9.5 `GET /shipment-categories` and the parcel rows' errors. v1.18 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.18.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
@@ -681,7 +681,7 @@ sequenceDiagram
 | `network.trip.verified`, `network.trip.ticket_rejected` (v1.17; network specification §13, OP-15) | network | comms ("trip is live", "ticket rejected") |
 | `network.ticket.submitted` (v1.17; network specification §13, OP-15): a completed ticket upload is ready for OCR | network | network (`network.ocr-ticket`; its own event) |
 | `network.trip.distance_fallback` | network | backoffice (`ROUTE_DISTANCE_FALLBACK` review item, §8.2) |
-| `shipments.shipment.published` | shipments | marketplace (alerts to travelers) |
+| `shipments.shipment.published` (v1.19, shipments specification §13, OP-18): `{ shipmentId, originCityId, destinationCityId, sizeClass }` — ids and non-personal facts only | shipments | marketplace (alerts to travelers) |
 | `custody.delivery.seat_revealed` / `.overdue` / `.photo_missing` / `.handover_claimed` / `.sync_overdue` / `.early_delivered` / `.packing_gap` | custody (`.overdue` by `custody.sweep-overdue`, `.photo_missing` by `custody.sweep-photos`, `.sync_overdue` by `custody.sweep-sync`, `.early_delivered` from the delivery plausibility check §8.9, `.packing_gap` from the packing-gap check §8.10) | comms, backoffice (opens the review item, §6.3 row 15), trust (fraud rules) |
 | `custody.recipient.report_submitted` | custody | backoffice (opens a support case for a report that is not a claim), trust (a claim-type report inside the DISP-001 windows becomes a dispute, §8.11); one report never creates both (§9.5) |
 | `marketplace.booking.*` (requested, offered, accepted, confirmed, cancelled, picked_up, delivered, completed, closed) | marketplace | trust (fraud), comms, backoffice |
@@ -1243,6 +1243,13 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
   | `KYC_REQUIRED` | 403 | publish without KYC VERIFIED (KYC-001 AC 1); safe extra `kycStatus` (v1.17) |
   | `CANCEL_NOT_ALLOWED` | 409 | trip cancel from a status that does not allow it (TRIP-004 step 5) (v1.17) |
   | `TRAVEL_SETUP_REQUIRED` | 409 | trip or vehicle creation before the Travel Partner profile with the rules accepted (network specification OP-24) (v1.17) |
+
+  Shipments codes (shipments specification §10, OP-7; v1.19). Parcel publish also raises `KYC_REQUIRED` (403, `kycStatus`), parcel cancel `CANCEL_NOT_ALLOWED` (409, `currentStatus`) and parcel edits `STATE_CONFLICT`, with the statuses above:
+
+  | Code | Status | When |
+  |---|---|---|
+  | `DECLARED_VALUE_ABOVE_CAP` | 400 | parcel autosave or publish: the declared value is above `CFG-DECLARED-VALUE-CAP` (SHIP-002 AC 1); safe extra `capPaise` and the field path `declaredValuePaise` in `errors` (v1.19) |
+  | `DUES_BLOCKED` | 403 | any unpaid sender dues (PAY-010, PD-58): parcel publish (checked before the account and KYC checks, §7.3), and from P4 request and accept offer (v1.19) |
 - Cursor pagination on lists.
 - No personal data in URLs. The recipient token is the only path secret; URLs carrying it are redacted in logs.
 - Every mutation requires `Idempotency-Key` (§7.4). `202 PENDING_SYNC` is returned for reports held under PD-27.
@@ -1292,7 +1299,8 @@ All mutations require `Idempotency-Key`. "Own" = the use case checks ownership. 
 | POST /vehicles; POST /vehicles/{id}/documents; POST /vehicles/{id}/documents/{docId}/complete (v1.18, network specification OP-4) | traveler | KYC-005; adding a vehicle checks `SWITCH-TRAVELER-ONBOARDING` (§7.7) | VEHICLE_INSURANCE_EXPIRED, SERVICE_PAUSED, TRAVEL_SETUP_REQUIRED, ACCOUNT_RESTRICTED |
 | POST /trips; PATCH /trips/{id}; POST /trips/{id}/publish \| /cancel \| /delay; POST /trips/{id}/ticket; POST /trips/{id}/ticket/{proofId}/complete (v1.17, network specification OP-4) | traveler (own) | TRIP-001..005; publish checks `SWITCH-MODE-<mode>` and, for a first trip, `SWITCH-TRAVELER-ONBOARDING` (§7.7) | TICKET_REQUIRED, TRIP_TOO_SOON, ROUTE_NOT_SUPPORTED, TRIP_LOCKED, TRIP_OVERLAP, VEHICLE_INSURANCE_EXPIRED, KYC_REQUIRED, CANCEL_NOT_ALLOWED, TRAVEL_SETUP_REQUIRED, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
 | GET /trips/{id}/open-parcels; POST /trips/{id}/offers | traveler (own) | MATCH-006, BOOK-008 | OFFER_LIMIT_REACHED, NO_LONGER_MATCHES, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
-| POST /shipments; PATCH /shipments/{id}; POST /shipments/{id}/publish \| /withdraw; GET /shipments/{id}/estimate | sender (own) | SHIP-001..004, PD-37; publish checks `SWITCH-NEW-BOOKINGS` and `SWITCH-CITY-PAIR` (§7.7) | DECLARED_VALUE_ABOVE_CAP, DUES_BLOCKED, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
+| GET /shipment-categories (v1.19, shipments specification OP-8) | user | SHIP-001, SHIP-002: selectable categories, the prohibited names for the declaration page and the size classes of `CFG-SIZE-DIMENSIONS` for the parcel form | — |
+| POST /shipments; PATCH /shipments/{id}; POST /shipments/{id}/publish \| /withdraw; GET /shipments/{id}/estimate | sender (own) | SHIP-001..004, PD-37; publish checks `SWITCH-NEW-BOOKINGS` and `SWITCH-CITY-PAIR` (§7.7); publish serves SUSPENDED accounts to the use case so that `DUES_BLOCKED` is reported first (v1.19, shipments specification OP-5) | DECLARED_VALUE_ABOVE_CAP, DUES_BLOCKED, KYC_REQUIRED, STATE_CONFLICT, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
 | GET /shipments/{id}/matches | sender (own) | MATCH-001/002 | SERVICE_PAUSED |
 | POST /bookings (shipment, trip, stops, short_halt_ack) | sender (own) | BOOK-001 | MAX_REQUESTS_REACHED, SHORT_HALT_NOT_ACKNOWLEDGED, DUES_BLOCKED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
 | POST /bookings/{id}/accept; POST /bookings/{id}/reject | receiving party (own) | BOOK-002, BOOK-008 | §7.3 codes |
@@ -1836,6 +1844,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.16** | 14 Dec 2026 | **Approved with the P3-03 pull request** (network specification OP-1, OP-10, OP-17): §8.2 two consecutive stops in the same city fall back to the geodesic distance × 1.3 (OP-17); §8.14 the worker polls every PUBLISHED/WITHDRAWN/IN_PROGRESS train trip in the window, because network cannot read bookings (OP-10); §9.1 network code `ROUTE_NOT_SUPPORTED` 409 (OP-1; the other OP-1 codes are added with the tasks that raise them) |
 | **1.17** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification OP-1, OP-2, OP-4, OP-8, OP-9, OP-15): §7.1 trip transitions `PUBLISHED → PENDING_VERIFICATION` (ticket-related edit, OP-8) and `PENDING_VERIFICATION → EXPIRED` (first departure before review, OP-9); §7.2 `trv_vehicle` and `trv_vehicle_document` at rank 2 after the profile, stop and proof rows only under the trip lock (OP-2); §7.5 `network.trip.capacity_increased` named in full, new `network.trip.verified`, `network.trip.ticket_rejected`, `network.ticket.submitted` (OP-15); §9.1 network codes `TICKET_REQUIRED`, `TRIP_TOO_SOON`, `TRIP_LOCKED`, `TRIP_OVERLAP`, `VEHICLE_INSURANCE_EXPIRED`, `CANCEL_NOT_ALLOWED`, `TRAVEL_SETUP_REQUIRED` 409 and `KYC_REQUIRED` 403 (OP-1); §9.5 ticket upload completion route (OP-4) |
 | **1.18** | 28 Dec 2026 | **Approved with the P3-05 pull request** (network specification OP-4): §9.5 vehicle-document upload completion route `POST /vehicles/{id}/documents/{docId}/complete` and `GET /me/travel-settings`; the vehicle and travel-settings rows also list `TRAVEL_SETUP_REQUIRED` and `ACCOUNT_RESTRICTED` (network specification §10.1) |
+| **1.19** | 28 Dec 2026 | **Approved with the P3-06 pull request** (shipments specification OP-5, OP-7, OP-8, OP-18): §7.5 payload of `shipments.shipment.published` (OP-18); §9.1 shipments codes `DECLARED_VALUE_ABOVE_CAP` 400 and `DUES_BLOCKED` 403 (OP-7; `KYC_REQUIRED`, `CANCEL_NOT_ALLOWED` and `STATE_CONFLICT` also for parcels); §9.5 `GET /shipment-categories` (OP-8) and the parcel publish row's errors and SUSPENDED note (OP-5) |
 
 ---
 

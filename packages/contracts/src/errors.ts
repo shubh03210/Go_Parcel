@@ -98,10 +98,24 @@ export const NETWORK_ERRORS = {
   CAPACITY_UNAVAILABLE: { status: 409, title: 'The trip has no free capacity for this parcel' },
 } as const satisfies Record<string, ErrorDefinition>;
 
+/**
+ * Codes raised by `shipments` (shipments spec §10, OP-7; architecture §9.1). `DUES_BLOCKED` is shared with
+ * marketplace (request, accept offer; P4), which raises it for its own commands. Safe extension members:
+ * `DECLARED_VALUE_ABOVE_CAP` carries `capPaise` and the field path in `errors`. `KYC_REQUIRED`, `CANCEL_NOT_ALLOWED`
+ * (network codes above) and `STATE_CONFLICT` are raised for shipments too.
+ */
+export const SHIPMENTS_ERRORS = {
+  /** A declared value above `CFG-DECLARED-VALUE-CAP` at autosave or publish (SHIP-002 AC 1; OP-3); `capPaise`. */
+  DECLARED_VALUE_ABOVE_CAP: { status: 400, title: 'The declared value is above the limit' },
+  /** Any unpaid sender dues block publishing, requesting and accepting offers (PAY-010, PD-58; arch §7.3). */
+  DUES_BLOCKED: { status: 403, title: 'Unpaid dues must be paid first' },
+} as const satisfies Record<string, ErrorDefinition>;
+
 export const ERROR_CODES = {
   ...KERNEL_ERRORS,
   ...ACCESS_ERRORS,
   ...NETWORK_ERRORS,
+  ...SHIPMENTS_ERRORS,
 } as const satisfies Record<string, ErrorDefinition>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

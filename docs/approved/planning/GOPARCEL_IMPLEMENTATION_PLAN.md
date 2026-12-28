@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Implementation Plan (exact build sequence, tasks, gates, definition of done) |
-| Version | **1.10 — APPROVED** by the product owner with the P3-04 pull request (network specification OP-9): P4-05 — `sweep-trip-progress` also expires trips still PENDING_VERIFICATION at their first departure. v1.9 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.9.md` |
+| Version | **1.11 — APPROVED** by the product owner with the P3-06 pull request (shipments specification OP-11): §5 — the P3 sweeper `shipments.sweep-draft-retention`. v1.10 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.10.md` |
 | Date | 9 December 2026 |
 | Product owner | Shubham |
 | Builds on | PRD v2.4 · Architecture v1.4 (§14.1 spike and its outcome, §14.2a interim hosting, §16 build sequence, §19 change control) · TRD v1.3 · Spike Report v1.0 · App Flow v1.1 (§12 phase mapping) · UI/UX Design Brief v1.1 · Database Schema v1.1 |
@@ -372,7 +372,7 @@ All ten items signed off — including counsel's funds-flow approval and car cle
 |---|---|
 | `platform.partitions` (covers `plt_audit_log` from P1 and `trk_analytics_event` from P7-01), `platform.orphan-check`, `platform.cleanup` (incl. `plt_sweep_lease` purge), `files.replicate`; all sweepers lease through `plt_sweep_lease` | P1 |
 | `comms.sweep-retry` (notification retries, architecture v1.14 §7.6; comms specification OP-1) | P2 |
-| `network.train-status`; `backoffice.sweep-review-item-sla` (architecture v1.2 §7.6) | P3 |
+| `network.train-status`; `backoffice.sweep-review-item-sla` (architecture v1.2 §7.6); `shipments.sweep-draft-retention` (never-published drafts after `CFG-DRAFT-RETENTION-DAYS`; shipments specification OP-11, v1.11) | P3 |
 | `marketplace.sweep-requests`, `sweep-shipment-expiry`, `sweep-trip-progress` | P4 |
 | `marketplace.sweep-payment-due`, `money.poll-pending`, `money.resolve-unknown`, `money.dues-age`, `money.writeoff-candidates`, `money.reconcile`, `ledger.balance-proof`, **`money.sweep-release-instructions`** (the handler `money.dues-policy` on `money.dues.changed` is event-driven, not scheduled) | P5 |
 | `custody.sweep-reveal`, `sweep-sync`, `sweep-overdue`, `sweep-photos`, `files.integrity-sweep`, `marketplace.sweep-pending-reports` | P6 |
@@ -466,3 +466,4 @@ Posting rules by phase: E1, E4, E4f, E10, E11, E14, E15, E21, E22, E24, E26, E27
 | **1.8** | 14 Dec 2026 | **Approved with the P3-02 pull request** (shipments specification OP-10): P3-02 wording — seeds the config values of `CFG-DISTANCE-BANDS` and `PRICE_TABLE` (alpha-draft), not the tables; P3-07 adds the handler `shipments.sync-price-config`, which also projects the current values once when first deployed |
 | **1.9** | 14 Dec 2026 | **Approved with the P3-03 pull request** (network specification OP-23): P3 gate — built and merged on the fake train-data and routing adapters; the vendor sandbox, its contract tests and the exit demo on real schedule data are a follow-up task; prerequisites row updated |
 | **1.10** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification OP-9): P4-05 — `sweep-trip-progress` also moves a trip still PENDING_VERIFICATION at `first_departure_at` to EXPIRED (network command `trips.expire`) |
+| **1.11** | 28 Dec 2026 | **Approved with the P3-06 pull request** (shipments specification OP-11): §5 lists the P3 sweeper `shipments.sweep-draft-retention` (built with P3-06, with the PD-42 handler `shipments.delete-reset-drafts`) |

@@ -22,6 +22,7 @@ import {
 } from '../../src/platform/messaging/index.js';
 import { METRICS_SINK } from '../../src/platform/metrics/index.js';
 import type { CapturedLogs } from './capture-logs';
+import type { ProviderOverride } from './worker-app';
 import { TEST_CRYPTO_KEYS, TEST_JWT_KEYS } from './fake-crypto';
 import { TEST_BUCKETS } from './in-memory-storage';
 
@@ -53,6 +54,8 @@ export interface MessagingAppOptions {
   readonly network?: NetworkAdapterFactories;
   /** Object storage (tickets); default unconfigured. */
   readonly storage?: ObjectStorage;
+  /** Providers replaced by test doubles (e.g. the `money` dues stub, shipments spec §16). */
+  readonly overrides?: readonly ProviderOverride[];
 }
 
 export async function startMessagingApp(options: MessagingAppOptions): Promise<INestApplication> {
@@ -65,7 +68,7 @@ export async function startMessagingApp(options: MessagingAppOptions): Promise<I
   })
   class TestMetricsModule {}
 
-  const mod = await Test.createTestingModule({
+  const builder = Test.createTestingModule({
     imports: [
       TestMetricsModule,
       AppModule.forRoot({
@@ -84,10 +87,11 @@ export async function startMessagingApp(options: MessagingAppOptions): Promise<I
         ...(options.network === undefined ? {} : { network: options.network }),
       }),
     ],
-  })
-    .overrideProvider(Clock)
-    .useValue(options.clock)
-    .compile();
+  });
+  for (const { provide, useValue } of options.overrides ?? []) {
+    builder.overrideProvider(provide).useValue(useValue);
+  }
+  const mod = await builder.overrideProvider(Clock).useValue(options.clock).compile();
   const app = mod.createNestApplication({
     logger: new PinoNestLogger(createLogger({ service: 'api', destination: options.logs.stream })),
   });

@@ -12,10 +12,12 @@ import {
   PendingApprovalStore,
 } from '../../src/modules/backoffice/backoffice.module.js';
 import { CommsModule } from '../../src/modules/comms/comms.module.js';
+import { MoneyModule } from '../../src/modules/money/money.module.js';
 import {
   NetworkModule,
   type NetworkModuleOptions,
 } from '../../src/modules/network/network.module.js';
+import { ShipmentsModule } from '../../src/modules/shipments/shipments.module.js';
 import { ApprovalsModule } from '../../src/platform/approvals/index.js';
 import { AuditModule } from '../../src/platform/audit/index.js';
 import { Clock, ClockModule, type TestClock } from '../../src/platform/clock/index.js';
@@ -54,6 +56,13 @@ export interface TestWorkerOptions {
   readonly network?: Omit<NetworkModuleOptions, 'access'>;
   /** Object storage shared with the HTTP app (tickets); default unconfigured. */
   readonly storage?: ObjectStorage;
+  /** Providers replaced by test doubles (e.g. the `money` dues stub, shipments spec §16). */
+  readonly overrides?: readonly ProviderOverride[];
+}
+
+export interface ProviderOverride {
+  readonly provide: unknown;
+  readonly useValue: unknown;
 }
 
 export interface TestWorker {
@@ -83,7 +92,8 @@ export async function startTestWorker(options: TestWorkerOptions): Promise<TestW
   class TestMetricsModule {}
 
   const access = AccessModule.forRoot();
-  const mod = await Test.createTestingModule({
+  const network = NetworkModule.forRoot({ ...options.network, access, worker: true });
+  const builder = Test.createTestingModule({
     imports: [
       TestMetricsModule,
       ClockModule,
@@ -108,12 +118,15 @@ export async function startTestWorker(options: TestWorkerOptions): Promise<TestW
       access,
       BackofficeModule.forRoot(),
       CommsModule.forRoot({ access }),
-      NetworkModule.forRoot({ ...options.network, access, worker: true }),
+      network,
+      MoneyModule,
+      ShipmentsModule.forRoot({ access, network, money: MoneyModule, worker: true }),
     ],
-  })
-    .overrideProvider(Clock)
-    .useValue(options.clock)
-    .compile();
+  });
+  for (const { provide, useValue } of options.overrides ?? []) {
+    builder.overrideProvider(provide).useValue(useValue);
+  }
+  const mod = await builder.overrideProvider(Clock).useValue(options.clock).compile();
   mod.useLogger(
     new PinoNestLogger(createLogger({ service: 'worker', destination: options.logs.stream })),
   );

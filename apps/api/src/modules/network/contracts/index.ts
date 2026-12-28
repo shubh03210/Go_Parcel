@@ -158,10 +158,15 @@ export class NetworkMatching {
     return this.lookups.cashEligibility(tripIds);
   }
 
-  cities(
-    ids: readonly string[],
-  ): Promise<
-    { id: string; name: string; nameHi: string | null; state: string; isPilot: boolean }[]
+  cities(ids: readonly string[]): Promise<
+    {
+      id: string;
+      name: string;
+      nameHi: string | null;
+      state: string;
+      isPilot: boolean;
+      active: boolean;
+    }[]
   > {
     return this.lookups.cities(ids);
   }

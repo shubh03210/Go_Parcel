@@ -210,11 +210,16 @@ export class NetworkLookups {
     }));
   }
 
-  /** `cities.get`. */
-  async cities(
-    ids: readonly string[],
-  ): Promise<
-    { id: string; name: string; nameHi: string | null; state: string; isPilot: boolean }[]
+  /** `cities.get`: known cities, active or not (shipments checks `active`, PD-14). */
+  async cities(ids: readonly string[]): Promise<
+    {
+      id: string;
+      name: string;
+      nameHi: string | null;
+      state: string;
+      isPilot: boolean;
+      active: boolean;
+    }[]
   > {
     const rows = await this.db.query(citiesByIds, [...ids]);
     return rows.map((r) => ({
@@ -223,6 +228,7 @@ export class NetworkLookups {
       nameHi: r.name_hi,
       state: r.state,
       isPilot: r.is_pilot,
+      active: r.active,
     }));
   }
 

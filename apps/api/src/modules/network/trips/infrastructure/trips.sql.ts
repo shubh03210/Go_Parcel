@@ -422,9 +422,17 @@ export const cashEligibility = defineSql<
 
 export const citiesByIds = defineSql<
   [string[]],
-  { id: string; name: string; name_hi: string | null; state: string; is_pilot: boolean }
+  {
+    id: string;
+    name: string;
+    name_hi: string | null;
+    state: string;
+    is_pilot: boolean;
+    active: boolean;
+  }
 >(`
-  SELECT id::text, name, name_hi, state, is_pilot FROM app.rte_city WHERE id = ANY($1::uuid[]) ORDER BY name`);
+  SELECT id::text, name, name_hi, state, is_pilot, active FROM app.rte_city WHERE id = ANY($1::uuid[])
+   ORDER BY name`);
 
 export const cityPair = defineSql<[string, string], { id: string; distance_m: number }>(`
   SELECT id::text, distance_m FROM app.rte_city_pair_distance

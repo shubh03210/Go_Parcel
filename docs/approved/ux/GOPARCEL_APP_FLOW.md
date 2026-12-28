@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel App Flow (navigation, screens, button destinations, journeys, phase mapping) |
-| Version | **1.7 — APPROVED** by the product owner with the P3-05 pull request (network specification OP-4, OP-24): §2.5 read endpoints of `/travel/vehicles` and `/settings/travel`; §6.1 **I understand** records the rules step (`PATCH /me/travel-settings { rulesAccepted: true }`). v1.6 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.6.md` |
+| Version | **1.8 — APPROVED** by the product owner with the P3-06 pull request (shipments specification OP-8): §2.5 the parcel form reads `GET /shipment-categories`. v1.7 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.7.md` |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
 | Builds on | `GOPARCEL_MASTER_PRD.md` v2.4 · `GOPARCEL_ARCHITECTURE.md` v1.2 · `GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 (approved together with this one, in `docs/approved/`) |
@@ -189,6 +189,7 @@ All routes below are **MVP** unless marked.
 | Screen | Endpoint |
 |---|---|
 | `/parcels` · `/parcels/:id` | ⇢* `GET /shipments` · ⇢* `GET /shipments/:id` |
+| `/parcels/new` · `/parcels/:id/edit` · `/parcels/:id/declaration` | ⇢ `GET /shipment-categories` (selectable categories, the prohibited names for the declaration, the size classes) |
 | `/trips` · `/trips/:id` | ⇢* `GET /trips` · ⇢* `GET /trips/:id`; edit ⇢ `PATCH /trips/:id` |
 | `/bookings` | ⇢ `GET /bookings?role=` |
 | `/travel/vehicles` | ⇢* `GET /vehicles`; add ⇢ `POST /vehicles`, `POST /vehicles/:id/documents`, `POST /vehicles/:id/documents/:docId/complete` |
@@ -843,3 +844,4 @@ For v1.1, the cross-document audit fixes are made in parallel drafts of all seve
 | **1.5** | 12 Dec 2026 | **Approved with the P2-08 pull request** (access specification OP-10): §3.2 `/recover` asks for the old and the new number; an old number without an account ends on the support page with no case; a new number that already has an account is refused after its code (`PHONE_IN_USE`); `/settings/phone` shows the same outcomes and calls the selfie step |
 | **1.6** | 12 Dec 2026 | **Approved with the P2-09 pull request** (comms specification OP-9, OP-12): §2.1 unread badge on the header bell from `GET /notifications` `unreadCount`; §10 rows "Identity re-verification required" → `/kyc` and "Account reinstated" → `/account/status` |
 | **1.7** | 28 Dec 2026 | **Approved with the P3-05 pull request** (network specification OP-4, OP-24): §2.5 `/travel/vehicles` lists the document upload completion call and `/travel/onboarding` · `/settings/travel` read `GET /me/travel-settings`; §6.1 **I understand** sends `PATCH /me/travel-settings { rulesAccepted: true }`, which trips and vehicles need first |
+| **1.8** | 28 Dec 2026 | **Approved with the P3-06 pull request** (shipments specification OP-8): §2.5 the parcel form and the declaration page read `GET /shipment-categories` |

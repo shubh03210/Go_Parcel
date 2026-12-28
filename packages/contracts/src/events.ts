@@ -19,7 +19,7 @@ import {
   MESSAGE_FAILURE_CLASSES,
   MESSAGE_SUBJECT_TYPES,
 } from './messaging.js';
-import { TRAVEL_MODES } from './config.js';
+import { SIZE_CLASSES, TRAVEL_MODES } from './config.js';
 import {
   DELAY_MAX_MINUTES,
   TICKET_REJECT_REASONS,
@@ -245,6 +245,20 @@ export const EVENTS = {
             .refine((s) => s.toSeq > s.fromSeq, { error: 'toSeq must follow fromSeq' }),
         )
         .min(1),
+    })
+    .strict(),
+
+  // shipments (shipments specification §13, OP-18). Ids and non-personal facts only (§11).
+  /**
+   * A parcel was published, DRAFT → OPEN (shipments spec §5.3 step 7; SHIP-003): marketplace alerts travelers with
+   * matching trips (P4).
+   */
+  'shipments.shipment.published': z
+    .object({
+      shipmentId: z.uuid(),
+      originCityId: z.uuid(),
+      destinationCityId: z.uuid(),
+      sizeClass: z.enum(SIZE_CLASSES),
     })
     .strict(),
 } as const satisfies Record<string, z.ZodType>;
