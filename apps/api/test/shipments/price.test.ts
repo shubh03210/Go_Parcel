@@ -127,6 +127,65 @@ describe('price function (P3-07)', () => {
     expect(priced(price('S', 1, 'COD', flat(12_001))).P).toBe(13_000);
   });
 
+  it('T-PRC-05: property (P3-11 rounding) — a cash price is the least multiple of ₹10 that is ≥ P; ONLINE keeps P', () => {
+    const rand = generator(20_261_229);
+    for (let run = 0; run < 3_000; run += 1) {
+      const P = rand(1, 2_000_000);
+      expect(priced(price('S', 1, 'ONLINE', flat(P))).P).toBe(P);
+      for (const method of ['CASH_PICKUP', 'COD'] as const) {
+        const cash = priced(price('S', 1, method, flat(P))).P;
+        expect(cash % 1_000, `${method} ${String(P)}`).toBe(0);
+        expect(cash).toBeGreaterThanOrEqual(P);
+        expect(cash - P).toBeLessThan(1_000);
+      }
+    }
+  });
+
+  it('T-PRC-02: property (P3-11 distance) — the band found contains the distance, no band contains an out-of-bands distance, and a longer distance never gets an earlier band', () => {
+    const rand = generator(1_214);
+    for (let run = 0; run < 500; run += 1) {
+      // 1 … 6 ascending bands with optional gaps; the last one open or closed.
+      const bands: PriceBand[] = [];
+      let start = rand(0, 1) === 0 ? 0 : rand(1, 50_000);
+      const count = rand(1, 6);
+      for (let i = 0; i < count; i += 1) {
+        const end = start + rand(1, 300_000);
+        const last = i === count - 1;
+        bands.push({
+          code: `B${String(i)}`,
+          minM: start,
+          maxM: last && rand(0, 1) === 0 ? null : end,
+        });
+        start = end + (rand(0, 2) === 0 ? rand(1, 20_000) : 0);
+      }
+      const cfg: PricingConfig = {
+        bands,
+        prices: bands.map((b, i) => ({ sizeClass: 'S', band: b.code, pricePaise: 10_000 + i })),
+        rules: RULES,
+      };
+      let previous = -1;
+      let distance = 0;
+      for (let step = 0; step < 40; step += 1) {
+        distance += rand(0, 60_000);
+        const containing = bands.filter(
+          (b) => b.minM <= distance && (b.maxM === null || distance < b.maxM),
+        );
+        expect(containing.length).toBeLessThanOrEqual(1);
+        const result = price('S', distance, 'ONLINE', cfg);
+        const band = containing[0];
+        if (band === undefined) {
+          expect(result).toEqual({ unpriced: 'OUT_OF_BANDS' });
+          expect(bandFor(bands, distance)).toBeUndefined();
+        } else {
+          expect(priced(result).band).toBe(band.code);
+          const index = bands.indexOf(band);
+          expect(index).toBeGreaterThanOrEqual(previous);
+          previous = index;
+        }
+      }
+    }
+  });
+
   it('T-PRC-06: worked examples — commission, GST on the commission, earning; the minimum-commission branch and half-up ties', () => {
     const at = (P: number) => priced(price('S', 1, 'ONLINE', flat(P)));
     // Minimum commission: 15 % of ₹99 is ₹14.85 < ₹15.

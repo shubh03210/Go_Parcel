@@ -9,6 +9,7 @@ import {
   capacityFrom,
   IDS,
   inDays,
+  istDay,
   JPEG,
   mockApi,
   type ApiMock,
@@ -104,7 +105,7 @@ async function trainTripToReview(page: Page, api: ApiMock): Promise<void> {
   await expect(page).toHaveURL(new RegExp(`/trips/${IDS.trip}/edit\\?step=route$`));
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your route');
   await page.getByLabel('Train number').fill('12919');
-  await page.getByLabel('Date the train starts').fill(inDays(2).slice(0, 10));
+  await page.getByLabel('Date the train starts').fill(istDay(inDays(2)));
   await page.getByRole('button', { name: 'Find train' }).click();
   const prefilled = page.getByTestId('schedule-stops');
   await expect(prefilled).toContainText('Indore Jn');
@@ -142,7 +143,7 @@ test.describe('trip screens', () => {
     await trainTripToReview(page, api);
     expect(api.calls('POST', '/trips')).toEqual([{ mode: 'TRAIN' }]);
     const [route, seat, capacity] = api.calls('PATCH', '/trips/:id') as Record<string, unknown>[];
-    expect(route).toMatchObject({ trainNumber: '12919', travelDate: inDays(2).slice(0, 10) });
+    expect(route).toMatchObject({ trainNumber: '12919', travelDate: istDay(inDays(2)) });
     expect((route?.['stops'] as unknown[]).length).toBe(3);
     expect(seat).toEqual({ coach: 'S4', seat: '32', seatPosition: null, pnr: '1234567890' });
     expect(capacity).toEqual({ capacity: { weightCapG: 8000, S: 2, M: 1 }, cashEnabled: true });

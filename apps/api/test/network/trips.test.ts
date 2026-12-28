@@ -841,6 +841,121 @@ describe('network trips (P3-04)', () => {
     }
   });
 
+  describe('P3-11 publish-gate matrix (trips)', () => {
+    const MODES = ['TRAIN', 'BUS', 'CAR'] as const;
+    /** A complete draft of the mode, ready to publish (train and bus with an uploaded ticket). */
+    const ready = async (t: Traveler, mode: (typeof MODES)[number]): Promise<string> => {
+      if (mode === 'CAR') return draft(t, 'CAR', carPatch(await verifiedVehicle(t.userId)));
+      const id = await draft(t, mode, mode === 'TRAIN' ? trainPatch() : busPatch());
+      await uploadTicket(t, id);
+      return id;
+    };
+    const restrict = async (userId: string, status: 'RESTRICTED' | 'SUSPENDED') => {
+      await owner.query(
+        `INSERT INTO app.idn_restriction (id, updated_at, user_id, reason, opened_at, opened_by_actor_type)
+         VALUES ($1, $2, $3, 'STAFF', $2, 'SYSTEM')`,
+        [randomUUID(), clock.now(), userId],
+      );
+      await owner.query(
+        `UPDATE app.idn_user SET status = $2, status_reason = 'STAFF' WHERE id = $1`,
+        [userId, status],
+      );
+    };
+    const pauseCityPairs = (state: 'ON' | 'PAUSED') =>
+      owner.query(
+        `INSERT INTO app.plt_switch (id, key, scope_id, state, reason, changed_at)
+         SELECT gen_random_uuid(), 'SWITCH-CITY-PAIR', id, $1, 'test', $2 FROM app.rte_city_pair_distance
+         ON CONFLICT (key, scope_id) DO UPDATE SET state = EXCLUDED.state`,
+        [state, clock.now()],
+      );
+
+    it('T-TRP-13 (matrix): each SWITCH-MODE-<mode> pauses only its own mode; SWITCH-NEW-BOOKINGS and SWITCH-CITY-PAIR do not gate a trip publish', async () => {
+      const keys = [
+        'SWITCH-MODE-TRAIN',
+        'SWITCH-MODE-BUS',
+        'SWITCH-MODE-CAR',
+        'SWITCH-NEW-BOOKINGS',
+        'SWITCH-CITY-PAIR',
+      ] as const;
+      for (const key of keys) {
+        const pause = (state: 'ON' | 'PAUSED') =>
+          key === 'SWITCH-CITY-PAIR' ? pauseCityPairs(state) : setSwitch(key, state);
+        await pause('PAUSED');
+        try {
+          for (const mode of MODES) {
+            const t = await traveler();
+            const id = await ready(t, mode);
+            const res = await publish(t, id);
+            if (key === `SWITCH-MODE-${mode}`) {
+              expect(res.status, `${key} × ${mode}`).toBe(409);
+              expect(res.body).toMatchObject({ code: 'SERVICE_PAUSED', switchKey: key });
+              expect((await tripRow(id))?.status).toBe('DRAFT');
+            } else {
+              expect(res.status, `${key} × ${mode}: ${JSON.stringify(res.body)}`).toBe(200);
+            }
+          }
+        } finally {
+          await pause('ON');
+        }
+      }
+    }, 180_000);
+
+    it('T-TRP-14 (matrix): onboarding paused — the first trip of every mode → SERVICE_PAUSED; a traveler with an earlier published (cancelled) trip publishes every mode', async () => {
+      const veterans: Traveler[] = [];
+      for (let i = 0; i < MODES.length; i++) {
+        const v = await traveler();
+        const earlier = await publishedCarTrip(v);
+        await post(v, `/trips/${earlier}/cancel`, { reason: 'PLANS_CHANGED' }).expect(200);
+        veterans.push(v);
+      }
+      await setSwitch('SWITCH-TRAVELER-ONBOARDING', 'PAUSED');
+      try {
+        for (const [i, mode] of MODES.entries()) {
+          const newcomer = await traveler();
+          const first = await ready(newcomer, mode);
+          expect((await publish(newcomer, first).expect(409)).body).toMatchObject({
+            code: 'SERVICE_PAUSED',
+            switchKey: 'SWITCH-TRAVELER-ONBOARDING',
+          });
+          expect((await tripRow(first))?.status).toBe('DRAFT');
+          const veteran = veterans[i];
+          if (veteran === undefined) throw new Error('no veteran');
+          const res = await publish(veteran, await ready(veteran, mode));
+          expect(res.status, `${mode}: ${JSON.stringify(res.body)}`).toBe(200);
+        }
+      } finally {
+        await setSwitch('SWITCH-TRAVELER-ONBOARDING', 'ON');
+      }
+    }, 180_000);
+
+    it('T-TRP-15 / T-TRP-16 (order): with the mode paused, KYC not verified → KYC_REQUIRED, RESTRICTED → ACCOUNT_RESTRICTED with the open reasons, SUSPENDED → ACCOUNT_SUSPENDED — account and KYC come before the switches (§4.3)', async () => {
+      const unverified = await traveler({ kyc: false });
+      const restricted = await traveler();
+      const suspended = await traveler();
+      const drafts = new Map<Traveler, string>();
+      for (const t of [unverified, restricted, suspended]) drafts.set(t, await ready(t, 'CAR'));
+      await restrict(restricted.userId, 'RESTRICTED');
+      await restrict(suspended.userId, 'SUSPENDED');
+      await setSwitch('SWITCH-MODE-CAR', 'PAUSED');
+      await setSwitch('SWITCH-TRAVELER-ONBOARDING', 'PAUSED');
+      try {
+        expect(
+          (await publish(unverified, drafts.get(unverified) ?? '').expect(403)).body,
+        ).toMatchObject({ code: 'KYC_REQUIRED', kycStatus: 'NOT_STARTED' });
+        expect(
+          (await publish(restricted, drafts.get(restricted) ?? '').expect(403)).body,
+        ).toMatchObject({ code: 'ACCOUNT_RESTRICTED', restrictionReasons: ['STAFF'] });
+        expect(
+          (await publish(suspended, drafts.get(suspended) ?? '').expect(403)).body,
+        ).toMatchObject({ code: 'ACCOUNT_SUSPENDED' });
+      } finally {
+        await setSwitch('SWITCH-MODE-CAR', 'ON');
+        await setSwitch('SWITCH-TRAVELER-ONBOARDING', 'ON');
+      }
+      for (const id of drafts.values()) expect((await tripRow(id))?.status).toBe('DRAFT');
+    }, 180_000);
+  });
+
   it('T-TRP-21: overlapping scheduled times → TRIP_OVERLAP; overlapping DRAFT or CANCELLED trips do not block; a concurrent double publish has one winner', async () => {
     const t = await traveler();
     const vehicleId = await verifiedVehicle(t.userId);
