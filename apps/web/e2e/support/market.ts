@@ -34,6 +34,10 @@ export const inDays = (days: number, plusMinutes = 0): string =>
     Math.floor((Date.now() + days * DAY) / 60_000) * 60_000 + plusMinutes * 60_000,
   ).toISOString();
 
+/** The calendar day (YYYY-MM-DD) of an instant in India (IST, UTC+05:30), the zone the screens use for dates. */
+export const istDay = (iso: string): string =>
+  new Date(Date.parse(iso) + 330 * 60_000).toISOString().slice(0, 10);
+
 export const CITIES: S['CityList'] = {
   items: [
     { id: IDS.bhopal, name: 'Bhopal', nameHi: null, state: 'Madhya Pradesh' },
