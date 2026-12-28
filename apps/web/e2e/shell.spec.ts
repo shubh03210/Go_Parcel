@@ -3,6 +3,7 @@
 // Signed-in pages get a mocked session (support/session.ts); the real sign-in is in auth.spec.ts.
 import { expect, test, type Page } from '@playwright/test';
 import { seriousAxe } from './support/axe';
+import { mockApi } from './support/market';
 import { mockUserSession, problem } from './support/session';
 
 const TABS = ['Home', 'Parcels', 'Trips', 'Bookings', 'More'];
@@ -19,6 +20,9 @@ test.describe('web shell', () => {
   test('mobile: header, SIMULATION banner and five bottom tabs, current tab marked', async ({
     page,
   }) => {
+    // /parcels and /trips now load real lists (P3-09); answer them so the mocked session is not signed out.
+    const api = await mockApi(page);
+    api.on('GET', '/shipments', { json: { items: [], nextCursor: null } });
     await page.goto('/parcels');
     await expect(page.getByRole('link', { name: 'GoParcel home' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Notifications' })).toBeVisible();
@@ -37,6 +41,8 @@ test.describe('web shell', () => {
 
   test('desktop: the sidebar replaces the bottom tabs from 768 px', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 800 });
+    const api = await mockApi(page);
+    api.on('GET', '/trips', { json: { items: [], nextCursor: null } });
     await page.goto('/trips');
     const nav = page.getByRole('navigation', { name: 'Main' });
     await expect(nav).toHaveCount(1);

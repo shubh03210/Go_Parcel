@@ -15,6 +15,7 @@ export function DialogContent({
   description,
   children,
   actions,
+  onCloseAutoFocus,
 }: {
   title: string;
   /** The consequence in plain words ("You'll be refunded ₹170."). */
@@ -22,12 +23,15 @@ export function DialogContent({
   children?: ReactNode;
   /** Primary first, then secondary; stacked on mobile. */
   actions: ReactNode;
+  /** Where focus goes on close when the dialog has no `DialogTrigger` (a controlled dialog); call `preventDefault`. */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
     <RadixDialog.Portal>
       <RadixDialog.Overlay className="fixed inset-0 z-50 bg-black/40 animate-fade-in" />
       <RadixDialog.Content
         {...(description === undefined ? { 'aria-describedby': undefined } : {})}
+        {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}
         className={
           'fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] flex-col gap-4 overflow-y-auto rounded-t-card bg-surface ' +
           'px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl animate-scale-in focus:outline-none ' +

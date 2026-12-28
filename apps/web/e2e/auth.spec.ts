@@ -86,7 +86,10 @@ test.describe('sign-in and account (local stack)', () => {
     const tabs = page.getByRole('tablist');
     await expect(tabs.getByRole('tab', { name: 'Send' })).toHaveAttribute('aria-selected', 'true');
     await expect(tabs.getByRole('tab', { name: 'Travel' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Send a parcel' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Send a parcel' })).toHaveAttribute(
+      'href',
+      '/parcels/new',
+    );
 
     await tabs.getByRole('tab', { name: 'Travel' }).click();
     await expect(page).toHaveURL(/\/home\?tab=travel/);

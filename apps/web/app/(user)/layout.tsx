@@ -10,18 +10,7 @@ import { Banners } from '../../features/shell/banners';
 import { Header } from '../../features/shell/header';
 import { legalVersions } from '../../features/shell/legal';
 import { BottomNav, Sidebar } from '../../features/shell/main-nav';
-import { ScopedMessages } from '../../features/shell/scoped-messages';
-
-const USER_GROUPS = [
-  'loading',
-  'apiErrors',
-  'auth',
-  'account',
-  'home',
-  'more',
-  'settings',
-  'kyc',
-] as const;
+import { ScopedMessages, USER_GROUPS } from '../../features/shell/scoped-messages';
 
 export default async function UserLayout({ children }: { children: ReactNode }) {
   const t = await getTranslations('shell');

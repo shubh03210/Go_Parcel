@@ -198,3 +198,42 @@ export const clearDistanceReview = defineSql<[string, Date], { id: string }>(`
      SET distance_review = false, updated_at = $2::timestamptz, version = version + 1
    WHERE id = $1::uuid AND distance_review
   RETURNING id::text`);
+
+export interface CityRow {
+  id: string;
+  name: string;
+  name_hi: string | null;
+  state: string;
+}
+
+/** Active cities of the master list (`GET /cities`, ROUTE-001); `$1` true = pilot cities only. */
+export const activeCities = defineSql<[boolean], CityRow>(`
+  SELECT id::text, name, name_hi, state
+    FROM app.rte_city
+   WHERE active AND (NOT $1::boolean OR is_pilot)
+   ORDER BY name, state`);
+
+export interface PlaceRow {
+  id: string;
+  type: string;
+  name: string;
+  name_hi: string | null;
+  code: string | null;
+  city_id: string;
+  lat: number;
+  lon: number;
+}
+
+/**
+ * Active places of the master list (`GET /places`, ROUTE-001, ROUTE-002), optionally of one city and one type; a
+ * meeting point only when it is public.
+ */
+export const activePlaces = defineSql<[string | null, string | null], PlaceRow>(`
+  SELECT p.id::text, p.type, p.name, p.name_hi, p.code, p.city_id::text,
+         ST_Y(p.location::geometry) AS lat, ST_X(p.location::geometry) AS lon
+    FROM app.rte_place p
+   WHERE p.active
+     AND ($1::uuid IS NULL OR p.city_id = $1::uuid)
+     AND ($2::text IS NULL OR p.type = $2::text)
+     AND (p.type <> 'MEETING_POINT' OR p.is_public)
+   ORDER BY p.name, p.id`);

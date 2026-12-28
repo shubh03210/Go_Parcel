@@ -7,6 +7,18 @@ import type { ReactNode } from 'react';
 /** Groups every client part uses (the root layout sends the same ones). */
 export const BASE_GROUPS = ['nav', 'shell', 'errors', 'common'] as const;
 
+/** Groups of the signed-in user app (app/(user)/layout.tsx); sections add their own on top (P3-09). */
+export const USER_GROUPS = [
+  'loading',
+  'apiErrors',
+  'auth',
+  'account',
+  'home',
+  'more',
+  'settings',
+  'kyc',
+] as const;
+
 export async function ScopedMessages({
   groups,
   children,

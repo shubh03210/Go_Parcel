@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.22 — APPROVED** by the product owner with the P3-10a pull request (backoffice specification OP-14, OP-6): §9.5 the admin paths of the P3 staff queues. v1.21 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.21.md` |
+| Version | **1.23 — APPROVED** by the product owner with the P3-09 pull request (network specification OP-4): §9.5 the master-data reads `GET /cities`, `GET /places` and the train prefill `GET /trains/{number}/schedule`. v1.22 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.22.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
@@ -1301,6 +1301,8 @@ All mutations require `Idempotency-Key`. "Own" = the use case checks ownership. 
 | POST /vehicles; POST /vehicles/{id}/documents; POST /vehicles/{id}/documents/{docId}/complete (v1.18, network specification OP-4) | traveler | KYC-005; adding a vehicle checks `SWITCH-TRAVELER-ONBOARDING` (§7.7) | VEHICLE_INSURANCE_EXPIRED, SERVICE_PAUSED, TRAVEL_SETUP_REQUIRED, ACCOUNT_RESTRICTED |
 | POST /trips; PATCH /trips/{id}; POST /trips/{id}/publish \| /cancel \| /delay; POST /trips/{id}/ticket; POST /trips/{id}/ticket/{proofId}/complete (v1.17, network specification OP-4) | traveler (own) | TRIP-001..005; publish checks `SWITCH-MODE-<mode>` and, for a first trip, `SWITCH-TRAVELER-ONBOARDING` (§7.7) | TICKET_REQUIRED, TRIP_TOO_SOON, ROUTE_NOT_SUPPORTED, TRIP_LOCKED, TRIP_OVERLAP, VEHICLE_INSURANCE_EXPIRED, KYC_REQUIRED, CANCEL_NOT_ALLOWED, TRAVEL_SETUP_REQUIRED, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
 | GET /trips/{id}/open-parcels; POST /trips/{id}/offers | traveler (own) | MATCH-006, BOOK-008 | OFFER_LIMIT_REACHED, NO_LONGER_MATCHES, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
+| GET /cities; GET /places (v1.23, network specification OP-4) | user | ROUTE-001, ROUTE-002: active pilot cities, and active places by city and type (a meeting point only when public) for the trip and parcel forms | VALIDATION_FAILED |
+| GET /trains/{number}/schedule (v1.23, network specification OP-4) | traveler | TRIP-001, INT-06: the train's stopping stations mapped to places, for the trip wizard; `{ available: false }` when the provider cannot answer | VALIDATION_FAILED, RATE_LIMITED |
 | GET /shipment-categories (v1.19, shipments specification OP-8) | user | SHIP-001, SHIP-002: selectable categories, the prohibited names for the declaration page and the size classes of `CFG-SIZE-DIMENSIONS` for the parcel form | — |
 | POST /shipments; PATCH /shipments/{id}; POST /shipments/{id}/publish \| /withdraw; GET /shipments/{id}/estimate | sender (own) | SHIP-001..004, PD-37; publish checks `SWITCH-NEW-BOOKINGS` and `SWITCH-CITY-PAIR` (§7.7); publish serves SUSPENDED accounts to the use case so that `DUES_BLOCKED` is reported first (v1.19, shipments specification OP-5) | DECLARED_VALUE_ABOVE_CAP, DUES_BLOCKED, KYC_REQUIRED, STATE_CONFLICT, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED; the estimate: RATE_LIMITED (per-user estimate limit, shipments specification §9; v1.20) |
 | GET /shipments/{id}/matches | sender (own) | MATCH-001/002 | SERVICE_PAUSED |
@@ -1854,6 +1856,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.20** | 28 Dec 2026 | **Approved with the P3-07 pull request** (shipments specification OP-7): §9.1 shipments code `QUOTE_UNAVAILABLE` 409 with the safe extra `reason`; §9.5 the parcel estimate's `RATE_LIMITED` |
 | **1.21** | 28 Dec 2026 | **APPROVED by the product owner with the P3-08 pull request** (backoffice specification OP-5): §7.5 catalogue row `backoffice.review_item.sla_breached` `{ reviewItemId, type, overdueSeconds }` — the alert form of `backoffice.sweep-review-item-sla` (§7.6), with the metric `backoffice.review_item.sla_breached_total{type}` |
 | **1.22** | 28 Dec 2026 | **APPROVED by the product owner with the P3-10a pull request** (backoffice specification OP-14, OP-6): §9.5 rows for the staff queues of P3 — review items (route distance), tickets, KYC reviews and vehicle documents — with their roles and errors |
+| **1.23** | 28 Dec 2026 | **APPROVED by the product owner with the P3-09 pull request** (network specification OP-4): §9.5 rows for `GET /cities`, `GET /places` (built with P3-09 for the trip and parcel screens) and `GET /trains/{number}/schedule` (built with P3-03), as network specification §10.1 defines them |
 
 ---
 

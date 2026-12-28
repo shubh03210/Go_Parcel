@@ -64,6 +64,40 @@
         "required": ["type", "title", "status", "code", "requestId", "approvalId"],
         "type": "object"
       },
+      "City": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameHi": {
+            "nullable": true,
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name", "nameHi", "state"],
+        "type": "object"
+      },
+      "CityList": {
+        "description": "Active cities of the master list, by name.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/City"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["items"],
+        "type": "object"
+      },
       "ConsentAcceptance": {
         "additionalProperties": false,
         "description": "A legal text and the version accepted.",
@@ -1209,6 +1243,63 @@
           }
         },
         "required": ["result"],
+        "type": "object"
+      },
+      "Place": {
+        "properties": {
+          "cityId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "code": {
+            "description": "Station code (stations only).",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "location": {
+            "properties": {
+              "lat": {
+                "type": "number"
+              },
+              "lon": {
+                "type": "number"
+              }
+            },
+            "required": ["lat", "lon"],
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameHi": {
+            "nullable": true,
+            "type": "string"
+          },
+          "type": {
+            "enum": ["STATION", "BUS_STAND", "MEETING_POINT"],
+            "type": "string"
+          }
+        },
+        "required": ["id", "type", "name", "nameHi", "code", "cityId", "location"],
+        "type": "object"
+      },
+      "PlaceList": {
+        "description": "Active public places of the master list.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Place"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["items"],
         "type": "object"
       },
       "Preferences": {
@@ -5687,6 +5778,47 @@
         "tags": ["auth"]
       }
     },
+    "/api/v1/cities": {
+      "get": {
+        "operationId": "listCities",
+        "parameters": [
+          {
+            "description": "true: pilot cities only.",
+            "in": "query",
+            "name": "pilotOnly",
+            "required": false,
+            "schema": {
+              "enum": ["true", "false"],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CityList"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Active cities of the master list",
+        "tags": ["network"]
+      }
+    },
     "/api/v1/kyc/sessions": {
       "post": {
         "operationId": "startKycSession",
@@ -6040,6 +6172,56 @@
         },
         "summary": "Deployment stage and messaging status",
         "tags": ["meta"]
+      }
+    },
+    "/api/v1/places": {
+      "get": {
+        "operationId": "listPlaces",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cityId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "enum": ["STATION", "BUS_STAND", "MEETING_POINT"],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceList"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Active stations, bus stands and public meeting points, by city and type",
+        "tags": ["network"]
       }
     },
     "/api/v1/shipment-categories": {

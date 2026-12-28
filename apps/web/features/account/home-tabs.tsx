@@ -1,8 +1,9 @@
 'use client';
 // /home (App Flow §2.4, §6; USER-003; Design Brief W2): greeting, Send / Travel tabs (a segmented control,
-// `?tab=travel` keeps the choice in the URL). Send: hero "Send a parcel" (the parcel form arrives in P3).
-// Travel: hero "Create trip" and the Travel Partner onboarding steps (App Flow §6.1) with their state; identity
-// verification starts here, the other steps open with network and money (P3, P5).
+// `?tab=travel` keeps the choice in the URL). Send: hero "Send a parcel" → /parcels/new (P3-09). Travel: hero
+// "Create trip" → /trips/new (which sends a Travel Partner without the checklist to /travel/onboarding, App Flow §3.3)
+// and the onboarding steps (App Flow §6.1); identity verification starts here, the car, cash and rules steps open the
+// checklist (P3-09) and the payout account arrives with money (P5).
 import { HeroCard, StatusBadge, type BadgeTone, buttonClasses } from '@goparcel/ui';
 import { BadgeCheck, Car, CircleCheck, Landmark, Package, Route, Wallet } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -83,14 +84,6 @@ export function HomeTabs({ tab }: { tab: Tab }) {
   );
 }
 
-function Soon({ id, children }: { id: string; children: string }) {
-  return (
-    <p id={id} className="text-small text-white/90">
-      {children}
-    </p>
-  );
-}
-
 function SendPanel() {
   const t = useTranslations('home');
   return (
@@ -100,17 +93,12 @@ function SendPanel() {
         title={t('send.title')}
         description={t('send.body')}
         action={
-          <div className="flex flex-col gap-1">
-            <button
-              type="button"
-              disabled
-              aria-describedby="send-soon"
-              className={buttonClasses({ variant: 'outline', size: 'lg', fullWidth: true })}
-            >
-              {t('send.action')}
-            </button>
-            <Soon id="send-soon">{t('soon')}</Soon>
-          </div>
+          <Link
+            href="/parcels/new"
+            className={buttonClasses({ variant: 'outline', size: 'lg', fullWidth: true })}
+          >
+            {t('send.action')}
+          </Link>
         }
       />
     </div>
@@ -129,6 +117,12 @@ function TravelPanel({ kycStatus }: { kycStatus: string }) {
   const tk = useTranslations('kyc');
   const verified = kycStatus === 'VERIFIED';
   const soon = { tone: 'neutral' as const, label: t('travel.stepSoon') };
+  const setUp = { tone: 'neutral' as const, label: t('travel.stepSetUp') };
+  const checklist = (
+    <Link href="/travel/onboarding" className={buttonClasses({ variant: 'secondary', size: 'sm' })}>
+      {t('travel.open')}
+    </Link>
+  );
   const steps: readonly Step[] = [
     {
       key: 'kyc',
@@ -147,10 +141,10 @@ function TravelPanel({ kycStatus }: { kycStatus: string }) {
             ),
           }),
     },
-    { key: 'vehicle', icon: <Car />, state: soon },
+    { key: 'vehicle', icon: <Car />, state: setUp, action: checklist },
     { key: 'payout', icon: <Landmark />, state: soon },
-    { key: 'cash', icon: <Wallet />, state: soon },
-    { key: 'rules', icon: <CircleCheck />, state: soon },
+    { key: 'cash', icon: <Wallet />, state: setUp, action: checklist },
+    { key: 'rules', icon: <CircleCheck />, state: setUp, action: checklist },
   ];
   return (
     <div className="flex flex-col gap-5">
@@ -159,17 +153,12 @@ function TravelPanel({ kycStatus }: { kycStatus: string }) {
         title={t('travel.title')}
         description={t('travel.body')}
         action={
-          <div className="flex flex-col gap-1">
-            <button
-              type="button"
-              disabled
-              aria-describedby="trip-soon"
-              className={buttonClasses({ variant: 'outline', size: 'lg', fullWidth: true })}
-            >
-              {t('travel.action')}
-            </button>
-            <Soon id="trip-soon">{t('soon')}</Soon>
-          </div>
+          <Link
+            href="/trips/new"
+            className={buttonClasses({ variant: 'outline', size: 'lg', fullWidth: true })}
+          >
+            {t('travel.action')}
+          </Link>
         }
       />
       <section aria-labelledby="travel-steps" className="flex flex-col gap-3">

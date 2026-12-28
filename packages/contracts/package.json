@@ -2,7 +2,7 @@
   "name": "@goparcel/contracts",
   "version": "0.0.0",
   "private": true,
-  "description": "The ONLY place where state names, error codes, event names, permissions, CFG and SWITCH keys are defined (architecture §5, §19).",
+  "description": "The ONLY place where state names, error codes, event names, permissions, CFG and SWITCH keys are defined (architecture \u00a75, \u00a719).",
   "type": "commonjs",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -10,6 +10,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./network": {
+      "types": "./dist/network.d.ts",
+      "default": "./dist/network.js"
+    },
+    "./shipments": {
+      "types": "./dist/shipments.d.ts",
+      "default": "./dist/shipments.js"
     }
   },
   "files": [

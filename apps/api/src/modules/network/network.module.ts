@@ -10,6 +10,7 @@ import {
 } from './routes/application/providers.js';
 import { RouteDistance } from './routes/application/route-distance.js';
 import { RouteReview } from './routes/application/route-review.js';
+import { MasterData } from './routes/application/master-data.js';
 import { TrainScheduleLookup } from './routes/application/train-schedule.js';
 import { TrainStatus } from './routes/application/train-status.js';
 import { RoutingProvider, TicketOcrProvider, TrainDataProvider } from './routes/domain/ports.js';
@@ -18,6 +19,7 @@ import {
   NETWORK_CREDENTIALS,
   type NetworkAdapterFactories,
 } from './routes/infrastructure/adapters-from-env.js';
+import { CitiesController, PlacesController } from './routes/http/places.controller.js';
 import { TrainScheduleRateLimit, TrainsController } from './routes/http/trains.controller.js';
 import {
   NetworkCapacity,
@@ -89,7 +91,15 @@ export class NetworkModule implements OnModuleInit {
     return {
       module: NetworkModule,
       imports: [options.access],
-      controllers: http ? [TrainsController, TripsController, TravelersController] : [],
+      controllers: http
+        ? [
+            TrainsController,
+            CitiesController,
+            PlacesController,
+            TripsController,
+            TravelersController,
+          ]
+        : [],
       providers: [
         { provide: MODULE_OPTIONS, useValue: options },
         { provide: NETWORK_PROVIDER_OPTIONS, useValue: options.providers ?? {} },
@@ -117,6 +127,7 @@ export class NetworkModule implements OnModuleInit {
         ...(http
           ? [
               TrainScheduleLookup,
+              MasterData,
               TrainScheduleRateLimit,
               AccountStatusGuard,
               TripUserCommands,
