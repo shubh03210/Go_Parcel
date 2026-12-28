@@ -101,7 +101,7 @@ export const NETWORK_ERRORS = {
 /**
  * Codes raised by `shipments` (shipments spec §10, OP-7; architecture §9.1). `DUES_BLOCKED` is shared with
  * marketplace (request, accept offer; P4), which raises it for its own commands. Safe extension members:
- * `DECLARED_VALUE_ABOVE_CAP` carries `capPaise` and the field path in `errors`. `KYC_REQUIRED`, `CANCEL_NOT_ALLOWED`
+ * `DECLARED_VALUE_ABOVE_CAP` carries `capPaise` and the field path in `errors`; `QUOTE_UNAVAILABLE` carries `reason`. `KYC_REQUIRED`, `CANCEL_NOT_ALLOWED`
  * (network codes above) and `STATE_CONFLICT` are raised for shipments too.
  */
 export const SHIPMENTS_ERRORS = {
@@ -109,6 +109,12 @@ export const SHIPMENTS_ERRORS = {
   DECLARED_VALUE_ABOVE_CAP: { status: 400, title: 'The declared value is above the limit' },
   /** Any unpaid sender dues block publishing, requesting and accepting offers (PAY-010, PD-58; arch §7.3). */
   DUES_BLOCKED: { status: 403, title: 'Unpaid dues must be paid first' },
+  /**
+   * `pricing.createQuote` cannot price the leg (shipments spec §8.3, OP-7): no band or price, pricing config unset,
+   * or the traveler would earn less than `CFG-MIN-TRAVELER-EARNING` (PRICE-002). Safe extra `reason`
+   * (QUOTE_UNAVAILABLE_REASONS). Marketplace (P4) maps it for its callers.
+   */
+  QUOTE_UNAVAILABLE: { status: 409, title: 'This trip cannot carry the parcel at a price' },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export const ERROR_CODES = {

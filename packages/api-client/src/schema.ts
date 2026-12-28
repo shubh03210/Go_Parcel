@@ -536,6 +536,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/shipments/{id}/estimate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Estimated price from the city-pair distance (not a quote); available false with a reason when there is none */
+    get: operations['getShipmentEstimate'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/shipments/{id}/publish': {
     parameters: {
       query?: never;
@@ -1044,7 +1061,8 @@ export interface components {
         | 'TRAVEL_SETUP_REQUIRED'
         | 'CAPACITY_UNAVAILABLE'
         | 'DECLARED_VALUE_ABOVE_CAP'
-        | 'DUES_BLOCKED';
+        | 'DUES_BLOCKED'
+        | 'QUOTE_UNAVAILABLE';
       errors?: {
         code: string;
         path: string;
@@ -1190,6 +1208,20 @@ export interface components {
       windowEnd?: string | null;
       /** Format: date-time */
       windowStart?: string | null;
+    };
+    ShipmentEstimate: {
+      available: boolean;
+      /** @description Distance band code of the estimate. */
+      band?: string;
+      /** @description City-pair distance, metres. */
+      distanceM?: number;
+      /** @description The price for the city-pair distance with the draft payment method (ONLINE when unset); shown as "Estimated ₹X · exact price depends on the trip". */
+      estimatePaise?: number;
+      /**
+       * @description Why there is no estimate; present only when `available` is false.
+       * @enum {string}
+       */
+      reason?: 'INCOMPLETE' | 'NO_CITY_PAIR' | 'NOT_PRICED';
     };
     ShipmentList: {
       items: components['schemas']['ShipmentSummary'][];
@@ -2808,6 +2840,36 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ShipmentCancelResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getShipmentEstimate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShipmentEstimate'];
         };
       };
       /** @description Error (problem+json) */

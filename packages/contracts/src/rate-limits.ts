@@ -72,3 +72,9 @@ export const KYC_SESSION_USER_RATE_LIMIT = per(10, DAY_SECONDS);
  * `GET /trains/{number}/schedule` (each one may call the train-data provider).
  */
 export const TRAIN_SCHEDULE_RATE_LIMIT = per(20, 60);
+
+/**
+ * `estimate:user:<user_id>` (shipments spec §9): 60 draft estimates per minute [PROPOSED] on
+ * `GET /shipments/{id}/estimate` (the form asks again as the sender changes cities or size).
+ */
+export const ESTIMATE_RATE_LIMIT = per(60, 60);

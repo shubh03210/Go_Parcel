@@ -7,8 +7,8 @@
 // (TRIP-001 … TRIP-006, AUTH-005 AC 2 and arch §10.2: T-TRP-01 … T-TRP-32, T-DB-NET-01) except the backoffice
 // ticket-review ids T-REV-05/T-REV-06 that P3-10a owns; P3-05 adds the Travel Partner rows (onboarding switch on
 // profile / vehicle / first cash opt-in and KYC-005: T-TRV-01 … T-TRV-04); P3-06 adds the shipments rows (SHIP-001 …
-// SHIP-006, the PD-42 drafts row and the encryption row: T-SHP-01 … T-SHP-28, T-DB-SHP-01) except the estimate
-// (T-PRC-01, P3-07) and the duplicate E2E (T-E2E-SHP-02, P3-09).
+// SHIP-006, the PD-42 drafts row and the encryption row: T-SHP-01 … T-SHP-28, T-DB-SHP-01) except the duplicate E2E
+// (T-E2E-SHP-02, P3-09); P3-07 adds the pricing rows (PRICE-001 … PRICE-003 and the OP-10 sync: T-PRC-01 … T-PRC-09).
 // The root turbo.json lists docs/approved/modules and apps/web/e2e as inputs of this package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -26,11 +26,13 @@ const P3_TRIP_SCOPE = /TRIP-00[1-6]|AUTH-005 AC 2|arch §10\.2/;
 const P3_TRAVELER_SCOPE = /P3-11: profile \/ vehicle|KYC-005/;
 /** Shipments spec §17 rows of P3-06 (parcels: drafts, publish gates, withdraw, cancel, draft deletion, privacy). */
 const P3_SHIPMENT_SCOPE = /SHIP-00[1-6]|PD-42 \/ AUTH-004|Encryption, no recipient data/;
+/** Shipments spec §17 rows of P3-07 (pricing function, quotes, draft estimate, price-config sync). */
+const P3_PRICING_SCOPE = /PRICE-00[1-3]|Bands\/prices sync from config/;
 /**
- * Ids in scope rows that a later task owns (backoffice ticket review, P3-10a; the draft estimate, P3-07; the parcel
- * screens' duplicate flow, P3-09).
+ * Ids in scope rows that a later task owns (backoffice ticket review, P3-10a; the parcel screens' duplicate flow,
+ * P3-09).
  */
-const LATER = new Set(['T-REV-05', 'T-REV-06', 'T-PRC-01', 'T-E2E-SHP-02']);
+const LATER = new Set(['T-REV-05', 'T-REV-06', 'T-E2E-SHP-02']);
 /** Each specification with the requirement pattern of its in-scope rows. */
 const spec = (file: string, scope: RegExp): [string, RegExp] => [
   join(ROOT, 'docs/approved/modules', file),
@@ -44,6 +46,7 @@ const SPECS = [
   spec('network.md', P3_TRIP_SCOPE),
   spec('network.md', P3_TRAVELER_SCOPE),
   spec('shipments.md', P3_SHIPMENT_SCOPE),
+  spec('shipments.md', P3_PRICING_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e'].map((d) => join(ROOT, d));
 const TEST_ID = /\bT-[A-Z]+(?:-[A-Z]+)*-\d+\b/g;
@@ -104,8 +107,10 @@ describe('phase 2 traceability (P2-12)', () => {
     for (const id of ['T-SHP-01', 'T-SHP-13', 'T-SHP-17', 'T-SHP-28', 'T-DB-SHP-01']) {
       expect(required.get(id)).toMatch(/shipments\.md$/);
     }
+    for (const id of ['T-PRC-01', 'T-PRC-02', 'T-PRC-05', 'T-PRC-08', 'T-PRC-09']) {
+      expect(required.get(id)).toMatch(/shipments\.md$/);
+    }
     expect(required.has('T-REV-05')).toBe(false);
-    expect(required.has('T-PRC-01')).toBe(false);
   });
 
   it('every test id in scope appears in a test file', () => {
