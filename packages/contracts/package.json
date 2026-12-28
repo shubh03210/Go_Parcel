@@ -11,6 +11,14 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./access": {
+      "types": "./dist/access.d.ts",
+      "default": "./dist/access.js"
+    },
+    "./backoffice": {
+      "types": "./dist/backoffice.d.ts",
+      "default": "./dist/backoffice.js"
+    },
     "./network": {
       "types": "./dist/network.d.ts",
       "default": "./dist/network.js"

@@ -14,7 +14,8 @@
 // moot items, admin AC 1: T-REV-05 … T-REV-17) and the route-distance decision row of network spec §17 (T-NET-10),
 // and takes T-REV-05/T-REV-06 off the later list; P3-09 adds the screen rows (T-E2E-TRP-01, T-E2E-SHP-01), the
 // ROUTE-002 row of network spec §17 (T-NET-09, GET /places) and takes T-E2E-SHP-02 off the later list. Test ids
-// may carry digits in a segment (T-E2E-…); before P3-09 the E2E ids were not read at all.
+// may carry digits in a segment (T-E2E-…); before P3-09 the E2E ids were not read at all. P3-10 adds the console
+// screen row of backoffice spec §17 (T-E2E-REV-01).
 // The root turbo.json lists docs/approved/modules and apps/web/e2e as inputs of this package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -43,6 +44,8 @@ const P3_REVIEW_QUEUE_SCOPE = /TRIP-002|KYC-002|App Flow §11\.2|Moot items|Admi
 const P3_ROUTE_DECISION_SCOPE = /P3-10a route distance/;
 /** Network and shipments spec §17 rows of P3-09 (trip and parcel screens, GET /places). */
 const P3_SCREENS_SCOPE = /P3-09 screens|P3-09 parcel screens|ROUTE-002/;
+/** Backoffice spec §17 row of P3-10 (the KYC, ticket and route-distance console screens). */
+const P3_REVIEW_SCREENS_SCOPE = /P3-10 screens/;
 /** Ids in scope rows that a later task owns (none at present). */
 const LATER = new Set<string>();
 /** Each specification with the requirement pattern of its in-scope rows. */
@@ -64,6 +67,7 @@ const SPECS = [
   spec('network.md', P3_ROUTE_DECISION_SCOPE),
   spec('network.md', P3_SCREENS_SCOPE),
   spec('shipments.md', P3_SCREENS_SCOPE),
+  spec('backoffice.md', P3_REVIEW_SCREENS_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e'].map((d) => join(ROOT, d));
 const TEST_ID = /\bT-[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\d+\b/g;
@@ -138,6 +142,7 @@ describe('phase 2 traceability (P2-12)', () => {
     expect(required.get('T-E2E-TRP-01')).toMatch(/network\.md$/);
     expect(required.get('T-E2E-SHP-01')).toMatch(/shipments\.md$/);
     expect(required.get('T-E2E-SHP-02')).toMatch(/shipments\.md$/);
+    expect(required.get('T-E2E-REV-01')).toMatch(/backoffice\.md$/);
   });
 
   it('every test id in scope appears in a test file', () => {
