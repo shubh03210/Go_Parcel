@@ -743,6 +743,79 @@ describe('shipments (P3-06)', () => {
     await publish(s, ab).expect(200);
   });
 
+  it('T-SHP-20 (matrix): the trip-side switches (SWITCH-MODE-TRAIN/BUS/CAR, SWITCH-TRAVELER-ONBOARDING) never gate a parcel publish; SWITCH-NEW-BOOKINGS does', async () => {
+    for (const key of [
+      'SWITCH-MODE-TRAIN',
+      'SWITCH-MODE-BUS',
+      'SWITCH-MODE-CAR',
+      'SWITCH-TRAVELER-ONBOARDING',
+      'SWITCH-NEW-BOOKINGS',
+    ]) {
+      const s = await sender();
+      const id = await draft(s);
+      await setSwitch(key, 'PAUSED');
+      try {
+        const res = await publish(s, id);
+        if (key === 'SWITCH-NEW-BOOKINGS') {
+          expect(res.status).toBe(409);
+          expect(res.body).toMatchObject({ code: 'SERVICE_PAUSED', switchKey: key });
+          expect((await shipmentRow(id))?.status).toBe('DRAFT');
+        } else {
+          expect(res.status, `${key}: ${JSON.stringify(res.body)}`).toBe(200);
+        }
+      } finally {
+        await setSwitch(key, 'ON');
+      }
+    }
+  }, 180_000);
+
+  it('T-SHP-17 / T-SHP-18 / T-SHP-20 (order): one draft peeled gate by gate — dues → DUES_BLOCKED before the account, KYC, eligibility and a paused switch; then ACCOUNT_RESTRICTED → KYC_REQUIRED → VALIDATION_FAILED → SERVICE_PAUSED → OPEN (§5.3)', async () => {
+    const s = await sender({ kyc: false });
+    const id = await draft(s, full({ description: undefined })); // incomplete: no description
+    const restriction = randomUUID();
+    await owner.query(
+      `INSERT INTO app.idn_restriction (id, updated_at, user_id, reason, opened_at, opened_by_actor_type)
+       VALUES ($1, $2, $3, 'RELIABILITY', $2, 'SYSTEM')`,
+      [restriction, clock.now(), s.userId],
+    );
+    await owner.query(
+      `UPDATE app.idn_user SET status = 'RESTRICTED', status_reason = 'RELIABILITY' WHERE id = $1`,
+      [s.userId],
+    );
+    dues.owing.add(s.userId);
+    await setSwitch('SWITCH-NEW-BOOKINGS', 'PAUSED');
+    const codeNow = async () => ((await publish(s, id)).body as { code?: string }).code;
+    try {
+      expect(await codeNow()).toBe('DUES_BLOCKED');
+      dues.owing.delete(s.userId);
+      expect((await publish(s, id).expect(403)).body).toMatchObject({
+        code: 'ACCOUNT_RESTRICTED',
+        restrictionReasons: ['RELIABILITY'],
+      });
+      await owner.query(
+        `UPDATE app.idn_restriction SET lifted_at = $2, lifted_by_actor_type = 'SYSTEM' WHERE id = $1`,
+        [restriction, clock.now()],
+      );
+      await owner.query(
+        `UPDATE app.idn_user SET status = 'ACTIVE', status_reason = NULL WHERE id = $1`,
+        [s.userId],
+      );
+      expect(await codeNow()).toBe('KYC_REQUIRED');
+      await setKyc(s.userId, 'VERIFIED');
+      expect((await publish(s, id).expect(400)).body).toMatchObject({
+        code: 'VALIDATION_FAILED',
+        errors: [expect.objectContaining({ path: 'description' })],
+      });
+      await patch(s, `/shipments/${id}`, { description: 'Two books, wrapped' }).expect(200);
+      expect(await codeNow()).toBe('SERVICE_PAUSED');
+      expect((await shipmentRow(id))?.status).toBe('DRAFT');
+    } finally {
+      dues.owing.delete(s.userId);
+      await setSwitch('SWITCH-NEW-BOOKINGS', 'ON');
+    }
+    await publish(s, id).expect(200);
+  }, 180_000);
+
   it('T-SHP-13: concurrent publish and PATCH — the PATCH waits for the publish and sees OPEN → STATE_CONFLICT, never a half-applied edit', async () => {
     const s = await sender();
     const id = await draft(s);

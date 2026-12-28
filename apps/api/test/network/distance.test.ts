@@ -121,6 +121,43 @@ describe('route distance rules (P3-03)', () => {
     expect(() => withSegmentOverride([], 0, 1, 5)).toThrow('no such segment');
   });
 
+  it('T-NET-06: property (P3-11) — for any in-order subset of a schedule, the trip distances are the schedule distances from the first chosen stop', () => {
+    const next = rng(20261228);
+    for (let run = 0; run < 300; run++) {
+      // A random schedule of 2 … 15 stations with non-decreasing cumulative km.
+      const length = 2 + Math.floor(next() * 14);
+      let km = 0;
+      const s = schedule(
+        Array.from({ length }, (_, i): [string, number] => {
+          if (i > 0) km += Math.floor(next() * 300);
+          return [`S${String(i)}`, km];
+        }),
+      );
+      // An in-order subset of at least two stations, with seq numbers that may skip.
+      const chosen = s.stops
+        .map((stop, i) => ({ i, code: stop.stationCode }))
+        .filter(() => next() < 0.5);
+      if (chosen.length < 2) continue;
+      let seq = 0;
+      const refs = chosen.map((c) => ({ seq: (seq += 1 + Math.floor(next() * 2)), code: c.code }));
+      const stops = cumulate(trainSegments(s, refs) ?? []);
+      const base = s.stops[chosen[0]?.i ?? 0]?.cumulativeDistanceM ?? 0;
+      expect(stops.map((x) => [x.seq, x.cumDistanceM, x.source])).toEqual(
+        chosen.map((c, k) => [
+          refs[k]?.seq,
+          (s.stops[c.i]?.cumulativeDistanceM ?? 0) - base,
+          'SCHEDULE',
+        ]),
+      );
+      // Reversing two chosen stations is never on the schedule.
+      const swapped = [refs[1], refs[0], ...refs.slice(2)].map((r, k) => ({
+        seq: k,
+        code: r?.code ?? null,
+      }));
+      expect(trainSegments(s, swapped)).toBeNull();
+    }
+  });
+
   it('train segments: the stops must be stopping stations of the schedule, in order (§7.1)', () => {
     const s = schedule([
       ['INDB', 0],
