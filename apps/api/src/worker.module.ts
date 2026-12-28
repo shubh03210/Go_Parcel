@@ -87,7 +87,8 @@ export class WorkerModule {
         // The draft-retention sweeper and the PD-42 reset handler (shipments spec §7).
         MoneyModule,
         ShipmentsModule.forRoot({ access, network, money: MoneyModule, worker: true }),
-        BackofficeModule.forRoot(),
+        // Review-item subscribers and the SLA sweeper (backoffice spec §4, §5).
+        BackofficeModule.forRoot({ network, worker: true }),
         // The notification consumer (comms spec, P2-09): event handlers, retry sweeper.
         CommsModule.forRoot({ access }),
         JobsModule.forRoot({ url: config.databaseUrl, poolMax: config.pgBossPoolMax }),

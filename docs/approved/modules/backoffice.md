@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Version | **1.0 — APPROVED** by the product owner on 13 Dec 2026 (draft 0.1, P3 spec gate) |
+| Version | **1.1 — APPROVED** by the product owner with the P3-08 pull request (1.0 approved 13 Dec 2026, draft 0.1, P3 spec gate) |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-15 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
-| Date | 13 Dec 2026 |
+| Date | 28 Dec 2026 |
 | Covers | Implementation Plan v1.6 tasks **P3-08** (review-item core: `ops_review_item`, `ops_state_event`, event subscriber for `network.trip.distance_fallback`, SLA sweeper `backoffice.sweep-review-item-sla`) and **P3-10a** (backend of the `/admin/kyc`, `/admin/tickets`, `/admin/routes` queues: KYC-002 approve / reject / ask to resubmit; TRIP-002 ticket decision; route-distance accept fallback / override segment distance), the backoffice part of **P3-11** (SLA sweeper tests), and the endpoints the **P3-10** screens call |
 | Sources | PRD v2.8 §3.5, KYC-002, TRIP-002, ADMIN-004, admin common acceptance criteria (§4.18), BR-19, Appendix A (`CFG-KYC-REVIEW-SLA`, `CFG-KYC-MAX-RETRIES`); Architecture v1.14 §6.1, §6.3, §7.1, §7.2, §7.5, §7.6, §8.2, §8.12, §9.1, §9.2, §9.5, §10.1, §11.3, §13.4, §16 step 3, §19; Database Schema v1.5 §1.3, §1.3a, §5.8, §5.9, §7.1, §8.4, §9, §12; App Flow v1.6 §11.1, §11.2; Implementation Plan v1.6 §2, P3-08, P3-10, P3-10a, P3-11, P4-01, P4-08a, P6-01, P6-05, P7-03, P9-02, §5; platform specification v1.8 §5.7 (orphan checks), §7.2–§7.4 (approvals, audit, authz), §9 (`sweep`); access specification v1.6 §2, §8, §14; network specification draft v0.1 §7.4, §8.3, §9, §14; code read for exact names: `packages/contracts/src/{permissions,events,errors,config}.ts`, `apps/api/src/modules/backoffice/` |
 
@@ -101,11 +101,11 @@ Each transition: conditional UPDATE, zero rows → `STATE_CONFLICT` (`currentSta
 
 ### 4.1 Mapping
 
-A registry `REVIEW_ITEM_SOURCES` maps an event name to `{ type, keyFields, slaPolicy }`. Each mapping is a kernel event handler (`@OnEvent`, worker) named `backoffice.open-review-item:<type>` that inserts an item with `source_event_id = event.id` and `ON CONFLICT (source_event_id) DO NOTHING` (replay-safe in addition to `plt_processed_event`). P3 registers one mapping:
+A registry `REVIEW_ITEM_SOURCES` maps an event name to `{ type, keyFields, slaPolicy }`. Each mapping is a kernel event handler (`@OnEvent`, worker) named `backoffice.open-review-item-<type in kebab case>` (as built in P3-08: the kernel's handler-name rule allows only lower case, digits and hyphens after the module, platform spec §5.3) that inserts an item with `source_event_id = event.id` and `ON CONFLICT DO NOTHING` — any unique conflict: the same event again (`source_event_id`, replay-safe in addition to `plt_processed_event`) or an open item of the type for the trip (§4.2). P3 registers one mapping:
 
 | Event | Type | Keys | SLA |
 |---|---|---|---|
-| `network.trip.distance_fallback` ✓ | `ROUTE_DISTANCE_FALLBACK` ✓ | `trip_id = payload.tripId` | §5.1 |
+| `network.trip.distance_fallback` ✓ | `ROUTE_DISTANCE_FALLBACK` ✓ (handler `backoffice.open-review-item-route-distance-fallback`) | `trip_id = payload.tripId` | §5.1 |
 
 Later phases add rows (arch §7.5 event → type mapping) without changing the framework.
 
@@ -119,13 +119,14 @@ A trip can fall back again (edit before booking, network spec §4.4) while its i
 
 ### 5.1 SLA values
 
-`sla_due_at` = `created_at + REVIEW_ITEM_SLA[type]`; for `ROUTE_DISTANCE_FALLBACK` the earlier of `created_at + 24 h` [PROPOSED] and the trip's `first_departure_at − 2 h` (an unreviewed fallback should be looked at before the trip runs). No PRD config key exists for review-item SLAs (**OP-4**).
+`sla_due_at` = `created_at + REVIEW_ITEM_SLA[type]`; for `ROUTE_DISTANCE_FALLBACK` the earlier of `created_at + 24 h` [PROPOSED] and the trip's `first_departure_at − 2 h` (an unreviewed fallback should be looked at before the trip runs); never earlier than `created_at` (a trip leaving within the margin is due at once), and `created_at + 24 h` when the trip has no departure yet (P3-08 as built). No PRD config key exists for review-item SLAs (**OP-4**).
 
 ### 5.2 `backoffice.sweep-review-item-sla`
 
 - Every 15 min (arch §7.6), via kernel `sweep.run({ sweeper: 'backoffice.sweep-review-item-sla', listDue, lease, work })`.
 - `listDue(now)`: ids from the due index (`sla_due_at ≤ now`, `sla_alerted_at IS NULL`, status OPEN or IN_PROGRESS), oldest first, batch 100.
-- `work(id)`: one short transaction; lock the item FOR UPDATE (rank 0); re-check the due condition (another worker or a decision may have changed it); set `sla_alerted_at = now`; emit `backoffice.review_item.sla_breached { reviewItemId, type, overdueSeconds }` (new, **OP-5**) and increment `backoffice.review_item.sla_breached_total{type}`. **No status change** (arch §7.6 "alert and escalation only").
+- `work(id)`: one short transaction; lock the item FOR UPDATE (rank 0); re-check the due condition (another worker or a decision may have changed it); set `sla_alerted_at = now`; emit `backoffice.review_item.sla_breached { reviewItemId, type, overdueSeconds }` (new, **OP-5**) and, after the commit, increment `backoffice.review_item.sla_breached_total{type}` and raise the interim ops alert `backoffice.review-item-sla-breached` (an error log line naming the alert and a Sentry event grouped by type, as the comms and messaging alerts; platform spec §9.3). **No status change** (arch §7.6 "alert and escalation only").
+- Each run also reports the gauges `backoffice.review_item.open{type}` and `backoffice.review_item.oldest_age_seconds{type}` (§15) (P3-08 as built).
 - Result: each item alerts once per SLA period; a CLOSED or DECIDED item never alerts; a new `sla_due_at` (set NULL on `sla_alerted_at`) alerts again once (P3-08, P3-11).
 - Escalation "in the ops queue": the queue lists breached items first with an "Overdue" flag (`sla_alerted_at IS NOT NULL`).
 
@@ -248,7 +249,7 @@ No new codes. Uses `STATE_CONFLICT` (access spec §12) with `currentStatus` or `
 | Name | Kind | Schedule / trigger | Plan §5 |
 |---|---|---|---|
 | `backoffice.sweep-review-item-sla` | sweeper | every 15 min | ✓ P3 |
-| `backoffice.open-review-item:ROUTE_DISTANCE_FALLBACK` | handler | `network.trip.distance_fallback` | (handler; not a job) |
+| `backoffice.open-review-item-route-distance-fallback` | handler | `network.trip.distance_fallback` | (handler; not a job) |
 
 ---
 
@@ -334,3 +335,4 @@ Deferred to their owners: the other review-item types and their tests (P4-08a, P
 |---|---|---|
 | 0.1 | 13 Dec 2026 | First draft for product-owner review, against PRD v2.8, Architecture v1.14, Schema v1.5, App Flow v1.6, Implementation Plan v1.6, platform specification v1.8, access specification v1.6 and network specification draft v0.1 |
 | 1.0 | 13 Dec 2026 | **Approved** by the product owner (P3 spec gate). OP-1 … OP-15 accepted as recommended; no other change from 0.1 |
+| 1.1 | 28 Dec 2026 | P3-08 as built (no rule changed): §4.1 handler name `backoffice.open-review-item-route-distance-fallback` (kernel handler-name rule) and `ON CONFLICT DO NOTHING` covering both unique keys; §5.1 SLA never before `created_at`, 24 h without a departure; §5.2 the alert form (log line, Sentry event, metric) and the gauges reported by each sweeper run; §14 handler name. OP-5 and OP-11 doc changes made in Architecture v1.21 §7.5 and Schema v1.8 §9.2. **APPROVED by the product owner with the P3-08 pull request** |

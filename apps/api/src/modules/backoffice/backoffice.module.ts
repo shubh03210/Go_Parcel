@@ -1,13 +1,29 @@
-import { type DynamicModule, Module, type OnModuleInit, type Provider } from '@nestjs/common';
+import {
+  type DynamicModule,
+  Inject,
+  Module,
+  type OnModuleInit,
+  type Provider,
+} from '@nestjs/common';
 import { MaintenanceModule, OrphanChecks } from '../../platform/maintenance/index.js';
+import { SweeperRegistry } from '../../platform/sweep/index.js';
 import { ApprovalQueue } from './application/approval-queue.js';
 import { PendingApprovalStore } from './application/pending-approval-store.js';
 import { ApprovalsController } from './http/approvals.controller.js';
+import { ReviewItemSubscriber } from './review-items/application/review-item-subscriber.js';
+import { ReviewItems } from './review-items/application/review-items.js';
+import { ReviewItemSlaSweeper } from './review-items/application/sla-sweeper.js';
 
 export interface BackofficeModuleOptions {
+  /** The process's single NetworkModule instance (its contracts: trip facts for the review-item SLA, §5.1). */
+  readonly network: DynamicModule;
   /** The HTTP process: the approval endpoints (access spec §11.2, OP-15). */
   readonly serveHttp?: boolean;
+  /** The worker: the review-item subscribers (§4) and the SLA sweeper (§5) (backoffice spec, P3-08). */
+  readonly worker?: boolean;
 }
+
+const MODULE_OPTIONS = Symbol('BACKOFFICE_MODULE_OPTIONS');
 
 /**
  * Orphan checks of the FK-less references to `adm_pending_approval` (schema §9.2; access spec §2.5; platform spec
@@ -37,18 +53,33 @@ export const APPROVAL_ORPHAN_CHECKS = [
 /**
  * `backoffice` (L8; architecture §6.1). Built early in P2-05 (Plan §10): `adm_pending_approval` with its kernel
  * `ApprovalStore` (`PendingApprovalStore`, passed to `ApprovalsModule` by AppModule and WorkerModule) and the
- * approval queue endpoints (HTTP process only).
+ * approval queue endpoints (HTTP process only). P3-08 (backoffice specification §2 … §5): the review-item core —
+ * `ReviewItems` (state machine), the subscriber `network.trip.distance_fallback` → `ROUTE_DISTANCE_FALLBACK` and the
+ * SLA sweeper `backoffice.sweep-review-item-sla` (worker only). Needs the global kernel providers (Db, Clock,
+ * Outbox, Metrics, SweeperRegistry) and network's contracts.
  */
 @Module({})
 export class BackofficeModule implements OnModuleInit {
-  constructor(private readonly orphanChecks: OrphanChecks) {}
+  constructor(
+    private readonly orphanChecks: OrphanChecks,
+    private readonly sweepers: SweeperRegistry,
+    private readonly slaSweeper: ReviewItemSlaSweeper,
+    @Inject(MODULE_OPTIONS) private readonly options: BackofficeModuleOptions,
+  ) {}
 
-  static forRoot(options: BackofficeModuleOptions = {}): DynamicModule {
-    const providers: Provider[] = options.serveHttp === true ? [ApprovalQueue] : [];
+  static forRoot(options: BackofficeModuleOptions): DynamicModule {
+    const http = options.serveHttp === true;
+    const providers: Provider[] = [
+      { provide: MODULE_OPTIONS, useValue: options },
+      ReviewItems,
+      ReviewItemSlaSweeper,
+      ...(options.worker === true ? [ReviewItemSubscriber] : []),
+      ...(http ? [ApprovalQueue] : []),
+    ];
     return {
       module: BackofficeModule,
-      imports: [MaintenanceModule],
-      controllers: options.serveHttp === true ? [ApprovalsController] : [],
+      imports: [MaintenanceModule, options.network],
+      controllers: http ? [ApprovalsController] : [],
       providers,
       exports: [],
     };
@@ -56,6 +87,7 @@ export class BackofficeModule implements OnModuleInit {
 
   onModuleInit(): void {
     for (const check of APPROVAL_ORPHAN_CHECKS) this.orphanChecks.register(check);
+    if (this.options.worker === true) this.sweepers.register(this.slaSweeper);
   }
 }
 

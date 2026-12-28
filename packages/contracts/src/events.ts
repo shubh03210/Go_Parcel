@@ -13,6 +13,7 @@ import {
   SELFIE_STEP_PURPOSES,
   SESSION_SUBJECT_TYPES,
 } from './access.js';
+import { REVIEW_ITEM_TYPES } from './backoffice.js';
 import { FILE_PURPOSE_NAMES, parseObjectKey, SHA256_HEX } from './files.js';
 import {
   DELIVERY_REPORT_STATUSES,
@@ -259,6 +260,20 @@ export const EVENTS = {
       originCityId: z.uuid(),
       destinationCityId: z.uuid(),
       sizeClass: z.enum(SIZE_CLASSES),
+    })
+    .strict(),
+
+  // backoffice (backoffice specification §13, OP-5). Ids and non-personal facts only.
+  /**
+   * A review item passed its `sla_due_at` while OPEN or IN_PROGRESS (backoffice spec §5.2; arch §7.6): emitted once
+   * per SLA period by `backoffice.sweep-review-item-sla`, which changes no state. No subscriber in P3 (metric, alert
+   * and the queue's overdue flag); a staff alert channel can subscribe later.
+   */
+  'backoffice.review_item.sla_breached': z
+    .object({
+      reviewItemId: z.uuid(),
+      type: z.enum(REVIEW_ITEM_TYPES),
+      overdueSeconds: z.int().nonnegative(),
     })
     .strict(),
 } as const satisfies Record<string, z.ZodType>;

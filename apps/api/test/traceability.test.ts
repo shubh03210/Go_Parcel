@@ -8,7 +8,9 @@
 // ticket-review ids T-REV-05/T-REV-06 that P3-10a owns; P3-05 adds the Travel Partner rows (onboarding switch on
 // profile / vehicle / first cash opt-in and KYC-005: T-TRV-01 … T-TRV-04); P3-06 adds the shipments rows (SHIP-001 …
 // SHIP-006, the PD-42 drafts row and the encryption row: T-SHP-01 … T-SHP-28, T-DB-SHP-01) except the duplicate E2E
-// (T-E2E-SHP-02, P3-09); P3-07 adds the pricing rows (PRICE-001 … PRICE-003 and the OP-10 sync: T-PRC-01 … T-PRC-09).
+// (T-E2E-SHP-02, P3-09); P3-07 adds the pricing rows (PRICE-001 … PRICE-003 and the OP-10 sync: T-PRC-01 … T-PRC-09);
+// P3-08 adds the backoffice review-item rows (subscriber, SLA sweeper incl. its P3-11 rows, schema: T-REV-01 …
+// T-REV-04, T-DB-OPS-01).
 // The root turbo.json lists docs/approved/modules and apps/web/e2e as inputs of this package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -28,6 +30,9 @@ const P3_TRAVELER_SCOPE = /P3-11: profile \/ vehicle|KYC-005/;
 const P3_SHIPMENT_SCOPE = /SHIP-00[1-6]|PD-42 \/ AUTH-004|Encryption, no recipient data/;
 /** Shipments spec §17 rows of P3-07 (pricing function, quotes, draft estimate, price-config sync). */
 const P3_PRICING_SCOPE = /PRICE-00[1-3]|Bands\/prices sync from config/;
+/** Backoffice spec §17 rows of P3-08 (review-item subscriber, SLA sweeper and its P3-11 rows, schema checks). */
+const P3_REVIEW_ITEM_SCOPE =
+  /P3-08|P3-11: never for a closed item|P3-11: again after|Schema checks of §2\.1/;
 /**
  * Ids in scope rows that a later task owns (backoffice ticket review, P3-10a; the parcel screens' duplicate flow,
  * P3-09).
@@ -47,6 +52,7 @@ const SPECS = [
   spec('network.md', P3_TRAVELER_SCOPE),
   spec('shipments.md', P3_SHIPMENT_SCOPE),
   spec('shipments.md', P3_PRICING_SCOPE),
+  spec('backoffice.md', P3_REVIEW_ITEM_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e'].map((d) => join(ROOT, d));
 const TEST_ID = /\bT-[A-Z]+(?:-[A-Z]+)*-\d+\b/g;
@@ -110,7 +116,11 @@ describe('phase 2 traceability (P2-12)', () => {
     for (const id of ['T-PRC-01', 'T-PRC-02', 'T-PRC-05', 'T-PRC-08', 'T-PRC-09']) {
       expect(required.get(id)).toMatch(/shipments\.md$/);
     }
+    for (const id of ['T-REV-01', 'T-REV-02', 'T-REV-03', 'T-REV-04', 'T-DB-OPS-01']) {
+      expect(required.get(id)).toMatch(/backoffice\.md$/);
+    }
     expect(required.has('T-REV-05')).toBe(false);
+    expect(required.has('T-REV-14')).toBe(false);
   });
 
   it('every test id in scope appears in a test file', () => {

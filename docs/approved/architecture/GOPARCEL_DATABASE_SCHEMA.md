@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Database Schema (data organisation, authentication data flow, tables, columns, relationships) |
-| Version | **1.7 — APPROVED** by the product owner with the P3-04 pull request (network specification §4.6): §7.1 `rte_trip.cancel_note`. v1.6 archived unchanged at `docs/archive/architecture/GOPARCEL_DATABASE_SCHEMA_v1.6.md` |
+| Version | **1.8 — APPROVED** by the product owner with the P3-08 pull request (backoffice specification OP-11): §9.2 `ops_review_item.source_event_id` listed as a dedupe key, not checked. v1.7 archived unchanged at `docs/archive/architecture/GOPARCEL_DATABASE_SCHEMA_v1.7.md` |
 | Date | 13 December 2026 |
 | Product owner | Shubham |
 | Builds on | `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.2 (§6 modules, §7 state machines and locks, §8 domain design, §10 security, §11 data architecture) · `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 (§9 entities, PRIV-003 retention) · `docs/approved/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 |
@@ -687,6 +687,7 @@ Guaranteed by the creating use case and checked nightly by `platform.orphan-chec
 | `plt_switch.scope_id`, `plt_switch.changed_by_staff_id`, `plt_switch_change.*_id`, `plt_messaging_incident.opened_by`/`closed_by` | city pair / staff | kernel (no FKs) |
 | Every `ntf_*`, `trk_*` id column | any | comms consumers (no FKs by design) |
 | `plt_outbox.aggregate_id`, `plt_audit_log.entity_id` | any | kernel |
+| `ops_review_item.source_event_id` (UNIQUE) | `plt_outbox` (the event that opened the item) | backoffice review-item subscribers — a dedupe key with a different lifetime from the outbox row, **not checked** by `platform.orphan-check` (v1.8, backoffice specification OP-11) |
 
 ---
 
@@ -774,3 +775,4 @@ Views expose ids and non-personal facts only.
 | **1.5** | 12 Dec 2026 | **Approved with the P2-09 pull request** (comms specification 1.0 open points): `ntf_template.version` renamed `template_version` (OP-2; the table had not been migrated); `DELETE` on `ntf_notification` for `worker_rw` (OP-15, §12) |
 | **1.6** | 13 Dec 2026 | **Approved with the P3-01 pull request** (network and shipments specifications 1.0 open points): §7.1 trip date and scheduled times NULL only in DRAFT (network OP-5), new append table `rte_trip_delay` (OP-6), `cancel_reason` values (OP-7 b), `rte_ticket_proof.ocr_status` values (OP-15), `trv_vehicle_document.status` values (OP-14), train-status partial index (OP-19); §7.2 shipment NULL rules (shipments OP-1), no recipient contact when sending to oneself (OP-4), draft-retention partial index (OP-11); §12 `DELETE` on `rte_trip_stop` for `api_rw` (network OP-7 a) and on `shp_shipment` for `api_rw` and `worker_rw` (shipments OP-11) |
 | **1.7** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification §4.6): §7.1 `rte_trip.cancel_note` text NULL, 1–200 characters, only with a `cancel_reason` (the note the traveler gives with a cancel; required for reason `OTHER`, checked by the command); migration `20261214130000_trip_cancel_note` |
+| **1.8** | 28 Dec 2026 | **APPROVED by the product owner with the P3-08 pull request** (backoffice specification OP-11): §9.2 `ops_review_item.source_event_id` → `plt_outbox` added to the FK-less references as a dedupe key, not checked by the nightly orphan job; migration `20261228130000_review_items` creates `ops_review_item` (P3 columns, backoffice specification §2.1) and `ops_state_event` |
