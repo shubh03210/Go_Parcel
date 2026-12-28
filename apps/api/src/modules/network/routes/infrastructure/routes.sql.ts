@@ -148,3 +148,53 @@ export const insertRunningStatusDelay = defineSql<[string, Date, string, number,
   INSERT INTO app.rte_trip_delay
     (id, created_at, trip_id, from_seq, delay_minutes, reason, source, actor_type, actor_id)
   VALUES ($1::uuid, $2::timestamptz, $3::uuid, $4, $5, 'OUTSIDE_CONTROL', 'RUNNING_STATUS', 'SYSTEM', $6::uuid)`);
+
+// --- Ops route-distance decisions (§7.4; backoffice spec §6, P3-10a) ----------------------------------------
+
+export interface ReviewTripRow {
+  id: string;
+  mode: TravelMode;
+  status: TripStatus;
+  distance_review: boolean;
+  first_departure_at: Date | null;
+}
+
+export const reviewTrips = defineSql<[string[]], ReviewTripRow>(`
+  SELECT id::text, mode, status, distance_review, first_departure_at
+    FROM app.rte_trip WHERE id = ANY($1::uuid[])`);
+
+export interface ReviewStopRow {
+  trip_id: string;
+  seq: number;
+  place_id: string;
+  city_id: string;
+  cum_distance_m: number | null;
+  distance_source: StopDistanceSource | null;
+}
+
+/** The stops of the given trips in order, with their city and stored distance. */
+export const reviewStops = defineSql<[string[]], ReviewStopRow>(`
+  SELECT s.trip_id::text, s.seq, s.place_id::text, p.city_id::text, s.cum_distance_m, s.distance_source
+    FROM app.rte_trip_stop s JOIN app.rte_place p ON p.id = s.place_id
+   WHERE s.trip_id = ANY($1::uuid[])
+   ORDER BY s.trip_id, s.seq`);
+
+/**
+ * An ops override of one segment (§7.4): replaces any cached distance for the pair and mode; also serves future
+ * trips. Written in the decision's transaction (it is the decision). $1 from, $2 to, $3 mode, $4 metres, $5 now,
+ * $6 reason code.
+ */
+export const upsertOverrideSegment = defineSql<[string, string, TravelMode, number, Date, string]>(`
+  INSERT INTO app.rte_segment_distance
+    (from_place_id, to_place_id, mode, distance_m, source, fetched_at, override_reason)
+  VALUES ($1::uuid, $2::uuid, $3, $4, 'OPS_OVERRIDE', $5::timestamptz, $6)
+  ON CONFLICT (from_place_id, to_place_id, mode) DO UPDATE
+     SET distance_m = EXCLUDED.distance_m, source = 'OPS_OVERRIDE', fetched_at = EXCLUDED.fetched_at,
+         override_reason = EXCLUDED.override_reason`);
+
+/** Clears the fallback flag (§7.4); returns a row only when it was raised. $1 trip, $2 now. */
+export const clearDistanceReview = defineSql<[string, Date], { id: string }>(`
+  UPDATE app.rte_trip
+     SET distance_review = false, updated_at = $2::timestamptz, version = version + 1
+   WHERE id = $1::uuid AND distance_review
+  RETURNING id::text`);

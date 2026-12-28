@@ -8,6 +8,7 @@ import {
   type KycStatus,
   LANGUAGES,
   type LegalNameComparison,
+  type KycReviewDecision,
   type Language,
   type OtpPurpose,
   type RestrictionReason,
@@ -25,6 +26,13 @@ import { Db } from '../../../platform/db/index.js';
 import { DomainError } from '../../../platform/errors/index.js';
 import { AccountStatus, type RestrictResult } from '../application/account-status.js';
 import { Kyc, kycContext, KycReverify, type RematchOutcome } from '../application/kyc.js';
+import {
+  type KycReviewDetail,
+  type KycReviewInput,
+  type KycReviewItem,
+  type KycReviewOutcome,
+  KycReview,
+} from '../application/kyc-review.js';
 import { compareNames } from '../application/kyc-rules.js';
 import { type IssuedOtp, OtpIssuer } from '../application/otp-issuer.js';
 import { OtpVerifier } from '../application/otp-verifier.js';
@@ -364,6 +372,47 @@ export class AccessAccounts {
     actor: Actor,
   ): Promise<{ approvalId: string }> {
     return this.status.proposeReinstate(userId, reasonCode, actor);
+  }
+}
+
+export type {
+  KycReviewDetail,
+  KycReviewInput,
+  KycReviewItem,
+  KycReviewOutcome,
+} from '../application/kyc-review.js';
+
+/**
+ * KYC-002 manual review (access spec §8.7, v1.9; backoffice spec §8, OP-1): `kyc.listInReview`, `kyc.getForReview`
+ * and `kyc.decideReview`, called by backoffice's `/admin/kyc` queue after its `KYC_REVIEW_DECIDE` role check, which
+ * also writes the audit row. HTTP process only (the review material comes from the KYC provider).
+ */
+@Injectable()
+export class AccessKycReview {
+  constructor(private readonly review: KycReview) {}
+
+  /** IN_REVIEW records, oldest first, with counts; no names. Reports `access.kyc.in_review_oldest_seconds`. */
+  listInReview(options?: { cursor?: string | undefined; limit?: number | undefined }): Promise<{
+    items: KycReviewItem[];
+    nextCursor: string | null;
+    counts: { inReview: number; overdue: number };
+  }> {
+    return this.review.listInReview(options);
+  }
+
+  /** Decrypts legal name and birth date, writing one STAFF_REVEAL row per field with the purpose. */
+  getForReview(kycRecordId: string, staff: Actor, purpose: string): Promise<KycReviewDetail> {
+    return this.review.getForReview(kycRecordId, staff, purpose);
+  }
+
+  /** On the caller's transaction; `STATE_CONFLICT` unless IN_REVIEW (see `KycReview.decideReview`). */
+  decideReview(
+    kycRecordId: string,
+    decision: KycReviewDecision,
+    input: KycReviewInput,
+    staff: Actor,
+  ): Promise<KycReviewOutcome> {
+    return this.review.decideReview(kycRecordId, decision, input, staff);
   }
 }
 

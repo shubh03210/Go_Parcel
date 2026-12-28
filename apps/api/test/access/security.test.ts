@@ -216,6 +216,13 @@ describe('phase 2 security sweeps (P2-12)', () => {
       'POST /api/v1/admin/staff',
       'POST /api/v1/admin/approvals/:id/approve',
       'GET /api/v1/admin/me',
+      // P3-10a: the staff queues (T-SEC-02 extended: both sweeps below cover them).
+      'GET /api/v1/admin/review-items',
+      'POST /api/v1/admin/review-items/:id/route-distance/override',
+      'GET /api/v1/admin/tickets/:proofId',
+      'POST /api/v1/admin/tickets/:proofId/approve',
+      'POST /api/v1/admin/kyc/reviews/:id/request-resubmission',
+      'POST /api/v1/admin/vehicle-documents/:id/reject',
     ]) {
       expect(names).toContain(known);
     }

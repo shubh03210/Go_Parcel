@@ -67,6 +67,28 @@ export const STAFF_COMMANDS = {
     mode: 'AUDITED',
     prd: 'Lift a restriction (`RELIABILITY`, `RISK`, `STAFF`; never `DUES`, PD-58)',
   },
+  // Backoffice review queues (backoffice spec §10, P3-10a; App Flow §11.2). Read routes of a queue use the queue's
+  // decide command for the role check and write no audit row (backoffice OP-13, platform spec §7.4).
+  KYC_REVIEW_DECIDE: {
+    roles: ['OPS', 'SENIOR_ADMIN'],
+    mode: 'AUDITED',
+    prd: 'KYC approve / reject (manual)',
+  },
+  TICKET_REVIEW_DECIDE: {
+    roles: ['OPS', 'SENIOR_ADMIN'],
+    mode: 'AUDITED',
+    prd: 'Ticket approve / reject / ask for a new upload',
+  },
+  ROUTE_DISTANCE_DECIDE: {
+    roles: ['OPS', 'SENIOR_ADMIN'],
+    mode: 'AUDITED',
+    prd: 'Route distance: accept fallback / override segment distance',
+  },
+  VEHICLE_REVIEW_DECIDE: {
+    roles: ['OPS', 'SENIOR_ADMIN'],
+    mode: 'AUDITED',
+    prd: 'Vehicle documents approve / reject (manual)',
+  },
 } as const satisfies Record<string, StaffCommand>;
 
 export type StaffCommandName = keyof typeof STAFF_COMMANDS;

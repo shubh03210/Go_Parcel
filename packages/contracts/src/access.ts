@@ -177,15 +177,59 @@ export const KYC_METHODS = [
 ] as const;
 export type KycMethod = (typeof KYC_METHODS)[number];
 
-/** `kyc_record.outcome_reason` on REJECTED (access spec §15). */
+/**
+ * `kyc_record.outcome_reason` on REJECTED (access spec §15). The provider reasons, plus the manual-review ones of
+ * KYC-002 (access spec §8.7, backoffice OP-10): `DUPLICATE_IDENTITY`, `SUSPECTED_FRAUD`, `OTHER` (staff reject) and
+ * `RESUBMISSION_REQUESTED` (staff asked for a new submission; no retry counted).
+ */
 export const KYC_OUTCOME_REASONS = [
   'DOCUMENT_UNREADABLE',
   'FACE_MISMATCH',
   'LIVENESS_FAILED',
   'UNDER_AGE',
   'PROVIDER_REJECTED',
+  'DUPLICATE_IDENTITY',
+  'SUSPECTED_FRAUD',
+  'OTHER',
+  'RESUBMISSION_REQUESTED',
 ] as const;
 export type KycOutcomeReason = (typeof KYC_OUTCOME_REASONS)[number];
+
+/** Staff decisions on an IN_REVIEW KYC record (KYC-002; access spec §8.7; backoffice spec §8.1). */
+export const KYC_REVIEW_DECISIONS = ['APPROVE', 'REJECT', 'REQUEST_RESUBMISSION'] as const;
+export type KycReviewDecision = (typeof KYC_REVIEW_DECISIONS)[number];
+
+/**
+ * Reasons of a staff reject (backoffice spec §8.1): stored as `outcome_reason`; one retry counted, and
+ * `DUPLICATE_IDENTITY` / `SUSPECTED_FRAUD` use every retry (no self-service retry; support path, OP-10).
+ */
+export const KYC_REVIEW_REJECT_REASONS = [
+  'DOCUMENT_UNREADABLE',
+  'FACE_MISMATCH',
+  'DUPLICATE_IDENTITY',
+  'UNDER_AGE',
+  'SUSPECTED_FRAUD',
+  'OTHER',
+] as const satisfies readonly KycOutcomeReason[];
+export type KycReviewRejectReason = (typeof KYC_REVIEW_REJECT_REASONS)[number];
+
+/** Staff reject reasons that leave no self-service retry (backoffice OP-10). */
+export const KYC_FINAL_REJECT_REASONS = [
+  'DUPLICATE_IDENTITY',
+  'SUSPECTED_FRAUD',
+] as const satisfies readonly KycReviewRejectReason[];
+
+/**
+ * Reasons of a staff request for resubmission (backoffice spec §8.1): the record becomes REJECTED with
+ * `outcome_reason = RESUBMISSION_REQUESTED` and no retry counted; the reason is kept in the state event and audit.
+ */
+export const KYC_RESUBMISSION_REASONS = [
+  'DOCUMENT_UNREADABLE',
+  'FACE_UNCLEAR',
+  'WRONG_DOCUMENT',
+  'OTHER',
+] as const;
+export type KycResubmissionReason = (typeof KYC_RESUBMISSION_REASONS)[number];
 
 /** Causes of `access.requireReverify` (access spec §15). */
 export const KYC_REVERIFY_CAUSES = ['RISK_FLAG', 'DOCUMENT_EXPIRED', 'OPS_REQUEST'] as const;

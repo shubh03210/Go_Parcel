@@ -9,7 +9,15 @@ import { MaintenanceModule, OrphanChecks } from '../../platform/maintenance/inde
 import { SweeperRegistry } from '../../platform/sweep/index.js';
 import { ApprovalQueue } from './application/approval-queue.js';
 import { PendingApprovalStore } from './application/pending-approval-store.js';
+import { KycQueue } from './application/kyc-queue.js';
+import { RouteDistanceQueue } from './application/route-distance-queue.js';
+import { TicketQueue } from './application/ticket-queue.js';
+import { VehicleQueue } from './application/vehicle-queue.js';
 import { ApprovalsController } from './http/approvals.controller.js';
+import { KycReviewsController } from './http/kyc-reviews.controller.js';
+import { ReviewItemsController } from './http/review-items.controller.js';
+import { TicketsController } from './http/tickets.controller.js';
+import { VehicleDocumentsController } from './http/vehicle-documents.controller.js';
 import { ReviewItemSubscriber } from './review-items/application/review-item-subscriber.js';
 import { ReviewItems } from './review-items/application/review-items.js';
 import { ReviewItemSlaSweeper } from './review-items/application/sla-sweeper.js';
@@ -17,7 +25,15 @@ import { ReviewItemSlaSweeper } from './review-items/application/sla-sweeper.js'
 export interface BackofficeModuleOptions {
   /** The process's single NetworkModule instance (its contracts: trip facts for the review-item SLA, §5.1). */
   readonly network: DynamicModule;
-  /** The HTTP process: the approval endpoints (access spec §11.2, OP-15). */
+  /**
+   * The process's single AccessModule instance; required with `serveHttp` (its `AccessKycReview` contract backs the
+   * KYC queue, §8; P3-10a).
+   */
+  readonly access?: DynamicModule;
+  /**
+   * The HTTP process: the approval endpoints (access spec §11.2, OP-15) and the P3 staff queues — route distance,
+   * tickets, KYC, vehicle documents (§6 … §11; P3-10a).
+   */
   readonly serveHttp?: boolean;
   /** The worker: the review-item subscribers (§4) and the SLA sweeper (§5) (backoffice spec, P3-08). */
   readonly worker?: boolean;
@@ -55,7 +71,8 @@ export const APPROVAL_ORPHAN_CHECKS = [
  * `ApprovalStore` (`PendingApprovalStore`, passed to `ApprovalsModule` by AppModule and WorkerModule) and the
  * approval queue endpoints (HTTP process only). P3-08 (backoffice specification §2 … §5): the review-item core —
  * `ReviewItems` (state machine), the subscriber `network.trip.distance_fallback` → `ROUTE_DISTANCE_FALLBACK` and the
- * SLA sweeper `backoffice.sweep-review-item-sla` (worker only). Needs the global kernel providers (Db, Clock,
+ * SLA sweeper `backoffice.sweep-review-item-sla` (worker only). P3-10a (§6 … §11): the staff queues and their
+ * decisions (HTTP only) over network's and access's contracts. Needs the global kernel providers (Db, Clock,
  * Outbox, Metrics, SweeperRegistry) and network's contracts.
  */
 @Module({})
@@ -69,17 +86,32 @@ export class BackofficeModule implements OnModuleInit {
 
   static forRoot(options: BackofficeModuleOptions): DynamicModule {
     const http = options.serveHttp === true;
+    if (http && options.access === undefined) {
+      throw new Error('BackofficeModule: serveHttp needs the AccessModule instance');
+    }
     const providers: Provider[] = [
       { provide: MODULE_OPTIONS, useValue: options },
       ReviewItems,
       ReviewItemSlaSweeper,
       ...(options.worker === true ? [ReviewItemSubscriber] : []),
-      ...(http ? [ApprovalQueue] : []),
+      ...(http ? [ApprovalQueue, RouteDistanceQueue, TicketQueue, KycQueue, VehicleQueue] : []),
     ];
     return {
       module: BackofficeModule,
-      imports: [MaintenanceModule, options.network],
-      controllers: http ? [ApprovalsController] : [],
+      imports: [
+        MaintenanceModule,
+        options.network,
+        ...(http && options.access !== undefined ? [options.access] : []),
+      ],
+      controllers: http
+        ? [
+            ApprovalsController,
+            ReviewItemsController,
+            TicketsController,
+            KycReviewsController,
+            VehicleDocumentsController,
+          ]
+        : [],
       providers,
       exports: [],
     };

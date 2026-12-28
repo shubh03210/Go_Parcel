@@ -310,25 +310,40 @@ export const decideProof = defineSql<
 export interface PendingProofRow {
   id: string;
   trip_id: string;
+  traveler_id: string;
   mode: TravelMode;
+  trip_status: TripStatus;
+  train_number: string | null;
+  travel_date: string | null;
   ocr_status: TicketOcrStatus;
+  ocr_result_enc: Buffer | null;
   created_at: Date;
 }
+
+/** Current PENDING proofs whose OCR ran (or was unavailable) on trips not expired or cancelled (OP-9). */
+const PENDING_PROOF = `p.verification_status = 'PENDING' AND p.ocr_status <> 'NOT_STARTED'
+     AND t.status IN ('DRAFT', 'PENDING_VERIFICATION', 'PUBLISHED')
+     AND NOT EXISTS (SELECT 1 FROM app.rte_ticket_proof n WHERE n.trip_id = p.trip_id
+                      AND (n.created_at, n.id) > (p.created_at, p.id))`;
 
 /**
  * The ticket queue (§9): current PENDING proofs whose OCR ran (or was unavailable), oldest first; trips that
  * expired or were cancelled are hidden (OP-9). $2/$3 cursor, $4 limit.
  */
 export const pendingProofs = defineSql<[Date | null, string | null, number], PendingProofRow>(`
-  SELECT p.id::text, p.trip_id::text, t.mode, p.ocr_status, p.created_at
+  SELECT p.id::text, p.trip_id::text, t.traveler_id::text, t.mode, t.status AS trip_status, t.train_number,
+         t.travel_date::text AS travel_date, p.ocr_status, p.ocr_result_enc, p.created_at
     FROM app.rte_ticket_proof p JOIN app.rte_trip t ON t.id = p.trip_id
-   WHERE p.verification_status = 'PENDING' AND p.ocr_status <> 'NOT_STARTED'
-     AND t.status IN ('DRAFT', 'PENDING_VERIFICATION', 'PUBLISHED')
-     AND NOT EXISTS (SELECT 1 FROM app.rte_ticket_proof n WHERE n.trip_id = p.trip_id
-                      AND (n.created_at, n.id) > (p.created_at, p.id))
+   WHERE ${PENDING_PROOF}
      AND ($1::timestamptz IS NULL OR (p.created_at, p.id) > ($1::timestamptz, $2::uuid))
    ORDER BY p.created_at, p.id
    LIMIT $3`);
+
+/** How many proofs the ticket queue holds (backoffice spec §7 counts). */
+export const pendingProofCount = defineSql<[], { pending: number }>(`
+  SELECT count(*)::int AS pending
+    FROM app.rte_ticket_proof p JOIN app.rte_trip t ON t.id = p.trip_id
+   WHERE ${PENDING_PROOF}`);
 
 /** §11.2: one row per sensitive decrypt, in the decrypting transaction. */
 export const insertSensitiveAccess = defineSql<

@@ -44,7 +44,12 @@ function samples(spec: NotificationTemplateSpec): Record<string, unknown>[] {
   const shape = spec.params.shape as Record<string, z.ZodType>;
   let out: Record<string, unknown>[] = [{}];
   for (const [field, schema] of Object.entries(shape)) {
-    const values: unknown[] = schema instanceof z.ZodEnum ? schema.options : [crypto.randomUUID()];
+    const values: unknown[] =
+      schema instanceof z.ZodEnum
+        ? schema.options
+        : schema instanceof z.ZodBoolean
+          ? [true, false]
+          : [crypto.randomUUID()];
     out = out.flatMap((s) => values.map((v) => ({ ...s, [field]: v })));
   }
   return out;
@@ -63,7 +68,7 @@ describe('notification registry (comms spec §3.2)', () => {
     expect(NOTIFICATION_TEMPLATE_CODES).toEqual(Object.keys(NOTIFICATION_TEMPLATES));
   });
 
-  it('P2-09 codes (comms spec §12)', () => {
+  it('P2-09 codes (comms spec §12) and the P3-10a ticket-review codes (network spec §13.3)', () => {
     expect([...NOTIFICATION_TEMPLATE_CODES].sort()).toEqual(
       [
         'ACCOUNT_REINSTATED',
@@ -72,6 +77,8 @@ describe('notification registry (comms spec §3.2)', () => {
         'KYC_REJECTED',
         'KYC_REVERIFY_REQUIRED',
         'KYC_VERIFIED',
+        'TICKET_REJECTED',
+        'TRIP_VERIFIED',
       ].sort(),
     );
   });

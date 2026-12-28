@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { RESTRICTION_REASONS } from './access.js';
 import { FORBIDDEN_PAYLOAD_WORDS } from './events.js';
 import { MESSAGE_FAILURES } from './messaging.js';
+import { TICKET_REJECT_REASONS } from './network.js';
 
 /** `ntf_notification.status` (schema §8.5; transitions in comms spec §4). DELIVERED and DEAD are final. */
 export const NOTIFICATION_STATUSES = ['QUEUED', 'SENT', 'DELIVERED', 'FAILED', 'DEAD'] as const;
@@ -76,8 +77,8 @@ const template = <P extends z.ZodObject>(spec: NotificationTemplateSpec<P>) => s
 const none = z.object({}).strict();
 
 /**
- * The template registry (comms spec §3.2, §7.1). P2-09: the access notifications (KYC result, account status).
- * Later phases add their codes here (§3.4).
+ * The template registry (comms spec §3.2, §7.1). P2-09: the access notifications (KYC result, account status);
+ * P3-10a: the ticket review result (`TRIP_VERIFIED`, `TICKET_REJECTED`). Later phases add their codes here (§3.4).
  */
 export const NOTIFICATION_TEMPLATES = {
   KYC_VERIFIED: template({
@@ -121,6 +122,28 @@ export const NOTIFICATION_TEMPLATES = {
     params: none,
     whatsappParams: [],
     deepLink: () => '/account/status',
+  }),
+  // P3-10a (network spec §13.3, OP-15; TRIP-002): the trip is live after ticket verification; the ticket was not
+  // accepted (reject or ask for a new upload) and the trip is back in DRAFT.
+  TRIP_VERIFIED: template({
+    code: 'TRIP_VERIFIED',
+    category: 'TRANSACTIONAL',
+    params: z.object({ tripId: z.uuid() }).strict(),
+    whatsappParams: [],
+    deepLink: (p) => `/trips/${p.tripId}`,
+  }),
+  TICKET_REJECTED: template({
+    code: 'TICKET_REJECTED',
+    category: 'TRANSACTIONAL',
+    params: z
+      .object({
+        tripId: z.uuid(),
+        reason: z.enum(TICKET_REJECT_REASONS),
+        reuploadAllowed: z.boolean(),
+      })
+      .strict(),
+    whatsappParams: [],
+    deepLink: (p) => `/trips/${p.tripId}/ticket`,
   }),
 } as const;
 

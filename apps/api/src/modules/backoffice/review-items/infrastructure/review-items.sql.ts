@@ -122,3 +122,49 @@ export const openReviewItemsByType = defineSql<
   SELECT type, count(*)::int AS open, min(created_at) AS oldest
     FROM app.ops_review_item WHERE ${OPEN}
    GROUP BY type`);
+
+// --- Queue reads (backoffice spec §6, §11; P3-10a) ------------------------------------------------------------
+
+/** 0 for an item the SLA sweeper alerted on (overdue first, §5.2 "Escalation"), else 1. */
+const OVERDUE_RANK = `(CASE WHEN sla_alerted_at IS NULL THEN 1 ELSE 0 END)`;
+
+/**
+ * A queue page (§6, §11): items of `$1` (NULL: every type) in the statuses `$2`, overdue first, then oldest; keyset
+ * after ($3 rank, $4 created_at, $5 id). $6 limit.
+ */
+export const listReviewItems = defineSql<
+  [ReviewItemType | null, string[], number | null, Date | null, string | null, number],
+  ReviewItemRow & { overdue_rank: number }
+>(`
+  SELECT ${REVIEW_ITEM_COLUMNS}, ${OVERDUE_RANK} AS overdue_rank
+    FROM app.ops_review_item
+   WHERE ($1::text IS NULL OR type = $1) AND status = ANY($2::text[])
+     AND ($3::int IS NULL OR (${OVERDUE_RANK}, created_at, id) > ($3::int, $4::timestamptz, $5::uuid))
+   ORDER BY ${OVERDUE_RANK}, created_at, id
+   LIMIT $6`);
+
+/** Queue counts (§11): open items of `$1` (NULL: every type) and how many of them are overdue. */
+export const reviewItemCounts = defineSql<
+  [ReviewItemType | null],
+  { open: number; overdue: number }
+>(`
+  SELECT count(*)::int AS open, count(*) FILTER (WHERE sla_alerted_at IS NOT NULL)::int AS overdue
+    FROM app.ops_review_item
+   WHERE ($1::text IS NULL OR type = $1) AND ${OPEN}`);
+
+/** An item's state events, oldest first (§6 detail). $1 review item. */
+export const reviewItemStateEvents = defineSql<
+  [string],
+  {
+    from_status: ReviewItemStatus | null;
+    to_status: ReviewItemStatus;
+    cause: string;
+    actor_type: string;
+    actor_id: string | null;
+    created_at: Date;
+  }
+>(`
+  SELECT from_status, to_status, cause, actor_type, actor_id::text, created_at
+    FROM app.ops_state_event
+   WHERE aggregate_type = 'review_item' AND aggregate_id = $1::uuid
+   ORDER BY created_at, id`);

@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel App Flow (navigation, screens, button destinations, journeys, phase mapping) |
-| Version | **1.8 — APPROVED** by the product owner with the P3-06 pull request (shipments specification OP-8): §2.5 the parcel form reads `GET /shipment-categories`. v1.7 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.7.md` |
+| Version | **1.9 — APPROVED** by the product owner with the P3-10a pull request (backoffice specification OP-6, network specification OP-14): §11.1 a Vehicles tab in `/admin/kyc`, §11.2 vehicle-document commands, §10 ticket-review notifications. v1.8 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.8.md` |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
 | Builds on | `GOPARCEL_MASTER_PRD.md` v2.4 · `GOPARCEL_ARCHITECTURE.md` v1.2 · `GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 (approved together with this one, in `docs/approved/`) |
@@ -672,6 +672,8 @@ Messages never contain handover codes (BR-42). Login and gates apply.
 | Dues threshold | Sender / Travel Partner | `/money/dues` |
 | Dispute opened / decided | Sender, Travel Partner / recipient | `/disputes/:id` / `/r/:token` |
 | Missed-delivery choice made | Sender, recipient, Travel Partner | `/deliveries/:id` / `/r/:token` / `/trips/:id/handovers` |
+| Ticket verified, trip live | Travel Partner | `/trips/:id` |
+| Ticket not accepted (rejected or new upload asked) | Travel Partner | `/trips/:id/ticket` |
 | KYC result | User | `/kyc/status` (verified → resumes `returnTo`) |
 | Account restricted / suspended | User | `/account/status` |
 | Identity re-verification required | User | `/kyc` |
@@ -688,7 +690,7 @@ Messages never contain handover codes (BR-42). Login and gates apply.
 | Menu | Route |
 |---|---|
 | Dashboard (queues, counts, ageing) | `/admin` |
-| KYC review · Ticket review · Route distance review | `/admin/kyc` · `/admin/tickets` · `/admin/routes` |
+| KYC review (tabs: People · Vehicles) · Ticket review · Route distance review | `/admin/kyc` · `/admin/tickets` · `/admin/routes` |
 | Deliveries monitor (today, overdue, pending sync, claims, exceptions, early deliveries) | `/admin/deliveries` |
 | Trips · Parcels · Bookings (search and monitor, ADMIN-005) | `/admin/trips` · `/admin/parcels` · `/admin/bookings/:id` |
 | Cancellation reviews · Disputes and appeals · Custody resolution | `/admin/cancellation-reviews` · `/admin/disputes` · `/admin/custody` |
@@ -708,6 +710,7 @@ Pattern: open item → evidence and history → command (reason required) → �
 | Area | Command | Roles |
 |---|---|---|
 | KYC, tickets | Approve · Reject · Ask to resubmit | O, SA |
+| Vehicle documents (KYC-005; Vehicles tab of `/admin/kyc`) | Approve (confirm the name when it does not match KYC) · Reject | O, SA |
 | Route distance | Accept fallback · Override segment distance | O, SA |
 | Deliveries | Regenerate codes | O, SA |
 | | Change delivery stop · Extend final-destination window (PD-05) · **Start return** with a return plan: collection at destination or the Travel Partner's return trip (PD-53) · **Set missed-handover fault = Travel Partner** (reverses the fee, adds a mark, PD-52) · Correct return fault | O, SA |
@@ -845,3 +848,4 @@ For v1.1, the cross-document audit fixes are made in parallel drafts of all seve
 | **1.6** | 12 Dec 2026 | **Approved with the P2-09 pull request** (comms specification OP-9, OP-12): §2.1 unread badge on the header bell from `GET /notifications` `unreadCount`; §10 rows "Identity re-verification required" → `/kyc` and "Account reinstated" → `/account/status` |
 | **1.7** | 28 Dec 2026 | **Approved with the P3-05 pull request** (network specification OP-4, OP-24): §2.5 `/travel/vehicles` lists the document upload completion call and `/travel/onboarding` · `/settings/travel` read `GET /me/travel-settings`; §6.1 **I understand** sends `PATCH /me/travel-settings { rulesAccepted: true }`, which trips and vehicles need first |
 | **1.8** | 28 Dec 2026 | **Approved with the P3-06 pull request** (shipments specification OP-8): §2.5 the parcel form and the declaration page read `GET /shipment-categories` |
+| **1.9** | 28 Dec 2026 | **Approved with the P3-10a pull request** (backoffice specification OP-6, network specification OP-14; TRIP-002 "traveler notified"): §11.1 `/admin/kyc` has a Vehicles tab; §11.2 row "Vehicle documents: Approve · Reject" (O, SA); §10 rows "Ticket verified, trip live" → `/trips/:id` and "Ticket not accepted" → `/trips/:id/ticket` |

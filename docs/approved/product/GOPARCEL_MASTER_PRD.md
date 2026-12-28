@@ -5,7 +5,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Master PRD |
-| Version | **2.11 — APPROVED** by the product owner with the P3-05 pull request (network specification OP-13): KYC-005 — the insurance must be valid on every date of a car trip. v2.10 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.10.md` |
+| Version | **2.12 — APPROVED** by the product owner with the P3-10a pull request (backoffice specification OP-6, OP-10, OP-12; network specification OP-14): §3.5 rows for ticket review, route-distance review and vehicle-document review (ops and senior admin ⚠); KYC-002 note on reject vs request resubmission. v2.11 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.11.md` |
 | Status | Approved. In force from `docs/approved/product/` (see `docs/README.md`). |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
@@ -35,6 +35,7 @@
 | **2.9** | 14 Dec 2026 | **Approved with the P3-02 pull request** (shipments specification OP-2, OP-9; network specification OP-22): Appendix A notes the product owner's alpha-draft values for Stage A (sizes with a weight limit per class, weight cap per mode, distance bands, price table, minimum commission, minimum traveler earning); they stay TBD for Stage P, whose startup check refuses alpha-draft values. OQ-12 and OQ-13 note the alpha values and the alpha seed corridor Indore – Bhopal – Satna; the pilot cities stay open |
 | **2.10** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification OP-8, OP-9): TRIP-006 states — PUBLISHED → PENDING_VERIFICATION after a ticket-related edit with no live booking (a new ticket upload is required; the trip leaves matching meanwhile); PENDING_VERIFICATION → EXPIRED when the first departure passes before ops reviewed the ticket |
 | **2.11** | 28 Dec 2026 | **Approved with the P3-05 pull request** (network specification OP-13): KYC-005 note — insurance valid on every date of a car trip (expiry ≥ date of the last arrival); `EXPIRED` not set by a job in the pilot; a new insurance upload replaces the old one |
+| **2.12** | 28 Dec 2026 | **Approved with the P3-10a pull request** (backoffice specification OP-6, OP-10, OP-12; network specification OP-14): §3.5 adds the rows "Ticket approve / reject / ask for a new upload", "Route distance: accept fallback / override segment distance" and "Vehicle documents approve / reject (manual)" (ops and senior admin ⚠), the staff commands App Flow §11.2 already gives to O, SA; KYC-002 note — a reject counts one retry (duplicate identity or suspected fraud use every retry), a request for resubmission counts none |
 
 ---
 
@@ -369,6 +370,9 @@ Legend: ✅ allowed · 🔒 own records only · 👁 view only (masked) · ⚠ a
 | Decide dispute | — | — | — | — | ⚠ | — | ⚠ |
 | Decide appeal | — | — | — | — | — | — | ✋ (not the original decider) |
 | KYC approve / reject (manual) | — | — | — | — | ⚠ | — | ⚠ |
+| Ticket approve / reject / ask for a new upload | — | — | — | — | ⚠ | — | ⚠ |
+| Route distance: accept fallback / override segment distance | — | — | — | — | ⚠ | — | ⚠ |
+| Vehicle documents approve / reject (manual) | — | — | — | — | ⚠ | — | ⚠ |
 | Restrict / suspend account | — | — | — | — | ⚠ | — | ⚠ |
 | Reinstate suspended account | — | — | — | — | — | — | ✋ |
 | Lift a restriction (`RELIABILITY`, `RISK`, `STAFF`; never `DUES`, PD-58) | — | — | — | — | ⚠ | — | ⚠ |
@@ -618,6 +622,8 @@ KYC · A (stub), P (real) · [CONFIRMED] D-01, D-02; method [PROPOSED, subject t
 KYC / Operations · A, P · [CONFIRMED] PRD v1.0 FR-VER-05
 
 Ops queue showing provider result, face-match score, document images (where the provider returns them), and duplicate flags. Ops action: approve, reject (reason code), request resubmission. Decisions audited. SLA `CFG-KYC-REVIEW-SLA` [PROPOSED].
+
+*Note (v2.12, backoffice specification OP-10):* a reject counts one retry; a reject for duplicate identity or suspected fraud uses every retry (no self-service retry; support handles it). A request for resubmission returns the record to REJECTED (`RESUBMISSION_REQUESTED`) without counting a retry, so the user can start a new verification at once.
 
 ### KYC-003 — Re-verification
 KYC · P · [RECOMMENDED]

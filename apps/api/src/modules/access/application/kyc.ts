@@ -86,7 +86,7 @@ export function resumeOf(
 }
 
 /** A state-event row of the KYC record (schema §1.3), with the request id when there is one. */
-async function recordKycStateEvent(
+export async function recordKycStateEvent(
   db: Db,
   input: {
     readonly now: Date;

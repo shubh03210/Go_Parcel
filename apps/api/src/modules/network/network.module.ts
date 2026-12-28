@@ -9,6 +9,7 @@ import {
   NetworkProviders,
 } from './routes/application/providers.js';
 import { RouteDistance } from './routes/application/route-distance.js';
+import { RouteReview } from './routes/application/route-review.js';
 import { TrainScheduleLookup } from './routes/application/train-schedule.js';
 import { TrainStatus } from './routes/application/train-status.js';
 import { RoutingProvider, TicketOcrProvider, TrainDataProvider } from './routes/domain/ports.js';
@@ -21,6 +22,7 @@ import { TrainScheduleRateLimit, TrainsController } from './routes/http/trains.c
 import {
   NetworkCapacity,
   NetworkMatching,
+  NetworkRoutes,
   NetworkTickets,
   NetworkTrips,
   NetworkVehicles,
@@ -96,6 +98,7 @@ export class NetworkModule implements OnModuleInit {
         { provide: TicketOcrProvider, inject: [Clock], useFactory: adapters.ticketOcr },
         NetworkProviders,
         RouteDistance,
+        RouteReview,
         TrainStatus,
         TripRecords,
         Trips,
@@ -107,6 +110,7 @@ export class NetworkModule implements OnModuleInit {
         NetworkTrips,
         NetworkCapacity,
         NetworkMatching,
+        NetworkRoutes,
         NetworkTickets,
         Vehicles,
         NetworkVehicles,
@@ -121,7 +125,14 @@ export class NetworkModule implements OnModuleInit {
           : []),
         ...(worker ? [TicketOcrHandler] : []),
       ],
-      exports: [NetworkTrips, NetworkCapacity, NetworkMatching, NetworkTickets, NetworkVehicles],
+      exports: [
+        NetworkTrips,
+        NetworkCapacity,
+        NetworkMatching,
+        NetworkRoutes,
+        NetworkTickets,
+        NetworkVehicles,
+      ],
     };
   }
 }

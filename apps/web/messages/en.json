@@ -319,7 +319,11 @@
       "FACE_MISMATCH": "the selfie did not match the document",
       "LIVENESS_FAILED": "the selfie check did not pass",
       "UNDER_AGE": "you must be 18 or older",
-      "PROVIDER_REJECTED": "the check did not pass"
+      "PROVIDER_REJECTED": "the check did not pass",
+      "DUPLICATE_IDENTITY": "this identity is already verified on another account",
+      "SUSPECTED_FRAUD": "the check did not pass",
+      "OTHER": "the check did not pass",
+      "RESUBMISSION_REQUESTED": "please submit your verification again"
     },
     "continue": "Continue",
     "tryAgain": "Try again",

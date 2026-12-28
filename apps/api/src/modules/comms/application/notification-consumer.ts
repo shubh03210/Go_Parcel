@@ -72,6 +72,19 @@ export class NotificationConsumer {
     return this.notify(CATALOGUE['comms.notify-user-reinstated'], payload, meta);
   }
 
+  @OnEvent('network.trip.verified', { handler: 'comms.notify-trip-verified' })
+  onTripVerified(payload: EventPayload<'network.trip.verified'>, meta: EventMeta): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-trip-verified'], payload, meta);
+  }
+
+  @OnEvent('network.trip.ticket_rejected', { handler: 'comms.notify-ticket-rejected' })
+  onTicketRejected(
+    payload: EventPayload<'network.trip.ticket_rejected'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-ticket-rejected'], payload, meta);
+  }
+
   /** §5.1 steps 1–3 for one event. Runs in the handler transaction. */
   async notify<E extends EventName, C extends NotificationTemplateCode>(
     entry: CatalogueEntry<E, C>,
