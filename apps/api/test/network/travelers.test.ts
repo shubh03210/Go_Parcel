@@ -124,6 +124,9 @@ describe('network Travel Partner profile, vehicles and documents (P3-05)', () =>
   };
   /** Upload URL, PUT to the store, complete. Returns the document id. */
   const uploadDocument = async (u: User, vehicleId: string, fields: Body): Promise<string> => {
+    // Ids are UUIDv7 from the test clock: without a step, two uploads in the same millisecond tie on created_at
+    // and their id order is random, so "the newest document of a kind" would be nondeterministic.
+    clock.advance(1_000);
     const bytes = jpegBytes();
     const res = await post(u, `/vehicles/${vehicleId}/documents`, {
       contentType: 'image/jpeg',

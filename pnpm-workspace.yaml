@@ -44,3 +44,6 @@ peerDependencyRules:
 overrides:
   # GHSA-7589-6fvf-x4pw (high, ReDoS); @prisma/config 7.10.1 pins effect 3.20.0. Same major.
   'effect@<3.22.1': 3.22.6
+  # GHSA-f763-mv98-7rv9 (high, SQL injection under NO_BACKSLASH_ESCAPES); prisma 7.10.1 pulls mysql2 3.24.4 for its
+  # MySQL adapter, which GoParcel never loads (Postgres only). Same major.
+  'mysql2@<3.25.0': 3.26.6
