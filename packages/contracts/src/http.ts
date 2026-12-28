@@ -29,6 +29,7 @@ import {
   CANCEL_NOTE_MAX,
   COACH_PATTERN,
   DELAY_MAX_MINUTES,
+  PLACE_TYPES,
   PNR_PATTERN,
   REGISTRATION_PATTERN,
   SEAT_MAX,
@@ -756,6 +757,76 @@ export const trainScheduleSchema = z
   .meta({ id: 'TrainSchedule', description: 'A train schedule for prefilling trip stops.' });
 
 export type TrainScheduleResponse = z.infer<typeof trainScheduleSchema>;
+
+// ---------------------------------------------------------------------------------------------------------
+// Master data: cities and places (network spec §2.6, §10.1, OP-4; ROUTE-001, ROUTE-002; P3-09)
+// ---------------------------------------------------------------------------------------------------------
+
+/** `GET /api/v1/cities` query: `pilotOnly=true` lists only the pilot cities. */
+export const cityListQuerySchema = z
+  .object({
+    pilotOnly: z
+      .enum(['true', 'false'])
+      .optional()
+      .meta({ description: 'true: pilot cities only.' }),
+  })
+  .strict()
+  .meta({ id: 'CityListQuery' });
+
+export type CityListQuery = z.infer<typeof cityListQuerySchema>;
+
+/** `GET /api/v1/cities` (network spec §10.1, OP-4): active cities of the master list, by name. */
+export const cityListSchema = z
+  .object({
+    items: z.array(
+      z
+        .object({
+          id: z.uuid(),
+          name: z.string(),
+          nameHi: z.string().nullable(),
+          state: z.string(),
+        })
+        .meta({ id: 'City' }),
+    ),
+  })
+  .meta({ id: 'CityList', description: 'Active cities of the master list, by name.' });
+
+export type CityListResponse = z.infer<typeof cityListSchema>;
+
+/** `GET /api/v1/places` query (network spec §10.1): filter by city and place type. */
+export const placeListQuerySchema = z
+  .object({
+    cityId: z.uuid().optional(),
+    type: z.enum(PLACE_TYPES).optional(),
+  })
+  .strict()
+  .meta({ id: 'PlaceListQuery' });
+
+export type PlaceListQuery = z.infer<typeof placeListQuerySchema>;
+
+/**
+ * `GET /api/v1/places` (network spec §10.1, OP-4; ROUTE-002): active stations, bus stands and meeting points; a
+ * meeting point only when it is public.
+ */
+export const placeListSchema = z
+  .object({
+    items: z.array(
+      z
+        .object({
+          id: z.uuid(),
+          type: z.enum(PLACE_TYPES),
+          name: z.string(),
+          nameHi: z.string().nullable(),
+          code: z.string().nullable().meta({ description: 'Station code (stations only).' }),
+          cityId: z.uuid(),
+          location: z.object({ lat: z.number(), lon: z.number() }),
+        })
+        .meta({ id: 'Place' }),
+    ),
+  })
+  .meta({ id: 'PlaceList', description: 'Active public places of the master list.' });
+
+export type PlaceListResponse = z.infer<typeof placeListSchema>;
 
 // ---------------------------------------------------------------------------------------------------------
 // Trips (network spec §4, §10.1; P3-04)

@@ -684,6 +684,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/cities': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Active cities of the master list */
+    get: operations['listCities'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/kyc/sessions': {
     parameters: {
       query?: never;
@@ -798,6 +815,23 @@ export interface paths {
     };
     /** Deployment stage and messaging status */
     get: operations['getMeta'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/places': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Active stations, bus stands and public meeting points, by city and type */
+    get: operations['listPlaces'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1143,6 +1177,17 @@ export interface components {
       title: string;
       /** @example urn:goparcel:problem:NOT_FOUND */
       type: string;
+    };
+    City: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      nameHi: string | null;
+      state: string;
+    };
+    /** @description Active cities of the master list, by name. */
+    CityList: {
+      items: components['schemas']['City'][];
     };
     /** @description A legal text and the version accepted. */
     ConsentAcceptance: {
@@ -1532,6 +1577,26 @@ export interface components {
     PhoneChanged: {
       /** @enum {string} */
       result: 'PHONE_CHANGED';
+    };
+    Place: {
+      /** Format: uuid */
+      cityId: string;
+      /** @description Station code (stations only). */
+      code: string | null;
+      /** Format: uuid */
+      id: string;
+      location: {
+        lat: number;
+        lon: number;
+      };
+      name: string;
+      nameHi: string | null;
+      /** @enum {string} */
+      type: 'STATION' | 'BUS_STAND' | 'MEETING_POINT';
+    };
+    /** @description Active public places of the master list. */
+    PlaceList: {
+      items: components['schemas']['Place'][];
     };
     /** @description Language and notification choices. */
     Preferences: {
@@ -3796,6 +3861,37 @@ export interface operations {
       };
     };
   };
+  listCities: {
+    parameters: {
+      query?: {
+        /** @description true: pilot cities only. */
+        pilotOnly?: 'true' | 'false';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CityList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
   startKycSession: {
     parameters: {
       query?: never;
@@ -4086,6 +4182,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Meta'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  listPlaces: {
+    parameters: {
+      query?: {
+        cityId?: string;
+        type?: 'STATION' | 'BUS_STAND' | 'MEETING_POINT';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PlaceList'];
         };
       };
       /** @description Error (problem+json) */

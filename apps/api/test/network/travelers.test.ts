@@ -1,7 +1,8 @@
 // Travel Partner profile, vehicles and vehicle documents through HTTP and the `vehicles.*` contracts against a
 // migrated database (Plan P3-05; network spec §3.3, §8, §10.1, §11; KYC-005, PD-19, OP-13, OP-14, OP-24; tests
 // T-TRV-01, T-TRV-02 (upload; the publish half is in trips.test.ts), T-TRV-03, T-TRV-04 and the vehicle part of
-// T-DB-NET-01).
+// T-DB-NET-01); P3-09 adds the master-data reads GET /cities and GET /places (network spec §10.1, OP-4; the
+// endpoint half of T-NET-08 and T-NET-09).
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
@@ -617,5 +618,65 @@ describe('network Travel Partner profile, vehicles and documents (P3-05)', () =>
       )
     ).rows;
     expect(audit).toEqual([{ note: 'VEHICLE_REVIEW', actor_id: staff.id }]);
+  });
+  it('T-NET-08: GET /cities lists the active cities by name; pilotOnly=true only the pilot ones; an inactive city is left out', async () => {
+    const u = await signIn();
+    const hidden = await rows.city(owner, { name: 'Zz Inactive City', active: false });
+    const extra = await rows.city(owner, { name: 'Zz Other City', is_pilot: false });
+    const all = await get(u, '/cities').expect(200);
+    const items = (
+      all.body as { items: { id: string; name: string; nameHi: unknown; state: string }[] }
+    ).items;
+    expect(items.map((c) => c.id)).toContain(extra);
+    expect(items.map((c) => c.id)).not.toContain(hidden);
+    const names = items.map((c) => c.name);
+    expect(names).toEqual([...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+    expect(Object.keys(items[0] ?? {}).sort()).toEqual(['id', 'name', 'nameHi', 'state']);
+    expect(items[0]?.nameHi).toBeNull();
+    const pilot = await get(u, '/cities?pilotOnly=true').expect(200);
+    expect((pilot.body as { items: { name: string }[] }).items.map((c) => c.name)).toEqual([
+      'Bhopal',
+      'Indore',
+      'Satna',
+    ]);
+    await get(u, '/cities?pilotOnly=yes').expect(400);
+  });
+
+  it('T-NET-08 / T-NET-09: GET /places filters by city and type; a meeting point only when public and active (ROUTE-002)', async () => {
+    const u = await signIn();
+    const cityId = await rows.city(owner, { name: 'Zz Places City' });
+    const open = await rows.place(owner, cityId, { type: 'MEETING_POINT', name: 'A public point' });
+    const closed = await rows.place(owner, cityId, {
+      type: 'MEETING_POINT',
+      name: 'B private point',
+      is_public: false,
+    });
+    const gone = await rows.place(owner, cityId, {
+      type: 'MEETING_POINT',
+      name: 'C retired point',
+      active: false,
+    });
+    const stand = await rows.place(owner, cityId, { type: 'BUS_STAND', name: 'D bus stand' });
+    type Place = { id: string; type: string; cityId: string; code: unknown; location: unknown };
+    const list = async (query: string): Promise<Place[]> =>
+      ((await get(u, `/places?${query}`).expect(200)).body as { items: Place[] }).items;
+
+    const points = await list(`cityId=${cityId}&type=MEETING_POINT`);
+    expect(points.map((p) => p.id)).toEqual([open]);
+    expect(points.map((p) => p.id)).not.toContain(closed);
+    expect(points.map((p) => p.id)).not.toContain(gone);
+    expect(points[0]).toMatchObject({
+      type: 'MEETING_POINT',
+      cityId,
+      code: null,
+      location: { lat: 28.6, lon: 77.2 },
+    });
+    expect((await list(`cityId=${cityId}`)).map((p) => p.id)).toEqual([open, stand]);
+    // Seeded stations carry their station code.
+    const stations = await list('type=STATION');
+    expect(stations.length).toBeGreaterThan(0);
+    expect(stations.every((p) => p.type === 'STATION' && typeof p.code === 'string')).toBe(true);
+    await get(u, '/places?type=AIRPORT').expect(400);
+    await get(u, '/places?cityId=not-a-uuid').expect(400);
   });
 });

@@ -12,7 +12,9 @@
 // P3-08 adds the backoffice review-item rows (subscriber, SLA sweeper incl. its P3-11 rows, schema: T-REV-01 …
 // T-REV-04, T-DB-OPS-01); P3-10a adds the staff-queue rows of backoffice spec §17 (TRIP-002, KYC-002, App Flow §11.2,
 // moot items, admin AC 1: T-REV-05 … T-REV-17) and the route-distance decision row of network spec §17 (T-NET-10),
-// and takes T-REV-05/T-REV-06 off the later list.
+// and takes T-REV-05/T-REV-06 off the later list; P3-09 adds the screen rows (T-E2E-TRP-01, T-E2E-SHP-01), the
+// ROUTE-002 row of network spec §17 (T-NET-09, GET /places) and takes T-E2E-SHP-02 off the later list. Test ids
+// may carry digits in a segment (T-E2E-…); before P3-09 the E2E ids were not read at all.
 // The root turbo.json lists docs/approved/modules and apps/web/e2e as inputs of this package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -39,8 +41,10 @@ const P3_REVIEW_ITEM_SCOPE =
 const P3_REVIEW_QUEUE_SCOPE = /TRIP-002|KYC-002|App Flow §11\.2|Moot items|Admin common AC 1/;
 /** Network spec §17 row of P3-10a (ops decisions on route distance). */
 const P3_ROUTE_DECISION_SCOPE = /P3-10a route distance/;
-/** Ids in scope rows that a later task owns (the parcel screens' duplicate flow, P3-09). */
-const LATER = new Set(['T-E2E-SHP-02']);
+/** Network and shipments spec §17 rows of P3-09 (trip and parcel screens, GET /places). */
+const P3_SCREENS_SCOPE = /P3-09 screens|P3-09 parcel screens|ROUTE-002/;
+/** Ids in scope rows that a later task owns (none at present). */
+const LATER = new Set<string>();
 /** Each specification with the requirement pattern of its in-scope rows. */
 const spec = (file: string, scope: RegExp): [string, RegExp] => [
   join(ROOT, 'docs/approved/modules', file),
@@ -58,9 +62,11 @@ const SPECS = [
   spec('backoffice.md', P3_REVIEW_ITEM_SCOPE),
   spec('backoffice.md', P3_REVIEW_QUEUE_SCOPE),
   spec('network.md', P3_ROUTE_DECISION_SCOPE),
+  spec('network.md', P3_SCREENS_SCOPE),
+  spec('shipments.md', P3_SCREENS_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e'].map((d) => join(ROOT, d));
-const TEST_ID = /\bT-[A-Z]+(?:-[A-Z]+)*-\d+\b/g;
+const TEST_ID = /\bT-[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\d+\b/g;
 
 function filesUnder(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -128,6 +134,10 @@ describe('phase 2 traceability (P2-12)', () => {
       expect(required.get(id)).toMatch(/(backoffice|network)\.md$/);
     }
     expect(required.get('T-NET-10')).toMatch(/network\.md$/);
+    expect(required.get('T-NET-09')).toMatch(/network\.md$/);
+    expect(required.get('T-E2E-TRP-01')).toMatch(/network\.md$/);
+    expect(required.get('T-E2E-SHP-01')).toMatch(/shipments\.md$/);
+    expect(required.get('T-E2E-SHP-02')).toMatch(/shipments\.md$/);
   });
 
   it('every test id in scope appears in a test file', () => {

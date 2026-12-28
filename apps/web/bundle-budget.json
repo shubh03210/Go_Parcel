@@ -1,8 +1,22 @@
 {
-  "$comment": "First-load JavaScript per route, KB gzip (TRD TD-13: 170 KB on handover and recipient pages). Add each handover and recipient route when it is built; other pages may be listed with their own budget. Log-in pages are kept to the same 170 KB (the first page a new user loads after the landing page).",
+  "$comment": "First-load JavaScript per route, KB gzip (TRD TD-13: 170 KB on handover and recipient pages). Add each handover and recipient route when it is built; other pages may be listed with their own budget. Log-in pages are kept to the same 170 KB (the first page a new user loads after the landing page). The trip and parcel screens (P3-09) have their own budgets: the signed-in user shell alone measures about 173 KB (/home), so they cannot meet 170 KB until the shell is trimmed; each budget is its measured size plus a few KB.",
   "routes": {
     "/": 170,
     "/login": 170,
-    "/login/verify": 170
+    "/login/verify": 170,
+    "/travel/onboarding": 180,
+    "/travel/vehicles": 180,
+    "/travel/vehicles/new": 185,
+    "/trips": 185,
+    "/trips/new": 195,
+    "/trips/00000000-0000-4000-8000-0000000d0001": 190,
+    "/trips/00000000-0000-4000-8000-0000000d0001/edit": 195,
+    "/trips/00000000-0000-4000-8000-0000000d0001/ticket": 185,
+    "/trips/00000000-0000-4000-8000-0000000d0001/delay": 185,
+    "/parcels": 180,
+    "/parcels/new": 185,
+    "/parcels/00000000-0000-4000-8000-0000000e0001": 185,
+    "/parcels/00000000-0000-4000-8000-0000000e0001/edit": 185,
+    "/parcels/00000000-0000-4000-8000-0000000e0001/declaration": 185
   }
 }
