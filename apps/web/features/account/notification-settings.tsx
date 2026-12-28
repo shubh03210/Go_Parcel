@@ -12,7 +12,7 @@ import { useSession } from './session';
 
 type Key = 'whatsappOptIn' | 'marketingOptIn';
 
-function Switch({
+export function SettingsSwitch({
   label,
   hint,
   checked,
@@ -81,14 +81,14 @@ export function NotificationSettings() {
 
   return (
     <div className="flex flex-col gap-3">
-      <Switch
+      <SettingsSwitch
         label={t('whatsappSwitch')}
         hint={t('whatsappSwitchHint')}
         checked={me.preferences.whatsappOptIn}
         disabled={busy !== undefined}
         onChange={(v) => void change('whatsappOptIn', v)}
       />
-      <Switch
+      <SettingsSwitch
         label={t('marketingSwitch')}
         hint={t('marketingSwitchHint')}
         checked={me.preferences.marketingOptIn}

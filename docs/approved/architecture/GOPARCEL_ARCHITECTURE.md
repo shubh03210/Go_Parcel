@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.17 — APPROVED** by the product owner with the P3-04 pull request (network specification OP-1, OP-2, OP-4, OP-8, OP-9, OP-15): §7.1 — trip transitions PUBLISHED → PENDING_VERIFICATION and PENDING_VERIFICATION → EXPIRED; §7.2 — vehicle rows ranked; §7.5 — trip and ticket events; §9.1 — network trip codes; §9.5 — ticket upload completion route. v1.16 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.16.md` |
+| Version | **1.18 — APPROVED** by the product owner with the P3-05 pull request (network specification OP-4): §9.5 — vehicle-document upload completion route and `GET /me/travel-settings`. v1.17 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.17.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
@@ -1289,7 +1289,7 @@ All mutations require `Idempotency-Key`. "Own" = the use case checks ownership. 
 | DELETE /me/deletion | user (PENDING_DELETION) | AUTH-006: cancel deletion before `deletion_due_at`; account → ACTIVE, or RESTRICTED if restriction rows are open (§7.1, §8.1) | DELETION_NOT_PENDING |
 | POST /kyc/sessions; GET /kyc/status | user | KYC-001 | KYC_UNAVAILABLE, KYC_SESSION_NOT_ALLOWED |
 | POST /me/beneficiaries | user | KYC-004 (WhatsApp OTP + selfie) | BENEFICIARY_INVALID |
-| POST /vehicles; POST /vehicles/{id}/documents | traveler | KYC-005; adding a vehicle checks `SWITCH-TRAVELER-ONBOARDING` (§7.7) | VEHICLE_INSURANCE_EXPIRED, SERVICE_PAUSED |
+| POST /vehicles; POST /vehicles/{id}/documents; POST /vehicles/{id}/documents/{docId}/complete (v1.18, network specification OP-4) | traveler | KYC-005; adding a vehicle checks `SWITCH-TRAVELER-ONBOARDING` (§7.7) | VEHICLE_INSURANCE_EXPIRED, SERVICE_PAUSED, TRAVEL_SETUP_REQUIRED, ACCOUNT_RESTRICTED |
 | POST /trips; PATCH /trips/{id}; POST /trips/{id}/publish \| /cancel \| /delay; POST /trips/{id}/ticket; POST /trips/{id}/ticket/{proofId}/complete (v1.17, network specification OP-4) | traveler (own) | TRIP-001..005; publish checks `SWITCH-MODE-<mode>` and, for a first trip, `SWITCH-TRAVELER-ONBOARDING` (§7.7) | TICKET_REQUIRED, TRIP_TOO_SOON, ROUTE_NOT_SUPPORTED, TRIP_LOCKED, TRIP_OVERLAP, VEHICLE_INSURANCE_EXPIRED, KYC_REQUIRED, CANCEL_NOT_ALLOWED, TRAVEL_SETUP_REQUIRED, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
 | GET /trips/{id}/open-parcels; POST /trips/{id}/offers | traveler (own) | MATCH-006, BOOK-008 | OFFER_LIMIT_REACHED, NO_LONGER_MATCHES, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
 | POST /shipments; PATCH /shipments/{id}; POST /shipments/{id}/publish \| /withdraw; GET /shipments/{id}/estimate | sender (own) | SHIP-001..004, PD-37; publish checks `SWITCH-NEW-BOOKINGS` and `SWITCH-CITY-PAIR` (§7.7) | DECLARED_VALUE_ABOVE_CAP, DUES_BLOCKED, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
@@ -1318,7 +1318,7 @@ All mutations require `Idempotency-Key`. "Own" = the use case checks ownership. 
 | POST /support/cases | user | SUP-001 | — |
 | GET /shipments; GET /shipments/{id}; GET /trips; GET /trips/{id}; GET /vehicles | owner | SHIP-*, TRIP-*, KYC-005 | — |
 | POST /shipments/{id}/cancel | sender (own) | SHIP-006 (DRAFT/OPEN → CANCELLED, no live booking) | CANCEL_NOT_ALLOWED |
-| PATCH /me/travel-settings | traveler | PD-19 (cash opt-in). Creating the traveler profile and a first cash opt-in check `SWITCH-TRAVELER-ONBOARDING` (§7.7) | SERVICE_PAUSED |
+| GET /me/travel-settings (v1.18, network specification OP-4); PATCH /me/travel-settings | traveler | PD-19 (cash opt-in). Creating the traveler profile and a first cash opt-in check `SWITCH-TRAVELER-ONBOARDING` (§7.7) | SERVICE_PAUSED, ACCOUNT_RESTRICTED |
 | POST /me/appeals | user | DISP-004 (appeal an account action: an `idn_restriction` id, or a suspension) | APPEAL_NOT_ALLOWED |
 | GET /notifications; POST /notifications/read | user | NOTIF-001 (on-screen notifications) | — |
 | POST /deliveries/{id}/traveler-no-show | sender (own) | BOOK-006, HAND-004. Accepted only from the handover's scheduled time; held until the sync deadline (PD-27) | 202 PENDING_SYNC |
@@ -1835,6 +1835,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.15** | 14 Dec 2026 | **Approved with the P3-02 pull request** (shipments specification OP-9, OP-10): §8.4 band and price come from the current effective set in `prc_distance_band` / `prc_price_table`, which the handler `shipments.sync-price-config` projects from the config keys `CFG-DISTANCE-BANDS` and `PRICE_TABLE` (the source, with ADMIN-007 history) on `platform.config.changed`; §12 Stage P startup check: a stored value equal to the key's alpha-draft value counts as not set (shipments specification OP-9, network specification OP-22) |
 | **1.16** | 14 Dec 2026 | **Approved with the P3-03 pull request** (network specification OP-1, OP-10, OP-17): §8.2 two consecutive stops in the same city fall back to the geodesic distance × 1.3 (OP-17); §8.14 the worker polls every PUBLISHED/WITHDRAWN/IN_PROGRESS train trip in the window, because network cannot read bookings (OP-10); §9.1 network code `ROUTE_NOT_SUPPORTED` 409 (OP-1; the other OP-1 codes are added with the tasks that raise them) |
 | **1.17** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification OP-1, OP-2, OP-4, OP-8, OP-9, OP-15): §7.1 trip transitions `PUBLISHED → PENDING_VERIFICATION` (ticket-related edit, OP-8) and `PENDING_VERIFICATION → EXPIRED` (first departure before review, OP-9); §7.2 `trv_vehicle` and `trv_vehicle_document` at rank 2 after the profile, stop and proof rows only under the trip lock (OP-2); §7.5 `network.trip.capacity_increased` named in full, new `network.trip.verified`, `network.trip.ticket_rejected`, `network.ticket.submitted` (OP-15); §9.1 network codes `TICKET_REQUIRED`, `TRIP_TOO_SOON`, `TRIP_LOCKED`, `TRIP_OVERLAP`, `VEHICLE_INSURANCE_EXPIRED`, `CANCEL_NOT_ALLOWED`, `TRAVEL_SETUP_REQUIRED` 409 and `KYC_REQUIRED` 403 (OP-1); §9.5 ticket upload completion route (OP-4) |
+| **1.18** | 28 Dec 2026 | **Approved with the P3-05 pull request** (network specification OP-4): §9.5 vehicle-document upload completion route `POST /vehicles/{id}/documents/{docId}/complete` and `GET /me/travel-settings`; the vehicle and travel-settings rows also list `TRAVEL_SETUP_REQUIRED` and `ACCOUNT_RESTRICTED` (network specification §10.1) |
 
 ---
 

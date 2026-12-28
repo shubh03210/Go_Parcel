@@ -179,3 +179,43 @@ export type VehicleDocumentKind = (typeof VEHICLE_DOCUMENT_KINDS)[number];
 /** `trv_vehicle_document.status` (network spec §3.3, OP-14). */
 export const VEHICLE_DOCUMENT_STATUSES = ['UPLOADING', 'PENDING', 'VERIFIED', 'REJECTED'] as const;
 export type VehicleDocumentStatus = (typeof VEHICLE_DOCUMENT_STATUSES)[number];
+
+/**
+ * Vehicle registration after normalisation (network spec §8.2): upper case, no spaces or hyphens; the Indian
+ * state series (MP09AB1234, DL3CAB1234) or the BH series (22BH1234AB) [PROPOSED].
+ */
+export const REGISTRATION_PATTERN =
+  /^(?:[A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}|[0-9]{2}BH[0-9]{4}[A-Z]{1,2})$/;
+
+/** Longest `trv_vehicle.make_model` and `colour` (network spec §8.2). */
+export const VEHICLE_TEXT_MAX = 60;
+
+/** Longest document number and name on a vehicle document (network spec §8.3); both stored encrypted. */
+export const VEHICLE_DOCUMENT_TEXT_MAX = 100;
+
+/** Staff decision on a vehicle document (network spec §8.3, OP-14; backoffice spec §9). */
+export const VEHICLE_DOCUMENT_DECISIONS = ['APPROVE', 'REJECT'] as const;
+export type VehicleDocumentDecision = (typeof VEHICLE_DOCUMENT_DECISIONS)[number];
+
+/** Reason of a vehicle-document rejection (backoffice spec §9); recorded as `trv_state_event.cause` `REJECTED:<reason>`. */
+export const VEHICLE_DOCUMENT_REJECT_REASONS = [
+  'UNREADABLE',
+  'NAME_MISMATCH',
+  'EXPIRED',
+  'WRONG_DOCUMENT',
+  'OTHER',
+] as const;
+export type VehicleDocumentRejectReason = (typeof VEHICLE_DOCUMENT_REJECT_REASONS)[number];
+
+/**
+ * `trv_state_event.cause` of a vehicle (network spec §2.4). `REJECTED` is written with its reason:
+ * `REJECTED:<VEHICLE_DOCUMENT_REJECT_REASONS>`. `INSURANCE_EXPIRED` is not set by a job in the pilot (OP-13).
+ */
+export const VEHICLE_STATE_CAUSES = [
+  'CREATED',
+  'DOCUMENTS_SUBMITTED',
+  'APPROVED',
+  'REJECTED',
+  'INSURANCE_EXPIRED',
+] as const;
+export type VehicleStateCause = (typeof VEHICLE_STATE_CAUSES)[number];

@@ -1206,6 +1206,59 @@
         ],
         "type": "object"
       },
+      "TravelSettings": {
+        "properties": {
+          "cashOptIn": {
+            "type": "boolean"
+          },
+          "exists": {
+            "description": "A Travel Partner profile exists.",
+            "type": "boolean"
+          },
+          "hasPublishedTrip": {
+            "type": "boolean"
+          },
+          "rulesAcceptedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "vehicles": {
+            "items": {
+              "properties": {
+                "id": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "status": {
+                  "enum": ["PENDING", "VERIFIED", "REJECTED", "EXPIRED"],
+                  "type": "string"
+                }
+              },
+              "required": ["id", "status"],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["exists", "cashOptIn", "rulesAcceptedAt", "hasPublishedTrip", "vehicles"],
+        "type": "object"
+      },
+      "TravelSettingsUpdateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "cashOptIn": {
+            "description": "Accept cash bookings (PD-19).",
+            "type": "boolean"
+          },
+          "rulesAccepted": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "Trip": {
         "properties": {
           "cancelReason": {
@@ -1830,6 +1883,224 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Vehicle": {
+        "properties": {
+          "colour": {
+            "type": "string"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/VehicleDocumentSummary"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "insuranceExpiresOn": {
+            "description": "Expiry of the newest verified insurance (checked at trip publish).",
+            "format": "date",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "makeModel": {
+            "type": "string"
+          },
+          "registrationMasked": {
+            "description": "e.g. MP09AB••34",
+            "type": "string"
+          },
+          "status": {
+            "enum": ["PENDING", "VERIFIED", "REJECTED", "EXPIRED"],
+            "type": "string"
+          },
+          "verifiedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "registrationMasked",
+          "makeModel",
+          "colour",
+          "status",
+          "verifiedAt",
+          "documents",
+          "insuranceExpiresOn"
+        ],
+        "type": "object"
+      },
+      "VehicleCreateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "colour": {
+            "maxLength": 60,
+            "minLength": 2,
+            "type": "string"
+          },
+          "makeModel": {
+            "maxLength": 60,
+            "minLength": 2,
+            "type": "string"
+          },
+          "registration": {
+            "description": "Registration number, e.g. MP 09 AB 1234 (normalised: upper case, no spaces); stored encrypted.",
+            "maxLength": 20,
+            "type": "string"
+          }
+        },
+        "required": ["registration", "makeModel", "colour"],
+        "type": "object"
+      },
+      "VehicleCreated": {
+        "properties": {
+          "vehicleId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": ["vehicleId"],
+        "type": "object"
+      },
+      "VehicleDocumentCompleteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "sha256": {
+            "description": "Lowercase hex SHA-256.",
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": ["sha256"],
+        "type": "object"
+      },
+      "VehicleDocumentCompleteResult": {
+        "properties": {
+          "status": {
+            "enum": ["UPLOADING", "PENDING", "VERIFIED", "REJECTED"],
+            "type": "string"
+          }
+        },
+        "required": ["status"],
+        "type": "object"
+      },
+      "VehicleDocumentSummary": {
+        "description": "The newest submitted document of a kind.",
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "expiresOn": {
+            "format": "date",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "kind": {
+            "enum": ["DRIVING_LICENCE", "REGISTRATION", "INSURANCE"],
+            "type": "string"
+          },
+          "status": {
+            "enum": ["UPLOADING", "PENDING", "VERIFIED", "REJECTED"],
+            "type": "string"
+          }
+        },
+        "required": ["id", "kind", "status", "expiresOn", "createdAt"],
+        "type": "object"
+      },
+      "VehicleDocumentUpload": {
+        "description": "PUT the file to the signed URL, then complete the upload.",
+        "properties": {
+          "documentId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "upload": {
+            "properties": {
+              "headers": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "method": {
+                "enum": ["PUT"],
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": ["url", "method", "headers"],
+            "type": "object"
+          }
+        },
+        "required": ["documentId", "upload"],
+        "type": "object"
+      },
+      "VehicleDocumentUploadRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "byteSize": {
+            "maximum": 10485760,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "contentType": {
+            "enum": ["image/jpeg", "image/webp", "application/pdf"],
+            "type": "string"
+          },
+          "expiresOn": {
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "kind": {
+            "enum": ["DRIVING_LICENCE", "REGISTRATION", "INSURANCE"],
+            "type": "string"
+          },
+          "nameOnDocument": {
+            "description": "Driving licence: the name as printed; compared with the KYC legal name.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "number": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": ["kind", "contentType", "byteSize"],
+        "type": "object"
+      },
+      "VehicleList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Vehicle"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["items"],
         "type": "object"
       }
     }
@@ -2850,6 +3121,74 @@
         "tags": ["me"]
       }
     },
+    "/api/v1/me/travel-settings": {
+      "get": {
+        "operationId": "getTravelSettings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TravelSettings"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Travel Partner profile: cash opt-in, rules accepted, published trip, vehicles",
+        "tags": ["network"]
+      },
+      "patch": {
+        "operationId": "updateTravelSettings",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TravelSettingsUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TravelSettings"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Create the Travel Partner profile (any body), accept the rules, turn cash bookings on or off",
+        "tags": ["network"]
+      }
+    },
     "/api/v1/meta": {
       "get": {
         "operationId": "getMeta",
@@ -3344,6 +3683,180 @@
           }
         },
         "summary": "The ticket was uploaded: verifies size, type and SHA-256 and queues it for verification",
+        "tags": ["network"]
+      }
+    },
+    "/api/v1/vehicles": {
+      "get": {
+        "operationId": "listVehicles",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleList"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Own vehicles with document statuses",
+        "tags": ["network"]
+      },
+      "post": {
+        "operationId": "createVehicle",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VehicleCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleCreated"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Add a car; its documents are reviewed before car trips can be published",
+        "tags": ["network"]
+      }
+    },
+    "/api/v1/vehicles/{id}/documents": {
+      "post": {
+        "operationId": "requestVehicleDocumentUpload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VehicleDocumentUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleDocumentUpload"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "A signed upload URL for a driving licence, registration certificate or insurance (image or PDF)",
+        "tags": ["network"]
+      }
+    },
+    "/api/v1/vehicles/{id}/documents/{docId}/complete": {
+      "post": {
+        "operationId": "completeVehicleDocumentUpload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "docId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VehicleDocumentCompleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleDocumentCompleteResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The document was uploaded: verifies size, type and SHA-256 and sends it for review",
         "tags": ["network"]
       }
     }

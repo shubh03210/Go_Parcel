@@ -30,6 +30,7 @@ import {
   COACH_PATTERN,
   DELAY_MAX_MINUTES,
   PNR_PATTERN,
+  REGISTRATION_PATTERN,
   SEAT_MAX,
   SEAT_POSITION_MAX,
   STOP_DISTANCE_SOURCES,
@@ -41,6 +42,11 @@ import {
   TRIP_SLOTS_MAX,
   TRIP_STATUSES,
   TRIP_STOPS_MAX,
+  VEHICLE_DOCUMENT_KINDS,
+  VEHICLE_DOCUMENT_STATUSES,
+  VEHICLE_DOCUMENT_TEXT_MAX,
+  VEHICLE_STATUSES,
+  VEHICLE_TEXT_MAX,
 } from './network.js';
 import { InvalidPhoneError, normalizePhoneE164 } from './phone.js';
 
@@ -1010,3 +1016,143 @@ export const tripDelaySchema = z
   .meta({ id: 'TripDelayResult', description: 'The stops with their new estimates.' });
 
 export type TripDelayResponse = z.infer<typeof tripDelaySchema>;
+
+// --- Travel Partner profile, vehicles and documents (network spec §8, §10.1; P3-05) ---------------------------
+
+/** `GET` / `PATCH /api/v1/me/travel-settings` (network spec §8.1, OP-4; PD-19). */
+export const travelSettingsSchema = z
+  .object({
+    exists: z.boolean().meta({ description: 'A Travel Partner profile exists.' }),
+    cashOptIn: z.boolean(),
+    rulesAcceptedAt: z.iso.datetime().nullable(),
+    hasPublishedTrip: z.boolean(),
+    vehicles: z.array(z.object({ id: z.uuid(), status: z.enum(VEHICLE_STATUSES) })),
+  })
+  .meta({ id: 'TravelSettings' });
+
+export type TravelSettingsResponse = z.infer<typeof travelSettingsSchema>;
+
+/**
+ * `PATCH /api/v1/me/travel-settings` (network spec §8.1, OP-24): creates the profile when there is none (any body,
+ * `{}` included); `rulesAccepted: true` records the "I understand" step once (false is ignored).
+ */
+export const travelSettingsUpdateRequestSchema = z
+  .object({
+    cashOptIn: z.boolean().optional().meta({ description: 'Accept cash bookings (PD-19).' }),
+    rulesAccepted: z.boolean().optional(),
+  })
+  .strict()
+  .meta({ id: 'TravelSettingsUpdateRequest' });
+
+export type TravelSettingsUpdateRequest = z.infer<typeof travelSettingsUpdateRequestSchema>;
+
+/** Upper case, without spaces or hyphens (network spec §8.2). */
+export const normalizeRegistration = (value: string): string =>
+  value.toUpperCase().replace(/[\s-]+/g, '');
+
+/** `POST /api/v1/vehicles` (network spec §8.2; KYC-005). */
+export const vehicleCreateRequestSchema = z
+  .object({
+    registration: z
+      .string()
+      .max(20)
+      .refine((v) => REGISTRATION_PATTERN.test(normalizeRegistration(v)), {
+        error: 'not an Indian registration number',
+      })
+      .meta({
+        description:
+          'Registration number, e.g. MP 09 AB 1234 (normalised: upper case, no spaces); stored encrypted.',
+      }),
+    makeModel: z.string().trim().min(2).max(VEHICLE_TEXT_MAX),
+    colour: z.string().trim().min(2).max(VEHICLE_TEXT_MAX),
+  })
+  .strict()
+  .meta({ id: 'VehicleCreateRequest' });
+
+export type VehicleCreateRequest = z.infer<typeof vehicleCreateRequestSchema>;
+
+export const vehicleCreatedSchema = z
+  .object({ vehicleId: z.uuid() })
+  .meta({ id: 'VehicleCreated' });
+
+export type VehicleCreatedResponse = z.infer<typeof vehicleCreatedSchema>;
+
+export const vehicleDocumentSummarySchema = z
+  .object({
+    id: z.uuid(),
+    kind: z.enum(VEHICLE_DOCUMENT_KINDS),
+    status: z.enum(VEHICLE_DOCUMENT_STATUSES),
+    expiresOn: z.iso.date().nullable(),
+    createdAt: z.iso.datetime(),
+  })
+  .meta({ id: 'VehicleDocumentSummary', description: 'The newest submitted document of a kind.' });
+
+/** `GET /api/v1/vehicles` (network spec §8.2): own vehicles, the registration masked. */
+export const vehicleSchema = z
+  .object({
+    id: z.uuid(),
+    registrationMasked: z.string().meta({ description: 'e.g. MP09AB••34' }),
+    makeModel: z.string(),
+    colour: z.string(),
+    status: z.enum(VEHICLE_STATUSES),
+    verifiedAt: z.iso.datetime().nullable(),
+    documents: z.array(vehicleDocumentSummarySchema),
+    insuranceExpiresOn: z.iso
+      .date()
+      .nullable()
+      .meta({ description: 'Expiry of the newest verified insurance (checked at trip publish).' }),
+  })
+  .meta({ id: 'Vehicle' });
+
+export const vehicleListSchema = z
+  .object({ items: z.array(vehicleSchema) })
+  .meta({ id: 'VehicleList' });
+
+export type VehicleListResponse = z.infer<typeof vehicleListSchema>;
+
+/** `POST /api/v1/vehicles/{id}/documents` (network spec §8.3 step 1): INSURANCE needs `expiresOn`. */
+export const vehicleDocumentUploadRequestSchema = z
+  .object({
+    kind: z.enum(VEHICLE_DOCUMENT_KINDS),
+    number: z.string().trim().min(1).max(VEHICLE_DOCUMENT_TEXT_MAX).optional(),
+    nameOnDocument: z.string().trim().min(1).max(VEHICLE_DOCUMENT_TEXT_MAX).optional().meta({
+      description: 'Driving licence: the name as printed; compared with the KYC legal name.',
+    }),
+    expiresOn: z.iso.date().optional(),
+    contentType: z.enum(FILE_PURPOSES.vehicle_document.contentTypes),
+    byteSize: z.int().min(1).max(FILE_PURPOSES.vehicle_document.maxBytes),
+  })
+  .strict()
+  .meta({ id: 'VehicleDocumentUploadRequest' });
+
+export type VehicleDocumentUploadRequest = z.infer<typeof vehicleDocumentUploadRequestSchema>;
+
+export const vehicleDocumentUploadSchema = z
+  .object({
+    documentId: z.uuid(),
+    upload: z.object({
+      url: z.string(),
+      method: z.literal('PUT'),
+      headers: z.record(z.string(), z.string()),
+    }),
+  })
+  .meta({
+    id: 'VehicleDocumentUpload',
+    description: 'PUT the file to the signed URL, then complete the upload.',
+  });
+
+export type VehicleDocumentUploadResponse = z.infer<typeof vehicleDocumentUploadSchema>;
+
+/** `POST /api/v1/vehicles/{id}/documents/{docId}/complete` (network spec §8.3 step 2, OP-4): the file's SHA-256. */
+export const vehicleDocumentCompleteRequestSchema = z
+  .object({ sha256: z.string().regex(SHA256_HEX).meta({ description: 'Lowercase hex SHA-256.' }) })
+  .strict()
+  .meta({ id: 'VehicleDocumentCompleteRequest' });
+
+export type VehicleDocumentCompleteRequest = z.infer<typeof vehicleDocumentCompleteRequestSchema>;
+
+export const vehicleDocumentCompleteSchema = z
+  .object({ status: z.enum(VEHICLE_DOCUMENT_STATUSES) })
+  .meta({ id: 'VehicleDocumentCompleteResult' });
+
+export type VehicleDocumentCompleteResponse = z.infer<typeof vehicleDocumentCompleteSchema>;

@@ -105,6 +105,39 @@ test.describe('web shell', () => {
     await expect(page.getByText('Coming soon')).toBeVisible();
   });
 
+  test('/settings/travel: Accept cash bookings off by default; turning it on calls PATCH /me/travel-settings; a paused onboarding is explained (P3-05)', async ({
+    page,
+  }) => {
+    const settings = {
+      exists: false,
+      cashOptIn: false,
+      rulesAcceptedAt: null,
+      hasPublishedTrip: false,
+      vehicles: [],
+    };
+    let paused = true;
+    await page.route('**/api/v1/me/travel-settings', async (route) => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: settings });
+      if (paused) return route.fulfill(problem(409, 'SERVICE_PAUSED'));
+      const body = route.request().postDataJSON() as { cashOptIn?: boolean };
+      return route.fulfill({
+        json: { ...settings, exists: true, cashOptIn: body.cashOptIn ?? false },
+      });
+    });
+    await page.goto('/settings');
+    await page.getByRole('link', { name: 'Travel Partner' }).click();
+    await expect(page).toHaveURL(/\/settings\/travel$/);
+    const cash = page.getByRole('switch', { name: 'Accept cash bookings' });
+    await expect(cash).toHaveAttribute('aria-checked', 'false');
+    expect(await seriousAxe(page)).toEqual([]);
+    await cash.click();
+    await expect(page.getByText(/New Travel Partner sign-ups are paused/)).toBeVisible();
+    await expect(cash).toHaveAttribute('aria-checked', 'false');
+    paused = false;
+    await cash.click();
+    await expect(cash).toHaveAttribute('aria-checked', 'true');
+  });
+
   test('unknown routes and /admin on the app host are 404 pages', async ({ page }) => {
     for (const path of ['/no-such-page', '/admin']) {
       const res = await page.goto(path);

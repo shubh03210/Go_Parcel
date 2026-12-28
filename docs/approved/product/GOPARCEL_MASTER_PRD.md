@@ -5,7 +5,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Master PRD |
-| Version | **2.10 — APPROVED** by the product owner with the P3-04 pull request (network specification OP-8, OP-9): TRIP-006 — a ticket-related edit of a published trip sends it back to PENDING_VERIFICATION; a trip still PENDING_VERIFICATION at its first departure expires. v2.9 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.9.md` |
+| Version | **2.11 — APPROVED** by the product owner with the P3-05 pull request (network specification OP-13): KYC-005 — the insurance must be valid on every date of a car trip. v2.10 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.10.md` |
 | Status | Approved. In force from `docs/approved/product/` (see `docs/README.md`). |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
@@ -34,6 +34,7 @@
 | **2.8** | 12 Dec 2026 | **Approved with the P2-09 pull request** (comms specification OP-3, OP-12): NOTIF-001 table adds "Identity re-verification required" and "Account restricted / suspended / reinstated"; NOTIF-002 says permanent delivery errors are dead-lettered without retries |
 | **2.9** | 14 Dec 2026 | **Approved with the P3-02 pull request** (shipments specification OP-2, OP-9; network specification OP-22): Appendix A notes the product owner's alpha-draft values for Stage A (sizes with a weight limit per class, weight cap per mode, distance bands, price table, minimum commission, minimum traveler earning); they stay TBD for Stage P, whose startup check refuses alpha-draft values. OQ-12 and OQ-13 note the alpha values and the alpha seed corridor Indore – Bhopal – Satna; the pilot cities stay open |
 | **2.10** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification OP-8, OP-9): TRIP-006 states — PUBLISHED → PENDING_VERIFICATION after a ticket-related edit with no live booking (a new ticket upload is required; the trip leaves matching meanwhile); PENDING_VERIFICATION → EXPIRED when the first departure passes before ops reviewed the ticket |
+| **2.11** | 28 Dec 2026 | **Approved with the P3-05 pull request** (network specification OP-13): KYC-005 note — insurance valid on every date of a car trip (expiry ≥ date of the last arrival); `EXPIRED` not set by a job in the pilot; a new insurance upload replaces the old one |
 
 ---
 
@@ -635,6 +636,8 @@ Bank account (IFSC + number) or UPI ID. Verified through the payment provider's 
 KYC / Travelers · P · [CONFIRMED] D-19
 
 Driving licence, vehicle registration certificate and valid motor insurance, checked once during car onboarding. Licence name must match KYC legal name. Insurance expiry date stored; a car trip cannot be published after expiry. Verification by provider where available, otherwise manual review.
+
+*Note (v2.11, network specification OP-13):* the insurance must be valid on every date of the trip (expiry date ≥ the India-time date of the last arrival). The vehicle state `EXPIRED` is not set by a job in the pilot: the publish check reads the expiry date directly, and uploading a new insurance document (reviewed again) replaces it.
 
 **Acceptance criteria**
 - Given expired insurance, when a car trip is published with a departure after the expiry date, then publishing fails with `VEHICLE_INSURANCE_EXPIRED`.

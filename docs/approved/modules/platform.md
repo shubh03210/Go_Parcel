@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.10 — APPROVED** by the product owner with the P3-04 pull request (network specification OP-3): §8 file purpose `ticket` (JPEG/WebP/PDF, 10 MB) with fixed bucket names `ticket` and `ticket-replica`. v1.9 archived unchanged at `docs/archive/modules/platform_v1.9.md` |
+| Version | **1.11 — APPROVED** by the product owner with the P3-05 pull request (network specification OP-3): §8 file purpose `vehicle_document` (JPEG/WebP/PDF, 10 MB) with fixed bucket names `vehicle-document` and `vehicle-document-replica`. v1.10 archived unchanged at `docs/archive/modules/platform_v1.10.md` |
 | Status | Approved. §0–§11 built in P1-05 … P1-17; §14 is built in P2-02. OP-1 … OP-17 accepted as recommended; their changes to other approved documents are made in the pull requests of the tasks that need them (§15) |
 | Date | 11 Dec 2026 |
 | Covers | Implementation Plan v1.3 tasks **P1-05 … P1-17** (the kernel part of P1); Implementation Plan v1.4 task **P2-02** (`platform/messaging`, §14) |
@@ -383,7 +383,7 @@ Supabase Storage in the interim (Spike §4c); the S3 replica with Object Lock in
 | Job `files.replicate` (handler queue `platform.files-replicate`: handler names start with their module, and the kernel's is `platform`) | The owning module calls `files.scheduleReplication(objectKey, sha256)` in the transaction that records the verified upload; it emits `platform.file.verified` (payload: purpose, key, sha256 — no personal data; the purpose names the bucket pair, so environment-specific bucket names stay out of events). The worker handler copies to the replica bucket and re-verifies the checksum; a redelivery re-verifies the existing copy, a bad copy is deleted and retried |
 | Job `files.integrity-sweep` (skeleton, daily 04:00 IST) | Each module that stores files registers a source of verified references (key + recorded SHA-256); the sweep samples them, re-hashes primary and replica, alerts on mismatch or missing copy. No sources exist before P2 |
 
-Buckets (interim): `evidence` (JPEG/WebP, 10 MB) and `evidence-replica`; `ticket` (JPEG/WebP/PDF, 10 MB; v1.10, network specification OP-3) and `ticket-replica`, fixed names with no environment variable; all private; created or updated by `storage:setup` (`apps/api/scripts/storage-setup.mts`), idempotent, run by CD. Database backups do not include objects (spike §4c), so the replica is the only copy of record.
+Buckets (interim): `evidence` (JPEG/WebP, 10 MB) and `evidence-replica`; `ticket` (JPEG/WebP/PDF, 10 MB; v1.10, network specification OP-3) and `ticket-replica`; `vehicle_document` (JPEG/WebP/PDF, 10 MB; v1.11, network specification OP-3; kept for the life of the vehicle) in `vehicle-document` and `vehicle-document-replica`; the purposes after `evidence` use fixed names with no environment variable (object keys `<purpose>/…` allow `_` in the purpose); all private; created or updated by `storage:setup` (`apps/api/scripts/storage-setup.mts`), idempotent, run by CD. Database backups do not include objects (spike §4c), so the replica is the only copy of record.
 
 New environment variables: `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (server only; optional in local and ci, where files are then unavailable; required elsewhere), `STORAGE_BUCKET_EVIDENCE`, `STORAGE_BUCKET_REPLICA` (defaults `evidence`, `evidence-replica`; they must differ).
 
@@ -793,3 +793,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **1.8** | 12 Dec 2026 | **Approved with the P2-09 pull request** (comms specification §5.4): §3.1 `db.detached(fn)` |
 | **1.9** | 13 Dec 2026 | **Approved with the P3-01 pull request** (network specification OP-7, shipments specification OP-11): §2.2 grant rule rows for `rte_trip_stop` and `shp_shipment` |
 | **1.10** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification OP-3): §8 file purpose `ticket` (JPEG/WebP/PDF, 10 MB; PDF recognised from its first bytes) in the private buckets `ticket` and `ticket-replica`, fixed names created by `storage:setup` (no new environment variables); `vehicle_document` follows with P3-05 |
+| **1.11** | 28 Dec 2026 | **Approved with the P3-05 pull request** (network specification OP-3): §8 file purpose `vehicle_document` (JPEG/WebP/PDF, 10 MB) in the private buckets `vehicle-document` and `vehicle-document-replica`, fixed names created by `storage:setup` (no new environment variables) |
