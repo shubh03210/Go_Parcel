@@ -13,7 +13,7 @@ import type { KycProvider } from '../../src/modules/access/application/kyc-provi
 import type { NetworkAdapterFactories } from '../../src/modules/network/routes/infrastructure/adapters-from-env.js';
 import { StubKycAdapter } from '../../src/modules/access/infrastructure/stub-kyc-adapter.js';
 import { Clock, type TestClock } from '../../src/platform/clock/index.js';
-import { UnconfiguredStorage } from '../../src/platform/files/index.js';
+import { type ObjectStorage, UnconfiguredStorage } from '../../src/platform/files/index.js';
 import { createLogger, PinoNestLogger } from '../../src/platform/logging/index.js';
 import {
   captureWebhookRawBody,
@@ -23,6 +23,7 @@ import {
 import { METRICS_SINK } from '../../src/platform/metrics/index.js';
 import type { CapturedLogs } from './capture-logs';
 import { TEST_CRYPTO_KEYS, TEST_JWT_KEYS } from './fake-crypto';
+import { TEST_BUCKETS } from './in-memory-storage';
 
 export const TEST_WEBHOOK_SECRETS = {
   appSecret: LOCAL_TEST_WHATSAPP_APP_SECRET,
@@ -50,6 +51,8 @@ export interface MessagingAppOptions {
   readonly kyc?: KycProvider;
   /** Default: the fake train-data and routing adapters and the OCR stub (network spec §6.2). */
   readonly network?: NetworkAdapterFactories;
+  /** Object storage (tickets); default unconfigured. */
+  readonly storage?: ObjectStorage;
 }
 
 export async function startMessagingApp(options: MessagingAppOptions): Promise<INestApplication> {
@@ -72,8 +75,8 @@ export async function startMessagingApp(options: MessagingAppOptions): Promise<I
         cryptoKeys: TEST_CRYPTO_KEYS,
         env: {},
         files: {
-          storage: new UnconfiguredStorage(),
-          buckets: { evidence: { primary: 'evidence', replica: 'evidence-replica' } },
+          storage: options.storage ?? new UnconfiguredStorage(),
+          buckets: TEST_BUCKETS,
         },
         messaging: options.messaging,
         jwt: TEST_JWT_KEYS,

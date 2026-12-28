@@ -47,6 +47,77 @@ export const DELAY_MAX_MINUTES = 1440;
 /** Train number format (network spec §2.1, OP-26: five digits, Indian Railways) [PROPOSED]. */
 export const TRAIN_NUMBER_PATTERN = /^[0-9]{5}$/;
 
+/** `rte_trip.cancel_note` (network spec §4.6): at most this many characters; required for reason `OTHER`. */
+export const CANCEL_NOTE_MAX = 200;
+
+/** PNR: ten digits (network spec §4.1; TRIP-001). Stored encrypted and never returned by a user API (§4.8). */
+export const PNR_PATTERN = /^[0-9]{10}$/;
+
+/** Coach code (network spec §4.1; D-07): up to four capitals or digits (S4, B2, A1), or `GEN`. */
+export const COACH_PATTERN = /^(?:[A-Z0-9]{1,4}|GEN)$/;
+
+/** The general (unreserved) coach: a seat position description replaces the seat (D-07). */
+export const GENERAL_COACH = 'GEN';
+
+/** Longest seat position description of a GEN coach (network spec §4.1). */
+export const SEAT_POSITION_MAX = 60;
+
+/** Longest seat or berth label (network spec §4.1, "seat/berth"; e.g. 32, 32UB, W12). */
+export const SEAT_MAX = 8;
+
+/** Most stops on one trip (a long-distance train has fewer than 120 scheduled stops). */
+export const TRIP_STOPS_MAX = 120;
+
+/** Most slots of one size class on one trip. */
+export const TRIP_SLOTS_MAX = 50;
+
+/**
+ * `rte_state_event.cause` of a trip (network spec §2.4, OP-8). `CANCELLED` and `WITHDRAWN` are written with their
+ * reason: `CANCELLED:<TRIP_CANCEL_REASONS>`, `WITHDRAWN:<cause>`.
+ */
+export const TRIP_STATE_CAUSES = [
+  'CREATED',
+  'SUBMITTED',
+  'TICKET_AUTO_VERIFIED',
+  'TICKET_APPROVED',
+  'NO_TICKET_NEEDED',
+  'TICKET_REJECTED',
+  'TICKET_REUPLOAD_REQUESTED',
+  'TICKET_FIELDS_CHANGED',
+  'CANCELLED',
+  'WITHDRAWN',
+  'RESTORED',
+  'STARTED',
+  'EXPIRED',
+  'COMPLETED',
+] as const;
+export type TripStateCause = (typeof TRIP_STATE_CAUSES)[number];
+
+/** Staff decision on a ticket proof (network spec §9; TRIP-002). */
+export const TICKET_DECISIONS = ['APPROVE', 'REJECT', 'ASK_REUPLOAD'] as const;
+export type TicketDecision = (typeof TICKET_DECISIONS)[number];
+
+/** `rte_ticket_proof.reject_reason` (network spec §9): required for REJECT and ASK_REUPLOAD. */
+export const TICKET_REJECT_REASONS = [
+  'NAME_MISMATCH',
+  'DATE_MISMATCH',
+  'ROUTE_MISMATCH',
+  'UNREADABLE',
+  'NOT_A_TICKET',
+  'OTHER',
+] as const;
+export type TicketRejectReason = (typeof TICKET_REJECT_REASONS)[number];
+
+/** Who verified a ticket (`network.trip.verified`, network spec §13.1). */
+export const TICKET_VERIFIERS = ['OCR', 'STAFF'] as const;
+export type TicketVerifier = (typeof TICKET_VERIFIERS)[number];
+
+/**
+ * OCR auto-verification (network spec §4.5): a clear match needs at least this confidence (0 … 1) [PROPOSED;
+ * vendor-dependent, §16.2].
+ */
+export const TICKET_OCR_MIN_CONFIDENCE = 0.9;
+
 /** Train-data, routing and OCR provider calls (network spec §6.1, TRD §3): timeout per call [PROPOSED]. */
 export const NETWORK_PROVIDER_TIMEOUT_MS = 4_000;
 

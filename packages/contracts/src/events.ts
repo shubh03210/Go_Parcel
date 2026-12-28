@@ -19,7 +19,14 @@ import {
   MESSAGE_FAILURE_CLASSES,
   MESSAGE_SUBJECT_TYPES,
 } from './messaging.js';
-import { DELAY_MAX_MINUTES, TRIP_DELAY_REASONS, TRIP_DELAY_SOURCES } from './network.js';
+import { TRAVEL_MODES } from './config.js';
+import {
+  DELAY_MAX_MINUTES,
+  TICKET_REJECT_REASONS,
+  TICKET_VERIFIERS,
+  TRIP_DELAY_REASONS,
+  TRIP_DELAY_SOURCES,
+} from './network.js';
 
 export const SWITCH_STATES = ['ON', 'PAUSED'] as const;
 export type SwitchState = (typeof SWITCH_STATES)[number];
@@ -171,6 +178,42 @@ export const EVENTS = {
     .strict(),
 
   // network (network specification §13.1). Ids, sequence numbers, minutes and codes only (§11.4).
+  /**
+   * A trip reached PUBLISHED (network spec §4.3, §4.5, §9, §5 restore): it is matchable from now. Marketplace sends
+   * alerts (P4); comms notifies.
+   */
+  'network.trip.published': z
+    .object({
+      tripId: z.uuid(),
+      travelerId: z.uuid(),
+      mode: z.enum(TRAVEL_MODES),
+      firstDepartureAt: z.iso.datetime(),
+    })
+    .strict(),
+  /** A PUBLISHED trip offers more capacity (network spec §4.4; arch §7.5): marketplace re-checks waiting parcels. */
+  'network.trip.capacity_increased': z.object({ tripId: z.uuid() }).strict(),
+  /**
+   * PENDING_VERIFICATION → PUBLISHED because the ticket was verified (network spec §4.5, §9, OP-15), by OCR or by
+   * staff: comms tells the traveler the trip is live.
+   */
+  'network.trip.verified': z
+    .object({ tripId: z.uuid(), travelerId: z.uuid(), by: z.enum(TICKET_VERIFIERS) })
+    .strict(),
+  /**
+   * Staff rejected a ticket or asked for a new upload (network spec §9, OP-15; TRIP-002): the trip is back in DRAFT
+   * and comms tells the traveler. `reuploadAllowed` is true for ASK_REUPLOAD.
+   */
+  'network.trip.ticket_rejected': z
+    .object({
+      tripId: z.uuid(),
+      travelerId: z.uuid(),
+      proofId: z.uuid(),
+      reason: z.enum(TICKET_REJECT_REASONS),
+      reuploadAllowed: z.boolean(),
+    })
+    .strict(),
+  /** A ticket upload was verified (network spec §4.5 step 2, OP-15): network's own OCR handler reads it. */
+  'network.ticket.submitted': z.object({ tripId: z.uuid(), proofId: z.uuid() }).strict(),
   /**
    * New estimates for a trip's stops from `fromSeq` on (network spec §4.7, §12.1; TRIP-005): reported by the
    * traveler (`TRAVELER`, reason as chosen) or by the train-status job (`RUNNING_STATUS`, always `OUTSIDE_CONTROL`).

@@ -33,11 +33,16 @@ export const LOCK_ORDER = {
   kyc_record: by(1.2, 'user_id'),
   usr_profile: by(1.3, 'user_id'),
   usr_saved_recipient: by(1.4, 'user_id', 'user_id, id'),
-  // 2 — serialises one Travel Partner's accepts
+  // 2 — serialises one Travel Partner's accepts; then the traveler's vehicle and its documents (network spec §2.3,
+  // OP-2: vehicle commands, and trip publish FOR SHARE on the trip's vehicle)
   trv_traveler_profile: by(2, 'user_id'),
+  trv_vehicle: byId(2.1),
+  trv_vehicle_document: by(2.2, 'vehicle_id', 'vehicle_id, id'),
   shp_shipment: byId(3),
   bkg_booking: byId(4),
   bkg_pending_report: byId(5),
+  // 6 — the trip; its stop and ticket-proof rows change only under this lock and are never locked themselves
+  // (network spec §2.3, OP-2)
   rte_trip: byId(6),
   // 7 — weight, then capacity (S, M, L)
   rte_trip_weight: by(7, 'trip_id'),

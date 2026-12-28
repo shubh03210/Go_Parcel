@@ -22,6 +22,7 @@ import { TEST_CRYPTO_KEYS } from '../support/fake-crypto';
 import { FakeMessagingAdapter } from '../support/fake-messaging';
 import { fakeWhatsApp, startMessagingApp } from '../support/messaging-app';
 import { type FakeProviders, startFakeProviders } from '../support/whatsapp';
+import { TEST_BUCKETS } from '../support/in-memory-storage';
 
 const TESTER = '+919812345678';
 const CONSENT = { terms: LEGAL_DOCUMENTS.TERMS.current, privacy: LEGAL_DOCUMENTS.PRIVACY.current };
@@ -67,7 +68,7 @@ describe('T-NTF-25: stub KYC → the KYC notification (P2 exit)', () => {
         env: {},
         files: {
           storage: new UnconfiguredStorage(),
-          buckets: { evidence: { primary: 'evidence', replica: 'evidence-replica' } },
+          buckets: TEST_BUCKETS,
         },
         messaging: { adapter: fakeWhatsApp(fake.whatsappUrl, 5_000), allowList: [TESTER] },
       }),

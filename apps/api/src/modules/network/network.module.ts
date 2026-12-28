@@ -18,11 +18,26 @@ import {
   type NetworkAdapterFactories,
 } from './routes/infrastructure/adapters-from-env.js';
 import { TrainScheduleRateLimit, TrainsController } from './routes/http/trains.controller.js';
+import {
+  NetworkCapacity,
+  NetworkMatching,
+  NetworkTickets,
+  NetworkTrips,
+} from './contracts/index.js';
+import { TripPublisher } from './trips/application/publish.js';
+import { TicketOcrHandler, TripTickets } from './trips/application/tickets.js';
+import { NetworkLookups, TripCapacityLedger, TripReads } from './trips/application/trip-reads.js';
+import { TripRecords } from './trips/application/trip-records.js';
+import { Trips } from './trips/application/trips.js';
+import { TripUserCommands } from './trips/application/user-commands.js';
+import { TripsController } from './trips/http/trips.controller.js';
 
 export interface NetworkModuleOptions {
+  /** The process's single AccessModule instance (its contracts: account guard, KYC status, legal-name check). */
+  readonly access: DynamicModule;
   /** The HTTP process: the user routes (§10.1). */
   readonly serveHttp?: boolean;
-  /** The worker: schedules `network.train-status` (§12.1). */
+  /** The worker: schedules `network.train-status` (§12.1) and runs `network.ocr-ticket` (§12.2). */
   readonly worker?: boolean;
   /** TRAIN_DATA_ADAPTER, ROUTING_ADAPTER, TICKET_OCR_ADAPTER (`networkAdaptersFromEnv`); default the fakes. */
   readonly adapters?: NetworkAdapterFactories;
@@ -35,8 +50,10 @@ const MODULE_OPTIONS = Symbol('NETWORK_MODULE_OPTIONS');
 /**
  * `network` (L3; architecture §6.1, network specification). P3-03: the train-data, routing and OCR ports with their
  * adapters (§6), route distance and the segment cache (§7.1–§7.3), the schedule prefill route (§4.1) and the worker
- * job `network.train-status` (§12.1). Calls only the kernel and access's route guard. Needs the global kernel
- * providers (Db, Clock, Config, Outbox, Metrics, Stage, RateLimiter, ScheduledJobRegistry).
+ * job `network.train-status` (§12.1). P3-04: trips — draft, publish, ticket proofs, edit, cancel, delay, the trip
+ * routes (§10.1), the handler `network.ocr-ticket` (§12.2) and the contracts of §14. Calls only the kernel and
+ * access's contracts. Needs the global kernel providers (Db, Clock, Config, Crypto, Files, Outbox, Metrics,
+ * Switches, Stage, RateLimiter, ScheduledJobRegistry).
  */
 @Module({})
 export class NetworkModule implements OnModuleInit {
@@ -58,12 +75,14 @@ export class NetworkModule implements OnModuleInit {
     if (this.options.worker === true) this.scheduledJobs.register(this.trainStatus);
   }
 
-  static forRoot(options: NetworkModuleOptions = {}): DynamicModule {
+  static forRoot(options: NetworkModuleOptions): DynamicModule {
     const adapters = options.adapters ?? FAKE_NETWORK_ADAPTERS;
     const http = options.serveHttp === true;
+    const worker = options.worker === true;
     return {
       module: NetworkModule,
-      controllers: http ? [TrainsController] : [],
+      imports: [options.access],
+      controllers: http ? [TrainsController, TripsController] : [],
       providers: [
         { provide: MODULE_OPTIONS, useValue: options },
         { provide: NETWORK_PROVIDER_OPTIONS, useValue: options.providers ?? {} },
@@ -73,8 +92,23 @@ export class NetworkModule implements OnModuleInit {
         NetworkProviders,
         RouteDistance,
         TrainStatus,
-        ...(http ? [TrainScheduleLookup, TrainScheduleRateLimit, AccountStatusGuard] : []),
+        TripRecords,
+        Trips,
+        TripPublisher,
+        TripTickets,
+        TripReads,
+        TripCapacityLedger,
+        NetworkLookups,
+        NetworkTrips,
+        NetworkCapacity,
+        NetworkMatching,
+        NetworkTickets,
+        ...(http
+          ? [TrainScheduleLookup, TrainScheduleRateLimit, AccountStatusGuard, TripUserCommands]
+          : []),
+        ...(worker ? [TicketOcrHandler] : []),
       ],
+      exports: [NetworkTrips, NetworkCapacity, NetworkMatching, NetworkTickets],
     };
   }
 }

@@ -90,6 +90,7 @@ export class AppModule {
         // Domain modules (architecture §6.1), lowest layer first.
         access,
         NetworkModule.forRoot({
+          access,
           serveHttp: true,
           ...(config.network === undefined ? {} : { adapters: config.network }),
         }),

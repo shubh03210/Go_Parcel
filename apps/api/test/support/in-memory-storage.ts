@@ -1,6 +1,7 @@
 // In-memory object store for kernel unit tests (platform spec §10). Behaves like Supabase Storage where the
 // kernel depends on it: upload URLs are write-once (409), buckets refuse other content types (415) and
 // oversized files (413), signed download URLs expire with the test clock.
+import type { FilePurpose } from '@goparcel/contracts';
 import { type BucketPair } from '../../src/platform/files/index.js';
 import type { Clock } from '../../src/platform/clock/index.js';
 import {
@@ -14,12 +15,18 @@ export interface MemoryBucketRules {
   readonly maxBytes: number;
 }
 
-export const TEST_BUCKETS: Readonly<Record<'evidence', BucketPair>> = {
+export const TEST_BUCKETS: Readonly<Record<FilePurpose, BucketPair>> = {
   evidence: { primary: 'evidence', replica: 'evidence-replica' },
+  ticket: { primary: 'ticket', replica: 'ticket-replica' },
 };
 
 const EVIDENCE_RULES: MemoryBucketRules = {
   contentTypes: ['image/jpeg', 'image/webp'],
+  maxBytes: 10 * 1024 * 1024,
+};
+
+const TICKET_RULES: MemoryBucketRules = {
+  contentTypes: ['image/jpeg', 'image/webp', 'application/pdf'],
   maxBytes: 10 * 1024 * 1024,
 };
 
@@ -43,6 +50,8 @@ export class InMemoryObjectStorage extends ObjectStorage {
     private readonly rules: Readonly<Record<string, MemoryBucketRules>> = {
       evidence: EVIDENCE_RULES,
       'evidence-replica': EVIDENCE_RULES,
+      ticket: TICKET_RULES,
+      'ticket-replica': TICKET_RULES,
     },
   ) {
     super();
@@ -138,5 +147,13 @@ export function jpegBytes(size = 2048): Uint8Array {
 export function pngBytes(size = 512): Uint8Array {
   const bytes = new Uint8Array(size);
   bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+  return bytes;
+}
+
+/** A minimal PDF-signed payload. */
+export function pdfBytes(size = 1024): Uint8Array {
+  const bytes = new Uint8Array(size);
+  for (let i = 0; i < size; i++) bytes[i] = (i * 13 + 5) % 256;
+  bytes.set([0x25, 0x50, 0x44, 0x46, 0x2d], 0);
   return bytes;
 }

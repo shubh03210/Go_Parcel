@@ -22,6 +22,7 @@ import {
 import {
   cityPairDistance,
   placeDistance,
+  placesForStops,
   raiseDistanceReview,
   type SegmentRow,
   segmentsFrom,
@@ -29,6 +30,7 @@ import {
   type StopPlaceRow,
   stopPlaces,
   tripForDistance,
+  type TripForDistanceRow,
   upsertRoutedSegment,
 } from '../infrastructure/routes.sql.js';
 import { NetworkProviders } from './providers.js';
@@ -77,7 +79,44 @@ export class RouteDistance {
   async resolve(tripId: string): Promise<DistanceOutcome> {
     const [trip] = await this.db.query(tripForDistance, tripId);
     if (trip === undefined) throw new DomainError('NOT_FOUND');
-    const stops = await this.db.query(stopPlaces, tripId);
+    return this.resolveStops(trip, await this.db.query(stopPlaces, tripId));
+  }
+
+  /**
+   * The same computation for a stop list that is not stored yet (an edit of a submitted trip, §4.4): the stops get
+   * `seq` 0, 1, 2 … in the given order, as the edit writes them. Unknown places → `INCOMPLETE` (the edit refuses
+   * them first).
+   */
+  async resolveFor(input: {
+    readonly mode: TravelMode;
+    readonly trainNumber: string | null;
+    readonly travelDate: string | null;
+    readonly placeIds: readonly string[];
+  }): Promise<DistanceOutcome> {
+    const found = new Map(
+      (await this.db.query(placesForStops, [...input.placeIds])).map((p) => [p.place_id, p]),
+    );
+    const stops: StopPlaceRow[] = [];
+    for (const [seq, placeId] of input.placeIds.entries()) {
+      const place = found.get(placeId);
+      if (place === undefined) {
+        return {
+          kind: 'INCOMPLETE',
+          stopList: input.placeIds.map((id, i) => `${String(i)}:${id}`),
+        };
+      }
+      stops.push({ ...place, seq });
+    }
+    return this.resolveStops(
+      { mode: input.mode, train_number: input.trainNumber, travel_date: input.travelDate },
+      stops,
+    );
+  }
+
+  private async resolveStops(
+    trip: Pick<TripForDistanceRow, 'mode' | 'train_number' | 'travel_date'>,
+    stops: readonly StopPlaceRow[],
+  ): Promise<DistanceOutcome> {
     const stopList = stops.map((s) => `${String(s.seq)}:${s.place_id}`);
     if (stops.length < 2) return { kind: 'INCOMPLETE', stopList };
 

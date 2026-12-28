@@ -97,6 +97,55 @@ export function storableDocLast4(value: string | null): string | null {
   return /^[0-9A-Z]{4}$/.test(upper) ? upper : null;
 }
 
+/** Name words for comparison: accents and case dropped, punctuation splits words ("A.K. Verma" → a, k, verma). */
+export function nameTokens(name: string): string[] {
+  return name
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .split(/[^\p{L}]+/u)
+    .filter((w) => w !== '');
+}
+
+/**
+ * `access.compareLegalName` rule (access spec §14, v1.7; network spec OP-11) [PROPOSED]: order-insensitive; every
+ * word of the candidate pairs with a different word of the legal name, either the same word or an initial of it (in
+ * either direction); at least one pair is a whole word; and the candidate has at least as many words as the legal
+ * name, up to two (a one-word candidate can match only a one-word legal name). An empty candidate is NOT_PRESENT.
+ */
+export function compareNames(
+  legalName: string,
+  candidate: string,
+): 'MATCH' | 'MISMATCH' | 'NOT_PRESENT' {
+  const wanted = nameTokens(candidate);
+  if (wanted.length === 0) return 'NOT_PRESENT';
+  const legal = nameTokens(legalName);
+  if (wanted.length < Math.min(2, legal.length) || wanted.length > legal.length) return 'MISMATCH';
+  const fits = (a: string, b: string): 'WORD' | 'INITIAL' | null => {
+    if (a === b) return a.length > 1 ? 'WORD' : 'INITIAL';
+    if ((a.length === 1 && b.startsWith(a)) || (b.length === 1 && a.startsWith(b))) {
+      return 'INITIAL';
+    }
+    return null;
+  };
+  // Small inputs: try every assignment of candidate words to distinct legal words (whole words first).
+  const used = new Set<number>();
+  const assign = (i: number, wholeWord: boolean): boolean => {
+    if (i === wanted.length) return wholeWord;
+    const word = wanted[i] ?? '';
+    for (const [j, other] of legal.entries()) {
+      if (used.has(j)) continue;
+      const fit = fits(word, other);
+      if (fit === null) continue;
+      used.add(j);
+      if (assign(i + 1, wholeWord || fit === 'WORD')) return true;
+      used.delete(j);
+    }
+    return false;
+  };
+  return assign(0, false) ? 'MATCH' : 'MISMATCH';
+}
+
 /** A face score in basis points as the CHECK allows it (0–10 000, integer), or null. */
 export function storableFaceScore(value: number | null): number | null {
   return value !== null && Number.isInteger(value) && value >= 0 && value <= 10_000 ? value : null;

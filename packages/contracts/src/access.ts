@@ -291,3 +291,11 @@ export const KYC_STUB_OUTCOMES = [
   'PROVIDER_DOWN',
 ] as const;
 export type KycStubOutcome = (typeof KYC_STUB_OUTCOMES)[number];
+
+/**
+ * `access.compareLegalName(userId, candidate)` (access spec §14, v1.7; network spec OP-11): how a name read from a
+ * document (a ticket, a driving licence) compares with the KYC legal name, which never leaves access. NOT_PRESENT:
+ * the candidate is empty (the document shows no name); NO_KYC_NAME: the user has no verified legal name on file.
+ */
+export const LEGAL_NAME_COMPARISONS = ['MATCH', 'MISMATCH', 'NOT_PRESENT', 'NO_KYC_NAME'] as const;
+export type LegalNameComparison = (typeof LEGAL_NAME_COMPARISONS)[number];

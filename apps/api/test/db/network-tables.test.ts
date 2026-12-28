@@ -224,6 +224,14 @@ describe('network tables (P3-01)', () => {
         cancelled_at: NOW,
         cancel_reason: 'PLANS_CHANGED',
       });
+      // P3-04 cancel note: 1–200 characters, only with a cancel reason.
+      const cancelled = { status: 'CANCELLED', cancelled_at: NOW, cancel_reason: 'OTHER' };
+      expect(await sqlState(rows.trip(api, t, { ...cancelled, cancel_note: '' }))).toBe(CHECK);
+      expect(
+        await sqlState(rows.trip(api, t, { ...cancelled, cancel_note: 'x'.repeat(201) })),
+      ).toBe(CHECK);
+      expect(await sqlState(rows.trip(api, t, { cancel_note: 'no reason' }))).toBe(CHECK);
+      await rows.trip(api, t, { ...cancelled, cancel_note: 'Family emergency' });
     });
 
     it('T-TRP-21 (DB part): submitted trips of one traveler never overlap; drafts, cancelled trips and other travelers do not block', async () => {

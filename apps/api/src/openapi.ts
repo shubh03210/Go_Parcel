@@ -34,7 +34,10 @@ async function main(): Promise<void> {
           STORAGE_BUCKET_EVIDENCE: unused,
           STORAGE_BUCKET_REPLICA: unused,
         }),
-        buckets: { evidence: { primary: unused, replica: unused } },
+        buckets: {
+          evidence: { primary: unused, replica: unused },
+          ticket: { primary: unused, replica: unused },
+        },
       },
       messaging: { adapter: new ConsoleMessagingAdapter(false), allowList: [] },
       jwt: { keys: unused, activeKid: unused },

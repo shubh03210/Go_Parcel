@@ -465,6 +465,127 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/trips': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Own trips, newest first */
+    get: operations['listTrips'];
+    put?: never;
+    /** Start a trip draft for a mode; needs the Travel Partner setup (rules accepted) */
+    post: operations['createTrip'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/trips/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One own trip; coach and seat for the owner, the PNR never (only pnrSet) */
+    get: operations['getTrip'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Autosave a draft or edit a trip: any subset of the editable fields; stops replace the list */
+    patch: operations['updateTrip'];
+    trace?: never;
+  };
+  '/api/v1/trips/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel a trip with a reason */
+    post: operations['cancelTrip'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/trips/{id}/delay': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Report a delay with a reason; shifts the estimates, never the schedule */
+    post: operations['reportTripDelay'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/trips/{id}/publish': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Publish a draft: PUBLISHED, or PENDING_VERIFICATION until the ticket is verified */
+    post: operations['publishTrip'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/trips/{id}/ticket': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** A signed upload URL for the ticket (image or PDF, camera or file); train and bus only */
+    post: operations['requestTicketUpload'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/trips/{id}/ticket/{proofId}/complete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The ticket was uploaded: verifies size, type and SHA-256 and queues it for verification */
+    post: operations['completeTicketUpload'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -738,7 +859,16 @@ export interface components {
         | 'PHONE_IN_USE'
         | 'ACCOUNT_RESTRICTED'
         | 'RESTRICTION_NOT_LIFTABLE'
-        | 'ROUTE_NOT_SUPPORTED';
+        | 'ROUTE_NOT_SUPPORTED'
+        | 'TICKET_REQUIRED'
+        | 'TRIP_TOO_SOON'
+        | 'TRIP_LOCKED'
+        | 'TRIP_OVERLAP'
+        | 'VEHICLE_INSURANCE_EXPIRED'
+        | 'KYC_REQUIRED'
+        | 'CANCEL_NOT_ALLOWED'
+        | 'TRAVEL_SETUP_REQUIRED'
+        | 'CAPACITY_UNAVAILABLE';
       errors?: {
         code: string;
         path: string;
@@ -891,6 +1021,32 @@ export interface components {
       /** @enum {string} */
       result: 'SUPPORT_NEEDED';
     };
+    TicketCompleteRequest: {
+      /** @description Lowercase hex SHA-256. */
+      sha256: string;
+    };
+    TicketCompleteResult: {
+      /** @enum {string} */
+      ticketStatus: 'PENDING' | 'VERIFIED' | 'REJECTED' | 'NEEDS_REUPLOAD';
+    };
+    /** @description PUT the file to the signed URL, then complete the upload. */
+    TicketUpload: {
+      /** Format: uuid */
+      proofId: string;
+      upload: {
+        headers: {
+          [key: string]: string;
+        };
+        /** @enum {string} */
+        method: 'PUT';
+        url: string;
+      };
+    };
+    TicketUploadRequest: {
+      byteSize: number;
+      /** @enum {string} */
+      contentType: 'image/jpeg' | 'image/webp' | 'application/pdf';
+    };
     /** @description A train schedule for prefilling trip stops. */
     TrainSchedule: {
       /** @description False when the train-data provider cannot be reached; `stops` is then absent. */
@@ -916,6 +1072,216 @@ export interface components {
        */
       schedDeparture: string | null;
       stationCode: string;
+    };
+    Trip: {
+      /** @enum {string|null} */
+      cancelReason:
+        'PLANS_CHANGED' | 'TRAVEL_CANCELLED_BY_OPERATOR' | 'PERSONAL_EMERGENCY' | 'OTHER' | null;
+      /** Format: date-time */
+      cancelledAt: string | null;
+      capacity: components['schemas']['TripCapacity'] | null;
+      cashEnabled: boolean;
+      coach: string | null;
+      /** Format: date-time */
+      createdAt: string;
+      distanceReview: boolean;
+      /** Format: date-time */
+      firstDepartureAt: string | null;
+      /** Format: uuid */
+      id: string;
+      /** Format: date-time */
+      lastArrivalAt: string | null;
+      /** @enum {string} */
+      mode: 'TRAIN' | 'BUS' | 'CAR';
+      pnrSet: boolean;
+      /** Format: date-time */
+      publishedAt: string | null;
+      seat: string | null;
+      seatPosition: string | null;
+      /** @enum {string} */
+      status:
+        | 'DRAFT'
+        | 'PENDING_VERIFICATION'
+        | 'PUBLISHED'
+        | 'WITHDRAWN'
+        | 'IN_PROGRESS'
+        | 'COMPLETED'
+        | 'CANCELLED'
+        | 'EXPIRED';
+      stops: components['schemas']['TripStop'][];
+      ticket: components['schemas']['TripTicket'] | null;
+      trainNumber: string | null;
+      /** Format: date */
+      travelDate: string | null;
+      /** Format: date-time */
+      updatedAt: string;
+      /** Format: uuid */
+      vehicleId: string | null;
+    };
+    TripCancelRequest: {
+      note?: string;
+      /** @enum {string} */
+      reason: 'PLANS_CHANGED' | 'TRAVEL_CANCELLED_BY_OPERATOR' | 'PERSONAL_EMERGENCY' | 'OTHER';
+    };
+    TripCancelResult: {
+      /** @enum {string} */
+      status: 'CANCELLED';
+    };
+    TripCapacity: {
+      L: {
+        total: number;
+        used: number;
+      };
+      M: {
+        total: number;
+        used: number;
+      };
+      S: {
+        total: number;
+        used: number;
+      };
+      weightCapG: number;
+      weightUsedG: number;
+    };
+    /** @description Absent classes have no slots. */
+    TripCapacityInput: {
+      L?: number;
+      M?: number;
+      S?: number;
+      weightCapG: number;
+    };
+    TripCreateRequest: {
+      /**
+       * @description Train, bus or car (TRIP-001, D-06a).
+       * @enum {string}
+       */
+      mode: 'TRAIN' | 'BUS' | 'CAR';
+    };
+    TripDelayRequest: {
+      delayMinutes: number;
+      /** @description First stop the delay applies to; default the next stop not yet departed. */
+      fromSeq?: number;
+      /**
+       * @description "Outside my control" or "My reason".
+       * @enum {string}
+       */
+      reason: 'OUTSIDE_CONTROL' | 'OWN';
+    };
+    /** @description The stops with their new estimates. */
+    TripDelayResult: {
+      stops: components['schemas']['TripStop'][];
+    };
+    TripList: {
+      items: components['schemas']['TripSummary'][];
+      nextCursor: string | null;
+    };
+    TripPublishResult: {
+      distanceReview: boolean;
+      /** @enum {string} */
+      status: 'PENDING_VERIFICATION' | 'PUBLISHED';
+    };
+    TripStop: {
+      /** @description Route distance from the trip's origin in metres; set at publish. */
+      cumDistanceM: number | null;
+      /** @enum {string|null} */
+      distanceSource: 'SCHEDULE' | 'ROUTING' | 'CITY_PAIR_FALLBACK' | null;
+      /** Format: date-time */
+      estArrival: string | null;
+      /** Format: date-time */
+      estDeparture: string | null;
+      haltMinutes: number | null;
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      placeId: string;
+      /** Format: date-time */
+      schedArrival: string | null;
+      /** Format: date-time */
+      schedDeparture: string | null;
+      seq: number;
+      /** @description Halt below CFG-SHORT-HALT-WARN-MINUTES. */
+      shortHalt: boolean;
+    };
+    TripStopInput: {
+      haltMinutes?: number | null;
+      /**
+       * Format: uuid
+       * @description A station, bus stand or meeting point of the master list.
+       */
+      placeId: string;
+      /**
+       * Format: date-time
+       * @description Scheduled arrival; at the origin of a train trip it may be null (then = departure).
+       */
+      schedArrival?: string | null;
+      /**
+       * Format: date-time
+       * @description Train only (from the schedule); bus and car departures are arrival + halt, set by the server.
+       */
+      schedDeparture?: string | null;
+    };
+    TripSummary: {
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: uuid */
+      destinationPlaceId: string | null;
+      /** Format: date-time */
+      firstDepartureAt: string | null;
+      /** Format: uuid */
+      id: string;
+      /** Format: date-time */
+      lastArrivalAt: string | null;
+      /** @enum {string} */
+      mode: 'TRAIN' | 'BUS' | 'CAR';
+      /** Format: uuid */
+      originPlaceId: string | null;
+      /** @enum {string} */
+      status:
+        | 'DRAFT'
+        | 'PENDING_VERIFICATION'
+        | 'PUBLISHED'
+        | 'WITHDRAWN'
+        | 'IN_PROGRESS'
+        | 'COMPLETED'
+        | 'CANCELLED'
+        | 'EXPIRED';
+    };
+    /** @description The current (newest) ticket proof. */
+    TripTicket: {
+      /** Format: uuid */
+      proofId: string;
+      /** @enum {string|null} */
+      rejectReason:
+        | 'NAME_MISMATCH'
+        | 'DATE_MISMATCH'
+        | 'ROUTE_MISMATCH'
+        | 'UNREADABLE'
+        | 'NOT_A_TICKET'
+        | 'OTHER'
+        | null;
+      /** @enum {string} */
+      status: 'PENDING' | 'VERIFIED' | 'REJECTED' | 'NEEDS_REUPLOAD';
+      /** @description The upload was completed and verified. */
+      uploaded: boolean;
+    };
+    TripUpdateRequest: {
+      capacity?: components['schemas']['TripCapacityInput'];
+      cashEnabled?: boolean;
+      coach?: string | null;
+      /** @description Train PNR, 10 digits; stored encrypted and never returned (D-07). */
+      pnr?: string | null;
+      seat?: string | null;
+      /** @description GEN coach: where the traveler sits, instead of a seat (D-07). */
+      seatPosition?: string | null;
+      stops?: components['schemas']['TripStopInput'][];
+      trainNumber?: string | null;
+      /**
+       * Format: date
+       * @description Train: the train's start date the schedule is read for (YYYY-MM-DD, India time).
+       */
+      travelDate?: string | null;
+      /** Format: uuid */
+      vehicleId?: string | null;
     };
   };
   responses: never;
@@ -1808,6 +2174,300 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TrainSchedule'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  listTrips: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TripList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  createTrip: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TripCreateRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Trip'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getTrip: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Trip'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  updateTrip: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TripUpdateRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Trip'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  cancelTrip: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TripCancelRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TripCancelResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  reportTripDelay: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TripDelayRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TripDelayResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  publishTrip: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TripPublishResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  requestTicketUpload: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TicketUploadRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TicketUpload'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  completeTicketUpload: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        proofId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TicketCompleteRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TicketCompleteResult'];
         };
       };
       /** @description Error (problem+json) */
