@@ -12,6 +12,7 @@ import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { RecordOtpDelivery } from '../../src/modules/access/application/record-otp-delivery.js';
+import { ReviewItemSubscriber } from '../../src/modules/backoffice/review-items/application/review-item-subscriber.js';
 import { RecordDeliveryReport } from '../../src/modules/comms/application/delivery-report.js';
 import { NotificationConsumer } from '../../src/modules/comms/application/notification-consumer.js';
 import { WhatsAppSender } from '../../src/modules/comms/application/whatsapp-sender.js';
@@ -160,7 +161,8 @@ describe('kernel outbox and jobs (P1-09)', () => {
       // Importing AppModule / WorkerModule registers every module's @OnEvent subscription, and the jobs runtime
       // starts a worker for each, so the module handlers' providers must exist here too (P2-03: access; P2-09: comms,
       // as no-op stand-ins; P3-04: network ticket OCR, as a no-op stand-in; P3-06: the shipments PD-42 reset, as a
-      // no-op stand-in; P3-07: the shipments price-config sync, as a no-op stand-in).
+      // no-op stand-in; P3-07: the shipments price-config sync, as a no-op stand-in; P3-08: the backoffice
+      // review-item subscriber, as a no-op stand-in).
       providers: [
         TestHandlers,
         RecordOtpDelivery,
@@ -170,6 +172,7 @@ describe('kernel outbox and jobs (P1-09)', () => {
         stubHandlers(TicketOcrHandler),
         stubHandlers(ResetDraftsHandler),
         stubHandlers(PriceConfigSync),
+        stubHandlers(ReviewItemSubscriber),
       ],
     })
     class TestWorkerModule {}

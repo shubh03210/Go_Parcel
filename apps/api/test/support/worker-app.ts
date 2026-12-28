@@ -116,7 +116,7 @@ export async function startTestWorker(options: TestWorkerOptions): Promise<TestW
       MaintenanceModule,
       MessagingModule.forRoot(options.messaging),
       access,
-      BackofficeModule.forRoot(),
+      BackofficeModule.forRoot({ network, worker: true }),
       CommsModule.forRoot({ access }),
       network,
       MoneyModule,

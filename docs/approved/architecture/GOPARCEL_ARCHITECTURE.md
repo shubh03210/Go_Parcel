@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.20 — APPROVED** by the product owner with the P3-07 pull request (shipments specification OP-7): §9.1 shipments code `QUOTE_UNAVAILABLE`; §9.5 the parcel estimate's `RATE_LIMITED`. v1.19 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.19.md` |
+| Version | **1.21 — APPROVED** by the product owner with the P3-08 pull request (backoffice specification OP-5): §7.5 event `backoffice.review_item.sla_breached`. v1.20 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.20.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
@@ -681,6 +681,7 @@ sequenceDiagram
 | `network.trip.verified`, `network.trip.ticket_rejected` (v1.17; network specification §13, OP-15) | network | comms ("trip is live", "ticket rejected") |
 | `network.ticket.submitted` (v1.17; network specification §13, OP-15): a completed ticket upload is ready for OCR | network | network (`network.ocr-ticket`; its own event) |
 | `network.trip.distance_fallback` | network | backoffice (`ROUTE_DISTANCE_FALLBACK` review item, §8.2) |
+| `backoffice.review_item.sla_breached` (v1.21; backoffice specification §5.2, §13, OP-5): `{ reviewItemId, type, overdueSeconds }`, emitted once per SLA period by `backoffice.sweep-review-item-sla` (§7.6) | backoffice | none yet (metric `backoffice.review_item.sla_breached_total` and the ops alert; a staff alert channel can subscribe later) |
 | `shipments.shipment.published` (v1.19, shipments specification §13, OP-18): `{ shipmentId, originCityId, destinationCityId, sizeClass }` — ids and non-personal facts only | shipments | marketplace (alerts to travelers) |
 | `custody.delivery.seat_revealed` / `.overdue` / `.photo_missing` / `.handover_claimed` / `.sync_overdue` / `.early_delivered` / `.packing_gap` | custody (`.overdue` by `custody.sweep-overdue`, `.photo_missing` by `custody.sweep-photos`, `.sync_overdue` by `custody.sweep-sync`, `.early_delivered` from the delivery plausibility check §8.9, `.packing_gap` from the packing-gap check §8.10) | comms, backoffice (opens the review item, §6.3 row 15), trust (fraud rules) |
 | `custody.recipient.report_submitted` | custody | backoffice (opens a support case for a report that is not a claim), trust (a claim-type report inside the DISP-001 windows becomes a dispute, §8.11); one report never creates both (§9.5) |
@@ -1847,6 +1848,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.18** | 28 Dec 2026 | **Approved with the P3-05 pull request** (network specification OP-4): §9.5 vehicle-document upload completion route `POST /vehicles/{id}/documents/{docId}/complete` and `GET /me/travel-settings`; the vehicle and travel-settings rows also list `TRAVEL_SETUP_REQUIRED` and `ACCOUNT_RESTRICTED` (network specification §10.1) |
 | **1.19** | 28 Dec 2026 | **Approved with the P3-06 pull request** (shipments specification OP-5, OP-7, OP-8, OP-18): §7.5 payload of `shipments.shipment.published` (OP-18); §9.1 shipments codes `DECLARED_VALUE_ABOVE_CAP` 400 and `DUES_BLOCKED` 403 (OP-7; `KYC_REQUIRED`, `CANCEL_NOT_ALLOWED` and `STATE_CONFLICT` also for parcels); §9.5 `GET /shipment-categories` (OP-8) and the parcel publish row's errors and SUSPENDED note (OP-5) |
 | **1.20** | 28 Dec 2026 | **Approved with the P3-07 pull request** (shipments specification OP-7): §9.1 shipments code `QUOTE_UNAVAILABLE` 409 with the safe extra `reason`; §9.5 the parcel estimate's `RATE_LIMITED` |
+| **1.21** | 28 Dec 2026 | **APPROVED by the product owner with the P3-08 pull request** (backoffice specification OP-5): §7.5 catalogue row `backoffice.review_item.sla_breached` `{ reviewItemId, type, overdueSeconds }` — the alert form of `backoffice.sweep-review-item-sla` (§7.6), with the metric `backoffice.review_item.sla_breached_total{type}` |
 
 ---
 

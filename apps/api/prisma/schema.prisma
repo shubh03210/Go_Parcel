@@ -452,6 +452,7 @@ model IdnStaffUser {
   approvalsDecided  AdmPendingApproval[] @relation("ApprovalDecidedBy")
   ticketReviews     RteTicketProof[]
   documentReviews   TrvVehicleDocument[]
+  reviewDecisions   OpsReviewItem[]
 
   @@map("idn_staff_user")
   @@schema("app")
@@ -749,6 +750,7 @@ model RteTrip {
   sensitiveAccess RteSensitiveAccess[]
   delays          RteTripDelay[]
   quotes          PrcQuote[]
+  reviewItems     OpsReviewItem[]
 
   // Exclusion constraint on (traveler_id, scheduled time range) and partial indexes (migration SQL)
   @@index([travelerId, status])
@@ -1166,7 +1168,8 @@ model PrcQuote {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// backoffice (L8) — schema §8.4, docs/approved/modules/access.md §2.1, §6.5. Created early (Plan P2-05, §10)
+// backoffice (L8) — schema §8.4, docs/approved/modules/access.md §2.1, §6.5 (adm_pending_approval, created early in
+// P2-05, Plan §10) and docs/approved/modules/backoffice.md §2 (ops_review_item, ops_state_event; P3-08)
 // ---------------------------------------------------------------------------------------------------------
 
 model AdmPendingApproval {
@@ -1192,6 +1195,56 @@ model AdmPendingApproval {
   @@index([decidedByStaffId])
   @@index([status, createdAt])
   @@map("adm_pending_approval")
+  @@schema("app")
+}
+
+/// Ops queue items that have no table of their own (schema §8.4; backoffice spec §2.1, P3-08). Opened by backoffice's
+/// subscribers from the publishing module's event (one item per `source_event_id`); swept for the SLA by
+/// `backoffice.sweep-review-item-sla`. `user_id` (P4-08a), `booking_id` (P4-01) and `delivery_id` (P6-01) are added
+/// by those tasks with their FKs. CHECKs, the due index and the one-open-route-item-per-trip index are in the
+/// migration SQL (raw-objects.yaml); value lists are packages/contracts/src/backoffice.ts.
+model OpsReviewItem {
+  id               String    @id @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @map("updated_at") @db.Timestamptz
+  version          Int       @default(0)
+  type             String
+  tripId           String?   @map("trip_id") @db.Uuid
+  // → plt_outbox id, no FK (different lifetime; a dedupe key, not orphan-checked, schema §9.2)
+  sourceEventId    String    @unique @map("source_event_id") @db.Uuid
+  status           String    @default("OPEN")
+  decision         String?
+  decidedByStaffId String?   @map("decided_by_staff_id") @db.Uuid
+  decidedAt        DateTime? @map("decided_at") @db.Timestamptz
+  slaDueAt         DateTime  @map("sla_due_at") @db.Timestamptz
+  // Set once per SLA period by the sweeper; NULL again whenever sla_due_at gets a new value (arch §7.6)
+  slaAlertedAt     DateTime? @map("sla_alerted_at") @db.Timestamptz
+
+  trip      RteTrip?      @relation(fields: [tripId], references: [id])
+  decidedBy IdnStaffUser? @relation(fields: [decidedByStaffId], references: [id])
+
+  @@index([type, status, createdAt])
+  @@index([tripId])
+  @@index([decidedByStaffId])
+  @@map("ops_review_item")
+  @@schema("app")
+}
+
+/// append-only
+model OpsStateEvent {
+  id            String   @id @db.Uuid
+  createdAt     DateTime @map("created_at") @db.Timestamptz
+  aggregateType String   @map("aggregate_type")
+  aggregateId   String   @map("aggregate_id") @db.Uuid
+  fromStatus    String?  @map("from_status")
+  toStatus      String   @map("to_status")
+  cause         String
+  actorType     String   @map("actor_type")
+  actorId       String?  @map("actor_id") @db.Uuid
+  requestId     String   @map("request_id")
+
+  @@index([aggregateId, createdAt])
+  @@map("ops_state_event")
   @@schema("app")
 }
 

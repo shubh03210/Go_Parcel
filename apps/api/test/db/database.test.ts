@@ -154,6 +154,7 @@ function appendRow(table: string): [string, unknown[]] {
     case 'rte_state_event':
     case 'trv_state_event':
     case 'shp_state_event':
+    case 'ops_state_event':
       return [
         `INSERT INTO app.${table} (id, created_at, aggregate_type, aggregate_id, to_status, cause, actor_type, request_id)
          VALUES ($1, $2, 'user', $3, 'ACTIVE', 'SIGN_UP', 'SYSTEM', 'req-test')`,
@@ -255,6 +256,7 @@ describe('database foundation (P1-05)', () => {
         'idn_state_event',
         'kyc_dedup_signal',
         'kyc_state_event',
+        'ops_state_event',
         'plt_audit_log',
         'plt_config_change',
         'plt_switch_change',

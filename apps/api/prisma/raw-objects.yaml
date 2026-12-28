@@ -819,3 +819,41 @@
   name: rte_trip_cancel_note_reason_chk
   table: rte_trip
   migration: 20261214130000_trip_cancel_note
+
+# 20261228130000_review_items (P3-08; backoffice spec §2.1)
+- kind: check
+  name: ops_review_item_type_chk
+  table: ops_review_item
+  migration: 20261228130000_review_items
+- kind: check
+  name: ops_review_item_status_chk
+  table: ops_review_item
+  migration: 20261228130000_review_items
+- kind: check
+  name: ops_review_item_decided_chk
+  table: ops_review_item
+  migration: 20261228130000_review_items
+- kind: check
+  name: ops_review_item_decision_chk
+  table: ops_review_item
+  migration: 20261228130000_review_items
+- kind: check
+  name: ops_review_item_trip_chk
+  table: ops_review_item
+  migration: 20261228130000_review_items
+- kind: check
+  name: ops_state_event_actor_type_chk
+  table: ops_state_event
+  migration: 20261228130000_review_items
+- kind: partial_index
+  name: ops_review_item_sla_due_idx
+  table: ops_review_item
+  migration: 20261228130000_review_items
+- kind: partial_index
+  name: ops_review_item_open_route_trip_key
+  table: ops_review_item
+  migration: 20261228130000_review_items
+- kind: trigger
+  name: ops_state_event_append_only
+  table: ops_state_event
+  migration: 20261228130000_review_items
