@@ -9,13 +9,18 @@
 //   POST  /api/v1/shipments/{id}/withdraw         OPEN → DRAFT (§6.1)
 //   POST  /api/v1/shipments/{id}/cancel           DRAFT/OPEN → CANCELLED (§6.2, "Delete draft")
 //   GET   /api/v1/shipments, GET /api/v1/shipments/{id}   own parcels (§4.2)
+//   GET   /api/v1/shipments/{id}/estimate         draft estimate from the city-pair distance (§8.4; P3-07), rate limit
+//                                                 `estimate:user` (ESTIMATE_RATE_LIMIT)
 import type { IncomingMessage } from 'node:http';
 import {
+  ESTIMATE_RATE_LIMIT,
   type ShipmentCancelResponse,
   shipmentCancelSchema,
   type ShipmentCategoriesResponse,
   shipmentCategoriesSchema,
   shipmentDraftRequestSchema,
+  type ShipmentEstimateResponse,
+  shipmentEstimateSchema,
   type ShipmentListResponse,
   shipmentListQuerySchema,
   shipmentListSchema,
@@ -29,10 +34,12 @@ import {
 } from '@goparcel/contracts';
 import {
   Body,
+  type CanActivate,
   Controller,
   Get,
   Header,
   HttpCode,
+  Injectable,
   Param,
   Patch,
   Post,
@@ -44,8 +51,10 @@ import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestj
 import { createZodDto } from 'nestjs-zod';
 import { User } from '../../../../platform/authz/index.js';
 import { DomainError } from '../../../../platform/errors/index.js';
+import { RateLimiter } from '../../../../platform/rate-limit/index.js';
 import { RequestContext } from '../../../../platform/request/index.js';
 import { AccountStatusGuard, ServesAccountStatus } from '../../../access/contracts/index.js';
+import { ShipmentEstimates } from '../../pricing/application/estimate.js';
 import { ShipmentDrafts } from '../application/drafts.js';
 import { ShipmentLifecycle } from '../application/lifecycle.js';
 import { ShipmentPublisher } from '../application/publish.js';
@@ -60,6 +69,7 @@ class ShipmentPublishDto extends createZodDto(shipmentPublishSchema) {}
 class ShipmentWithdrawDto extends createZodDto(shipmentWithdrawSchema) {}
 class ShipmentCancelDto extends createZodDto(shipmentCancelSchema) {}
 class ShipmentCategoriesDto extends createZodDto(shipmentCategoriesSchema) {}
+class ShipmentEstimateDto extends createZodDto(shipmentEstimateSchema) {}
 
 type HttpRequest = IncomingMessage & { readonly ip?: string };
 
@@ -72,6 +82,17 @@ function userId(): string {
 /** The client address as Express resolves it behind the trusted proxies (arch §9.4). */
 function clientIp(req: HttpRequest): string | null {
   return req.ip ?? req.socket.remoteAddress ?? null;
+}
+
+/** `estimate:user:<userId>` (§9; ESTIMATE_RATE_LIMIT), in its own short transaction, after the account guard. */
+@Injectable()
+export class EstimateRateLimit implements CanActivate {
+  constructor(private readonly rateLimiter: RateLimiter) {}
+
+  async canActivate(): Promise<boolean> {
+    await this.rateLimiter.take(`estimate:user:${userId()}`, ESTIMATE_RATE_LIMIT);
+    return true;
+  }
 }
 
 @ApiTags('shipments')
@@ -103,6 +124,7 @@ export class ShipmentsController {
     private readonly publisher: ShipmentPublisher,
     private readonly lifecycle: ShipmentLifecycle,
     private readonly reads: ShipmentReads,
+    private readonly estimates: ShipmentEstimates,
   ) {}
 
   @Post()
@@ -141,6 +163,20 @@ export class ShipmentsController {
   @ApiOkResponse({ type: ShipmentDto })
   get(@Param('id') id: string): Promise<ShipmentResponse> {
     return this.reads.get(userId(), id);
+  }
+
+  @Get(':id/estimate')
+  @User()
+  @UseGuards(EstimateRateLimit)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    operationId: 'getShipmentEstimate',
+    summary:
+      'Estimated price from the city-pair distance (not a quote); available false with a reason when there is none',
+  })
+  @ApiOkResponse({ type: ShipmentEstimateDto })
+  estimate(@Param('id') id: string): Promise<ShipmentEstimateResponse> {
+    return this.estimates.estimate(userId(), id);
   }
 
   @Patch(':id')

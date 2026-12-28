@@ -1,5 +1,6 @@
 // Shipments through HTTP and the shipments contracts against a migrated database with the alpha seeds (Plan P3-06;
-// shipments spec §3 … §7, §9 … §13; tests T-SHP-01 … T-SHP-28 and the behavioural part of T-DB-SHP-01). The parcel
+// shipments spec §3 … §7, §9 … §13; tests T-SHP-01 … T-SHP-28 and the behavioural part of T-DB-SHP-01; P3-07 adds the
+// draft estimate, T-PRC-01, with the price tables projected from the alpha config at start). The parcel
 // routes run in the HTTP app (api_rw) with a fake `money` dues contract (§16); the retention sweeper, the PD-42
 // handler and the §6.3 contracts run in the worker's modules (worker_rw). Both share a test clock.
 import 'reflect-metadata';
@@ -273,6 +274,8 @@ describe('shipments (P3-06)', () => {
     });
     commands = worker.app.get(ShipmentCommands);
     workerDb = worker.app.get(Db);
+    // `shipments.sync-price-config` projects the applied pricing config into the price tables (P3-07, OP-10).
+    await worker.drain(['shipments']);
   }, 240_000);
 
   afterAll(async () => {
@@ -1027,6 +1030,112 @@ describe('shipments (P3-06)', () => {
         (m) => m['cause'] === 'PD42',
       ),
     ).toBe(true);
+  });
+
+  // --- §8.4 draft estimate (P3-07) ----------------------------------------------------------------------------
+
+  it('T-PRC-01: estimate — incomplete → INCOMPLETE; complete → the price of the city-pair distance; no pair → NO_CITY_PAIR; pricing config unset → NOT_PRICED; nothing persisted', async () => {
+    const s = await sender({ kyc: false });
+    const estimate = (id: string) => get(s, `/shipments/${id}/estimate`);
+    const id = await draft(s, { originCityId: INDORE, destinationCityId: BHOPAL });
+    expect((await estimate(id).expect(200)).body).toEqual({
+      available: false,
+      reason: 'INCOMPLETE',
+    });
+
+    await patch(s, `/shipments/${id}`, { sizeClass: 'S' }).expect(200);
+    const pair = (
+      await owner.query<{ distance_m: number }>(
+        'SELECT distance_m FROM app.rte_city_pair_distance WHERE id = $1',
+        [INDORE_BHOPAL_PAIR],
+      )
+    ).rows[0]?.distance_m;
+    const [expected] = (
+      await owner.query<{ code: string; price_paise: number }>(
+        `SELECT b.code, p.price_paise FROM app.prc_price_table p JOIN app.prc_distance_band b ON b.id = p.band_id
+          WHERE p.effective_to IS NULL AND p.size_class = 'S'
+            AND $1 >= b.min_m AND (b.max_m IS NULL OR $1 < b.max_m)`,
+        [pair],
+      )
+    ).rows;
+    const quotes = async () =>
+      (await owner.query('SELECT 1 FROM app.prc_quote WHERE shipment_id = $1', [id])).rowCount;
+    expect((await estimate(id).expect(200)).body).toEqual({
+      available: true,
+      estimatePaise: expected?.price_paise,
+      distanceM: pair,
+      band: expected?.code,
+    });
+    expect(expected).toEqual({ code: 'D100_250', price_paise: 14_900 });
+    // The draft's payment method: cash rounds up to ₹10.
+    await patch(s, `/shipments/${id}`, { paymentMethod: 'COD' }).expect(200);
+    expect((await estimate(id).expect(200)).body).toMatchObject({ estimatePaise: 15_000 });
+    // Nothing persisted: no quote, the parcel unchanged by the estimate.
+    expect(await quotes()).toBe(0);
+    const afterCod = await shipmentRow(id);
+    await estimate(id).expect(200);
+    expect(await shipmentRow(id)).toEqual(afterCod);
+
+    // OP-17: a pair without a city-pair distance.
+    const dewas = await draft(s, {
+      originCityId: INDORE,
+      destinationCityId: DEWAS,
+      sizeClass: 'M',
+    });
+    expect((await estimate(dewas).expect(200)).body).toEqual({
+      available: false,
+      reason: 'NO_CITY_PAIR',
+    });
+
+    // OP-9: a pricing key without a value → NOT_PRICED.
+    const [saved] = (
+      await owner.query<{ value: unknown; version: number; updated_at: Date; updated_by: string }>(
+        `SELECT value, version, updated_at, updated_by FROM app.plt_config_value WHERE key = 'CFG-MIN-COMMISSION'`,
+      )
+    ).rows;
+    await owner.query(`DELETE FROM app.plt_config_value WHERE key = 'CFG-MIN-COMMISSION'`);
+    await app.get(Config).reload();
+    try {
+      expect((await estimate(id).expect(200)).body).toEqual({
+        available: false,
+        reason: 'NOT_PRICED',
+      });
+    } finally {
+      await owner.query(
+        `INSERT INTO app.plt_config_value (key, value, version, updated_at, updated_by)
+         VALUES ('CFG-MIN-COMMISSION', $1::jsonb, $2, $3, $4)`,
+        [JSON.stringify(saved?.value), saved?.version, saved?.updated_at, saved?.updated_by],
+      );
+      await app.get(Config).reload();
+    }
+    expect((await estimate(id).expect(200)).body).toMatchObject({ available: true });
+    expect(metricsNamed(apiMetrics, 'shipments.estimate_total').map((m) => m['available'])).toEqual(
+      expect.arrayContaining(['true', 'false']),
+    );
+
+    // Own parcels only; any status.
+    const other = await sender();
+    await get(other, `/shipments/${id}/estimate`).expect(404);
+    await get(s, '/shipments/not-a-uuid/estimate').expect(404);
+    await post(s, `/shipments/${id}/cancel`).expect(200);
+    expect((await estimate(id).expect(200)).body).toMatchObject({ available: true });
+  });
+
+  it('T-PRC-01: estimate rate limit — ESTIMATE_RATE_LIMIT (60 per minute per user) → RATE_LIMITED', async () => {
+    const s = await sender({ kyc: false });
+    const id = await draft(s, {});
+    let status = 200;
+    let calls = 0;
+    while (status === 200 && calls < 70) {
+      status = (await get(s, `/shipments/${id}/estimate`)).status;
+      calls += 1;
+    }
+    expect([status, calls]).toEqual([429, 61]);
+    const res = await get(s, `/shipments/${id}/estimate`).expect(429);
+    expect(res.body).toMatchObject({ code: 'RATE_LIMITED' });
+    // Another user's bucket is separate.
+    const t = await sender({ kyc: false });
+    await get(t, `/shipments/${await draft(t, {})}/estimate`).expect(200);
   });
 
   // --- §11 privacy ------------------------------------------------------------------------------------------

@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Version | **1.1 — APPROVED** by the product owner with the P3-02 pull request (1.0 approved 13 Dec 2026, P3 spec gate) |
+| Version | **1.2 — APPROVED** by the product owner with the P3-07 pull request (1.1 with the P3-02 pull request; 1.0 approved 13 Dec 2026, P3 spec gate) |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-20 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
-| Date | 14 Dec 2026 |
+| Date | 28 Dec 2026 |
 | Covers | Implementation Plan v1.6 tasks **P3-01** (shipments and pricing tables), **P3-02** (category, distance-band and price seeds), **P3-06** (shipments: draft and autosave, declaration, publish gates, withdraw, cancel), **P3-07** (pricing function, quotes, draft estimate), the `money` dues stub P3-06 needs, the shipments part of **P3-11** (tests), and the backend side of **P3-09** (parcel screens) |
 | Sources | PRD v2.8 §3.5, SHIP-001 … SHIP-006, PRICE-001 … PRICE-003, PAY-010, AUTH-004 (PD-42 drafts), AUTH-005, KYC-001 AC 1, ADMIN-007, ADMIN-010, Appendix A (`CFG-DRAFT-RETENTION-DAYS`, `CFG-SIZE-DIMENSIONS`, `CFG-DECLARED-VALUE-CAP`, `CFG-DISTANCE-BANDS`, `PRICE_TABLE`, `CFG-QUOTE-TTL`, `CFG-COMMISSION-PCT`, `CFG-MIN-COMMISSION`, `CFG-GST-RATE`, `CFG-MIN-TRAVELER-EARNING`), PD-14, PD-15, PD-17, PD-37, PD-40, PD-42, PD-58, PD-59, D-20; Architecture v1.14 §6.1–§6.4, §7.1–§7.7, §8.1, §8.4, §8.13, §9.1, §9.5, §10.2, §11.3, §11.4, §12, §19; Database Schema v1.5 §1.2, §1.3, §1.3a, §2, §7.2, §9, §10, §11, §12; App Flow v1.6 §2.4, §2.5, §3.3, §5.1, §9; Implementation Plan v1.6 §2, P3, P4-05, P4-07, P4-11, P5-07, §5, §8; platform specification v1.8; access specification v1.6 §10, §11.3, §13 (`access.user.personal_data_reset`), §14, OP-22; network specification draft v0.1 (contracts `cityPairs.find`, `trips.getFacts`); code read for exact names: `packages/contracts/src/{errors,events,config,switches,access}.ts`, `apps/api/src/modules/access/contracts/index.ts` |
 
@@ -237,15 +237,21 @@ Handler `shipments.delete-reset-drafts` on `access.user.personal_data_reset` ✓
 
 Arch §8.4 says the band comes "from `prc_distance_band` (`CFG-DISTANCE-BANDS`)" and the price "from `prc_price_table`", while the config registry also holds `CFG-DISTANCE-BANDS` and `PRICE_TABLE` as structured keys. **OP-10** recommends: the config keys are the single source of truth (they get ADMIN-007 two-approver history); a handler `shipments.sync-price-config` on `platform.config.changed` for those two keys writes a new effective-dated set into `prc_distance_band` / `prc_price_table` (closing the previous set with `effective_to`), with `config_version` = the config version. The function reads the tables' current set. Until accepted, P3-07 implements the tables as the read source and seeds them (§2.5).
 
+**As built (P3-07, OP-10 accepted):**
+- Price rows carry `config_version = PRICE_TABLE@<v>;CFG-DISTANCE-BANDS@<v>` (the first two parts of §8.5). The handler reconciles to the values **stored now**, not to the event's version, so out-of-order or repeated events are harmless; a set whose version is already open is left alone. The new set starts at the handler's clock time (1 ms after the open set's start if that is not earlier); runs are serialised by a transaction advisory lock. Before writing, it checks the two keys together (every `PRICE_TABLE` band exists in `CFG-DISTANCE-BANDS`, no duplicate size × band or band code); if not, it writes nothing, keeps the open set and logs the problem by code (no prices).
+- A quote's `config_version` (§8.5) takes the two table parts from the price rows it used and the four rule keys from `config.snapshot`. No band or price row in force, or a rule key without a value, = "pricing config not set" (`NOT_PRICED`, OP-9).
+- **First deploy.** The `platform.config.changed` events of the P3-02 deploy were handled before this handler existed. Migration `20261228120000_price_config_projection` emits one `platform.config.changed` per stored source key through the outbox, only while `prc_price_table` is empty; the handler then projects as for any change. On a database without stored values (fresh databases, where migrations run before `config:apply`) it emits nothing and that `config:apply` triggers the projection. Chosen over a worker-startup step so the worker boot does no pricing work and the projection stays in the handler.
+
 ### 8.3 Quotes (`pricing.createQuote`, used from P4)
 
 `pricing.createQuote({ shipmentId, tripId, pickupStopId, deliveryStopId, paymentMethod })` on the caller's transaction:
 - reads `trips.getFacts(tripId)` (network); both stops on the trip, `pickup.seq < delivery.seq`, both with distances, else `VALIDATION_FAILED`;
 - `distance_m = cum_distance_m[delivery] − cum_distance_m[pickup]` (arch §8.2); `distance_source` = `CITY_PAIR_FALLBACK` if either stop has it, else the delivery stop's source (**OP-12**);
-- `price(...)`; `unpriced` or `!meetsMinEarning` → `QUOTE_UNAVAILABLE` (new, **OP-7**), no row;
+- `price(...)`; `unpriced` or `!meetsMinEarning` → `QUOTE_UNAVAILABLE` (new, **OP-7**), no row; extra `reason` = `OUT_OF_BANDS`, `NO_PRICE`, `NOT_PRICED` (pricing config not set, §8.2) or `BELOW_MIN_EARNING`;
+- the shipment must exist (`NOT_FOUND`) and have a size class; the `VALIDATION_FAILED` issue paths are `pickupStopId`, `deliveryStopId` and `shipmentId`; an unknown trip → `NOT_FOUND`;
 - inserts `prc_quote` with `band_code`, amounts, `config_version` (§8.5), `valid_until = now + CFG-QUOTE-TTL`.
 - `pricing.getQuote(id)` read; `pricing.isUsable(quote, now)` = `now < valid_until` (only for **creating** a request or offer; PRICE-003, PD-15: once attached it is honoured until the request or offer ends; accept never re-prices — owned by marketplace P4).
-- `pricing.priceForMatch(...)`: same calculation without inserting, for match lists (marketplace P4, PD-50 price sort).
+- `pricing.priceForMatch(legs[])`: same calculation without inserting, one snapshot for all legs, for match lists (marketplace P4, PD-50 price sort); each leg → the amounts and `config_version`, or `{ available: false, reason }` with the `QUOTE_UNAVAILABLE` reasons.
 
 ### 8.4 Draft estimate (SHIP-001, PD-37)
 
@@ -282,7 +288,7 @@ Arch §8.4 says the band comes "from `prc_distance_band` (`CFG-DISTANCE-BANDS`)"
 | `DUES_BLOCKED` ✓ | 403 | publish (P4: request, accept offer) | — |
 | `KYC_REQUIRED` ✓ | 403 | publish | `kycStatus` |
 | `CANCEL_NOT_ALLOWED` ✓ | 409 | cancel | `currentStatus` |
-| `QUOTE_UNAVAILABLE` (new) | 409 | `createQuote` (P4 callers map it) | `reason` |
+| `QUOTE_UNAVAILABLE` (new) | 409 | `createQuote` (P4 callers map it) | `reason` (`QUOTE_UNAVAILABLE_REASONS`, §8.3) |
 | `ACCOUNT_RESTRICTED` ✓, `ACCOUNT_SUSPENDED` ✓, `STATE_CONFLICT`, `SERVICE_PAUSED` ✓ | as access spec §12 / platform | publish, edits | as there |
 
 ---
@@ -343,8 +349,8 @@ Consumed: `access.user.personal_data_reset` ✓; `platform.config.changed` ✓ (
 |---|---|
 | Error codes | `QUOTE_UNAVAILABLE` (new); ✓ but not in code: `DECLARED_VALUE_ABOVE_CAP`, `DUES_BLOCKED`, `KYC_REQUIRED`, `CANCEL_NOT_ALLOWED` |
 | Events | `shipments.shipment.published` ✓ (schema added in P3) |
-| States and enums | shipment status, payment method, size class (schema); `SHIPMENT_STATE_CAUSES`; estimate reasons `INCOMPLETE`, `NO_CITY_PAIR`, `NOT_PRICED`; unpriced reasons `OUT_OF_BANDS`, `NO_PRICE` |
-| Constants | `DECLARATION_TEXT_VERSIONS`, `RECIPIENT_NAME_LENGTH` (2–60), `DESCRIPTION_LENGTH` (5–200), `TYPED_NAME_LENGTH` (2–80), `ESTIMATE_RATE_LIMIT`, `CASH_ROUNDING_PAISE` (1000) |
+| States and enums | shipment status, payment method, size class (schema); `SHIPMENT_STATE_CAUSES`; estimate reasons `INCOMPLETE`, `NO_CITY_PAIR`, `NOT_PRICED`; unpriced reasons `OUT_OF_BANDS`, `NO_PRICE`; `QUOTE_UNAVAILABLE_REASONS` (the unpriced reasons, `NOT_PRICED`, `BELOW_MIN_EARNING`; v1.2) |
+| Constants | `DECLARATION_TEXT_VERSIONS`, `RECIPIENT_NAME_LENGTH` (2–60), `DESCRIPTION_LENGTH` (5–200), `TYPED_NAME_LENGTH` (2–80), `ESTIMATE_RATE_LIMIT` (bucket `estimate:user:<userId>`), `CASH_ROUNDING_PAISE` (1000), `CASH_PAYMENT_METHODS`, `PRICE_TABLE_CONFIG_KEYS` and `PRICE_RULE_CONFIG_KEYS` (the §8.5 key order; v1.2) |
 | Modules | `money` skeleton with `MoneyDues` contract (§5.4) |
 
 **Metrics:** `shipments.publish_total{outcome}` (outcome = error code or OK), `shipments.drafts_deleted_total{cause: RETENTION|PD42}`, `shipments.estimate_total{available}`, `pricing.quote_created_total{source}`, `pricing.unpriced_total{reason}`. **Alerts:** `shipments.sweep-draft-retention` not run for 48 h; `pricing.unpriced_total{reason=OUT_OF_BANDS}` > 0 in pilot (band table gap).
@@ -451,3 +457,4 @@ Consumed: `access.user.personal_data_reset` ✓; `platform.config.changed` ✓ (
 | 0.1 | 13 Dec 2026 | First draft for product-owner review, against PRD v2.8, Architecture v1.14, Schema v1.5, App Flow v1.6, Implementation Plan v1.6, platform specification v1.8, access specification v1.6 and network specification draft v0.1 |
 | 1.0 | 13 Dec 2026 | **Approved** by the product owner (P3 spec gate). OP-1 … OP-20 accepted as recommended; no other change from 0.1 |
 | 1.1 | 14 Dec 2026 | §2.5 aligned with accepted OP-10: P3-02 seeds the alpha values as config only; the price tables are filled by the P3-07 handler. Approved with the P3-02 pull request |
+| 1.2 | 28 Dec 2026 | P3-07 details (no rule changed): §8.2 "as built" — price-row `config_version`, reconcile-to-stored-values handler, cross-key check, the first-deploy projection by migration; §8.3 `QUOTE_UNAVAILABLE` reasons, validation paths and `priceForMatch(legs[])`; §10, §15 new names. **APPROVED by the product owner with the P3-07 pull request** |

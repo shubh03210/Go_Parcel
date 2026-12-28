@@ -51,6 +51,7 @@ import {
 import {
   DECLARED_VALUE_PAISE,
   DESCRIPTION_LENGTH,
+  ESTIMATE_UNAVAILABLE_REASONS,
   PAYMENT_METHODS,
   RECIPIENT_NAME_LENGTH,
   SHIPMENT_STATUSES,
@@ -1397,3 +1398,26 @@ export const shipmentCategoriesSchema = z
   .meta({ id: 'ShipmentCategories' });
 
 export type ShipmentCategoriesResponse = z.infer<typeof shipmentCategoriesSchema>;
+
+/**
+ * `GET /api/v1/shipments/{id}/estimate` (shipments spec §8.4; SHIP-001, PRICE-001, PD-37): the draft estimate from
+ * the city-pair distance, never persisted and never used for a booking. `available: false` with a `reason` while the
+ * draft lacks origin, destination or size (`INCOMPLETE`), the cities have no city-pair distance (`NO_CITY_PAIR`,
+ * OP-17) or there is no price for it yet (`NOT_PRICED`, OP-9).
+ */
+export const shipmentEstimateSchema = z
+  .object({
+    available: z.boolean(),
+    reason: z.enum(ESTIMATE_UNAVAILABLE_REASONS).optional().meta({
+      description: 'Why there is no estimate; present only when `available` is false.',
+    }),
+    estimatePaise: z.int().positive().optional().meta({
+      description:
+        'The price for the city-pair distance with the draft payment method (ONLINE when unset); shown as "Estimated ₹X · exact price depends on the trip".',
+    }),
+    distanceM: z.int().positive().optional().meta({ description: 'City-pair distance, metres.' }),
+    band: z.string().optional().meta({ description: 'Distance band code of the estimate.' }),
+  })
+  .meta({ id: 'ShipmentEstimate' });
+
+export type ShipmentEstimateResponse = z.infer<typeof shipmentEstimateSchema>;

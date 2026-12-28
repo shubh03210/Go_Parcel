@@ -684,7 +684,8 @@
               "TRAVEL_SETUP_REQUIRED",
               "CAPACITY_UNAVAILABLE",
               "DECLARED_VALUE_ABOVE_CAP",
-              "DUES_BLOCKED"
+              "DUES_BLOCKED",
+              "QUOTE_UNAVAILABLE"
             ],
             "type": "string"
           },
@@ -1131,6 +1132,38 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ShipmentEstimate": {
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "band": {
+            "description": "Distance band code of the estimate.",
+            "type": "string"
+          },
+          "distanceM": {
+            "description": "City-pair distance, metres.",
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "estimatePaise": {
+            "description": "The price for the city-pair distance with the draft payment method (ONLINE when unset); shown as \"Estimated ₹X · exact price depends on the trip\".",
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Why there is no estimate; present only when `available` is false.",
+            "enum": ["INCOMPLETE", "NO_CITY_PAIR", "NOT_PRICED"],
+            "type": "string"
+          }
+        },
+        "required": ["available"],
         "type": "object"
       },
       "ShipmentList": {
@@ -3951,6 +3984,45 @@
           }
         },
         "summary": "Cancel a draft or open parcel (\"Delete draft\"); the record is kept as CANCELLED",
+        "tags": ["shipments"]
+      }
+    },
+    "/api/v1/shipments/{id}/estimate": {
+      "get": {
+        "operationId": "getShipmentEstimate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipmentEstimate"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Estimated price from the city-pair distance (not a quote); available false with a reason when there is none",
         "tags": ["shipments"]
       }
     },

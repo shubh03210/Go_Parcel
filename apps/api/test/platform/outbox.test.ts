@@ -17,6 +17,7 @@ import { NotificationConsumer } from '../../src/modules/comms/application/notifi
 import { WhatsAppSender } from '../../src/modules/comms/application/whatsapp-sender.js';
 import { TicketOcrHandler } from '../../src/modules/network/trips/application/tickets.js';
 import { ResetDraftsHandler } from '../../src/modules/shipments/shipments/application/draft-deletion.js';
+import { PriceConfigSync } from '../../src/modules/shipments/pricing/application/price-config-sync.js';
 import { ClockModule, SystemClock } from '../../src/platform/clock/index.js';
 import { AuditModule } from '../../src/platform/audit/index.js';
 import { ConfigModule } from '../../src/platform/config/index.js';
@@ -159,7 +160,7 @@ describe('kernel outbox and jobs (P1-09)', () => {
       // Importing AppModule / WorkerModule registers every module's @OnEvent subscription, and the jobs runtime
       // starts a worker for each, so the module handlers' providers must exist here too (P2-03: access; P2-09: comms,
       // as no-op stand-ins; P3-04: network ticket OCR, as a no-op stand-in; P3-06: the shipments PD-42 reset, as a
-      // no-op stand-in).
+      // no-op stand-in; P3-07: the shipments price-config sync, as a no-op stand-in).
       providers: [
         TestHandlers,
         RecordOtpDelivery,
@@ -168,6 +169,7 @@ describe('kernel outbox and jobs (P1-09)', () => {
         stubHandlers(RecordDeliveryReport),
         stubHandlers(TicketOcrHandler),
         stubHandlers(ResetDraftsHandler),
+        stubHandlers(PriceConfigSync),
       ],
     })
     class TestWorkerModule {}
