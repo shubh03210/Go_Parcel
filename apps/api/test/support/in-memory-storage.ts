@@ -18,6 +18,7 @@ export interface MemoryBucketRules {
 export const TEST_BUCKETS: Readonly<Record<FilePurpose, BucketPair>> = {
   evidence: { primary: 'evidence', replica: 'evidence-replica' },
   ticket: { primary: 'ticket', replica: 'ticket-replica' },
+  vehicle_document: { primary: 'vehicle-document', replica: 'vehicle-document-replica' },
 };
 
 const EVIDENCE_RULES: MemoryBucketRules = {
@@ -52,6 +53,8 @@ export class InMemoryObjectStorage extends ObjectStorage {
       'evidence-replica': EVIDENCE_RULES,
       ticket: TICKET_RULES,
       'ticket-replica': TICKET_RULES,
+      'vehicle-document': TICKET_RULES,
+      'vehicle-document-replica': TICKET_RULES,
     },
   ) {
     super();

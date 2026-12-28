@@ -658,6 +658,21 @@ describe('network trips (P3-04)', () => {
     });
   });
 
+  it('T-TRV-02 (publish): insurance valid until the day before the trip ends → VEHICLE_INSURANCE_EXPIRED; valid on the last day → publishes (OP-13)', async () => {
+    // The car trip runs on DATE (2026-12-21, India time). Insurance expiring 20 Dec does not cover it.
+    const late = await traveler();
+    const expired = await verifiedVehicle(late.userId, '2026-12-20');
+    const refused = await draft(late, 'CAR', carPatch(expired));
+    expect((await publish(late, refused).expect(409)).body).toMatchObject({
+      code: 'VEHICLE_INSURANCE_EXPIRED',
+    });
+    expect((await tripRow(refused))?.status).toBe('DRAFT');
+    const onTime = await traveler();
+    const lastDay = await verifiedVehicle(onTime.userId, DATE);
+    const ok = await draft(onTime, 'CAR', carPatch(lastDay));
+    expect((await publish(onTime, ok).expect(200)).body).toMatchObject({ status: 'PUBLISHED' });
+  });
+
   it('T-TRP-10: an L slot on a train → class_not_allowed; weight above CFG-MODE-WEIGHT-CAP → above_mode_cap', async () => {
     const t = await traveler();
     const id = await draft(t, 'TRAIN');

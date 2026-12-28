@@ -23,7 +23,11 @@ import {
   NetworkMatching,
   NetworkTickets,
   NetworkTrips,
+  NetworkVehicles,
 } from './contracts/index.js';
+import { TravelSettings } from './travelers/application/travel-settings.js';
+import { Vehicles } from './travelers/application/vehicles.js';
+import { TravelersController } from './travelers/http/travelers.controller.js';
 import { TripPublisher } from './trips/application/publish.js';
 import { TicketOcrHandler, TripTickets } from './trips/application/tickets.js';
 import { NetworkLookups, TripCapacityLedger, TripReads } from './trips/application/trip-reads.js';
@@ -51,7 +55,8 @@ const MODULE_OPTIONS = Symbol('NETWORK_MODULE_OPTIONS');
  * `network` (L3; architecture §6.1, network specification). P3-03: the train-data, routing and OCR ports with their
  * adapters (§6), route distance and the segment cache (§7.1–§7.3), the schedule prefill route (§4.1) and the worker
  * job `network.train-status` (§12.1). P3-04: trips — draft, publish, ticket proofs, edit, cancel, delay, the trip
- * routes (§10.1), the handler `network.ocr-ticket` (§12.2) and the contracts of §14. Calls only the kernel and
+ * routes (§10.1), the handler `network.ocr-ticket` (§12.2) and the contracts of §14. P3-05: the Travel Partner
+ * profile and settings, vehicles and vehicle documents (§8) with their routes and the `vehicles.*` contracts. Calls only the kernel and
  * access's contracts. Needs the global kernel providers (Db, Clock, Config, Crypto, Files, Outbox, Metrics,
  * Switches, Stage, RateLimiter, ScheduledJobRegistry).
  */
@@ -82,7 +87,7 @@ export class NetworkModule implements OnModuleInit {
     return {
       module: NetworkModule,
       imports: [options.access],
-      controllers: http ? [TrainsController, TripsController] : [],
+      controllers: http ? [TrainsController, TripsController, TravelersController] : [],
       providers: [
         { provide: MODULE_OPTIONS, useValue: options },
         { provide: NETWORK_PROVIDER_OPTIONS, useValue: options.providers ?? {} },
@@ -103,12 +108,20 @@ export class NetworkModule implements OnModuleInit {
         NetworkCapacity,
         NetworkMatching,
         NetworkTickets,
+        Vehicles,
+        NetworkVehicles,
         ...(http
-          ? [TrainScheduleLookup, TrainScheduleRateLimit, AccountStatusGuard, TripUserCommands]
+          ? [
+              TrainScheduleLookup,
+              TrainScheduleRateLimit,
+              AccountStatusGuard,
+              TripUserCommands,
+              TravelSettings,
+            ]
           : []),
         ...(worker ? [TicketOcrHandler] : []),
       ],
-      exports: [NetworkTrips, NetworkCapacity, NetworkMatching, NetworkTickets],
+      exports: [NetworkTrips, NetworkCapacity, NetworkMatching, NetworkTickets, NetworkVehicles],
     };
   }
 }

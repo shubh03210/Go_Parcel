@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel App Flow (navigation, screens, button destinations, journeys, phase mapping) |
-| Version | **1.6 — APPROVED** by the product owner with the P2-09 pull request (comms specification OP-9, OP-12): unread badge on the header bell (§2.1); notifications for re-verification required and reinstatement (§10). v1.5 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.5.md` |
+| Version | **1.7 — APPROVED** by the product owner with the P3-05 pull request (network specification OP-4, OP-24): §2.5 read endpoints of `/travel/vehicles` and `/settings/travel`; §6.1 **I understand** records the rules step (`PATCH /me/travel-settings { rulesAccepted: true }`). v1.6 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.6.md` |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
 | Builds on | `GOPARCEL_MASTER_PRD.md` v2.4 · `GOPARCEL_ARCHITECTURE.md` v1.2 · `GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 (approved together with this one, in `docs/approved/`) |
@@ -191,7 +191,8 @@ All routes below are **MVP** unless marked.
 | `/parcels` · `/parcels/:id` | ⇢* `GET /shipments` · ⇢* `GET /shipments/:id` |
 | `/trips` · `/trips/:id` | ⇢* `GET /trips` · ⇢* `GET /trips/:id`; edit ⇢ `PATCH /trips/:id` |
 | `/bookings` | ⇢ `GET /bookings?role=` |
-| `/travel/vehicles` | ⇢* `GET /vehicles`; add ⇢ `POST /vehicles`, `POST /vehicles/:id/documents` |
+| `/travel/vehicles` | ⇢* `GET /vehicles`; add ⇢ `POST /vehicles`, `POST /vehicles/:id/documents`, `POST /vehicles/:id/documents/:docId/complete` |
+| `/travel/onboarding` · `/settings/travel` | ⇢* `GET /me/travel-settings` |
 | `/kyc*` | ⇢ `POST /kyc/sessions` · ⇢ `GET /kyc/status` |
 | `/notifications` | ⇢* `GET /notifications`; opening the list ⇢* `POST /notifications/read` |
 | `/money` | ⇢ `GET /me/earnings` · ⇢ `GET /me/payouts` · ⇢ `GET /me/dues` |
@@ -426,7 +427,7 @@ Only for car bookings, only after CONFIRMED, only until the seat/point reveal ti
 | Car documents (for car trips) | **Add vehicle** → `/travel/vehicles/new?returnTo=/travel/onboarding` (`SERVICE_PAUSED` while onboarding is paused) |
 | Payout account | **Add** → `/money/payout-account?returnTo=/travel/onboarding` |
 | Accept cash bookings (off by default, PD-19) | Toggle ⇢* `PATCH /me/travel-settings` (first opt-in: `SERVICE_PAUSED` while onboarding is paused) |
-| Rules (prohibited items, right to inspect, no app use while driving) | **I understand** |
+| Rules (prohibited items, right to inspect, no app use while driving) | **I understand** ⇢* `PATCH /me/travel-settings { rulesAccepted: true }` (needed before a trip or vehicle can be created: `TRAVEL_SETUP_REQUIRED`, network specification OP-24) |
 | Done | **Create your first trip** → `/trips/new` |
 
 Paused `SWITCH-TRAVELER-ONBOARDING` → "New Travel Partner sign-ups are paused." These steps then fail with `SERVICE_PAUSED` and are shown disabled: starting the checklist (creating the Travel Partner profile, ⇢* `PATCH /me/travel-settings`), **Add vehicle** (also on `/travel/vehicles/new`), turning on **Accept cash bookings** for the first time (also on `/settings/travel`), and **Publish** of a trip by someone who has never had a published trip (§6.2). Existing Travel Partners are not affected (architecture §7.7).
@@ -841,3 +842,4 @@ For v1.1, the cross-document audit fixes are made in parallel drafts of all seve
 | **1.4** | 12 Dec 2026 | **Approved with the P2-06 pull request** (access specification §7.3): §3.1 re-consent screen sends `PATCH /me { consents: [{ kind, version }] }` for each text in `reconsent[]`, instead of a single `consentVersion` |
 | **1.5** | 12 Dec 2026 | **Approved with the P2-08 pull request** (access specification OP-10): §3.2 `/recover` asks for the old and the new number; an old number without an account ends on the support page with no case; a new number that already has an account is refused after its code (`PHONE_IN_USE`); `/settings/phone` shows the same outcomes and calls the selfie step |
 | **1.6** | 12 Dec 2026 | **Approved with the P2-09 pull request** (comms specification OP-9, OP-12): §2.1 unread badge on the header bell from `GET /notifications` `unreadCount`; §10 rows "Identity re-verification required" → `/kyc` and "Account reinstated" → `/account/status` |
+| **1.7** | 28 Dec 2026 | **Approved with the P3-05 pull request** (network specification OP-4, OP-24): §2.5 `/travel/vehicles` lists the document upload completion call and `/travel/onboarding` · `/settings/travel` read `GET /me/travel-settings`; §6.1 **I understand** sends `PATCH /me/travel-settings { rulesAccepted: true }`, which trips and vehicles need first |

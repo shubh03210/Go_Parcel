@@ -1,13 +1,14 @@
 // The settings pages (App Flow §2.4 `/settings*`): a back link to /more on each, and the list of the other
-// settings under the profile. `/settings/travel` arrives with the Travel Partner onboarding (P3-05).
+// settings under the profile, including `/settings/travel` (Travel Partner, P3-05).
 import { BackLink } from '@goparcel/ui';
-import { Bell, ChevronRight, LogOut, type LucideIcon, Shield, Smartphone } from 'lucide-react';
+import { Bell, Car, ChevronRight, LogOut, type LucideIcon, Shield, Smartphone } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 const PAGES: readonly { href: string; key: string; icon: LucideIcon }[] = [
   { href: '/settings/notifications', key: 'notifications', icon: Bell },
+  { href: '/settings/travel', key: 'travel', icon: Car },
   { href: '/settings/phone', key: 'phone', icon: Smartphone },
   { href: '/settings/sessions', key: 'sessions', icon: LogOut },
   { href: '/settings/privacy', key: 'privacy', icon: Shield },

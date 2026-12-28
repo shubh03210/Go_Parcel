@@ -431,6 +431,24 @@ export interface paths {
     patch: operations['updatePreferences'];
     trace?: never;
   };
+  '/api/v1/me/travel-settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Travel Partner profile: cash opt-in, rules accepted, published trip, vehicles */
+    get: operations['getTravelSettings'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Create the Travel Partner profile (any body), accept the rules, turn cash bookings on or off */
+    patch: operations['updateTravelSettings'];
+    trace?: never;
+  };
   '/api/v1/meta': {
     parameters: {
       query?: never;
@@ -580,6 +598,58 @@ export interface paths {
     put?: never;
     /** The ticket was uploaded: verifies size, type and SHA-256 and queues it for verification */
     post: operations['completeTicketUpload'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vehicles': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Own vehicles with document statuses */
+    get: operations['listVehicles'];
+    put?: never;
+    /** Add a car; its documents are reviewed before car trips can be published */
+    post: operations['createVehicle'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vehicles/{id}/documents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** A signed upload URL for a driving licence, registration certificate or insurance (image or PDF) */
+    post: operations['requestVehicleDocumentUpload'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vehicles/{id}/documents/{docId}/complete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The document was uploaded: verifies size, type and SHA-256 and sends it for review */
+    post: operations['completeVehicleDocumentUpload'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1073,6 +1143,25 @@ export interface components {
       schedDeparture: string | null;
       stationCode: string;
     };
+    TravelSettings: {
+      cashOptIn: boolean;
+      /** @description A Travel Partner profile exists. */
+      exists: boolean;
+      hasPublishedTrip: boolean;
+      /** Format: date-time */
+      rulesAcceptedAt: string | null;
+      vehicles: {
+        /** Format: uuid */
+        id: string;
+        /** @enum {string} */
+        status: 'PENDING' | 'VERIFIED' | 'REJECTED' | 'EXPIRED';
+      }[];
+    };
+    TravelSettingsUpdateRequest: {
+      /** @description Accept cash bookings (PD-19). */
+      cashOptIn?: boolean;
+      rulesAccepted?: boolean;
+    };
     Trip: {
       /** @enum {string|null} */
       cancelReason:
@@ -1282,6 +1371,83 @@ export interface components {
       travelDate?: string | null;
       /** Format: uuid */
       vehicleId?: string | null;
+    };
+    Vehicle: {
+      colour: string;
+      documents: components['schemas']['VehicleDocumentSummary'][];
+      /** Format: uuid */
+      id: string;
+      /**
+       * Format: date
+       * @description Expiry of the newest verified insurance (checked at trip publish).
+       */
+      insuranceExpiresOn: string | null;
+      makeModel: string;
+      /** @description e.g. MP09AB••34 */
+      registrationMasked: string;
+      /** @enum {string} */
+      status: 'PENDING' | 'VERIFIED' | 'REJECTED' | 'EXPIRED';
+      /** Format: date-time */
+      verifiedAt: string | null;
+    };
+    VehicleCreateRequest: {
+      colour: string;
+      makeModel: string;
+      /** @description Registration number, e.g. MP 09 AB 1234 (normalised: upper case, no spaces); stored encrypted. */
+      registration: string;
+    };
+    VehicleCreated: {
+      /** Format: uuid */
+      vehicleId: string;
+    };
+    VehicleDocumentCompleteRequest: {
+      /** @description Lowercase hex SHA-256. */
+      sha256: string;
+    };
+    VehicleDocumentCompleteResult: {
+      /** @enum {string} */
+      status: 'UPLOADING' | 'PENDING' | 'VERIFIED' | 'REJECTED';
+    };
+    /** @description The newest submitted document of a kind. */
+    VehicleDocumentSummary: {
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date */
+      expiresOn: string | null;
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      kind: 'DRIVING_LICENCE' | 'REGISTRATION' | 'INSURANCE';
+      /** @enum {string} */
+      status: 'UPLOADING' | 'PENDING' | 'VERIFIED' | 'REJECTED';
+    };
+    /** @description PUT the file to the signed URL, then complete the upload. */
+    VehicleDocumentUpload: {
+      /** Format: uuid */
+      documentId: string;
+      upload: {
+        headers: {
+          [key: string]: string;
+        };
+        /** @enum {string} */
+        method: 'PUT';
+        url: string;
+      };
+    };
+    VehicleDocumentUploadRequest: {
+      byteSize: number;
+      /** @enum {string} */
+      contentType: 'image/jpeg' | 'image/webp' | 'application/pdf';
+      /** Format: date */
+      expiresOn?: string;
+      /** @enum {string} */
+      kind: 'DRIVING_LICENCE' | 'REGISTRATION' | 'INSURANCE';
+      /** @description Driving licence: the name as printed; compared with the KYC legal name. */
+      nameOnDocument?: string;
+      number?: string;
+    };
+    VehicleList: {
+      items: components['schemas']['Vehicle'][];
     };
   };
   responses: never;
@@ -2126,6 +2292,66 @@ export interface operations {
       };
     };
   };
+  getTravelSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TravelSettings'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  updateTravelSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TravelSettingsUpdateRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TravelSettings'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
   getMeta: {
     parameters: {
       query?: never;
@@ -2468,6 +2694,135 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TicketCompleteResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  listVehicles: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VehicleList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  createVehicle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VehicleCreateRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VehicleCreated'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  requestVehicleDocumentUpload: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VehicleDocumentUploadRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VehicleDocumentUpload'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  completeVehicleDocumentUpload: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        docId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VehicleDocumentCompleteRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VehicleDocumentCompleteResult'];
         };
       };
       /** @description Error (problem+json) */

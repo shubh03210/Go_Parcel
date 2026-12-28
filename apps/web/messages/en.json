@@ -237,7 +237,8 @@
       "notifications": "Notifications",
       "phone": "Mobile number",
       "sessions": "Log out of devices",
-      "privacy": "Privacy and your data"
+      "privacy": "Privacy and your data",
+      "travel": "Travel Partner"
     },
     "phoneIntro": "Change the number of your account. We send a code to the new number, then check a selfie against your identity check. Every device is logged out afterwards.",
     "whatsappSwitch": "WhatsApp updates",
@@ -255,7 +256,12 @@
     "logOutAllConfirm": "Yes, log out everywhere",
     "cancel": "Cancel",
     "privacySoonTitle": "Coming soon",
-    "privacySoonBody": "Downloading your data, asking for a correction and deleting your account will be available here soon. Until then, contact support."
+    "privacySoonBody": "Downloading your data, asking for a correction and deleting your account will be available here soon. Until then, contact support.",
+    "travelIntro": "Settings for the trips you publish as a Travel Partner.",
+    "cashSwitch": "Accept cash bookings",
+    "cashSwitchHint": "Senders may pay you in cash at pickup. Off unless you turn it on. You can still turn cash off for a single trip.",
+    "travelPaused": "New Travel Partner sign-ups are paused. Please try again later.",
+    "travelRestricted": "Your account is restricted, so this cannot be turned on now."
   },
   "kyc": {
     "title": "Verify your identity",

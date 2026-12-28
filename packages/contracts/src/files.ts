@@ -27,6 +27,15 @@ export const FILE_PURPOSES = {
     contentTypes: ['image/jpeg', 'image/webp', 'application/pdf'],
     maxBytes: 10 * 1024 * 1024,
   },
+  /**
+   * Car documents — driving licence, registration certificate, insurance — an image or a PDF (bucket
+   * `vehicle-document`, replica `vehicle-document-replica`; network spec §8.3, OP-3; KYC-005). Kept for the life of
+   * the vehicle.
+   */
+  vehicle_document: {
+    contentTypes: ['image/jpeg', 'image/webp', 'application/pdf'],
+    maxBytes: 10 * 1024 * 1024,
+  },
 } as const satisfies Record<string, FilePurposeSpec>;
 
 export type FilePurpose = keyof typeof FILE_PURPOSES;
@@ -37,6 +46,7 @@ export type FilePurpose = keyof typeof FILE_PURPOSES;
  */
 export const FIXED_BUCKETS = {
   ticket: { primary: 'ticket', replica: 'ticket-replica' },
+  vehicle_document: { primary: 'vehicle-document', replica: 'vehicle-document-replica' },
 } as const satisfies Partial<Record<FilePurpose, { primary: string; replica: string }>>;
 export const FILE_PURPOSE_NAMES = Object.keys(FILE_PURPOSES) as [FilePurpose, ...FilePurpose[]];
 
@@ -50,7 +60,7 @@ export function isFileContentType(value: string): value is FileContentType {
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const UUID_V7 = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
-const OBJECT_KEY = new RegExp(`^([a-z]+)/(${UUID})/(${UUID_V7})\\.([a-z]+)$`);
+const OBJECT_KEY = new RegExp(`^([a-z_]+)/(${UUID})/(${UUID_V7})\\.([a-z]+)$`);
 
 export interface ObjectKeyParts {
   readonly purpose: FilePurpose;

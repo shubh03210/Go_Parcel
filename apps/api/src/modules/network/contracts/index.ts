@@ -7,9 +7,18 @@ import type {
   TicketDecision,
   TicketRejectReason,
   TripCancelReason,
+  VehicleDocumentDecision,
+  VehicleDocumentStatus,
+  VehicleStatus,
 } from '@goparcel/contracts';
 import { Injectable } from '@nestjs/common';
 import type { DistanceOutcome } from '../routes/application/route-distance.js';
+import {
+  type DocumentDecisionInput,
+  type PendingVehicleDocument,
+  type VehicleDocumentReview,
+  Vehicles,
+} from '../travelers/application/vehicles.js';
 import {
   type PendingTicket,
   type TicketReview,
@@ -32,6 +41,11 @@ export type { CapacityView, MatchableStop } from '../trips/application/trip-read
 export type { PendingTicket, TicketReview } from '../trips/application/tickets.js';
 export type { EditOptions, TripFacts, TripPatch } from '../trips/application/trips.js';
 export type { DistanceOutcome } from '../routes/application/route-distance.js';
+export type {
+  DocumentDecisionInput,
+  PendingVehicleDocument,
+  VehicleDocumentReview,
+} from '../travelers/application/vehicles.js';
 
 /** `trips.*` (§5, §14): lifecycle commands, sweeper reads, facts, locks, seat reveal and retention. */
 @Injectable()
@@ -181,5 +195,37 @@ export class NetworkTickets {
     staff: Actor,
   ): Promise<void> {
     return this.tickets.decide(proofId, decision, reason, staff);
+  }
+}
+
+/** `vehicles.*` (§8.3, §14, OP-14; backoffice vehicle-document queue and `VEHICLE_REVIEW_DECIDE`, P3-10a). */
+@Injectable()
+export class NetworkVehicles {
+  constructor(private readonly vehicles: Vehicles) {}
+
+  listPendingDocuments(options?: {
+    cursor?: string;
+    limit?: number;
+  }): Promise<{ items: PendingVehicleDocument[]; nextCursor: string | null }> {
+    return this.vehicles.listPendingDocuments(options);
+  }
+
+  /** Decrypts the number and name on the document; audited with the purpose (§11.2). */
+  getDocumentForReview(
+    documentId: string,
+    staff: Actor,
+    purpose: string,
+  ): Promise<VehicleDocumentReview> {
+    return this.vehicles.getDocumentForReview(documentId, staff, purpose);
+  }
+
+  /** Licence approval needs a MATCH with the KYC legal name or `nameMatchConfirmed`; audited. */
+  decideDocument(
+    documentId: string,
+    decision: VehicleDocumentDecision,
+    input: DocumentDecisionInput,
+    staff: Actor,
+  ): Promise<{ documentStatus: VehicleDocumentStatus; vehicleStatus: VehicleStatus }> {
+    return this.vehicles.decideDocument(documentId, decision, input, staff);
   }
 }

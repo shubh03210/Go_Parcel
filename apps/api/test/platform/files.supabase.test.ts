@@ -46,7 +46,7 @@ describe.skipIf(creds === null)('T-FILE-01: signed uploads on Supabase Storage (
   const outbox = { emit: () => Promise.resolve('event-id') } as unknown as Outbox;
   const files = new Files(
     new SupabaseObjectStorage(url, key),
-    { buckets: { evidence: BUCKETS, ticket: BUCKETS } },
+    { buckets: { evidence: BUCKETS, ticket: BUCKETS, vehicle_document: BUCKETS } },
     outbox,
     new SystemClock(),
   );
