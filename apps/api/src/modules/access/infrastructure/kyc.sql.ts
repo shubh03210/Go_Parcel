@@ -180,3 +180,148 @@ export const setNameFromKyc = defineSql<[string, Date, string, string | null]>(`
   UPDATE app.usr_profile
      SET display_first_name = $3, last_name_initial = $4, updated_at = $2::timestamptz, version = version + 1
    WHERE user_id = $1::uuid`);
+
+// --- KYC-002 manual review (access spec §8.7; backoffice spec §8, P3-10a) ----------------------------------
+
+export interface KycReviewRow {
+  readonly id: string;
+  readonly user_id: string;
+  readonly status: string;
+  readonly method: string | null;
+  readonly face_score_bp: number | null;
+  readonly doc_type: string | null;
+  readonly doc_last4: string | null;
+  readonly duplicate_matches: number;
+  readonly in_review_since: Date;
+  readonly cause: string;
+}
+
+const REVIEW_COLUMNS = `k.id::text AS id, k.user_id::text AS user_id, k.status, k.method, k.face_score_bp,
+  k.doc_type, k.doc_last4,
+  (SELECT count(*)::int FROM app.kyc_dedup_signal d
+    WHERE d.kyc_record_id = k.id AND d.matched_kyc_record_id IS NOT NULL) AS duplicate_matches,
+  e.created_at AS in_review_since, e.cause`;
+
+/** The latest move to IN_REVIEW of a record: when it entered the queue and why (state-event cause). */
+const LAST_IN_REVIEW = `JOIN LATERAL (
+    SELECT created_at, cause FROM app.kyc_state_event
+     WHERE aggregate_type = 'kyc_record' AND aggregate_id = k.id AND to_status = 'IN_REVIEW'
+     ORDER BY created_at DESC, id DESC LIMIT 1) e ON true`;
+
+/** `kyc.listInReview` (§8.7): IN_REVIEW records, oldest first, keyset after ($1, $2). $3 limit. No names. */
+export const kycInReview = defineSql<[Date | null, string | null, number], KycReviewRow>(`
+  SELECT ${REVIEW_COLUMNS}
+    FROM app.kyc_record k
+    JOIN app.idn_user u ON u.id = k.user_id AND u.status <> 'DELETED'
+    ${LAST_IN_REVIEW}
+   WHERE k.status = 'IN_REVIEW'
+     AND ($1::timestamptz IS NULL OR (e.created_at, k.id) > ($1::timestamptz, $2::uuid))
+   ORDER BY e.created_at, k.id
+   LIMIT $3`);
+
+/** Queue counts (§8.7): IN_REVIEW records, and those in review since before `$1` (past the SLA). */
+export const kycInReviewCounts = defineSql<
+  [Date],
+  { in_review: number; overdue: number; oldest: Date | null }
+>(`
+  SELECT count(*)::int AS in_review,
+         count(*) FILTER (WHERE e.created_at < $1::timestamptz)::int AS overdue,
+         min(e.created_at) AS oldest
+    FROM app.kyc_record k
+    JOIN app.idn_user u ON u.id = k.user_id AND u.status <> 'DELETED'
+    ${LAST_IN_REVIEW}
+   WHERE k.status = 'IN_REVIEW'`);
+
+export interface KycReviewDetailRow extends KycReviewRow {
+  readonly legal_name_enc: Buffer | null;
+  readonly dob_enc: Buffer | null;
+  readonly provider: string | null;
+  readonly provider_ref: string | null;
+  readonly retries_used: number;
+  readonly dedup_key_hmac: Buffer | null;
+  readonly reverify_requested_at: Date | null;
+}
+
+/** `kyc.getForReview` / `kyc.decideReview` (§8.7): a record that was ever IN_REVIEW. $1 kyc_record id. */
+export const kycReviewRecord = defineSql<[string], KycReviewDetailRow>(`
+  SELECT ${REVIEW_COLUMNS}, k.legal_name_enc, k.dob_enc, k.provider, k.provider_ref,
+         k.retries_used::int AS retries_used, k.dedup_key_hmac, k.reverify_requested_at
+    FROM app.kyc_record k
+    JOIN app.idn_user u ON u.id = k.user_id AND u.status <> 'DELETED'
+    ${LAST_IN_REVIEW}
+   WHERE k.id = $1::uuid`);
+
+/** The record's KYC attempts, oldest first (§8.7 attempt history). $1 kyc_record id. */
+export const kycAttemptsOfRecord = defineSql<
+  [string],
+  {
+    id: string;
+    status: string;
+    face_score_bp: number | null;
+    failure_reason: string | null;
+    context_ref: string | null;
+    created_at: Date;
+    completed_at: Date | null;
+  }
+>(`
+  SELECT id::text, status, face_score_bp, failure_reason, context_ref, created_at, completed_at
+    FROM app.kyc_attempt
+   WHERE kyc_record_id = $1::uuid AND purpose = 'KYC'
+   ORDER BY created_at, id`);
+
+/**
+ * Duplicate signals of a record with the matched record's masked facts (§8.7: status, `doc_last4`, created date; no
+ * name), plus another VERIFIED record holding the same dedup key. $1 kyc_record id.
+ */
+export const kycDuplicatesOfRecord = defineSql<
+  [string],
+  {
+    kyc_record_id: string;
+    signal_type: string;
+    status: string;
+    doc_last4: string | null;
+    created_at: Date;
+  }
+>(`
+  SELECT DISTINCT ON (m.id) m.id::text AS kyc_record_id, x.signal_type, m.status, m.doc_last4, m.created_at
+    FROM (
+      SELECT d.matched_kyc_record_id AS matched, d.signal_type, 0 AS pref
+        FROM app.kyc_dedup_signal d
+       WHERE d.kyc_record_id = $1::uuid AND d.matched_kyc_record_id IS NOT NULL
+      UNION ALL
+      SELECT v.id, 'DEDUP_KEY', 1
+        FROM app.kyc_record k JOIN app.kyc_record v
+          ON v.dedup_key_hmac = k.dedup_key_hmac AND v.status = 'VERIFIED' AND v.id <> k.id
+       WHERE k.id = $1::uuid AND k.dedup_key_hmac IS NOT NULL
+    ) x
+    JOIN app.kyc_record m ON m.id = x.matched
+   ORDER BY m.id, x.pref`);
+
+/**
+ * IN_REVIEW → VERIFIED by staff (§8.7 APPROVE): `verified_at`, the deciding staff member, `reverify_requested_at`
+ * cleared; the legal name, birth date and dedup key are written when staff supplied them (NULL keeps the stored
+ * value). Fails with 23505 when another VERIFIED record holds the dedup key. $1 id, $2 now, $3 staff,
+ * $4 legal_name_enc, $5 dob_enc, $6 dedup_key_hmac.
+ */
+export const approveKycReview = defineSql<
+  [string, Date, string, Buffer | null, Buffer | null, Buffer | null],
+  { id: string }
+>(`
+  UPDATE app.kyc_record
+     SET status = 'VERIFIED', verified_at = $2::timestamptz, decided_by_staff_id = $3::uuid,
+         legal_name_enc = COALESCE($4, legal_name_enc), dob_enc = COALESCE($5, dob_enc),
+         dedup_key_hmac = COALESCE($6, dedup_key_hmac), outcome_reason = NULL, reverify_requested_at = NULL,
+         updated_at = $2::timestamptz, version = version + 1
+   WHERE id = $1::uuid AND status = 'IN_REVIEW'
+  RETURNING id::text`);
+
+/**
+ * IN_REVIEW → REJECTED by staff (§8.7 REJECT, REQUEST_RESUBMISSION): `outcome_reason` and the new `retries_used`.
+ * $1 id, $2 now, $3 staff, $4 outcome_reason, $5 retries_used.
+ */
+export const rejectKycReview = defineSql<[string, Date, string, string, number], { id: string }>(`
+  UPDATE app.kyc_record
+     SET status = 'REJECTED', decided_by_staff_id = $3::uuid, outcome_reason = $4, retries_used = $5,
+         updated_at = $2::timestamptz, version = version + 1
+   WHERE id = $1::uuid AND status = 'IN_REVIEW'
+  RETURNING id::text`);

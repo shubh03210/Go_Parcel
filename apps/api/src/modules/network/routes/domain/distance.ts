@@ -135,3 +135,54 @@ export function withSegmentOverride(
     s.fromSeq === fromSeq && s.toSeq === toSeq ? { ...s, distanceM, kind: 'OVERRIDE' } : s,
   );
 }
+
+/** A stored trip stop as the review rules see it (§7.4). */
+export interface StoredStop {
+  readonly seq: number;
+  readonly placeId: string;
+  readonly cumDistanceM: number | null;
+  readonly source: StopDistanceSource | null;
+}
+
+/** A cached segment row for a place pair (`rte_segment_distance`). */
+export interface CachedSegment {
+  readonly distanceM: number;
+  readonly source: 'SCHEDULE' | 'ROUTING' | 'OPS_OVERRIDE';
+}
+
+export const placePairKey = (from: string, to: string): string => `${from}>${to}`;
+
+/**
+ * The segments of a trip whose distances are stored (§7.4, P3-10a as built). A stop's source cannot say which later
+ * segment fell back (every stop after the first fallback shows `CITY_PAIR_FALLBACK`, §7.1), so each segment's kind is
+ * read back: an OPS_OVERRIDE row with the segment's distance → OVERRIDE; a stop that is not `CITY_PAIR_FALLBACK` →
+ * its own source; a bus or car segment whose cached routing distance equals the stored one → ROUTING; otherwise
+ * FALLBACK. (A fallback distance equal to the routed one to the metre is read as routed, which changes no distance.)
+ * Null when a stop has no distance yet (never published).
+ */
+export function storedSegments(
+  stops: readonly StoredStop[],
+  cached: ReadonlyMap<string, CachedSegment>,
+  mode: 'TRAIN' | 'BUS' | 'CAR',
+): Segment[] | null {
+  if (stops.length < 2 || stops.some((s) => s.cumDistanceM === null || s.source === null)) {
+    return null;
+  }
+  const segments: Segment[] = [];
+  for (let i = 1; i < stops.length; i++) {
+    const from = stops[i - 1] as StoredStop;
+    const to = stops[i] as StoredStop;
+    const distanceM = (to.cumDistanceM ?? 0) - (from.cumDistanceM ?? 0);
+    if (distanceM < 0) return null;
+    const row = cached.get(placePairKey(from.placeId, to.placeId));
+    let kind: SegmentKind;
+    if (row?.source === 'OPS_OVERRIDE' && row.distanceM === distanceM) kind = 'OVERRIDE';
+    else if (to.source !== 'CITY_PAIR_FALLBACK')
+      kind = to.source === 'SCHEDULE' ? 'SCHEDULE' : 'ROUTING';
+    else if (mode !== 'TRAIN' && row?.source === 'ROUTING' && row.distanceM === distanceM) {
+      kind = 'ROUTING';
+    } else kind = 'FALLBACK';
+    segments.push({ fromSeq: from.seq, toSeq: to.seq, distanceM, kind });
+  }
+  return segments;
+}

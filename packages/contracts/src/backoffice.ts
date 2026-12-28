@@ -41,3 +41,27 @@ const HOUR_MS = 60 * 60 * 1000;
 export const REVIEW_ITEM_SLA = {
   ROUTE_DISTANCE_FALLBACK: { maxMs: 24 * HOUR_MS, beforeDepartureMs: 2 * HOUR_MS },
 } as const satisfies Record<ReviewItemType, { maxMs: number; beforeDepartureMs?: number }>;
+
+// --- P3 review queues (backoffice spec §6 … §11, P3-10a) ----------------------------------------------------
+
+/** Longest staff note on a queue decision (backoffice spec §10); stored in the audit row, never personal data. */
+export const REVIEW_NOTE_MAX = 500;
+
+/** `purpose` of a staff ticket detail read: the `rte_sensitive_access` `PNR_VIEW` row (backoffice spec §7). */
+export const TICKET_REVIEW_PURPOSE = 'TICKET_REVIEW';
+
+/** `purpose` of a staff KYC detail read: the `idn_sensitive_access` `STAFF_REVEAL` rows (backoffice spec §8). */
+export const KYC_REVIEW_PURPOSE = 'KYC_REVIEW';
+
+/** `purpose` of a staff vehicle-document detail read, recorded by network's audit row (backoffice spec §9). */
+export const VEHICLE_REVIEW_PURPOSE = 'VEHICLE_REVIEW';
+
+/** The `queue` dimension of `backoffice.decisions_total{queue,decision}` (backoffice spec §15). */
+export const REVIEW_QUEUES = ['KYC', 'TICKET', 'ROUTE_DISTANCE', 'VEHICLE_DOCUMENT'] as const;
+export type ReviewQueue = (typeof REVIEW_QUEUES)[number];
+
+/** Largest page of a queue list (backoffice spec §11: cursor pagination). */
+export const REVIEW_PAGE_SIZE_MAX = 50;
+
+/** Largest staff override of one segment distance, in metres (backoffice spec §6: 1 … 5,000,000). */
+export const SEGMENT_OVERRIDE_MAX_M = 5_000_000;

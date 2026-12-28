@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.1 — APPROVED** by the product owner with the P3-08 pull request (1.0 approved 13 Dec 2026, draft 0.1, P3 spec gate) |
+| Version | **1.2 — APPROVED** by the product owner with the P3-10a pull request (1.1 with P3-08; 1.0 approved 13 Dec 2026, draft 0.1, P3 spec gate) |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-15 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 28 Dec 2026 |
 | Covers | Implementation Plan v1.6 tasks **P3-08** (review-item core: `ops_review_item`, `ops_state_event`, event subscriber for `network.trip.distance_fallback`, SLA sweeper `backoffice.sweep-review-item-sla`) and **P3-10a** (backend of the `/admin/kyc`, `/admin/tickets`, `/admin/routes` queues: KYC-002 approve / reject / ask to resubmit; TRIP-002 ticket decision; route-distance accept fallback / override segment distance), the backoffice part of **P3-11** (SLA sweeper tests), and the endpoints the **P3-10** screens call |
@@ -32,7 +32,7 @@
 | Route-distance queue backend `/admin/routes` (§6) | P3-10a | Full |
 | Ticket queue backend `/admin/tickets` (§7) | P3-10a | Full |
 | KYC review queue backend `/admin/kyc` (§8) | P3-10a | Full against the stub KYC adapter |
-| Vehicle-document queue (§9) | — | Only if network **OP-14** / §18 **OP-6** is accepted (P3-10a extension) |
+| Vehicle-document queue (§9) | P3-10a | Full (network **OP-14** / §18 **OP-6** accepted) |
 | Staff commands for these queues in contracts `permissions.ts` (§10) | P3-10a | Full |
 | Backoffice part of P3-11 (§17) | P3-11 | Full |
 
@@ -184,7 +184,7 @@ Duplicate-identity flags for trust are P8. The resume action stored on the attem
 
 ---
 
-## 9. Vehicle-document queue (only if network OP-14 is accepted)
+## 9. Vehicle-document queue (P3-10a; network OP-14 and OP-6 accepted)
 
 A "Vehicles" tab in `/admin/kyc`: list `network.vehicles.listPendingDocuments`, detail `vehicles.getDocumentForReview` (document image download URL, decrypted number and name on document, KYC name comparison result; audited by the command, network spec §11.2), decisions `APPROVE` (with `nameMatchConfirmed` when the comparison is not MATCH) and `REJECT` (reason `UNREADABLE`, `NAME_MISMATCH`, `EXPIRED`, `WRONG_DOCUMENT`, `OTHER`) through `vehicles.decideDocument`; staff command `VEHICLE_REVIEW_DECIDE` (⚠ O, SA) (**OP-6**).
 
@@ -223,7 +223,18 @@ All mutations: `Idempotency-Key` required; kernel write limit. Cursor pagination
 | POST /admin/kyc/reviews/{kycRecordId}/approve | `@Staff(KYC_REVIEW_DECIDE)` | KYC-002 | `{ reason, legalName?, dob?, note? }` → `200 { status: 'VERIFIED' }` | yes | STATE_CONFLICT, VALIDATION_FAILED, NOT_FOUND |
 | POST /admin/kyc/reviews/{kycRecordId}/reject | `@Staff(KYC_REVIEW_DECIDE)` | KYC-002 | `{ reason, note? }` → `200 { status: 'REJECTED', retriesLeft }` | yes | STATE_CONFLICT, VALIDATION_FAILED, NOT_FOUND |
 | POST /admin/kyc/reviews/{kycRecordId}/request-resubmission | `@Staff(KYC_REVIEW_DECIDE)` | KYC-002 | `{ reason, note? }` → `200 { status: 'REJECTED', retriesLeft }` | yes | STATE_CONFLICT, VALIDATION_FAILED, NOT_FOUND |
-| GET /admin/vehicle-documents; GET …/{id}; POST …/{id}/approve \| /reject | `@Staff(VEHICLE_REVIEW_DECIDE)` | KYC-005 | §9 (only with **OP-6**) | yes (POST) | as above |
+| GET /admin/vehicle-documents; GET …/{id}; POST …/{id}/approve \| /reject | `@Staff(VEHICLE_REVIEW_DECIDE)` | KYC-005 | §9 (**OP-6**): approve `{ reason, nameMatchConfirmed?, note? }`, reject `{ reason ∈ VEHICLE_DOCUMENT_REJECT_REASONS, note? }` → `200 { documentStatus, vehicleStatus }` | yes (POST) | as above |
+
+### 11.1 As built (P3-10a)
+
+- Code: `application/{route-distance,ticket,kyc,vehicle}-queue.ts` and `queue-support.ts`; controllers `http/{review-items,tickets,kyc-reviews,vehicle-documents}.controller.ts` (HTTP process only; `BackofficeModule.forRoot({ network, access, serveHttp })`). Request and response schemas in contracts `http-admin.ts`.
+- Lists: cursor pagination (`limit` 1…`REVIEW_PAGE_SIZE_MAX` = 50). Review items: `counts { open, overdue }`, `facts` = `network.routes.listReview` (incl. `tripStatus`, `distanceReview` and each fallback segment with place ids and distance); the terminal-trip filter of OP-3 is not built (the list shows `tripStatus`; a moot item is closed with `close`). Tickets: `counts { pending }` (`network.tickets.countPending`), each row with the hints and `ageSeconds`. KYC: `counts { inReview, overdue }`. Vehicle documents: no counts.
+- Decisions: the queue's audit row and the owning command share the request's transaction (the idempotency interceptor's). Audit actions: `ROUTE_DISTANCE_DECIDE` (entity `ops_review_item`), `REVIEW_ITEM_START` (entity `ops_review_item`, no reason), `TICKET_REVIEW_DECIDE` (entity `rte_ticket_proof`), `KYC_REVIEW_DECIDE` (entity `kyc_record`). Vehicle decisions are audited once, by network's `vehicles.decideDocument` (`VEHICLE_REVIEW_DECIDE` with the staff reason code and note), so backoffice writes no second row.
+- The review item is locked first (rank 0) and network then locks the trip (rank 6); the item's decision reuses that lock.
+- Every decision needs a `reason` (`STAFF_REASON_CODE`), also approve; KYC approve answers `{ status, retriesLeft }`.
+- `backoffice.decisions_total{queue,decision}` with `queue ∈ REVIEW_QUEUES` (`KYC`, `TICKET`, `ROUTE_DISTANCE`, `VEHICLE_DOCUMENT`) and the decision name (`APPROVE`, `REJECT`, `ASK_REUPLOAD`, `REQUEST_RESUBMISSION`, `ACCEPT_FALLBACK`, `OVERRIDE_SEGMENT`, `SUBJECT_CLOSED`), counted once the use case returned.
+- KYC approve (access spec v1.9 §8.7): a birth date below `CFG-MIN-AGE` is refused (`under_age`; reject with `UNDER_AGE`); a staff-entered identity gets a `NAME_DOB` dedup key; the provider's face template becomes the face reference.
+- Comms notifies the Travel Partner on `network.trip.verified` (`TRIP_VERIFIED` → `/trips/:id`) and `network.trip.ticket_rejected` (`TICKET_REJECTED { tripId, reason, reuploadAllowed }` → `/trips/:id/ticket`), handlers `comms.notify-trip-verified` and `comms.notify-ticket-rejected` (App Flow v1.9 §10).
 
 ---
 
@@ -257,7 +268,7 @@ No new codes. Uses `STATE_CONFLICT` (access spec §12) with `currentStatus` or `
 
 **Config keys used:** `CFG-KYC-REVIEW-SLA` ✓ (display and alert), `CFG-KYC-MAX-RETRIES` ✓ (through access). New: review-item SLA per type (**OP-4**).
 
-**New names for `packages/contracts`:** staff commands `KYC_REVIEW_DECIDE`, `TICKET_REVIEW_DECIDE`, `ROUTE_DISTANCE_DECIDE`, (`VEHICLE_REVIEW_DECIDE`); review-item type `ROUTE_DISTANCE_FALLBACK` ✓ and statuses (schema); decisions `ACCEPT_FALLBACK`, `OVERRIDE_SEGMENT`, `SUBJECT_CLOSED`; `KYC_REVIEW_DECISIONS` (`APPROVE`, `REJECT`, `REQUEST_RESUBMISSION`), `KYC_REVIEW_REJECT_REASONS`, `KYC_RESUBMISSION_REASONS`, outcome reason `RESUBMISSION_REQUESTED`; event `backoffice.review_item.sla_breached`; constants `REVIEW_ITEM_SLA` (per type), `REVIEW_NOTE_MAX` (500), `TICKET_REVIEW_PURPOSE`, `KYC_REVIEW_PURPOSE`; registry `REVIEW_ITEM_SOURCES`.
+**New names for `packages/contracts`:** staff commands `KYC_REVIEW_DECIDE`, `TICKET_REVIEW_DECIDE`, `ROUTE_DISTANCE_DECIDE`, (`VEHICLE_REVIEW_DECIDE`); review-item type `ROUTE_DISTANCE_FALLBACK` ✓ and statuses (schema); decisions `ACCEPT_FALLBACK`, `OVERRIDE_SEGMENT`, `SUBJECT_CLOSED`; `KYC_REVIEW_DECISIONS` (`APPROVE`, `REJECT`, `REQUEST_RESUBMISSION`), `KYC_REVIEW_REJECT_REASONS`, `KYC_RESUBMISSION_REASONS`, outcome reason `RESUBMISSION_REQUESTED`; event `backoffice.review_item.sla_breached`; constants `REVIEW_ITEM_SLA` (per type), `REVIEW_NOTE_MAX` (500), `TICKET_REVIEW_PURPOSE`, `KYC_REVIEW_PURPOSE`, `VEHICLE_REVIEW_PURPOSE`, `REVIEW_QUEUES`, `REVIEW_PAGE_SIZE_MAX` (50), `SEGMENT_OVERRIDE_MAX_M` (5,000,000) (P3-10a); registry `REVIEW_ITEM_SOURCES`; notification templates `TRIP_VERIFIED`, `TICKET_REJECTED` (P3-10a).
 
 **Privacy:** queue lists never include names, phones, PNR or legal names; detail views decrypt only what the decision needs and log it (`rte_sensitive_access` `PNR_VIEW`, `idn_sensitive_access` `STAFF_REVEAL`); download URLs are short-lived (5 min) and not logged in request logs; staff notes may not contain personal data (UI hint; notes are stored in the audit row, which is masked per platform audit rules).
 
@@ -336,3 +347,4 @@ Deferred to their owners: the other review-item types and their tests (P4-08a, P
 | 0.1 | 13 Dec 2026 | First draft for product-owner review, against PRD v2.8, Architecture v1.14, Schema v1.5, App Flow v1.6, Implementation Plan v1.6, platform specification v1.8, access specification v1.6 and network specification draft v0.1 |
 | 1.0 | 13 Dec 2026 | **Approved** by the product owner (P3 spec gate). OP-1 … OP-15 accepted as recommended; no other change from 0.1 |
 | 1.1 | 28 Dec 2026 | P3-08 as built (no rule changed): §4.1 handler name `backoffice.open-review-item-route-distance-fallback` (kernel handler-name rule) and `ON CONFLICT DO NOTHING` covering both unique keys; §5.1 SLA never before `created_at`, 24 h without a departure; §5.2 the alert form (log line, Sentry event, metric) and the gauges reported by each sweeper run; §14 handler name. OP-5 and OP-11 doc changes made in Architecture v1.21 §7.5 and Schema v1.8 §9.2. **APPROVED by the product owner with the P3-08 pull request** |
+| 1.2 | 28 Dec 2026 | P3-10a as built (§11.1; no rule changed): the vehicle-document queue is built (OP-6 accepted); list counts and pagination; audit actions per queue, vehicle decisions audited once by network; `decisions_total` dimensions; KYC approve refuses an under-age birth date and keys a staff-entered identity; the OP-3 terminal-trip filter is not built (lists show the trip status). OP-1, OP-9, OP-10 doc changes made in access specification v1.9; OP-6 in App Flow v1.9, PRD v2.12 §3.5 and Implementation Plan v1.12; OP-10 in PRD v2.12 KYC-002; OP-12 in PRD v2.12 §3.5; OP-13 in platform specification v1.12 §7.4; OP-14 in Architecture v1.22 §9.5. **APPROVED by the product owner with the P3-10a pull request** |

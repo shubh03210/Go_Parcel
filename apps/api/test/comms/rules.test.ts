@@ -158,7 +158,7 @@ describe('catalogue (§3.4, §7.1)', () => {
     }
   });
 
-  it('comms handlers are exactly the names of comms spec §12', () => {
+  it('comms handlers are exactly the names of comms spec §12 and the P3-10a ticket-review handlers (backoffice spec §11.1)', () => {
     expect(comms.map((s) => s.handler).sort()).toEqual(
       [
         'comms.notify-kyc-verified',
@@ -167,6 +167,8 @@ describe('catalogue (§3.4, §7.1)', () => {
         'comms.notify-user-suspended',
         'comms.notify-kyc-reverify',
         'comms.notify-user-reinstated',
+        'comms.notify-trip-verified',
+        'comms.notify-ticket-rejected',
         'comms.send-whatsapp',
         'comms.record-delivery-report',
       ].sort(),

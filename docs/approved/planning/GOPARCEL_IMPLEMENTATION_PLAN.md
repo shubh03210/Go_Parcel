@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Implementation Plan (exact build sequence, tasks, gates, definition of done) |
-| Version | **1.11 — APPROVED** by the product owner with the P3-06 pull request (shipments specification OP-11): §5 — the P3 sweeper `shipments.sweep-draft-retention`. v1.10 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.10.md` |
+| Version | **1.12 — APPROVED** by the product owner with the P3-10a pull request (backoffice specification OP-6, network specification OP-14): P3-10 and P3-10a include the vehicle-document queue. v1.11 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.11.md` |
 | Date | 9 December 2026 |
 | Product owner | Shubham |
 | Builds on | PRD v2.4 · Architecture v1.4 (§14.1 spike and its outcome, §14.2a interim hosting, §16 build sequence, §19 change control) · TRD v1.3 · Spike Report v1.0 · App Flow v1.1 (§12 phase mapping) · UI/UX Design Brief v1.1 · Database Schema v1.1 |
@@ -210,8 +210,8 @@ flowchart LR
 | P3-07 | Pricing function, quotes, draft estimate; handler `shipments.sync-price-config` (OP-10), which also projects the current config values into the empty tables once when first deployed | [BE] |
 | P3-08 | **Review-item core (backoffice):** `ops_review_item` (`booking_id`, `delivery_id` FKs added in P4-01 and P6-01), `ops_state_event`, event subscriber (first: `network.trip.distance_fallback` → `ROUTE_DISTANCE_FALLBACK`), SLA sweeper `backoffice.sweep-review-item-sla` on `ops_review_item.sla_due_at` (architecture v1.2 §7.6) — sets the new column **`ops_review_item.sla_alerted_at`** and its due index filters `sla_alerted_at IS NULL` and open states only, so each item alerts once per SLA period; any change of `sla_due_at` resets `sla_alerted_at` to NULL in the same transaction; first type `ROUTE_DISTANCE_FALLBACK` (later phases add types) | [BE] |
 | P3-09 | Screens: `/travel/*`, `/trips`, `/trips/new`, `/trips/:id*`, `/parcels`, `/parcels/new`, `/parcels/:id`, `/parcels/:id/edit`, `/parcels/:id/declaration` | [FE] |
-| P3-10 | Admin: `/admin/kyc`, `/admin/tickets`, `/admin/routes` | [FE] |
-| P3-10a | Backend for those queues: KYC-002 approve / reject / ask to resubmit; TRIP-002 ticket decision (PENDING_VERIFICATION → PUBLISHED, or → DRAFT with reason); route-distance accept fallback / override segment distance (App Flow §11.2) | [BE] |
+| P3-10 | Admin: `/admin/kyc` (with the Vehicles tab, KYC-005), `/admin/tickets`, `/admin/routes` | [FE] |
+| P3-10a | Backend for those queues: KYC-002 approve / reject / ask to resubmit; TRIP-002 ticket decision (PENDING_VERIFICATION → PUBLISHED, or → DRAFT with reason); route-distance accept fallback / override segment distance (App Flow §11.2); vehicle-document approve / reject (KYC-005, `VEHICLE_REVIEW_DECIDE`) | [BE] |
 | P3-11 | Tests: TRIP-001..006, SHIP-001..006, PRICE-001..003, distance and rounding properties; publish-time switches (`SWITCH-MODE-<mode>`, `SWITCH-TRAVELER-ONBOARDING` for a first trip vs an existing traveler, profile / vehicle / first cash opt-in, `SWITCH-NEW-BOOKINGS`, `SWITCH-CITY-PAIR`) → `SERVICE_PAUSED`; trip and parcel publish by a RESTRICTED actor → `ACCOUNT_RESTRICTED` with the open reasons, by a SUSPENDED actor → `ACCOUNT_SUSPENDED`, parcel publish with unpaid sender dues → `DUES_BLOCKED` first (stubbed dues until P5-07); `backoffice.sweep-review-item-sla` alerts once per overdue item (`sla_alerted_at`), never for a closed item, and again after `sla_due_at` changes | [ALL] |
 
 **Exit:** a Travel Partner publishes a train trip with prefilled stops and route distance; a sender publishes a parcel and sees an estimate.
@@ -467,3 +467,4 @@ Posting rules by phase: E1, E4, E4f, E10, E11, E14, E15, E21, E22, E24, E26, E27
 | **1.9** | 14 Dec 2026 | **Approved with the P3-03 pull request** (network specification OP-23): P3 gate — built and merged on the fake train-data and routing adapters; the vendor sandbox, its contract tests and the exit demo on real schedule data are a follow-up task; prerequisites row updated |
 | **1.10** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification OP-9): P4-05 — `sweep-trip-progress` also moves a trip still PENDING_VERIFICATION at `first_departure_at` to EXPIRED (network command `trips.expire`) |
 | **1.11** | 28 Dec 2026 | **Approved with the P3-06 pull request** (shipments specification OP-11): §5 lists the P3 sweeper `shipments.sweep-draft-retention` (built with P3-06, with the PD-42 handler `shipments.delete-reset-drafts`) |
+| **1.12** | 28 Dec 2026 | **Approved with the P3-10a pull request** (backoffice specification OP-6, network specification OP-14): P3-10 adds the Vehicles tab of `/admin/kyc`; P3-10a adds the vehicle-document decisions (`VEHICLE_REVIEW_DECIDE`) |

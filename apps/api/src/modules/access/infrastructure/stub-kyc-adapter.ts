@@ -14,6 +14,7 @@ import {
   KycProvider,
   type KycProviderResult,
   KycProviderUnavailableError,
+  type KycReviewMaterial,
   type KycSessionInput,
   type ProviderSession,
   type RematchResult,
@@ -133,6 +134,14 @@ export class StubKycAdapter extends KycProvider {
     const matched = this.rematches.get(sessionRef) ?? true;
     this.rematches.delete(sessionRef);
     return Promise.resolve({ matched, faceScoreBp: matched ? 9300 : 1800 });
+  }
+
+  /**
+   * KYC-002 review material (§8.7, OP-9): the stub returns no document images; its face template is derived from the
+   * session, as `rawPayload` gives it (`provider_ref` is the session).
+   */
+  getReviewMaterial(providerRef: string): Promise<KycReviewMaterial> {
+    return Promise.resolve({ images: [], faceTemplateRef: `stub-face:${providerRef}` });
   }
 
   /** The stub has no provider callback. */

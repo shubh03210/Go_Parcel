@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.8 — APPROVED** by the product owner with the P3-06 pull request (shipments specification OP-5, OP-14): §11.3 the parcel routes that serve SUSPENDED; §2.1 saved recipients are not written in P3. v1.7 archived unchanged at `docs/archive/modules/access_v1.7.md` |
+| Version | **1.9 — APPROVED** by the product owner with the P3-10a pull request (backoffice specification OP-1, OP-9, OP-10): §3.5 manual KYC decisions, §8.1 port `getReviewMaterial`, §8.7 the KYC review contracts. v1.8 archived unchanged at `docs/archive/modules/access_v1.8.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-24 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 12 Dec 2026 |
 | Covers | Implementation Plan v1.4 tasks **P2-01, P2-03, P2-04, P2-05, P2-06, P2-07, P2-08, P2-08a**, and the backend side of **P2-10** (endpoints the screens call) and **P2-12** (tests) |
@@ -188,6 +188,8 @@ ACTIVE (`rotated_at`, `revoked_at` NULL, before both expiries) → ROTATED (`rot
 | VERIFIED | REVERIFY_REQUIRED | `access.requireReverify` (KYC-003). Not on a phone change (PD-45) | P2-07 | `access.kyc.reverify_required` ✓ |
 
 REJECTED with no retries left is terminal for self-service; support or ops handle it (KYC-002). Under-age and unreadable-name outcomes: **OP-17**.
+
+**Manual decisions (v1.9, backoffice specification OP-10).** A staff reject counts one retry, and `DUPLICATE_IDENTITY` or `SUSPECTED_FRAUD` use every retry (no self-service retry); a staff request for resubmission → REJECTED with `outcome_reason = 'RESUBMISSION_REQUESTED'` and no retry counted, so `POST /kyc/sessions` is allowed again. Both emit `access.kyc.rejected`; approve emits `access.kyc.verified` (§8.7).
 
 ### 3.6 KYC attempt (`kyc_attempt.status`)
 
@@ -439,7 +441,7 @@ Returns: `id`, `status`, `statusReason`, `restrictionReasons[]` (every open reas
 
 ### 8.1 Port and stub (arch §8.12)
 
-Port `KycProvider`: `startSession({ method, purpose, userRef, returnUrl })`, `getResult(sessionRef)`, `startRematch({ faceReference })`, `getRematchResult(ref)`, `verifyCallback(rawBody, headers)`.
+Port `KycProvider`: `startSession({ method, purpose, userRef, returnUrl })`, `getResult(sessionRef)`, `startRematch({ faceReference })`, `getRematchResult(ref)`, `verifyCallback(rawBody, headers)`, and (v1.9, backoffice OP-9) `getReviewMaterial(providerRef)` → `{ images: [{ label, url }], faceTemplateRef }` for the KYC-002 reviewer: short-lived document image URLs where the provider returns them (never stored by GoParcel) and the provider's face template reference, which a manual approval stores as the face reference. The stub returns no images and `stub-face:<providerRef>`; an unreachable provider shows no images and does not block the decision.
 
 Stage A uses `StubKycAdapter` (in-process). `startSession` returns a URL to the web stub panel at `/kyc/verify`; the tester picks an outcome (pass, inconclusive, fail, duplicate, under-age, provider down), which the web posts to an alpha-only route (**OP-16**). The adapter reports `isLiveCredential = false` and refuses to load when `APP_STAGE = pilot` (platform spec §7.6). Stub results include a fake 12-digit Aadhaar number in the raw payload, so T-KYC-03 can prove it is never stored.
 
@@ -489,6 +491,16 @@ The web keeps `returnTo` and `resume` in the URL (App Flow §0.1, §3.3). On VER
 `access.rematch.start(userId, purpose, contextRef)` and `access.rematch.submit(attemptId, providerRef)` with purposes `RECYCLED_REMATCH`, `RECOVERY_REMATCH`, `PHONE_CHANGE_REMATCH` (§9) and `BENEFICIARY_REMATCH` (money, P5). They compare against `kyc_face_reference` through `KycProvider.startRematch` and write a `kyc_attempt`. A user without a face reference cannot be re-matched.
 
 **Detail (v1.4).** `start` → `{ attemptId, provider: { url } }` (stub: `/kyc/selfie?attemptId=<id>`); no face reference → `STATE_CONFLICT` (`currentStatus` = the KYC status); unknown or DELETED account → `NOT_FOUND`; provider down → `KYC_UNAVAILABLE`. `submit` → `{ attemptId, userId, purpose, contextRef, matched }`: `providerRef` must be the attempt's provider session (else `NOT_FOUND`); one submit per attempt (then `STATE_CONFLICT`); the attempt becomes PASSED, or FAILED with `failure_reason = 'NO_MATCH'`. A re-match never changes the KYC status (PD-45); the caller decides what follows. HTTP process only (it needs the adapter).
+
+### 8.7 Manual review (KYC-002; v1.9, backoffice specification §8, OP-1)
+
+Contract `AccessKycReview` (HTTP process; P3-10a), on the caller's transaction:
+- `kyc.listInReview({ cursor, limit })` → IN_REVIEW records, oldest first (by the latest IN_REVIEW state event): `kycRecordId`, `userId`, `cause` (`KYC_IN_REVIEW_CAUSES`), method, `faceScoreBp`, `docType`, `docLast4`, number of duplicate matches, `inReviewSince`, `slaDueAt = inReviewSince + CFG-KYC-REVIEW-SLA`, `overdue`; counts `{ inReview, overdue }`; never a name. The first page reports the gauge `access.kyc.in_review_oldest_seconds`.
+- `kyc.getForReview(kycRecordId, staff, purpose)` → the list item plus the decrypted legal name and birth date (one `idn_sensitive_access` `STAFF_REVEAL` row per field present, with the staff actor and purpose, in the same transaction), retries, the attempt history, the duplicate signals with the matched record's masked facts (KYC status, `doc_last4`, created date) and the review images (§8.1).
+- `kyc.decideReview(kycRecordId, decision, { reason, legalName?, dob? }, staff)`: locks user(share) → kyc_record → usr_profile; the record must be IN_REVIEW else `STATE_CONFLICT` (`currentStatus`); `decided_by_staff_id`; state event with cause `APPROVE` or `<decision>:<reason>`, actor STAFF.
+  - `APPROVE` → VERIFIED. `legalName` and `dob` are required when the record lacks them (`VALIDATION_FAILED` `required`) and refused when it has them (`not_allowed`); a birth date below `CFG-MIN-AGE` → `VALIDATION_FAILED` `under_age` (the reviewer rejects with `UNDER_AGE`). A staff-entered identity without a dedup key gets the `NAME_DOB` key of §8.3. Another VERIFIED record with the same key → `STATE_CONFLICT` with `cause: 'DUPLICATE_VERIFIED_IDENTITY'` (also when the partial unique index refuses it). Display name from the legal name, the face reference from `getReviewMaterial`, `access.kyc.verified` with the resume of the last attempt.
+  - `REJECT` / `REQUEST_RESUBMISSION` as §3.5; `access.kyc.rejected { outcomeReason, retriesLeft }`.
+  The caller (backoffice) writes the audit row.
 
 ---
 
@@ -706,6 +718,7 @@ No scheduled jobs or sweepers in access in P2 (Plan §5).
 | `getNotificationPreferences(userIds[])` | read | comms P2-09 |
 | `getContactForNotification(userId, notificationId)` | read (logged) | comms P2-09 |
 | `getPublicIdentity(userId)` (first name, last-name initial, KYC badge) → `{ firstName, lastNameInitial, kycVerified } \| null` (`kycVerified` = KYC status VERIFIED now; `null` for an unknown or DELETED account; v1.3) | read | marketplace, network |
+| `kyc.listInReview`, `kyc.getForReview` (logged reveal), `kyc.decideReview` (`AccessKycReview`, §8.7, v1.9) | read / command | backoffice P3-10a |
 | `ActorResolver` implementation | kernel port | platform `authz` |
 
 ---
@@ -721,12 +734,13 @@ No scheduled jobs or sweepers in access in P2 (Plan §5).
 | Error codes | `OTP_LOCKED`, `OTP_ALREADY_USED`, `OTP_NOT_SENT`, `TOTP_INVALID`, `PHONE_IN_USE`, `KYC_SESSION_NOT_ALLOWED`, `RESTRICTION_NOT_LIFTABLE`, `STATE_CONFLICT`; plus the ✓ codes of §12, which are named in documents but not yet in code |
 | Events | `access.kyc.in_review`, `access.kyc.rejected`, `access.session.reuse_detected`, `access.user.personal_data_reset`; plus the six ✓ events |
 | Staff commands | `STAFF_CREATE`, `STAFF_ROLE_GRANT`, `STAFF_ROLE_REVOKE`, `USER_RESTRICT`, `USER_SUSPEND`, `USER_LIFT_RESTRICTION`, `USER_REINSTATE`, `KYC_REQUIRE_REVERIFY` |
-| State and enum names | account, restriction, OTP purpose, session revoke reason, KYC status, method, attempt purpose and status, face-reference kind, dedup signal type, consent kind, staff role (as schema §5); suspension reason codes (**OP-23**); KYC outcome reasons `DOCUMENT_UNREADABLE`, `FACE_MISMATCH`, `LIVENESS_FAILED`, `UNDER_AGE`, `PROVIDER_REJECTED`; reverify causes `RISK_FLAG`, `DOCUMENT_EXPIRED`, `OPS_REQUEST` |
+| State and enum names | account, restriction, OTP purpose, session revoke reason, KYC status, method, attempt purpose and status, face-reference kind, dedup signal type, consent kind, staff role (as schema §5); suspension reason codes (**OP-23**); KYC outcome reasons `DOCUMENT_UNREADABLE`, `FACE_MISMATCH`, `LIVENESS_FAILED`, `UNDER_AGE`, `PROVIDER_REJECTED`; reverify causes `RISK_FLAG`, `DOCUMENT_EXPIRED`, `OPS_REQUEST`; staff outcome reasons (v1.9) `DUPLICATE_IDENTITY`, `SUSPECTED_FRAUD`, `OTHER`, `RESUBMISSION_REQUESTED` |
 | Constants | `ACCESS_TOKEN_TTL_SECONDS` 600, `OTP_REQUEST_MIN_MS` 600, `STEP_TOKEN_TTL_SECONDS` 600, `STAFF_SESSION_MAX_HOURS` (**OP-14**), `APPROVAL_TTL_HOURS` (**OP-15**), `LEGAL_DOCUMENTS` (§7.3), `MARKETING_CONSENT_VERSION` (§7.2), `DISPLAY_FIRST_NAME_LENGTH`, `EMERGENCY_CONTACT_NAME_LENGTH` (§7.1), rate limits of §4.6 |
 | Crypto | blind-index kind `SESSION` (**OP-8**) |
 | KYC (v1.4) | `KYC_IN_REVIEW_CAUSES` (`INCONCLUSIVE`, `NAME_UNREADABLE`, `DUPLICATE_IDENTITY`), `KYC_REMATCH_PURPOSES`, `KYC_RESUME_ACTIONS` (§8.2), `KYC_STUB_OUTCOMES` (§8.1), `KYC_ADAPTERS` (`stub`), rate limit `KYC_SESSION_USER_RATE_LIMIT` (§4.6) |
 | Recovery (v1.5) | `SELFIE_STEP_PURPOSES`, `REMATCH_FAILURE_CAUSES` (`NO_MATCH`, `NO_KYC_ON_FILE`), `REINSTATED_STATUSES` (`ACTIVE`, `RESTRICTED`), `SELFIE_STUB_OUTCOMES`, rate limit `SELFIE_STEP_RATE_LIMIT` (§9 Detail) |
 | Restrictions (v1.6) | `RESTRICTION_ACTORS` (who-may table, §3.2); state-event cause `RESTRICTION_LIFTED` (§10 Detail) |
+| KYC review (v1.9) | `KYC_REVIEW_DECISIONS`, `KYC_REVIEW_REJECT_REASONS`, `KYC_FINAL_REJECT_REASONS`, `KYC_RESUBMISSION_REASONS` (§8.7; backoffice §8.1) |
 | Env | `JWT_SIGNING_KEYS`, `JWT_ACTIVE_KID`; `KYC_ADAPTER` (v1.4, §8.1) |
 
 ---
@@ -856,3 +870,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **1.6** | 12 Dec 2026 | **Approved with the P2-08a pull request** (details found while building the restriction model): §10 "Detail (v1.6)" — results of `restrict` and `liftRestriction`, staff roles (`USER_RESTRICT`, `USER_LIFT_RESTRICTION`), check order, state-event causes (`RESTRICTION_LIFTED`), audit of staff calls only, notes, concurrency, `requireActive` for PENDING_DELETION (`FORBIDDEN`) and DELETED or unknown (`NOT_FOUND`); §15 restriction names. `ACCOUNT_RESTRICTED` and `RESTRICTION_NOT_LIFTABLE` written into architecture v1.13 (§9.1) |
 | **1.7** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification OP-11): §14 read contract `compareLegalName(userId, candidate)` → `MATCH \| MISMATCH \| NOT_PRESENT \| NO_KYC_NAME` (normalised token comparison: case, punctuation, initials and order ignored); the legal name never leaves access |
 | **1.8** | 28 Dec 2026 | **Approved with the P3-06 pull request** (shipments specification OP-5, OP-14): §11.3 SUSPENDED accounts are served on the parcel owner reads and on parcel publish, so the publish use case reports `DUES_BLOCKED` first; §2.1 `usr_saved_recipient` is not written in P3 (no saved-recipient picker until a later phase) |
+| **1.9** | 28 Dec 2026 | **APPROVED by the product owner with the P3-10a pull request** (backoffice specification OP-1, OP-9, OP-10): §3.5 manual decisions (reject counts one retry, duplicate identity and suspected fraud use all; resubmission request counts none); §8.1 port `getReviewMaterial(providerRef)` with the face template reference a manual approval stores; §8.7 contract `AccessKycReview` (`listInReview`, `getForReview` with logged reveal, `decideReview`, incl. the under-age refusal and the staff-entered identity's dedup key); §14 and §15 names |

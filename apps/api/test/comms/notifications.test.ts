@@ -459,7 +459,7 @@ describe('comms notification core (P2-09)', () => {
       expect(created.map((m) => m['channel']).sort()).toEqual(['IN_APP', 'WHATSAPP']);
     });
 
-    it('T-NTF-17 / T-NTF-19: an opted-out user gets the in-app row of every P2 template and no WhatsApp row', async () => {
+    it('T-NTF-17 / T-NTF-19: an opted-out user gets the in-app row of every template and no WhatsApp row', async () => {
       const user = await newUser(false);
       await emit('access.kyc.verified', {
         userId: user.userId,
@@ -484,6 +484,16 @@ describe('comms notification core (P2-09)', () => {
       });
       await emit('access.user.suspended', { userId: user.userId, stateEventId: randomUUID() });
       await emit('access.user.reinstated', { userId: user.userId, status: 'ACTIVE' });
+      // P3-10a: the ticket-review templates.
+      const tripId = randomUUID();
+      await emit('network.trip.verified', { tripId, travelerId: user.userId, by: 'STAFF' });
+      await emit('network.trip.ticket_rejected', {
+        tripId,
+        travelerId: user.userId,
+        proofId: randomUUID(),
+        reason: 'UNREADABLE',
+        reuploadAllowed: true,
+      });
       await worker.drain();
       const rows = await rowsOf(user.userId);
       expect(rows.every((r) => r.channel === 'IN_APP' && r.status === 'DELIVERED')).toBe(true);
@@ -493,7 +503,7 @@ describe('comms notification core (P2-09)', () => {
       expect(adapter.templateCalls).toBe(0);
     });
 
-    it('T-NTF-23: P2 templates open /kyc/status, /account/status and /kyc (App Flow §10, OP-12)', async () => {
+    it('T-NTF-23: P2 templates open /kyc/status, /account/status and /kyc; P3 ticket templates open the trip (App Flow §10, OP-12)', async () => {
       const user = await newUser(false);
       const userId = user.userId;
       const kycRecordId = randomUUID();
@@ -508,8 +518,17 @@ describe('comms notification core (P2-09)', () => {
       await emit('access.user.restricted', { userId, reason: 'DUES', restrictionId: randomUUID() });
       await emit('access.user.suspended', { userId, stateEventId: randomUUID() });
       await emit('access.user.reinstated', { userId, status: 'ACTIVE' });
+      const tripId = randomUUID();
+      await emit('network.trip.verified', { tripId, travelerId: userId, by: 'STAFF' });
+      await emit('network.trip.ticket_rejected', {
+        tripId,
+        travelerId: userId,
+        proofId: randomUUID(),
+        reason: 'NAME_MISMATCH',
+        reuploadAllowed: false,
+      });
       await worker.drain();
-      expect(Object.keys(CATALOGUE)).toHaveLength(6);
+      expect(Object.keys(CATALOGUE)).toHaveLength(8);
       const links = Object.fromEntries(
         (await rowsOf(user.userId)).map((r) => [r.template_code, r.deep_link_path]),
       );
@@ -520,7 +539,13 @@ describe('comms notification core (P2-09)', () => {
         ACCOUNT_RESTRICTED: '/account/status',
         ACCOUNT_SUSPENDED: '/account/status',
         ACCOUNT_REINSTATED: '/account/status',
+        TRIP_VERIFIED: `/trips/${tripId}`,
+        TICKET_REJECTED: `/trips/${tripId}/ticket`,
       });
+      const rejected = (await rowsOf(user.userId)).find(
+        (r) => r.template_code === 'TICKET_REJECTED',
+      );
+      expect(rejected?.params).toEqual({ tripId, reason: 'NAME_MISMATCH', reuploadAllowed: false });
       const restricted = (await rowsOf(user.userId)).find(
         (r) => r.template_code === 'ACCOUNT_RESTRICTED',
       );

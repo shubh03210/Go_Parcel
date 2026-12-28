@@ -110,6 +110,10 @@ export interface DocumentDecisionInput {
   readonly reason?: VehicleDocumentRejectReason | null | undefined;
   /** Licence approval when the comparison is not MATCH: the staff member confirms the name (audited, §8.3). */
   readonly nameMatchConfirmed?: boolean | undefined;
+  /** APPROVE: the staff reason code of the backoffice command (`STAFF_REASON_CODE`), recorded in the audit row. */
+  readonly staffReason?: string | undefined;
+  /** The staff note of the backoffice command, recorded in the audit row. */
+  readonly note?: string | undefined;
 }
 
 @Injectable()
@@ -372,7 +376,8 @@ export class Vehicles {
         action: 'VEHICLE_REVIEW_DECIDE',
         entityType: 'trv_vehicle_document',
         entityId: document.id,
-        reasonCode: reason,
+        reasonCode: decision === 'REJECT' ? reason : (input.staffReason ?? null),
+        note: input.note ?? null,
         actor: staff,
         before: { status: document.status, vehicleStatus: vehicle.status },
         after: {

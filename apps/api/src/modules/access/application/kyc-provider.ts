@@ -71,6 +71,16 @@ export interface RematchResult {
   readonly faceScoreBp: number | null;
 }
 
+/**
+ * What the provider can show a reviewer about a finished verification (access spec §8.1, §8.7; backoffice OP-9):
+ * short-lived document image URLs where the provider returns them (GoParcel never stores the images), and the
+ * provider's face template for later re-matches, which manual approval stores as the face reference (§8.6).
+ */
+export interface KycReviewMaterial {
+  readonly images: readonly { readonly label: string; readonly url: string }[];
+  readonly faceTemplateRef: string | null;
+}
+
 export abstract class KycProvider {
   /** Adapter name: `stub`, later the real provider's. */
   abstract readonly name: string;
@@ -88,6 +98,8 @@ export abstract class KycProvider {
   }): Promise<ProviderSession>;
   /** The re-match result, or null while it is not finished. */
   abstract getRematchResult(sessionRef: string): Promise<RematchResult | null>;
+  /** Review material of a verification by its provider reference (`kyc_record.provider_ref`; KYC-002). */
+  abstract getReviewMaterial(providerRef: string): Promise<KycReviewMaterial>;
   /**
    * Checks a provider callback's signature over the exact bytes and returns the session it reports on, or null
    * when it is not a valid callback. The provider webhook is built with the real adapter (access spec §1.2).

@@ -13,6 +13,7 @@ export * from './errors.js';
 export * from './events.js';
 export * from './files.js';
 export * from './http.js';
+export * from './http-admin.js';
 export * from './messaging.js';
 export * from './network.js';
 export * from './notifications.js';

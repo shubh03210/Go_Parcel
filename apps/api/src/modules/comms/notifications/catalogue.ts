@@ -29,7 +29,7 @@ const theUser = (payload: { userId: string }): readonly UserRecipient[] => [
   { type: 'USER', userId: payload.userId },
 ];
 
-/** §7.1: the access events of P2 (category TRANSACTIONAL; recipient = the user). */
+/** §7.1: the access events of P2 and the ticket-review events of P3-10a (TRANSACTIONAL; recipient = the user). */
 export const CATALOGUE = {
   'comms.notify-kyc-verified': entry({
     event: 'access.kyc.verified',
@@ -72,6 +72,25 @@ export const CATALOGUE = {
     template: 'ACCOUNT_REINSTATED',
     recipients: theUser,
     params: () => ({}),
+  }),
+  // P3-10a (network spec §13.1, §13.3, OP-15; TRIP-002): the traveler of the trip.
+  'comms.notify-trip-verified': entry({
+    event: 'network.trip.verified',
+    handler: 'comms.notify-trip-verified',
+    template: 'TRIP_VERIFIED',
+    recipients: (payload) => [{ type: 'USER', userId: payload.travelerId }],
+    params: (payload) => ({ tripId: payload.tripId }),
+  }),
+  'comms.notify-ticket-rejected': entry({
+    event: 'network.trip.ticket_rejected',
+    handler: 'comms.notify-ticket-rejected',
+    template: 'TICKET_REJECTED',
+    recipients: (payload) => [{ type: 'USER', userId: payload.travelerId }],
+    params: (payload) => ({
+      tripId: payload.tripId,
+      reason: payload.reason,
+      reuploadAllowed: payload.reuploadAllowed,
+    }),
   }),
 } as const;
 

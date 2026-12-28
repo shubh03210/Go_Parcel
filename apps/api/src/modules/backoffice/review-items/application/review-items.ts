@@ -111,10 +111,14 @@ export class ReviewItems {
     id: string,
     decision: ReviewItemDecision,
     staff: Actor,
-    options: { readonly close: boolean },
+    options: {
+      readonly close: boolean;
+      /** The caller already locked the item (rank 0) in this transaction and then took higher ranks (P3-10a). */
+      readonly lockHeld?: boolean;
+    },
   ): Promise<ReviewItemStatus> {
     return this.db.tx(async () => {
-      const item = await this.lock(id);
+      const item = options.lockHeld === true ? await this.row(id) : await this.lock(id);
       if (!isOpen(item.status)) this.conflict(item);
       const now = this.clock.now();
       const [decided] = await this.db.query(

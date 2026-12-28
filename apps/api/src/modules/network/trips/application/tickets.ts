@@ -13,6 +13,7 @@ import {
   type TicketOcrStatus,
   type TicketRejectReason,
   type TicketUploadResponse,
+  type TicketVerificationStatus,
   type TravelMode,
   type TripStatus,
 } from '@goparcel/contracts';
@@ -28,17 +29,24 @@ import { OnEvent, Outbox } from '../../../../platform/outbox/index.js';
 import { AccessKyc } from '../../../access/contracts/index.js';
 import { NetworkProviders } from '../../routes/application/providers.js';
 import type { TicketOcrResult } from '../../routes/domain/ports.js';
-import { decodeCursor, encodeCursor, isClearMatch } from '../domain/trip-rules.js';
+import {
+  decodeCursor,
+  encodeCursor,
+  isClearMatch,
+  ticketMatchHints,
+} from '../domain/trip-rules.js';
 import {
   currentProof,
   decideProof,
   insertProof,
   insertSensitiveAccess,
+  pendingProofCount,
   pendingProofs,
   proofById,
   type ProofRow,
   setProofOcr,
   setProofSha,
+  type StopRow,
   stopsOfTrip,
   tripById,
   type TripRow,
@@ -55,11 +63,39 @@ const UPLOAD_ERRORS = {
 
 const REVIEW_DOWNLOAD_TTL_SECONDS = 300;
 
+/** What a staff ticket decision changed (§9), for the caller's response and audit row. */
+export interface TicketDecisionOutcome {
+  readonly tripId: string;
+  readonly proofStatusBefore: TicketVerificationStatus;
+  readonly tripStatusBefore: TripStatus;
+  readonly proofStatus: TicketVerificationStatus;
+  readonly tripStatus: TripStatus;
+}
+
+/** Per-field mismatch hints of a ticket (backoffice spec §7): never a name, only comparison results. */
+export interface TicketHints {
+  /** The KYC legal-name comparison of the name read from the ticket (access OP-11). */
+  readonly nameMatch: LegalNameComparison;
+  readonly dateMatch: boolean;
+  /** Null for a bus ticket. */
+  readonly numberMatch: boolean | null;
+  readonly routeMatch: boolean;
+  readonly confident: boolean;
+}
+
+/** One proof in the ticket queue (§9): trip facts and hints; no PNR, no names. */
 export interface PendingTicket {
   readonly proofId: string;
   readonly tripId: string;
   readonly mode: TravelMode;
+  readonly tripStatus: TripStatus;
+  readonly trainNumber: string | null;
+  readonly travelDate: string | null;
+  readonly originPlaceId: string | null;
+  readonly destinationPlaceId: string | null;
   readonly ocrStatus: TicketOcrStatus;
+  /** Null when OCR read nothing (FAILED, UNAVAILABLE). */
+  readonly hints: TicketHints | null;
   readonly submittedAt: Date;
 }
 
@@ -77,6 +113,8 @@ export interface TicketReview {
   readonly ocr: TicketOcrResult | null;
   /** The KYC legal-name comparison (access OP-11), never the name itself; null without an OCR result. */
   readonly nameComparison: LegalNameComparison | null;
+  readonly hints: TicketHints | null;
+  readonly submittedAt: Date;
   readonly downloadUrl: string;
   /** Decrypted for ops only; the read writes one `PNR_VIEW` row (§11.2). */
   readonly pnr: string | null;
@@ -199,14 +237,14 @@ export class TripTickets {
     decision: TicketDecision,
     reason: TicketRejectReason | null,
     staff: Actor,
-  ): Promise<void> {
+  ): Promise<TicketDecisionOutcome> {
     if (staff.type !== 'STAFF') throw new DomainError('FORBIDDEN');
     if (decision !== 'APPROVE' && reason === null) {
       throw new DomainError('VALIDATION_FAILED', {
         errors: [{ path: 'reason', code: 'required' }],
       });
     }
-    await this.db.tx(async () => {
+    return this.db.tx(async () => {
       const [proof] = await this.db.query(proofById, proofId);
       if (proof === undefined) throw new DomainError('NOT_FOUND');
       const before = await this.records.row(proof.trip_id);
@@ -229,12 +267,23 @@ export class TripTickets {
         throw new DomainError('STATE_CONFLICT', { currentStatus: row.status });
       }
       const now = this.clock.now();
+      const outcome = (
+        proofStatus: TicketVerificationStatus,
+        tripStatus: TripStatus,
+      ): TicketDecisionOutcome => ({
+        tripId: row.id,
+        proofStatusBefore: 'PENDING',
+        tripStatusBefore: row.status,
+        proofStatus,
+        tripStatus,
+      });
       if (decision === 'APPROVE') {
         await this.db.query(decideProof, proofId, 'VERIFIED', null, staff.id, now);
         if (row.status === 'PENDING_VERIFICATION') {
           await this.records.publishVerified(row, 'TICKET_APPROVED', staff);
+          return outcome('VERIFIED', 'PUBLISHED');
         }
-        return;
+        return outcome('VERIFIED', row.status);
       }
       await this.db.query(
         decideProof,
@@ -265,10 +314,17 @@ export class TripTickets {
           reuploadAllowed: decision === 'ASK_REUPLOAD',
         },
       });
+      return outcome(
+        decision === 'REJECT' ? 'REJECTED' : 'NEEDS_REUPLOAD',
+        row.status === 'PENDING_VERIFICATION' ? 'DRAFT' : row.status,
+      );
     });
   }
 
-  /** `tickets.listPending` (§9): the queue, oldest first; also reports the oldest proof's age. */
+  /**
+   * `tickets.listPending` (§9): the queue, oldest first, with trip facts and the mismatch hints (the OCR result is
+   * decrypted to compare it, never returned); also reports the oldest proof's age.
+   */
   async listPending(
     options: { cursor?: string | undefined; limit?: number | undefined } = {},
   ): Promise<{ items: PendingTicket[]; nextCursor: string | null }> {
@@ -283,13 +339,33 @@ export class TripTickets {
       after?.id ?? null,
       limit + 1,
     );
-    const items = rows.slice(0, limit).map((r) => ({
-      proofId: r.id,
-      tripId: r.trip_id,
-      mode: r.mode,
-      ocrStatus: r.ocr_status,
-      submittedAt: r.created_at,
-    }));
+    const items: PendingTicket[] = [];
+    for (const r of rows.slice(0, limit)) {
+      const stops = await this.db.query(stopsOfTrip, r.trip_id);
+      const ocr = await this.ocrOf(r.id, r.ocr_result_enc);
+      items.push({
+        proofId: r.id,
+        tripId: r.trip_id,
+        mode: r.mode,
+        tripStatus: r.trip_status,
+        trainNumber: r.train_number,
+        travelDate: r.travel_date,
+        originPlaceId: stops[0]?.place_id ?? null,
+        destinationPlaceId: stops.length < 2 ? null : (stops.at(-1)?.place_id ?? null),
+        ocrStatus: r.ocr_status,
+        hints:
+          ocr === null
+            ? null
+            : await this.hintsOf(ocr, {
+                travelerId: r.traveler_id,
+                mode: r.mode,
+                travelDate: r.travel_date,
+                trainNumber: r.train_number,
+                stops,
+              }),
+        submittedAt: r.created_at,
+      });
+    }
     const oldest = items[0];
     if (after === null && oldest !== undefined) {
       this.metrics.emit(
@@ -308,6 +384,12 @@ export class TripTickets {
     };
   }
 
+  /** `tickets.countPending` (backoffice spec §7 counts): how many proofs the queue holds. */
+  async countPending(): Promise<number> {
+    const [row] = await this.db.query(pendingProofCount);
+    return row?.pending ?? 0;
+  }
+
   /**
    * `tickets.getForReview` (§9, §11.2): OCR result, trip facts, the legal-name comparison result, a short-lived
    * download URL and the PNR — decrypting it writes one `PNR_VIEW` row with the staff actor and purpose.
@@ -322,16 +404,18 @@ export class TripTickets {
     return this.db.tx(async () => {
       const row = await this.records.row(proof.trip_id);
       const stops = await this.db.query(stopsOfTrip, row.id);
-      const ocr =
-        proof.ocr_result_enc === null
+      const ocr = await this.ocrOf(proof.id, proof.ocr_result_enc);
+      const hints =
+        ocr === null
           ? null
-          : (JSON.parse(
-              (
-                await this.crypto.decrypt(Buffer.from(proof.ocr_result_enc), ocrContext(proof.id))
-              ).toString('utf8'),
-            ) as TicketOcrResult);
-      const nameComparison =
-        ocr === null ? null : await this.kyc.compareLegalName(row.traveler_id, ocr.name ?? '');
+          : await this.hintsOf(ocr, {
+              travelerId: row.traveler_id,
+              mode: row.mode,
+              travelDate: row.travel_date,
+              trainNumber: row.train_number,
+              stops,
+            });
+      const nameComparison = hints?.nameMatch ?? null;
       const pnr = await this.records.decrypt('pnr_enc', row.id, row.pnr_enc);
       if (pnr !== null) {
         await this.db.execute(
@@ -359,10 +443,55 @@ export class TripTickets {
         ocrStatus: proof.ocr_status,
         ocr,
         nameComparison,
+        hints,
+        submittedAt: proof.created_at,
         downloadUrl,
         pnr,
       };
     });
+  }
+
+  private async ocrOf(
+    proofId: string,
+    encrypted: Uint8Array | null,
+  ): Promise<TicketOcrResult | null> {
+    if (encrypted === null) return null;
+    return JSON.parse(
+      (await this.crypto.decrypt(Buffer.from(encrypted), ocrContext(proofId))).toString('utf8'),
+    ) as TicketOcrResult;
+  }
+
+  /** The mismatch hints of a ticket (backoffice spec §7) and the KYC name comparison result. */
+  private async hintsOf(
+    ocr: TicketOcrResult,
+    trip: {
+      travelerId: string;
+      mode: TravelMode;
+      travelDate: string | null;
+      trainNumber: string | null;
+      stops: readonly StopRow[];
+    },
+  ): Promise<TicketHints> {
+    const first = trip.stops[0];
+    const last = trip.stops.at(-1);
+    const match = ticketMatchHints(
+      ocr,
+      {
+        mode: trip.mode,
+        travelDate: trip.travelDate,
+        trainNumber: trip.trainNumber,
+        origin: first === undefined ? null : { code: first.place_code, name: first.place_name },
+        destination:
+          last === undefined || trip.stops.length < 2
+            ? null
+            : { code: last.place_code, name: last.place_name },
+      },
+      TICKET_OCR_MIN_CONFIDENCE,
+    );
+    return {
+      nameMatch: await this.kyc.compareLegalName(trip.travelerId, ocr.name ?? ''),
+      ...match,
+    };
   }
 
   private async proofOfTrip(tripId: string, proofId: string): Promise<ProofRow> {

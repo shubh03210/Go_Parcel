@@ -373,37 +373,61 @@ export function decodeCursor(cursor: string): { createdAt: Date; id: string } | 
   return { createdAt, id };
 }
 
-/** OCR "clear match" (§4.5 step 3) given the name comparison access returned. */
-export function isClearMatch(
-  ocr: {
-    readonly confidence: number;
-    readonly date?: string | undefined;
-    readonly number?: string | undefined;
-    readonly origin?: string | undefined;
-    readonly destination?: string | undefined;
-  },
-  trip: {
-    readonly mode: TravelMode;
-    readonly travelDate: string | null;
-    readonly trainNumber: string | null;
-    readonly origin: { readonly code: string | null; readonly name: string } | null;
-    readonly destination: { readonly code: string | null; readonly name: string } | null;
-  },
-  nameComparison: string,
+/** What OCR read from a ticket (§4.5 step 3), as the match rules see it. */
+export interface TicketRead {
+  readonly confidence: number;
+  readonly date?: string | undefined;
+  readonly number?: string | undefined;
+  readonly origin?: string | undefined;
+  readonly destination?: string | undefined;
+}
+
+/** The trip facts a ticket is compared with (§4.5 step 3). */
+export interface TicketTripFacts {
+  readonly mode: TravelMode;
+  readonly travelDate: string | null;
+  readonly trainNumber: string | null;
+  readonly origin: { readonly code: string | null; readonly name: string } | null;
+  readonly destination: { readonly code: string | null; readonly name: string } | null;
+}
+
+/**
+ * Per-field comparison of a ticket with its trip (§4.5 step 3; the mismatch hints of the ops ticket queue, backoffice
+ * spec §7): date, train number (null for a bus), origin and destination (place code or name), and OCR confidence.
+ */
+export function ticketMatchHints(
+  ocr: TicketRead,
+  trip: TicketTripFacts,
   minConfidence: number,
-): boolean {
+): { dateMatch: boolean; numberMatch: boolean | null; routeMatch: boolean; confident: boolean } {
   const same = (a: string | undefined, b: string | null): boolean =>
     a !== undefined && b !== null && a.trim().toUpperCase() === b.trim().toUpperCase();
   const placeMatches = (
     read: string | undefined,
     place: { readonly code: string | null; readonly name: string } | null,
   ): boolean => place !== null && (same(read, place.code) || same(read, place.name));
+  return {
+    dateMatch: same(ocr.date, trip.travelDate),
+    numberMatch: trip.mode === 'TRAIN' ? same(ocr.number, trip.trainNumber) : null,
+    routeMatch:
+      placeMatches(ocr.origin, trip.origin) && placeMatches(ocr.destination, trip.destination),
+    confident: ocr.confidence >= minConfidence,
+  };
+}
+
+/** OCR "clear match" (§4.5 step 3) given the name comparison access returned. */
+export function isClearMatch(
+  ocr: TicketRead,
+  trip: TicketTripFacts,
+  nameComparison: string,
+  minConfidence: number,
+): boolean {
+  const hints = ticketMatchHints(ocr, trip, minConfidence);
   return (
-    ocr.confidence >= minConfidence &&
-    same(ocr.date, trip.travelDate) &&
-    (trip.mode !== 'TRAIN' || same(ocr.number, trip.trainNumber)) &&
-    placeMatches(ocr.origin, trip.origin) &&
-    placeMatches(ocr.destination, trip.destination) &&
+    hints.confident &&
+    hints.dateMatch &&
+    hints.numberMatch !== false &&
+    hints.routeMatch &&
     (nameComparison === 'MATCH' || nameComparison === 'NOT_PRESENT')
   );
 }

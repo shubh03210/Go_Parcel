@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.21 — APPROVED** by the product owner with the P3-08 pull request (backoffice specification OP-5): §7.5 event `backoffice.review_item.sla_breached`. v1.20 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.20.md` |
+| Version | **1.22 — APPROVED** by the product owner with the P3-10a pull request (backoffice specification OP-14, OP-6): §9.5 the admin paths of the P3 staff queues. v1.21 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.21.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
@@ -1344,6 +1344,10 @@ All mutations require `Idempotency-Key`. "Own" = the use case checks ownership. 
 | GET /support/cases; GET /support/cases/{id}; POST /support/cases/{id}/messages | user | SUP-001 | — |
 | GET /me/payouts/{id} | user | PAY-006 (statement with lines and legs) | — |
 | /admin/* (queues and commands, §13.4) | staff (role) | ADMIN-001..010 | FORBIDDEN, APPROVAL_REQUIRED; lifting a `DUES` restriction is refused (system-only, §8.1) |
+| GET /admin/review-items; GET /admin/review-items/{id}; POST /admin/review-items/{id}/start \| /route-distance/accept-fallback \| /route-distance/override \| /close | staff: OPS, SENIOR_ADMIN (`ROUTE_DISTANCE_DECIDE`) | ROUTE-002, App Flow §11.2 (route-distance queue; backoffice specification §6, §11) | FORBIDDEN, STATE_CONFLICT, VALIDATION_FAILED, NOT_FOUND |
+| GET /admin/tickets; GET /admin/tickets/{proofId}; POST /admin/tickets/{proofId}/approve \| /reject \| /request-reupload | staff: OPS, SENIOR_ADMIN (`TICKET_REVIEW_DECIDE`) | TRIP-002 (the detail read logs `PNR_VIEW`) | FORBIDDEN, STATE_CONFLICT, VALIDATION_FAILED, NOT_FOUND; approve also the publish re-check codes |
+| GET /admin/kyc/reviews; GET /admin/kyc/reviews/{kycRecordId}; POST /admin/kyc/reviews/{kycRecordId}/approve \| /reject \| /request-resubmission | staff: OPS, SENIOR_ADMIN (`KYC_REVIEW_DECIDE`) | KYC-002 (the detail read logs `STAFF_REVEAL`) | FORBIDDEN, STATE_CONFLICT, VALIDATION_FAILED, NOT_FOUND |
+| GET /admin/vehicle-documents; GET /admin/vehicle-documents/{id}; POST /admin/vehicle-documents/{id}/approve \| /reject | staff: OPS, SENIOR_ADMIN (`VEHICLE_REVIEW_DECIDE`) | KYC-005 | FORBIDDEN, STATE_CONFLICT, VALIDATION_FAILED, NOT_FOUND |
 | POST /webhooks/{provider} | provider | PAY-002, NOTIF-002, KYC | 401 / 503 |
 
 ---
@@ -1849,6 +1853,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.19** | 28 Dec 2026 | **Approved with the P3-06 pull request** (shipments specification OP-5, OP-7, OP-8, OP-18): §7.5 payload of `shipments.shipment.published` (OP-18); §9.1 shipments codes `DECLARED_VALUE_ABOVE_CAP` 400 and `DUES_BLOCKED` 403 (OP-7; `KYC_REQUIRED`, `CANCEL_NOT_ALLOWED` and `STATE_CONFLICT` also for parcels); §9.5 `GET /shipment-categories` (OP-8) and the parcel publish row's errors and SUSPENDED note (OP-5) |
 | **1.20** | 28 Dec 2026 | **Approved with the P3-07 pull request** (shipments specification OP-7): §9.1 shipments code `QUOTE_UNAVAILABLE` 409 with the safe extra `reason`; §9.5 the parcel estimate's `RATE_LIMITED` |
 | **1.21** | 28 Dec 2026 | **APPROVED by the product owner with the P3-08 pull request** (backoffice specification OP-5): §7.5 catalogue row `backoffice.review_item.sla_breached` `{ reviewItemId, type, overdueSeconds }` — the alert form of `backoffice.sweep-review-item-sla` (§7.6), with the metric `backoffice.review_item.sla_breached_total{type}` |
+| **1.22** | 28 Dec 2026 | **APPROVED by the product owner with the P3-10a pull request** (backoffice specification OP-14, OP-6): §9.5 rows for the staff queues of P3 — review items (route distance), tickets, KYC reviews and vehicle documents — with their roles and errors |
 
 ---
 

@@ -81,6 +81,444 @@
         "required": ["kind", "version"],
         "type": "object"
       },
+      "FallbackSegment": {
+        "properties": {
+          "distanceM": {
+            "description": "The city-pair distance used, metres.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fromPlaceId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "fromSeq": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "toPlaceId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "toSeq": {
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["fromSeq", "toSeq", "fromPlaceId", "toPlaceId", "distanceM"],
+        "type": "object"
+      },
+      "KycApproveRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dob": {
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "legalName": {
+            "maxLength": 100,
+            "minLength": 2,
+            "type": "string"
+          },
+          "note": {
+            "description": "Optional staff note, stored in the audit row. Never personal data.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Reason code of the decision (PRD §3.5 rule 3); a code, never free text.",
+            "pattern": "^[A-Z][A-Z0-9_]{2,63}$",
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "type": "object"
+      },
+      "KycRejectRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "description": "Optional staff note, stored in the audit row. Never personal data.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "DOCUMENT_UNREADABLE",
+              "FACE_MISMATCH",
+              "DUPLICATE_IDENTITY",
+              "UNDER_AGE",
+              "SUSPECTED_FRAUD",
+              "OTHER"
+            ],
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "type": "object"
+      },
+      "KycResubmissionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "description": "Optional staff note, stored in the audit row. Never personal data.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reason": {
+            "enum": ["DOCUMENT_UNREADABLE", "FACE_UNCLEAR", "WRONG_DOCUMENT", "OTHER"],
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "type": "object"
+      },
+      "KycReviewDecisionResult": {
+        "properties": {
+          "retriesLeft": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "NOT_STARTED",
+              "PENDING",
+              "IN_REVIEW",
+              "VERIFIED",
+              "REJECTED",
+              "REVERIFY_REQUIRED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": ["status", "retriesLeft"],
+        "type": "object"
+      },
+      "KycReviewDetail": {
+        "properties": {
+          "attempts": {
+            "items": {
+              "properties": {
+                "attemptId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "completedAt": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "type": "string"
+                },
+                "createdAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "type": "string"
+                },
+                "faceScoreBp": {
+                  "maximum": 10000,
+                  "minimum": 0,
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "failureReason": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "attemptId",
+                "status",
+                "faceScoreBp",
+                "failureReason",
+                "createdAt",
+                "completedAt"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "cause": {
+            "enum": ["INCONCLUSIVE", "NAME_UNREADABLE", "DUPLICATE_IDENTITY"],
+            "type": "string"
+          },
+          "dob": {
+            "format": "date",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "docLast4": {
+            "nullable": true,
+            "type": "string"
+          },
+          "docType": {
+            "nullable": true,
+            "type": "string"
+          },
+          "documentImages": {
+            "description": "Short-lived URLs where the provider returns images; empty with the stub.",
+            "items": {
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": ["label", "url"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "duplicateMatches": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "duplicates": {
+            "items": {
+              "properties": {
+                "createdAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "type": "string"
+                },
+                "docLast4": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "kycRecordId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "signalType": {
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "NOT_STARTED",
+                    "PENDING",
+                    "IN_REVIEW",
+                    "VERIFIED",
+                    "REJECTED",
+                    "REVERIFY_REQUIRED"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": ["kycRecordId", "signalType", "status", "docLast4", "createdAt"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "faceScoreBp": {
+            "maximum": 10000,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "inReviewSince": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "kycRecordId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "legalName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "method": {
+            "enum": ["DIGILOCKER", "OFFLINE_EKYC", "DRIVING_LICENCE", "VOTER_ID", "PASSPORT", null],
+            "nullable": true,
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "provider": {
+            "nullable": true,
+            "type": "string"
+          },
+          "retriesLeft": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "retriesUsed": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "slaDueAt": {
+            "description": "`inReviewSince + CFG-KYC-REVIEW-SLA`.",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "NOT_STARTED",
+              "PENDING",
+              "IN_REVIEW",
+              "VERIFIED",
+              "REJECTED",
+              "REVERIFY_REQUIRED"
+            ],
+            "type": "string"
+          },
+          "userId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kycRecordId",
+          "userId",
+          "cause",
+          "method",
+          "faceScoreBp",
+          "docType",
+          "docLast4",
+          "duplicateMatches",
+          "inReviewSince",
+          "slaDueAt",
+          "overdue",
+          "status",
+          "legalName",
+          "dob",
+          "provider",
+          "retriesUsed",
+          "retriesLeft",
+          "attempts",
+          "duplicates",
+          "documentImages"
+        ],
+        "type": "object"
+      },
+      "KycReviewList": {
+        "properties": {
+          "counts": {
+            "properties": {
+              "inReview": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "overdue": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["inReview", "overdue"],
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/KycReviewSummary"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": ["items", "nextCursor", "counts"],
+        "type": "object"
+      },
+      "KycReviewSummary": {
+        "properties": {
+          "cause": {
+            "enum": ["INCONCLUSIVE", "NAME_UNREADABLE", "DUPLICATE_IDENTITY"],
+            "type": "string"
+          },
+          "docLast4": {
+            "nullable": true,
+            "type": "string"
+          },
+          "docType": {
+            "nullable": true,
+            "type": "string"
+          },
+          "duplicateMatches": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "faceScoreBp": {
+            "maximum": 10000,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "inReviewSince": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "kycRecordId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "method": {
+            "enum": ["DIGILOCKER", "OFFLINE_EKYC", "DRIVING_LICENCE", "VOTER_ID", "PASSPORT", null],
+            "nullable": true,
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "slaDueAt": {
+            "description": "`inReviewSince + CFG-KYC-REVIEW-SLA`.",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "userId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kycRecordId",
+          "userId",
+          "cause",
+          "method",
+          "faceScoreBp",
+          "docType",
+          "docLast4",
+          "duplicateMatches",
+          "inReviewSince",
+          "slaDueAt",
+          "overdue"
+        ],
+        "type": "object"
+      },
       "KycSession": {
         "description": "A KYC attempt was started.",
         "properties": {
@@ -155,6 +593,10 @@
               "LIVENESS_FAILED",
               "UNDER_AGE",
               "PROVIDER_REJECTED",
+              "DUPLICATE_IDENTITY",
+              "SUSPECTED_FRAUD",
+              "OTHER",
+              "RESUBMISSION_REQUESTED",
               null
             ],
             "nullable": true,
@@ -571,6 +1013,170 @@
         "required": ["items"],
         "type": "object"
       },
+      "PendingTicket": {
+        "properties": {
+          "ageSeconds": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "destinationPlaceId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "hints": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketHints"
+              }
+            ],
+            "description": "Null when OCR read nothing.",
+            "nullable": true
+          },
+          "mode": {
+            "enum": ["TRAIN", "BUS", "CAR"],
+            "type": "string"
+          },
+          "ocrStatus": {
+            "enum": ["NOT_STARTED", "DONE", "FAILED", "UNAVAILABLE"],
+            "type": "string"
+          },
+          "originPlaceId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "proofId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "submittedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "trainNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "travelDate": {
+            "format": "date",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "tripId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "tripStatus": {
+            "enum": [
+              "DRAFT",
+              "PENDING_VERIFICATION",
+              "PUBLISHED",
+              "WITHDRAWN",
+              "IN_PROGRESS",
+              "COMPLETED",
+              "CANCELLED",
+              "EXPIRED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "proofId",
+          "tripId",
+          "mode",
+          "tripStatus",
+          "trainNumber",
+          "travelDate",
+          "originPlaceId",
+          "destinationPlaceId",
+          "ocrStatus",
+          "hints",
+          "submittedAt",
+          "ageSeconds"
+        ],
+        "type": "object"
+      },
+      "PendingTicketList": {
+        "properties": {
+          "counts": {
+            "properties": {
+              "pending": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["pending"],
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PendingTicket"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": ["items", "nextCursor", "counts"],
+        "type": "object"
+      },
+      "PendingVehicleDocument": {
+        "properties": {
+          "documentId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "kind": {
+            "enum": ["DRIVING_LICENCE", "REGISTRATION", "INSURANCE"],
+            "type": "string"
+          },
+          "ownerId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "submittedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "vehicleId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": ["documentId", "vehicleId", "ownerId", "kind", "submittedAt"],
+        "type": "object"
+      },
+      "PendingVehicleDocumentList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PendingVehicleDocument"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": ["items", "nextCursor"],
+        "type": "object"
+      },
       "PhoneChangeRequest": {
         "additionalProperties": false,
         "description": "Send a code to a new number by WhatsApp.",
@@ -750,6 +1356,403 @@
           }
         },
         "required": ["action", "stepToken"],
+        "type": "object"
+      },
+      "ReviewDecisionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "description": "Optional staff note, stored in the audit row. Never personal data.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Reason code of the decision (PRD §3.5 rule 3); a code, never free text.",
+            "pattern": "^[A-Z][A-Z0-9_]{2,63}$",
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "type": "object"
+      },
+      "ReviewItemDetail": {
+        "properties": {
+          "item": {
+            "properties": {
+              "createdAt": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                "type": "string"
+              },
+              "decidedAt": {
+                "format": "date-time",
+                "nullable": true,
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                "type": "string"
+              },
+              "decidedByStaffId": {
+                "format": "uuid",
+                "nullable": true,
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "decision": {
+                "enum": ["ACCEPT_FALLBACK", "OVERRIDE_SEGMENT", "SUBJECT_CLOSED", null],
+                "nullable": true,
+                "type": "string"
+              },
+              "facts": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/RouteReviewFacts"
+                  }
+                ],
+                "nullable": true
+              },
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "overdue": {
+                "description": "The SLA sweeper alerted on it (`sla_alerted_at` set).",
+                "type": "boolean"
+              },
+              "slaDueAt": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                "type": "string"
+              },
+              "status": {
+                "enum": ["OPEN", "IN_PROGRESS", "DECIDED", "CLOSED"],
+                "type": "string"
+              },
+              "tripId": {
+                "format": "uuid",
+                "nullable": true,
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "type": {
+                "enum": ["ROUTE_DISTANCE_FALLBACK"],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "status",
+              "tripId",
+              "slaDueAt",
+              "overdue",
+              "createdAt",
+              "facts",
+              "decision",
+              "decidedByStaffId",
+              "decidedAt"
+            ],
+            "type": "object"
+          },
+          "stateEvents": {
+            "items": {
+              "properties": {
+                "actorId": {
+                  "format": "uuid",
+                  "nullable": true,
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "actorType": {
+                  "type": "string"
+                },
+                "cause": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "type": "string"
+                },
+                "fromStatus": {
+                  "enum": ["OPEN", "IN_PROGRESS", "DECIDED", "CLOSED", null],
+                  "nullable": true,
+                  "type": "string"
+                },
+                "toStatus": {
+                  "enum": ["OPEN", "IN_PROGRESS", "DECIDED", "CLOSED"],
+                  "type": "string"
+                }
+              },
+              "required": ["fromStatus", "toStatus", "cause", "actorType", "actorId", "createdAt"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "stops": {
+            "items": {
+              "properties": {
+                "cityId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "cumDistanceM": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "distanceSource": {
+                  "enum": ["SCHEDULE", "ROUTING", "CITY_PAIR_FALLBACK", null],
+                  "nullable": true,
+                  "type": "string"
+                },
+                "placeId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "seq": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": ["seq", "placeId", "cityId", "cumDistanceM", "distanceSource"],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["item", "stateEvents", "stops"],
+        "type": "object"
+      },
+      "ReviewItemList": {
+        "properties": {
+          "counts": {
+            "properties": {
+              "open": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "overdue": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["open", "overdue"],
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewItemSummary"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": ["items", "nextCursor", "counts"],
+        "type": "object"
+      },
+      "ReviewItemStatus": {
+        "properties": {
+          "status": {
+            "enum": ["OPEN", "IN_PROGRESS", "DECIDED", "CLOSED"],
+            "type": "string"
+          }
+        },
+        "required": ["status"],
+        "type": "object"
+      },
+      "ReviewItemSummary": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "facts": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RouteReviewFacts"
+              }
+            ],
+            "nullable": true
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "overdue": {
+            "description": "The SLA sweeper alerted on it (`sla_alerted_at` set).",
+            "type": "boolean"
+          },
+          "slaDueAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "status": {
+            "enum": ["OPEN", "IN_PROGRESS", "DECIDED", "CLOSED"],
+            "type": "string"
+          },
+          "tripId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "type": {
+            "enum": ["ROUTE_DISTANCE_FALLBACK"],
+            "type": "string"
+          }
+        },
+        "required": ["id", "type", "status", "tripId", "slaDueAt", "overdue", "createdAt", "facts"],
+        "type": "object"
+      },
+      "RouteReviewFacts": {
+        "properties": {
+          "destinationCityId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "distanceReview": {
+            "type": "boolean"
+          },
+          "fallbackSegments": {
+            "items": {
+              "$ref": "#/components/schemas/FallbackSegment"
+            },
+            "type": "array"
+          },
+          "firstDepartureAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "mode": {
+            "enum": ["TRAIN", "BUS", "CAR"],
+            "type": "string"
+          },
+          "originCityId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "stopCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tripId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "tripStatus": {
+            "enum": [
+              "DRAFT",
+              "PENDING_VERIFICATION",
+              "PUBLISHED",
+              "WITHDRAWN",
+              "IN_PROGRESS",
+              "COMPLETED",
+              "CANCELLED",
+              "EXPIRED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "tripId",
+          "mode",
+          "tripStatus",
+          "distanceReview",
+          "originCityId",
+          "destinationCityId",
+          "stopCount",
+          "firstDepartureAt",
+          "fallbackSegments"
+        ],
+        "type": "object"
+      },
+      "SegmentOverrideRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "distanceM": {
+            "maximum": 5000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "fromSeq": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "note": {
+            "description": "Optional staff note, stored in the audit row. Never personal data.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Reason code of the decision (PRD §3.5 rule 3); a code, never free text.",
+            "pattern": "^[A-Z][A-Z0-9_]{2,63}$",
+            "type": "string"
+          },
+          "toSeq": {
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["fromSeq", "toSeq", "distanceM", "reason"],
+        "type": "object"
+      },
+      "SegmentOverrideResult": {
+        "description": "The item closes when no fallback segment is left; otherwise it stays open (OP-7).",
+        "properties": {
+          "remainingFallbackSegments": {
+            "items": {
+              "$ref": "#/components/schemas/SegmentRef"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": ["OPEN", "IN_PROGRESS", "DECIDED", "CLOSED"],
+            "type": "string"
+          }
+        },
+        "required": ["status", "remainingFallbackSegments"],
+        "type": "object"
+      },
+      "SegmentRef": {
+        "properties": {
+          "fromSeq": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "toSeq": {
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["fromSeq", "toSeq"],
         "type": "object"
       },
       "SelfieRequired": {
@@ -1603,6 +2606,211 @@
           }
         },
         "required": ["ticketStatus"],
+        "type": "object"
+      },
+      "TicketDecisionResult": {
+        "properties": {
+          "proofStatus": {
+            "enum": ["PENDING", "VERIFIED", "REJECTED", "NEEDS_REUPLOAD"],
+            "type": "string"
+          },
+          "tripStatus": {
+            "enum": [
+              "DRAFT",
+              "PENDING_VERIFICATION",
+              "PUBLISHED",
+              "WITHDRAWN",
+              "IN_PROGRESS",
+              "COMPLETED",
+              "CANCELLED",
+              "EXPIRED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": ["proofStatus", "tripStatus"],
+        "type": "object"
+      },
+      "TicketHints": {
+        "properties": {
+          "confident": {
+            "description": "OCR confidence at or above the auto-verify level.",
+            "type": "boolean"
+          },
+          "dateMatch": {
+            "type": "boolean"
+          },
+          "nameMatch": {
+            "description": "KYC legal-name comparison of the name read from the ticket (never the name).",
+            "enum": ["MATCH", "MISMATCH", "NOT_PRESENT", "NO_KYC_NAME"],
+            "type": "string"
+          },
+          "numberMatch": {
+            "description": "Null for a bus ticket.",
+            "nullable": true,
+            "type": "boolean"
+          },
+          "routeMatch": {
+            "type": "boolean"
+          }
+        },
+        "required": ["nameMatch", "dateMatch", "numberMatch", "routeMatch", "confident"],
+        "type": "object"
+      },
+      "TicketRejectRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "description": "Optional staff note, stored in the audit row. Never personal data.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "NAME_MISMATCH",
+              "DATE_MISMATCH",
+              "ROUTE_MISMATCH",
+              "UNREADABLE",
+              "NOT_A_TICKET",
+              "OTHER"
+            ],
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "type": "object"
+      },
+      "TicketReview": {
+        "properties": {
+          "destinationPlaceId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "downloadUrl": {
+            "description": "Ticket image, valid for 5 minutes.",
+            "type": "string"
+          },
+          "hints": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketHints"
+              }
+            ],
+            "description": "Null when OCR read nothing.",
+            "nullable": true
+          },
+          "mode": {
+            "enum": ["TRAIN", "BUS", "CAR"],
+            "type": "string"
+          },
+          "ocr": {
+            "nullable": true,
+            "properties": {
+              "confidence": {
+                "type": "number"
+              },
+              "date": {
+                "nullable": true,
+                "type": "string"
+              },
+              "destination": {
+                "nullable": true,
+                "type": "string"
+              },
+              "name": {
+                "nullable": true,
+                "type": "string"
+              },
+              "number": {
+                "nullable": true,
+                "type": "string"
+              },
+              "origin": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": ["confidence", "name", "date", "number", "origin", "destination"],
+            "type": "object"
+          },
+          "ocrStatus": {
+            "enum": ["NOT_STARTED", "DONE", "FAILED", "UNAVAILABLE"],
+            "type": "string"
+          },
+          "originPlaceId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "pnr": {
+            "nullable": true,
+            "type": "string"
+          },
+          "proofId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "submittedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "trainNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "travelDate": {
+            "format": "date",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "travelerId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "tripId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "tripStatus": {
+            "enum": [
+              "DRAFT",
+              "PENDING_VERIFICATION",
+              "PUBLISHED",
+              "WITHDRAWN",
+              "IN_PROGRESS",
+              "COMPLETED",
+              "CANCELLED",
+              "EXPIRED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "proofId",
+          "tripId",
+          "mode",
+          "tripStatus",
+          "trainNumber",
+          "travelDate",
+          "originPlaceId",
+          "destinationPlaceId",
+          "ocrStatus",
+          "hints",
+          "submittedAt",
+          "travelerId",
+          "ocr",
+          "downloadUrl",
+          "pnr"
+        ],
         "type": "object"
       },
       "TicketUpload": {
@@ -2486,6 +3694,27 @@
         "required": ["vehicleId"],
         "type": "object"
       },
+      "VehicleDocumentApproveRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "nameMatchConfirmed": {
+            "type": "boolean"
+          },
+          "note": {
+            "description": "Optional staff note, stored in the audit row. Never personal data.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Reason code of the decision (PRD §3.5 rule 3); a code, never free text.",
+            "pattern": "^[A-Z][A-Z0-9_]{2,63}$",
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "type": "object"
+      },
       "VehicleDocumentCompleteRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2506,6 +3735,116 @@
           }
         },
         "required": ["status"],
+        "type": "object"
+      },
+      "VehicleDocumentDecisionResult": {
+        "properties": {
+          "documentStatus": {
+            "enum": ["UPLOADING", "PENDING", "VERIFIED", "REJECTED"],
+            "type": "string"
+          },
+          "vehicleStatus": {
+            "enum": ["PENDING", "VERIFIED", "REJECTED", "EXPIRED"],
+            "type": "string"
+          }
+        },
+        "required": ["documentStatus", "vehicleStatus"],
+        "type": "object"
+      },
+      "VehicleDocumentRejectRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "description": "Optional staff note, stored in the audit row. Never personal data.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reason": {
+            "enum": ["UNREADABLE", "NAME_MISMATCH", "EXPIRED", "WRONG_DOCUMENT", "OTHER"],
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "type": "object"
+      },
+      "VehicleDocumentReview": {
+        "properties": {
+          "colour": {
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "downloadUrl": {
+            "type": "string"
+          },
+          "expiresOn": {
+            "format": "date",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "kind": {
+            "enum": ["DRIVING_LICENCE", "REGISTRATION", "INSURANCE"],
+            "type": "string"
+          },
+          "makeModel": {
+            "type": "string"
+          },
+          "nameComparison": {
+            "enum": ["MATCH", "MISMATCH", "NOT_PRESENT", "NO_KYC_NAME", null],
+            "nullable": true,
+            "type": "string"
+          },
+          "nameOnDocument": {
+            "nullable": true,
+            "type": "string"
+          },
+          "number": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ownerId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "registration": {
+            "type": "string"
+          },
+          "status": {
+            "enum": ["UPLOADING", "PENDING", "VERIFIED", "REJECTED"],
+            "type": "string"
+          },
+          "vehicleId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "vehicleStatus": {
+            "enum": ["PENDING", "VERIFIED", "REJECTED", "EXPIRED"],
+            "type": "string"
+          }
+        },
+        "required": [
+          "documentId",
+          "vehicleId",
+          "ownerId",
+          "kind",
+          "status",
+          "expiresOn",
+          "vehicleStatus",
+          "makeModel",
+          "colour",
+          "registration",
+          "number",
+          "nameOnDocument",
+          "nameComparison",
+          "downloadUrl"
+        ],
         "type": "object"
       },
       "VehicleDocumentSummary": {
@@ -2904,6 +4243,246 @@
         "tags": ["admin-auth"]
       }
     },
+    "/api/v1/admin/kyc/reviews": {
+      "get": {
+        "operationId": "listKycReviews",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KycReviewList"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "KYC records in manual review, oldest first, with the review deadline",
+        "tags": ["admin-kyc"]
+      }
+    },
+    "/api/v1/admin/kyc/reviews/{id}": {
+      "get": {
+        "operationId": "getKycReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KycReviewDetail"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "A KYC record for review: identity, attempts, duplicates (the read is logged)",
+        "tags": ["admin-kyc"]
+      }
+    },
+    "/api/v1/admin/kyc/reviews/{id}/approve": {
+      "post": {
+        "operationId": "approveKycReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KycApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KycReviewDecisionResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Approve the KYC; the account becomes verified",
+        "tags": ["admin-kyc"]
+      }
+    },
+    "/api/v1/admin/kyc/reviews/{id}/reject": {
+      "post": {
+        "operationId": "rejectKycReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KycRejectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KycReviewDecisionResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Reject the KYC; uses one retry (fraud and duplicate reasons use all)",
+        "tags": ["admin-kyc"]
+      }
+    },
+    "/api/v1/admin/kyc/reviews/{id}/request-resubmission": {
+      "post": {
+        "operationId": "requestKycResubmission",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KycResubmissionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KycReviewDecisionResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Ask the user to verify again; uses no retry",
+        "tags": ["admin-kyc"]
+      }
+    },
     "/api/v1/admin/me": {
       "get": {
         "operationId": "getStaffMe",
@@ -2932,6 +4511,305 @@
         },
         "summary": "The signed-in staff member and roles",
         "tags": ["admin-auth"]
+      }
+    },
+    "/api/v1/admin/review-items": {
+      "get": {
+        "operationId": "listReviewItems",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "enum": ["ROUTE_DISTANCE_FALLBACK"],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated statuses; default `OPEN,IN_PROGRESS`.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "maxLength": 60,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewItemList"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Open review items, overdue first then oldest, with the trip facts",
+        "tags": ["admin-review-items"]
+      }
+    },
+    "/api/v1/admin/review-items/{id}": {
+      "get": {
+        "operationId": "getReviewItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewItemDetail"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "A review item with its history and the trip stops",
+        "tags": ["admin-review-items"]
+      }
+    },
+    "/api/v1/admin/review-items/{id}/close": {
+      "post": {
+        "operationId": "closeReviewItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewItemStatus"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Close a review item whose subject no longer needs a decision",
+        "tags": ["admin-review-items"]
+      }
+    },
+    "/api/v1/admin/review-items/{id}/route-distance/accept-fallback": {
+      "post": {
+        "operationId": "acceptRouteDistanceFallback",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewItemStatus"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Accept the straight-line fallback distances; the item closes",
+        "tags": ["admin-review-items"]
+      }
+    },
+    "/api/v1/admin/review-items/{id}/route-distance/override": {
+      "post": {
+        "operationId": "overrideRouteSegmentDistance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SegmentOverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentOverrideResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Set one segment distance; the item closes when no fallback segment is left",
+        "tags": ["admin-review-items"]
+      }
+    },
+    "/api/v1/admin/review-items/{id}/start": {
+      "post": {
+        "operationId": "startReviewItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewItemStatus"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Take an open review item",
+        "tags": ["admin-review-items"]
       }
     },
     "/api/v1/admin/staff": {
@@ -3081,6 +4959,436 @@
         },
         "summary": "Propose removing a role; on approval the person's sessions are revoked",
         "tags": ["admin-staff"]
+      }
+    },
+    "/api/v1/admin/tickets": {
+      "get": {
+        "operationId": "listPendingTickets",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingTicketList"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Tickets waiting for a decision, oldest first, with mismatch hints",
+        "tags": ["admin-tickets"]
+      }
+    },
+    "/api/v1/admin/tickets/{proofId}": {
+      "get": {
+        "operationId": "getTicketForReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proofId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketReview"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "A pending ticket with OCR, image link and PNR (the read is logged)",
+        "tags": ["admin-tickets"]
+      }
+    },
+    "/api/v1/admin/tickets/{proofId}/approve": {
+      "post": {
+        "operationId": "approveTicket",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proofId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketDecisionResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Accept the ticket; the trip is published after its publish checks",
+        "tags": ["admin-tickets"]
+      }
+    },
+    "/api/v1/admin/tickets/{proofId}/reject": {
+      "post": {
+        "operationId": "rejectTicket",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proofId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketRejectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketDecisionResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Reject the ticket; the trip goes back to draft",
+        "tags": ["admin-tickets"]
+      }
+    },
+    "/api/v1/admin/tickets/{proofId}/request-reupload": {
+      "post": {
+        "operationId": "requestTicketReupload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proofId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketRejectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketDecisionResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Ask the Travel Partner for a new ticket upload; the trip goes back to draft",
+        "tags": ["admin-tickets"]
+      }
+    },
+    "/api/v1/admin/vehicle-documents": {
+      "get": {
+        "operationId": "listPendingVehicleDocuments",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingVehicleDocumentList"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Vehicle documents waiting for a decision, oldest first",
+        "tags": ["admin-vehicle-documents"]
+      }
+    },
+    "/api/v1/admin/vehicle-documents/{id}": {
+      "get": {
+        "operationId": "getVehicleDocumentForReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleDocumentReview"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "A pending vehicle document with its details and image link (the read is logged)",
+        "tags": ["admin-vehicle-documents"]
+      }
+    },
+    "/api/v1/admin/vehicle-documents/{id}/approve": {
+      "post": {
+        "operationId": "approveVehicleDocument",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VehicleDocumentApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleDocumentDecisionResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Approve a vehicle document",
+        "tags": ["admin-vehicle-documents"]
+      }
+    },
+    "/api/v1/admin/vehicle-documents/{id}/reject": {
+      "post": {
+        "operationId": "rejectVehicleDocument",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VehicleDocumentRejectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleDocumentDecisionResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Reject a vehicle document",
+        "tags": ["admin-vehicle-documents"]
       }
     },
     "/api/v1/auth/logout": {

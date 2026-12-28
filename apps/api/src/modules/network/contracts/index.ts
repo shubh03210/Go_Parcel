@@ -14,6 +14,11 @@ import type {
 import { Injectable } from '@nestjs/common';
 import type { DistanceOutcome } from '../routes/application/route-distance.js';
 import {
+  type OverrideOutcome,
+  RouteReview,
+  type RouteReviewFacts,
+} from '../routes/application/route-review.js';
+import {
   type DocumentDecisionInput,
   type PendingVehicleDocument,
   type VehicleDocumentReview,
@@ -21,6 +26,7 @@ import {
 } from '../travelers/application/vehicles.js';
 import {
   type PendingTicket,
+  type TicketDecisionOutcome,
   type TicketReview,
   TripTickets,
 } from '../trips/application/tickets.js';
@@ -38,9 +44,19 @@ import {
 } from '../trips/application/trips.js';
 
 export type { CapacityView, MatchableStop } from '../trips/application/trip-reads.js';
-export type { PendingTicket, TicketReview } from '../trips/application/tickets.js';
+export type {
+  PendingTicket,
+  TicketDecisionOutcome,
+  TicketHints,
+  TicketReview,
+} from '../trips/application/tickets.js';
 export type { EditOptions, TripFacts, TripPatch } from '../trips/application/trips.js';
 export type { DistanceOutcome } from '../routes/application/route-distance.js';
+export type {
+  OverrideOutcome,
+  ReviewSegment,
+  RouteReviewFacts,
+} from '../routes/application/route-review.js';
 export type {
   DocumentDecisionInput,
   PendingVehicleDocument,
@@ -188,6 +204,11 @@ export class NetworkTickets {
     return this.tickets.listPending(options);
   }
 
+  /** How many proofs the queue holds (backoffice spec §7 counts). */
+  countPending(): Promise<number> {
+    return this.tickets.countPending();
+  }
+
   /** Writes one `PNR_VIEW` row with the staff actor and purpose (§11.2). */
   getForReview(proofId: string, staff: Actor, purpose: string): Promise<TicketReview> {
     return this.tickets.getForReview(proofId, staff, purpose);
@@ -198,8 +219,42 @@ export class NetworkTickets {
     decision: TicketDecision,
     reason: TicketRejectReason | null,
     staff: Actor,
-  ): Promise<void> {
+  ): Promise<TicketDecisionOutcome> {
     return this.tickets.decide(proofId, decision, reason, staff);
+  }
+}
+
+/**
+ * `routes.*` (§7.4, §14; backoffice route-distance queue and `ROUTE_DISTANCE_DECIDE`, P3-10a). Commands lock the trip
+ * (rank 6) on the caller's transaction; the caller audits them.
+ */
+@Injectable()
+export class NetworkRoutes {
+  constructor(private readonly review: RouteReview) {}
+
+  /** Facts per trip: mode, status, cities, stops with distances, the segments still on the city-pair fallback. */
+  listReview(tripIds: readonly string[]): Promise<RouteReviewFacts[]> {
+    return this.review.listReview(tripIds);
+  }
+
+  /** `distance_review = false`; distances unchanged. `STATE_CONFLICT` for an ended trip. */
+  acceptFallback(
+    tripId: string,
+    staff: Actor,
+  ): Promise<{ distanceReviewBefore: boolean; distanceReviewAfter: false }> {
+    return this.review.acceptFallback(tripId, staff);
+  }
+
+  /** OPS_OVERRIDE segment row, later stops recomputed, flag cleared when no fallback is left. */
+  overrideSegment(
+    tripId: string,
+    fromSeq: number,
+    toSeq: number,
+    distanceM: number,
+    reason: string,
+    staff: Actor,
+  ): Promise<OverrideOutcome> {
+    return this.review.overrideSegment(tripId, fromSeq, toSeq, distanceM, reason, staff);
   }
 }
 

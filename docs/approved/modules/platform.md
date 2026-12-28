@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.11 — APPROVED** by the product owner with the P3-05 pull request (network specification OP-3): §8 file purpose `vehicle_document` (JPEG/WebP/PDF, 10 MB) with fixed bucket names `vehicle-document` and `vehicle-document-replica`. v1.10 archived unchanged at `docs/archive/modules/platform_v1.10.md` |
+| Version | **1.12 — APPROVED** by the product owner with the P3-10a pull request (backoffice specification OP-13): §7.4 `@Staff(command)` on a read route checks the roles only. v1.11 archived unchanged at `docs/archive/modules/platform_v1.11.md` |
 | Status | Approved. §0–§11 built in P1-05 … P1-17; §14 is built in P2-02. OP-1 … OP-17 accepted as recommended; their changes to other approved documents are made in the pull requests of the tasks that need them (§15) |
 | Date | 11 Dec 2026 |
 | Covers | Implementation Plan v1.3 tasks **P1-05 … P1-17** (the kernel part of P1); Implementation Plan v1.4 task **P2-02** (`platform/messaging`, §14) |
@@ -343,6 +343,7 @@ New environment variables (all secrets, never committed; added to the P1-04 env 
 - The kernel resolves the actor through the port `ActorResolver`; access implements it in P2 (JWT with `jose`). In P1 a test resolver is used.
 - A route without one of these decorators is refused (`403`), so a forgotten decorator never opens an endpoint. `@Staff(command)` names the staff command; the permitted roles come from the permission map in contracts (arch §10.1), and a refusal records that command name in `AUTHZ_DENIED`.
 - Staff roles and permitted commands come from the permission map in contracts (arch §10.1); the authorisation-matrix test is generated from it once the first staff command exists (P2).
+- `@Staff(command)` on a read route (a queue list or detail) checks the roles only: the read writes no audit row of its own (only the sensitive-access rows of the module it reads), and a refusal records `AUTHZ_DENIED` as on any staff route (v1.12, backoffice specification OP-13).
 
 ### 7.5 `rate-limit`
 
@@ -794,3 +795,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **1.9** | 13 Dec 2026 | **Approved with the P3-01 pull request** (network specification OP-7, shipments specification OP-11): §2.2 grant rule rows for `rte_trip_stop` and `shp_shipment` |
 | **1.10** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification OP-3): §8 file purpose `ticket` (JPEG/WebP/PDF, 10 MB; PDF recognised from its first bytes) in the private buckets `ticket` and `ticket-replica`, fixed names created by `storage:setup` (no new environment variables); `vehicle_document` follows with P3-05 |
 | **1.11** | 28 Dec 2026 | **Approved with the P3-05 pull request** (network specification OP-3): §8 file purpose `vehicle_document` (JPEG/WebP/PDF, 10 MB) in the private buckets `vehicle-document` and `vehicle-document-replica`, fixed names created by `storage:setup` (no new environment variables) |
+| **1.12** | 28 Dec 2026 | **APPROVED by the product owner with the P3-10a pull request** (backoffice specification OP-13): §7.4 `@Staff(command)` on a read route checks the roles only — no audit row for the read; a refusal records `AUTHZ_DENIED` |

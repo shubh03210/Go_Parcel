@@ -14,6 +14,7 @@ import { AccessActorResolver } from './application/access-actor-resolver.js';
 import { AccountStatus } from './application/account-status.js';
 import { Kyc, KycReverify } from './application/kyc.js';
 import { KycProvider } from './application/kyc-provider.js';
+import { KycReview } from './application/kyc-review.js';
 import { Login } from './application/login.js';
 import { OtpIssuer } from './application/otp-issuer.js';
 import { OtpVerifier } from './application/otp-verifier.js';
@@ -28,6 +29,7 @@ import { JWT_KEYS, type JwtKeysConfig, Tokens } from './application/tokens.js';
 import {
   AccessAccounts,
   AccessKyc,
+  AccessKycReview,
   AccessOtp,
   AccessProfiles,
   AccessRematch,
@@ -172,6 +174,8 @@ export class AccessModule implements OnModuleInit {
         Recovery,
         Profile,
         Kyc,
+        KycReview,
+        AccessKycReview,
         AccessRematch,
         KycSessionRateLimit,
         StaffLogin,
@@ -185,6 +189,7 @@ export class AccessModule implements OnModuleInit {
         AccessKyc,
         AccessAccounts,
         AccessRematch,
+        AccessKycReview,
         OtpVerifier,
         AccessActorResolver,
         Tokens,

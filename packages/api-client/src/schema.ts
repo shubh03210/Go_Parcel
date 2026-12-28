@@ -140,6 +140,91 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/kyc/reviews': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** KYC records in manual review, oldest first, with the review deadline */
+    get: operations['listKycReviews'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/kyc/reviews/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** A KYC record for review: identity, attempts, duplicates (the read is logged) */
+    get: operations['getKycReview'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/kyc/reviews/{id}/approve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Approve the KYC; the account becomes verified */
+    post: operations['approveKycReview'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/kyc/reviews/{id}/reject': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reject the KYC; uses one retry (fraud and duplicate reasons use all) */
+    post: operations['rejectKycReview'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/kyc/reviews/{id}/request-resubmission': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Ask the user to verify again; uses no retry */
+    post: operations['requestKycResubmission'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/me': {
     parameters: {
       query?: never;
@@ -151,6 +236,108 @@ export interface paths {
     get: operations['getStaffMe'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/review-items': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Open review items, overdue first then oldest, with the trip facts */
+    get: operations['listReviewItems'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/review-items/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** A review item with its history and the trip stops */
+    get: operations['getReviewItem'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/review-items/{id}/close': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Close a review item whose subject no longer needs a decision */
+    post: operations['closeReviewItem'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/review-items/{id}/route-distance/accept-fallback': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Accept the straight-line fallback distances; the item closes */
+    post: operations['acceptRouteDistanceFallback'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/review-items/{id}/route-distance/override': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Set one segment distance; the item closes when no fallback segment is left */
+    post: operations['overrideRouteSegmentDistance'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/review-items/{id}/start': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Take an open review item */
+    post: operations['startReviewItem'];
     delete?: never;
     options?: never;
     head?: never;
@@ -202,6 +389,159 @@ export interface paths {
     put?: never;
     /** Propose removing a role; on approval the person's sessions are revoked */
     post: operations['proposeStaffRoleRevoke'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/tickets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Tickets waiting for a decision, oldest first, with mismatch hints */
+    get: operations['listPendingTickets'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/tickets/{proofId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** A pending ticket with OCR, image link and PNR (the read is logged) */
+    get: operations['getTicketForReview'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/tickets/{proofId}/approve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Accept the ticket; the trip is published after its publish checks */
+    post: operations['approveTicket'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/tickets/{proofId}/reject': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reject the ticket; the trip goes back to draft */
+    post: operations['rejectTicket'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/tickets/{proofId}/request-reupload': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Ask the Travel Partner for a new ticket upload; the trip goes back to draft */
+    post: operations['requestTicketReupload'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/vehicle-documents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Vehicle documents waiting for a decision, oldest first */
+    get: operations['listPendingVehicleDocuments'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/vehicle-documents/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** A pending vehicle document with its details and image link (the read is logged) */
+    get: operations['getVehicleDocumentForReview'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/vehicle-documents/{id}/approve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Approve a vehicle document */
+    post: operations['approveVehicleDocument'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/vehicle-documents/{id}/reject': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reject a vehicle document */
+    post: operations['rejectVehicleDocument'];
     delete?: never;
     options?: never;
     head?: never;
@@ -811,6 +1151,137 @@ export interface components {
       /** @description The version shown (`LEGAL_DOCUMENTS[kind].current`); at least `minimumAccepted` and at most `current`. */
       version: string;
     };
+    FallbackSegment: {
+      /** @description The city-pair distance used, metres. */
+      distanceM: number;
+      /** Format: uuid */
+      fromPlaceId: string;
+      fromSeq: number;
+      /** Format: uuid */
+      toPlaceId: string;
+      toSeq: number;
+    };
+    KycApproveRequest: {
+      /** Format: date */
+      dob?: string;
+      legalName?: string;
+      /** @description Optional staff note, stored in the audit row. Never personal data. */
+      note?: string;
+      /** @description Reason code of the decision (PRD §3.5 rule 3); a code, never free text. */
+      reason: string;
+    };
+    KycRejectRequest: {
+      /** @description Optional staff note, stored in the audit row. Never personal data. */
+      note?: string;
+      /** @enum {string} */
+      reason:
+        | 'DOCUMENT_UNREADABLE'
+        | 'FACE_MISMATCH'
+        | 'DUPLICATE_IDENTITY'
+        | 'UNDER_AGE'
+        | 'SUSPECTED_FRAUD'
+        | 'OTHER';
+    };
+    KycResubmissionRequest: {
+      /** @description Optional staff note, stored in the audit row. Never personal data. */
+      note?: string;
+      /** @enum {string} */
+      reason: 'DOCUMENT_UNREADABLE' | 'FACE_UNCLEAR' | 'WRONG_DOCUMENT' | 'OTHER';
+    };
+    KycReviewDecisionResult: {
+      retriesLeft: number;
+      /** @enum {string} */
+      status:
+        'NOT_STARTED' | 'PENDING' | 'IN_REVIEW' | 'VERIFIED' | 'REJECTED' | 'REVERIFY_REQUIRED';
+    };
+    KycReviewDetail: {
+      attempts: {
+        /** Format: uuid */
+        attemptId: string;
+        /** Format: date-time */
+        completedAt: string | null;
+        /** Format: date-time */
+        createdAt: string;
+        faceScoreBp: number | null;
+        failureReason: string | null;
+        status: string;
+      }[];
+      /** @enum {string} */
+      cause: 'INCONCLUSIVE' | 'NAME_UNREADABLE' | 'DUPLICATE_IDENTITY';
+      /** Format: date */
+      dob: string | null;
+      docLast4: string | null;
+      docType: string | null;
+      /** @description Short-lived URLs where the provider returns images; empty with the stub. */
+      documentImages: {
+        label: string;
+        url: string;
+      }[];
+      duplicateMatches: number;
+      duplicates: {
+        /** Format: date-time */
+        createdAt: string;
+        docLast4: string | null;
+        /** Format: uuid */
+        kycRecordId: string;
+        signalType: string;
+        /** @enum {string} */
+        status:
+          'NOT_STARTED' | 'PENDING' | 'IN_REVIEW' | 'VERIFIED' | 'REJECTED' | 'REVERIFY_REQUIRED';
+      }[];
+      faceScoreBp: number | null;
+      /** Format: date-time */
+      inReviewSince: string;
+      /** Format: uuid */
+      kycRecordId: string;
+      legalName: string | null;
+      /** @enum {string|null} */
+      method: 'DIGILOCKER' | 'OFFLINE_EKYC' | 'DRIVING_LICENCE' | 'VOTER_ID' | 'PASSPORT' | null;
+      overdue: boolean;
+      provider: string | null;
+      retriesLeft: number;
+      retriesUsed: number;
+      /**
+       * Format: date-time
+       * @description `inReviewSince + CFG-KYC-REVIEW-SLA`.
+       */
+      slaDueAt: string;
+      /** @enum {string} */
+      status:
+        'NOT_STARTED' | 'PENDING' | 'IN_REVIEW' | 'VERIFIED' | 'REJECTED' | 'REVERIFY_REQUIRED';
+      /** Format: uuid */
+      userId: string;
+    };
+    KycReviewList: {
+      counts: {
+        inReview: number;
+        overdue: number;
+      };
+      items: components['schemas']['KycReviewSummary'][];
+      nextCursor: string | null;
+    };
+    KycReviewSummary: {
+      /** @enum {string} */
+      cause: 'INCONCLUSIVE' | 'NAME_UNREADABLE' | 'DUPLICATE_IDENTITY';
+      docLast4: string | null;
+      docType: string | null;
+      duplicateMatches: number;
+      faceScoreBp: number | null;
+      /** Format: date-time */
+      inReviewSince: string;
+      /** Format: uuid */
+      kycRecordId: string;
+      /** @enum {string|null} */
+      method: 'DIGILOCKER' | 'OFFLINE_EKYC' | 'DRIVING_LICENCE' | 'VOTER_ID' | 'PASSPORT' | null;
+      overdue: boolean;
+      /**
+       * Format: date-time
+       * @description `inReviewSince + CFG-KYC-REVIEW-SLA`.
+       */
+      slaDueAt: string;
+      /** Format: uuid */
+      userId: string;
+    };
     /** @description A KYC attempt was started. */
     KycSession: {
       /** Format: uuid */
@@ -847,6 +1318,10 @@ export interface components {
         | 'LIVENESS_FAILED'
         | 'UNDER_AGE'
         | 'PROVIDER_REJECTED'
+        | 'DUPLICATE_IDENTITY'
+        | 'SUSPECTED_FRAUD'
+        | 'OTHER'
+        | 'RESUBMISSION_REQUESTED'
         | null;
       /** @description Self-service attempts left after a rejection (`CFG-KYC-MAX-RETRIES`). */
       retriesLeft: number;
@@ -986,6 +1461,61 @@ export interface components {
     PendingApprovalList: {
       items: components['schemas']['PendingApproval'][];
     };
+    PendingTicket: {
+      ageSeconds: number;
+      /** Format: uuid */
+      destinationPlaceId: string | null;
+      /** @description Null when OCR read nothing. */
+      hints: components['schemas']['TicketHints'] | null;
+      /** @enum {string} */
+      mode: 'TRAIN' | 'BUS' | 'CAR';
+      /** @enum {string} */
+      ocrStatus: 'NOT_STARTED' | 'DONE' | 'FAILED' | 'UNAVAILABLE';
+      /** Format: uuid */
+      originPlaceId: string | null;
+      /** Format: uuid */
+      proofId: string;
+      /** Format: date-time */
+      submittedAt: string;
+      trainNumber: string | null;
+      /** Format: date */
+      travelDate: string | null;
+      /** Format: uuid */
+      tripId: string;
+      /** @enum {string} */
+      tripStatus:
+        | 'DRAFT'
+        | 'PENDING_VERIFICATION'
+        | 'PUBLISHED'
+        | 'WITHDRAWN'
+        | 'IN_PROGRESS'
+        | 'COMPLETED'
+        | 'CANCELLED'
+        | 'EXPIRED';
+    };
+    PendingTicketList: {
+      counts: {
+        pending: number;
+      };
+      items: components['schemas']['PendingTicket'][];
+      nextCursor: string | null;
+    };
+    PendingVehicleDocument: {
+      /** Format: uuid */
+      documentId: string;
+      /** @enum {string} */
+      kind: 'DRIVING_LICENCE' | 'REGISTRATION' | 'INSURANCE';
+      /** Format: uuid */
+      ownerId: string;
+      /** Format: date-time */
+      submittedAt: string;
+      /** Format: uuid */
+      vehicleId: string;
+    };
+    PendingVehicleDocumentList: {
+      items: components['schemas']['PendingVehicleDocument'][];
+      nextCursor: string | null;
+    };
     /** @description Send a code to a new number by WhatsApp. */
     PhoneChangeRequest: {
       /**
@@ -1082,6 +1612,132 @@ export interface components {
       /** @description SUBMIT only (required): the provider session of the selfie, as the provider returned it. */
       providerSessionRef?: string;
       stepToken: string;
+    };
+    ReviewDecisionRequest: {
+      /** @description Optional staff note, stored in the audit row. Never personal data. */
+      note?: string;
+      /** @description Reason code of the decision (PRD §3.5 rule 3); a code, never free text. */
+      reason: string;
+    };
+    ReviewItemDetail: {
+      item: {
+        /** Format: date-time */
+        createdAt: string;
+        /** Format: date-time */
+        decidedAt: string | null;
+        /** Format: uuid */
+        decidedByStaffId: string | null;
+        /** @enum {string|null} */
+        decision: 'ACCEPT_FALLBACK' | 'OVERRIDE_SEGMENT' | 'SUBJECT_CLOSED' | null;
+        facts: components['schemas']['RouteReviewFacts'] | null;
+        /** Format: uuid */
+        id: string;
+        /** @description The SLA sweeper alerted on it (`sla_alerted_at` set). */
+        overdue: boolean;
+        /** Format: date-time */
+        slaDueAt: string;
+        /** @enum {string} */
+        status: 'OPEN' | 'IN_PROGRESS' | 'DECIDED' | 'CLOSED';
+        /** Format: uuid */
+        tripId: string | null;
+        /** @enum {string} */
+        type: 'ROUTE_DISTANCE_FALLBACK';
+      };
+      stateEvents: {
+        /** Format: uuid */
+        actorId: string | null;
+        actorType: string;
+        cause: string;
+        /** Format: date-time */
+        createdAt: string;
+        /** @enum {string|null} */
+        fromStatus: 'OPEN' | 'IN_PROGRESS' | 'DECIDED' | 'CLOSED' | null;
+        /** @enum {string} */
+        toStatus: 'OPEN' | 'IN_PROGRESS' | 'DECIDED' | 'CLOSED';
+      }[];
+      stops: {
+        /** Format: uuid */
+        cityId: string;
+        cumDistanceM: number | null;
+        /** @enum {string|null} */
+        distanceSource: 'SCHEDULE' | 'ROUTING' | 'CITY_PAIR_FALLBACK' | null;
+        /** Format: uuid */
+        placeId: string;
+        seq: number;
+      }[];
+    };
+    ReviewItemList: {
+      counts: {
+        open: number;
+        overdue: number;
+      };
+      items: components['schemas']['ReviewItemSummary'][];
+      nextCursor: string | null;
+    };
+    ReviewItemStatus: {
+      /** @enum {string} */
+      status: 'OPEN' | 'IN_PROGRESS' | 'DECIDED' | 'CLOSED';
+    };
+    ReviewItemSummary: {
+      /** Format: date-time */
+      createdAt: string;
+      facts: components['schemas']['RouteReviewFacts'] | null;
+      /** Format: uuid */
+      id: string;
+      /** @description The SLA sweeper alerted on it (`sla_alerted_at` set). */
+      overdue: boolean;
+      /** Format: date-time */
+      slaDueAt: string;
+      /** @enum {string} */
+      status: 'OPEN' | 'IN_PROGRESS' | 'DECIDED' | 'CLOSED';
+      /** Format: uuid */
+      tripId: string | null;
+      /** @enum {string} */
+      type: 'ROUTE_DISTANCE_FALLBACK';
+    };
+    RouteReviewFacts: {
+      /** Format: uuid */
+      destinationCityId: string | null;
+      distanceReview: boolean;
+      fallbackSegments: components['schemas']['FallbackSegment'][];
+      /** Format: date-time */
+      firstDepartureAt: string | null;
+      /** @enum {string} */
+      mode: 'TRAIN' | 'BUS' | 'CAR';
+      /** Format: uuid */
+      originCityId: string | null;
+      stopCount: number;
+      /** Format: uuid */
+      tripId: string;
+      /** @enum {string} */
+      tripStatus:
+        | 'DRAFT'
+        | 'PENDING_VERIFICATION'
+        | 'PUBLISHED'
+        | 'WITHDRAWN'
+        | 'IN_PROGRESS'
+        | 'COMPLETED'
+        | 'CANCELLED'
+        | 'EXPIRED';
+    };
+    SegmentOverrideRequest: {
+      distanceM: number;
+      fromSeq: number;
+      /** @description Optional staff note, stored in the audit row. Never personal data. */
+      note?: string;
+      /** @description Reason code of the decision (PRD §3.5 rule 3); a code, never free text. */
+      reason: string;
+      toSeq: number;
+    };
+    /** @description The item closes when no fallback segment is left; otherwise it stays open (OP-7). */
+    SegmentOverrideResult: {
+      remainingFallbackSegments: components['schemas']['SegmentRef'][];
+      /** @enum {string} */
+      status: 'OPEN' | 'IN_PROGRESS' | 'DECIDED' | 'CLOSED';
+    };
+    SegmentRef: {
+      fromSeq: number;
+      toSeq: number;
     };
     /** @description Confirm it is you with a selfie. */
     SelfieRequired: {
@@ -1385,6 +2041,89 @@ export interface components {
       /** @enum {string} */
       ticketStatus: 'PENDING' | 'VERIFIED' | 'REJECTED' | 'NEEDS_REUPLOAD';
     };
+    TicketDecisionResult: {
+      /** @enum {string} */
+      proofStatus: 'PENDING' | 'VERIFIED' | 'REJECTED' | 'NEEDS_REUPLOAD';
+      /** @enum {string} */
+      tripStatus:
+        | 'DRAFT'
+        | 'PENDING_VERIFICATION'
+        | 'PUBLISHED'
+        | 'WITHDRAWN'
+        | 'IN_PROGRESS'
+        | 'COMPLETED'
+        | 'CANCELLED'
+        | 'EXPIRED';
+    };
+    TicketHints: {
+      /** @description OCR confidence at or above the auto-verify level. */
+      confident: boolean;
+      dateMatch: boolean;
+      /**
+       * @description KYC legal-name comparison of the name read from the ticket (never the name).
+       * @enum {string}
+       */
+      nameMatch: 'MATCH' | 'MISMATCH' | 'NOT_PRESENT' | 'NO_KYC_NAME';
+      /** @description Null for a bus ticket. */
+      numberMatch: boolean | null;
+      routeMatch: boolean;
+    };
+    TicketRejectRequest: {
+      /** @description Optional staff note, stored in the audit row. Never personal data. */
+      note?: string;
+      /** @enum {string} */
+      reason:
+        | 'NAME_MISMATCH'
+        | 'DATE_MISMATCH'
+        | 'ROUTE_MISMATCH'
+        | 'UNREADABLE'
+        | 'NOT_A_TICKET'
+        | 'OTHER';
+    };
+    TicketReview: {
+      /** Format: uuid */
+      destinationPlaceId: string | null;
+      /** @description Ticket image, valid for 5 minutes. */
+      downloadUrl: string;
+      /** @description Null when OCR read nothing. */
+      hints: components['schemas']['TicketHints'] | null;
+      /** @enum {string} */
+      mode: 'TRAIN' | 'BUS' | 'CAR';
+      ocr: {
+        confidence: number;
+        date: string | null;
+        destination: string | null;
+        name: string | null;
+        number: string | null;
+        origin: string | null;
+      } | null;
+      /** @enum {string} */
+      ocrStatus: 'NOT_STARTED' | 'DONE' | 'FAILED' | 'UNAVAILABLE';
+      /** Format: uuid */
+      originPlaceId: string | null;
+      pnr: string | null;
+      /** Format: uuid */
+      proofId: string;
+      /** Format: date-time */
+      submittedAt: string;
+      trainNumber: string | null;
+      /** Format: date */
+      travelDate: string | null;
+      /** Format: uuid */
+      travelerId: string;
+      /** Format: uuid */
+      tripId: string;
+      /** @enum {string} */
+      tripStatus:
+        | 'DRAFT'
+        | 'PENDING_VERIFICATION'
+        | 'PUBLISHED'
+        | 'WITHDRAWN'
+        | 'IN_PROGRESS'
+        | 'COMPLETED'
+        | 'CANCELLED'
+        | 'EXPIRED';
+    };
     /** @description PUT the file to the signed URL, then complete the upload. */
     TicketUpload: {
       /** Format: uuid */
@@ -1686,6 +2425,13 @@ export interface components {
       /** Format: uuid */
       vehicleId: string;
     };
+    VehicleDocumentApproveRequest: {
+      nameMatchConfirmed?: boolean;
+      /** @description Optional staff note, stored in the audit row. Never personal data. */
+      note?: string;
+      /** @description Reason code of the decision (PRD §3.5 rule 3); a code, never free text. */
+      reason: string;
+    };
     VehicleDocumentCompleteRequest: {
       /** @description Lowercase hex SHA-256. */
       sha256: string;
@@ -1693,6 +2439,42 @@ export interface components {
     VehicleDocumentCompleteResult: {
       /** @enum {string} */
       status: 'UPLOADING' | 'PENDING' | 'VERIFIED' | 'REJECTED';
+    };
+    VehicleDocumentDecisionResult: {
+      /** @enum {string} */
+      documentStatus: 'UPLOADING' | 'PENDING' | 'VERIFIED' | 'REJECTED';
+      /** @enum {string} */
+      vehicleStatus: 'PENDING' | 'VERIFIED' | 'REJECTED' | 'EXPIRED';
+    };
+    VehicleDocumentRejectRequest: {
+      /** @description Optional staff note, stored in the audit row. Never personal data. */
+      note?: string;
+      /** @enum {string} */
+      reason: 'UNREADABLE' | 'NAME_MISMATCH' | 'EXPIRED' | 'WRONG_DOCUMENT' | 'OTHER';
+    };
+    VehicleDocumentReview: {
+      colour: string;
+      /** Format: uuid */
+      documentId: string;
+      downloadUrl: string;
+      /** Format: date */
+      expiresOn: string | null;
+      /** @enum {string} */
+      kind: 'DRIVING_LICENCE' | 'REGISTRATION' | 'INSURANCE';
+      makeModel: string;
+      /** @enum {string|null} */
+      nameComparison: 'MATCH' | 'MISMATCH' | 'NOT_PRESENT' | 'NO_KYC_NAME' | null;
+      nameOnDocument: string | null;
+      number: string | null;
+      /** Format: uuid */
+      ownerId: string;
+      registration: string;
+      /** @enum {string} */
+      status: 'UPLOADING' | 'PENDING' | 'VERIFIED' | 'REJECTED';
+      /** Format: uuid */
+      vehicleId: string;
+      /** @enum {string} */
+      vehicleStatus: 'PENDING' | 'VERIFIED' | 'REJECTED' | 'EXPIRED';
     };
     /** @description The newest submitted document of a kind. */
     VehicleDocumentSummary: {
@@ -1984,6 +2766,169 @@ export interface operations {
       };
     };
   };
+  listKycReviews: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KycReviewList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getKycReview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KycReviewDetail'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  approveKycReview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KycApproveRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KycReviewDecisionResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  rejectKycReview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KycRejectRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KycReviewDecisionResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  requestKycResubmission: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KycResubmissionRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KycReviewDecisionResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
   getStaffMe: {
     parameters: {
       query?: never;
@@ -1999,6 +2944,202 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['StaffMe'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  listReviewItems: {
+    parameters: {
+      query?: {
+        type?: 'ROUTE_DISTANCE_FALLBACK';
+        /** @description Comma-separated statuses; default `OPEN,IN_PROGRESS`. */
+        status?: string;
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReviewItemList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getReviewItem: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReviewItemDetail'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  closeReviewItem: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReviewDecisionRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReviewItemStatus'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  acceptRouteDistanceFallback: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReviewDecisionRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReviewItemStatus'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  overrideRouteSegmentDistance: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SegmentOverrideRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SegmentOverrideResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  startReviewItem: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReviewItemStatus'];
         };
       };
       /** @description Error (problem+json) */
@@ -2100,6 +3241,298 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ApprovalRequired'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  listPendingTickets: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PendingTicketList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getTicketForReview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        proofId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TicketReview'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  approveTicket: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        proofId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReviewDecisionRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TicketDecisionResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  rejectTicket: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        proofId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TicketRejectRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TicketDecisionResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  requestTicketReupload: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        proofId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TicketRejectRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TicketDecisionResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  listPendingVehicleDocuments: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PendingVehicleDocumentList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getVehicleDocumentForReview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VehicleDocumentReview'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  approveVehicleDocument: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VehicleDocumentApproveRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VehicleDocumentDecisionResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  rejectVehicleDocument: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VehicleDocumentRejectRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VehicleDocumentDecisionResult'];
         };
       };
       /** @description Error (problem+json) */

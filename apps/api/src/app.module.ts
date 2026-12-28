@@ -100,7 +100,7 @@ export class AppModule {
         network,
         MoneyModule,
         ShipmentsModule.forRoot({ access, network, money: MoneyModule, serveHttp: true }),
-        BackofficeModule.forRoot({ network, serveHttp: true }),
+        BackofficeModule.forRoot({ network, access, serveHttp: true }),
       ],
     };
   }
