@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.0 — APPROVED** by the product owner on 13 Dec 2026 (draft 0.1, P3 spec gate) |
+| Version | **1.1 — APPROVED** by the product owner with the P4-02 pull request (marketplace specification OP-7, OP-8): §2.5 `rte_v_matchable_stop` adds `published_at` and `place_name`; §14 batch read `capacity.list(tripIds)`. 1.0 (approved 13 Dec 2026, P3 spec gate) archived unchanged at `docs/archive/modules/network_v1.0.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-27 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 13 Dec 2026 |
 | Covers | Implementation Plan v1.6 tasks **P3-01** (network tables and views), **P3-02** (network seeds), **P3-03** (train-data and routing ports, route distance, segment cache, fallback flag, job `network.train-status`), **P3-04** (trips), **P3-05** (Travel Partner profile, vehicles and documents, `PATCH /me/travel-settings`), the network side of **P3-10a** (ticket decision and route-distance commands that backoffice calls) and the network part of **P3-11** (tests). Backend side of **P3-09** (endpoints the screens call) |
@@ -119,7 +119,7 @@ Arch §7.2 ranks `trv_traveler_profile` (2), `rte_trip` (6), `rte_trip_weight` t
 
 | View | Columns | Rule |
 |---|---|---|
-| `rte_v_matchable_stop` | `trip_id`, `traveler_id`, `mode`, `stop_id`, `seq`, `place_id`, `place_type`, `city_id`, `sched_arrival`, `sched_departure`, `est_arrival`, `est_departure`, `halt_minutes`, `short_halt` (`halt_minutes < CFG-SHORT-HALT-WARN-MINUTES`, value passed by the reading contract, not baked in), `cum_distance_m`, `distance_source`, `cash_enabled`, `first_departure_at` | Trips in PUBLISHED only. Stops with `cum_distance_m` NOT NULL. For `mode = 'CAR'` only stops whose place is `type = 'MEETING_POINT' AND is_public AND active` (TRIP-001 AC 3). Free capacity is **not** in the view; marketplace reads it under lock (arch §7.3) through `network.capacity.get` (§14) |
+| `rte_v_matchable_stop` | `trip_id`, `traveler_id`, `mode`, `stop_id`, `seq`, `place_id`, `place_type`, `city_id`, `sched_arrival`, `sched_departure`, `est_arrival`, `est_departure`, `halt_minutes`, `short_halt` (`halt_minutes < CFG-SHORT-HALT-WARN-MINUTES`, value passed by the reading contract, not baked in), `cum_distance_m`, `distance_source`, `cash_enabled`, `first_departure_at`, `published_at` and `place_name` (both added in v1.1 with P4-02: the MATCH-002 tie-break "earliest published" and the concrete stop name in results; marketplace specification OP-7) | Trips in PUBLISHED only. Stops with `cum_distance_m` NOT NULL. For `mode = 'CAR'` only stops whose place is `type = 'MEETING_POINT' AND is_public AND active` (TRIP-001 AC 3). Free capacity is **not** in the view; marketplace reads it under lock (arch §7.3) through `network.capacity.get` (§14) |
 | `trv_v_cash_eligibility` | `trip_id`, `traveler_id`, `cash_opt_in`, `cash_enabled`, `cash_allowed` (`cash_opt_in AND cash_enabled`) | One row per trip; read by marketplace for PAY-003/004 filters |
 
 `short_halt` uses a config value; because a view cannot read the config snapshot, the contract `network.matchable.listStops(filter, { shortHaltMinutes })` computes it (the view returns `halt_minutes`; the column above is computed in the contract's SELECT).
@@ -478,6 +478,7 @@ None from other modules in P3.
 | `trips.getFacts(tripId)` → `{ id, travelerId, mode, status, firstDepartureAt, lastArrivalAt, cashEnabled, distanceReview, stops: [{ id, seq, placeId, cityId, placeType, schedArrival, schedDeparture, estArrival, estDeparture, haltMinutes, cumDistanceM, distanceSource }] }` | read | shipments `createQuote` (P4), marketplace |
 | `trips.lockForShare(tripId)` / `trips.lockForUpdate(tripId)` | lock helper (rank 6) | marketplace P4 |
 | `capacity.get`, `capacity.reserve`, `capacity.release` | read / command (rank 7) | marketplace P4 |
+| `capacity.list(tripIds)` → map of trip id → the `capacity.get` view, one query, no lock (v1.1, marketplace specification OP-8) | read | marketplace matching P4-02 |
 | `matchable.listStops(filter, { shortHaltMinutes })` over `rte_v_matchable_stop`; `cash.getEligibility(tripIds)` over `trv_v_cash_eligibility` | read | marketplace P4 |
 | `cities.get(ids)`, `cityPairs.find(cityA, cityB)` → `{ id, distanceM } \| null` | read | shipments (estimate, `SWITCH-CITY-PAIR` scope) |
 | `trips.revealSeat(tripId, bookingId, viewer)` (logged) | read | custody P6 |
@@ -650,3 +651,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 |---|---|---|
 | 0.1 | 13 Dec 2026 | First draft for product-owner review, against PRD v2.8, Architecture v1.14, Schema v1.5, App Flow v1.6, Implementation Plan v1.6, TRD v1.6, platform specification v1.8, access specification v1.6 and comms specification v1.1. Train-data and routing vendors not yet chosen (OQ-19) |
 | 1.0 | 13 Dec 2026 | **Approved** by the product owner (P3 spec gate). OP-1 … OP-27 accepted as recommended; no other change from 0.1 |
+| **1.1** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-7, OP-8): §2.5 `rte_v_matchable_stop` appends `published_at` and `place_name` (same rows); §14 adds `capacity.list(tripIds)`, the batch form of `capacity.get` for match lists. No other change |

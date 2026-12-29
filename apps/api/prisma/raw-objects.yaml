@@ -1005,3 +1005,9 @@
 - kind: view
   name: rep_v_reputation
   migration: 20261228150000_marketplace_tables
+
+# 20261229120000_matching_views (P4-02; marketplace spec §4.1, OP-6, OP-7). It also replaces rte_v_matchable_stop
+# (registered above with its first migration) to append `published_at` and `place_name`.
+- kind: view
+  name: shp_v_open_shipment
+  migration: 20261229120000_matching_views

@@ -927,6 +927,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/shipments/{id}/matches': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Trips that can carry the own OPEN parcel, one result per (trip, pickup stop, delivery stop) with its price; SERVICE_PAUSED when a switch hides every result */
+    get: operations['listShipmentMatches'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/shipments/{id}/publish': {
     parameters: {
       query?: never;
@@ -1042,6 +1059,23 @@ export interface paths {
     put?: never;
     /** Report a delay with a reason; shifts the estimates, never the schedule */
     post: operations['reportTripDelay'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/trips/{id}/open-parcels': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** OPEN parcels the own PUBLISHED trip can carry between two of its stops, with "You earn ₹X" and a declared-value band */
+    get: operations['listTripOpenParcels'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1387,6 +1421,81 @@ export interface components {
       /** @enum {string} */
       outcome: 'PASS' | 'INCONCLUSIVE' | 'FAIL' | 'DUPLICATE' | 'UNDER_AGE' | 'PROVIDER_DOWN';
     };
+    MatchList: {
+      items: components['schemas']['MatchResult'][];
+      nextCursor: string | null;
+      offersCount: number;
+      /** @description Modes whose switch is paused: their legs are omitted (OP-17). */
+      pausedModes: ('TRAIN' | 'BUS' | 'CAR')[];
+      requestsMax: number;
+      requestsUsed: number;
+      /** @enum {string} */
+      shipmentStatus:
+        'DRAFT' | 'OPEN' | 'LOCKED' | 'IN_DELIVERY' | 'CLOSED' | 'EXPIRED' | 'CANCELLED';
+    };
+    MatchLiveBooking: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      status: 'REQUESTED' | 'OFFERED';
+    };
+    MatchParty: {
+      firstName: string | null;
+      kycVerified: boolean;
+      lastNameInitial: string | null;
+      /** @description Average of visible ratings, one decimal. */
+      ratingAvg: number | null;
+      ratingCount: number;
+      /** @description Reliability score: non-voided marks in CFG-RELIABILITY-WINDOW-DAYS, shown apart from the rating (OP-19). */
+      reliabilityMarks: number;
+    };
+    MatchResult: {
+      deliveryStop: components['schemas']['MatchStop'];
+      /**
+       * Format: date-time
+       * @description Arrival at the delivery stop: latest estimate, else schedule.
+       */
+      etaAt: string;
+      liveBooking: components['schemas']['MatchLiveBooking'] | null;
+      /** @enum {string} */
+      mode: 'TRAIN' | 'BUS' | 'CAR';
+      pickupStop: components['schemas']['MatchStop'];
+      pricePaise: number;
+      resultKey: string;
+      /** @description A halt at either stop below CFG-SHORT-HALT-WARN-MINUTES; the request needs shortHaltAck. */
+      shortHalt: boolean;
+      traveler: {
+        completedCount: number;
+        firstName: string | null;
+        kycVerified: boolean;
+        lastNameInitial: string | null;
+        /** @description Average of visible ratings, one decimal. */
+        ratingAvg: number | null;
+        ratingCount: number;
+        /** @description Reliability score: non-voided marks in CFG-RELIABILITY-WINDOW-DAYS, shown apart from the rating (OP-19). */
+        reliabilityMarks: number;
+      };
+      /** Format: uuid */
+      tripId: string;
+    };
+    MatchStop: {
+      /** Format: uuid */
+      cityId: string;
+      /** Format: date-time */
+      estArrival: string | null;
+      /** Format: date-time */
+      estDeparture: string | null;
+      haltMinutes: number | null;
+      /** Format: uuid */
+      placeId: string;
+      placeName: string;
+      /** Format: date-time */
+      schedArrival: string | null;
+      /** Format: date-time */
+      schedDeparture: string | null;
+      /** Format: uuid */
+      stopId: string;
+    };
     /** @description The signed-in user: account, profile, preferences and KYC. */
     Me: {
       /** Format: date-time */
@@ -1448,6 +1557,55 @@ export interface components {
       messagingIncident: boolean;
       /** @enum {string} */
       stage: 'alpha' | 'pilot';
+    };
+    OpenParcel: {
+      categoryName: string;
+      /**
+       * @description DECLARED_VALUE_BANDS code (OP-12); the exact value is shown on the booking.
+       * @enum {string}
+       */
+      declaredValueBand: 'UP_TO_1000' | 'UP_TO_2500' | 'UP_TO_5000';
+      deliveryStop: components['schemas']['MatchStop'];
+      description: string;
+      /** Format: uuid */
+      destinationCityId: string;
+      /** @description "You earn ₹X" (PRICE-003). */
+      earningPaise: number;
+      /** Format: date-time */
+      etaAt: string;
+      fragile: boolean;
+      liveBooking: components['schemas']['MatchLiveBooking'] | null;
+      /** Format: uuid */
+      originCityId: string;
+      /** @enum {string} */
+      paymentMethod: 'ONLINE' | 'CASH_PICKUP' | 'COD';
+      pickupStop: components['schemas']['MatchStop'];
+      resultKey: string;
+      sender: components['schemas']['MatchParty'];
+      /** Format: uuid */
+      shipmentId: string;
+      shortHalt: boolean;
+      /** @enum {string} */
+      sizeClass: 'S' | 'M' | 'L';
+      weightG: number;
+      /** Format: date-time */
+      windowEnd: string;
+      /** Format: date-time */
+      windowStart: string;
+    };
+    OpenParcelList: {
+      items: components['schemas']['OpenParcel'][];
+      nextCursor: string | null;
+      /** @enum {string} */
+      tripStatus:
+        | 'DRAFT'
+        | 'PENDING_VERIFICATION'
+        | 'PUBLISHED'
+        | 'WITHDRAWN'
+        | 'IN_PROGRESS'
+        | 'COMPLETED'
+        | 'CANCELLED'
+        | 'EXPIRED';
     };
     /** @description A code was sent (or the request looks the same as if it was). */
     OtpChallenge: {
@@ -4443,6 +4601,42 @@ export interface operations {
       };
     };
   };
+  listShipmentMatches: {
+    parameters: {
+      query?: {
+        /** @description arrival (default: arrival, reliability, rating, published), rating, or price (lowest first). */
+        sort?: 'arrival' | 'rating' | 'price';
+        cursor?: string;
+        /** @description Only this result, `<tripId>.<pickupStopId>.<deliveryStopId>` (the match-detail screen). */
+        resultKey?: string;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MatchList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
   publishShipment: {
     parameters: {
       query?: never;
@@ -4722,6 +4916,40 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TripDelayResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  listTripOpenParcels: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        /** @description Only this result, `<shipmentId>.<pickupStopId>.<deliveryStopId>` (the detail screen). */
+        resultKey?: string;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OpenParcelList'];
         };
       };
       /** @description Error (problem+json) */

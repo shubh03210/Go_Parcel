@@ -58,6 +58,7 @@ import {
   SHIPMENT_STATUSES,
 } from './shipments.js';
 import { InvalidPhoneError, normalizePhoneE164 } from './phone.js';
+import { DECLARED_VALUE_BAND_CODES, MATCH_SORTS, RESULT_KEY_PATTERN } from './marketplace.js';
 
 const errorCodes = Object.keys(ERROR_CODES) as [ErrorCode, ...ErrorCode[]];
 
@@ -1492,3 +1493,154 @@ export const shipmentEstimateSchema = z
   .meta({ id: 'ShipmentEstimate' });
 
 export type ShipmentEstimateResponse = z.infer<typeof shipmentEstimateSchema>;
+
+// --- Matching (marketplace spec §4, §13; MATCH-001 … MATCH-003, MATCH-006; P4-02) --------------------------------
+
+const resultKey = z.string().regex(RESULT_KEY_PATTERN, { error: 'must be <id>.<stopId>.<stopId>' });
+
+/** A stop of a match result: the concrete place on the trip with its times and halt (MATCH-001 display). */
+export const matchStopSchema = z
+  .object({
+    stopId: z.uuid(),
+    placeId: z.uuid(),
+    placeName: z.string(),
+    cityId: z.uuid(),
+    schedArrival: instant.nullable(),
+    schedDeparture: instant.nullable(),
+    estArrival: instant.nullable(),
+    estDeparture: instant.nullable(),
+    haltMinutes: z.int().nonnegative().nullable(),
+  })
+  .meta({ id: 'MatchStop' });
+
+/** What the other party sees of a user in a match list (USER-001 "What others see"; never the full name or phone). */
+export const matchPartySchema = z
+  .object({
+    firstName: z.string().nullable(),
+    lastNameInitial: z.string().nullable(),
+    kycVerified: z.boolean(),
+    ratingAvg: z
+      .number()
+      .nullable()
+      .meta({ description: 'Average of visible ratings, one decimal.' }),
+    ratingCount: z.int().nonnegative(),
+    reliabilityMarks: z.int().nonnegative().meta({
+      description:
+        'Reliability score: non-voided marks in CFG-RELIABILITY-WINDOW-DAYS, shown apart from the rating (OP-19).',
+    }),
+  })
+  .meta({ id: 'MatchParty' });
+
+/** A REQUESTED or OFFERED booking that already exists for the leg (one per leg, BOOK-001, BOOK-008). */
+export const matchLiveBookingSchema = z
+  .object({ id: z.uuid(), status: z.enum(['REQUESTED', 'OFFERED']) })
+  .meta({ id: 'MatchLiveBooking' });
+
+export const matchListQuerySchema = z
+  .object({
+    sort: z.enum(MATCH_SORTS).optional().meta({
+      description:
+        'arrival (default: arrival, reliability, rating, published), rating, or price (lowest first).',
+    }),
+    cursor: z.string().max(200).optional(),
+    resultKey: resultKey.optional().meta({
+      description:
+        'Only this result, `<tripId>.<pickupStopId>.<deliveryStopId>` (the match-detail screen).',
+    }),
+  })
+  .strict()
+  .meta({ id: 'MatchListQuery' });
+
+export type MatchListQuery = z.infer<typeof matchListQuerySchema>;
+
+/** One (trip, pickup stop, delivery stop) leg that passes every MATCH-001 rule, with its own price (PD-37). */
+export const matchResultSchema = z
+  .object({
+    resultKey: z.string(),
+    tripId: z.uuid(),
+    mode: z.enum(TRAVEL_MODES),
+    traveler: matchPartySchema.extend({ completedCount: z.int().nonnegative() }),
+    pickupStop: matchStopSchema,
+    deliveryStop: matchStopSchema,
+    shortHalt: z.boolean().meta({
+      description:
+        'A halt at either stop below CFG-SHORT-HALT-WARN-MINUTES; the request needs shortHaltAck.',
+    }),
+    pricePaise: z.int().positive(),
+    etaAt: instant.meta({
+      description: 'Arrival at the delivery stop: latest estimate, else schedule.',
+    }),
+    liveBooking: matchLiveBookingSchema.nullable(),
+  })
+  .meta({ id: 'MatchResult' });
+
+/** `GET /api/v1/shipments/{id}/matches` (marketplace spec §4.4): empty unless the parcel is OPEN. */
+export const matchListSchema = z
+  .object({
+    shipmentStatus: z.enum(SHIPMENT_STATUSES),
+    items: z.array(matchResultSchema),
+    pausedModes: z.array(z.enum(TRAVEL_MODES)).meta({
+      description: 'Modes whose switch is paused: their legs are omitted (OP-17).',
+    }),
+    requestsUsed: z.int().nonnegative(),
+    requestsMax: z.int().positive(),
+    offersCount: z.int().nonnegative(),
+    nextCursor: z.string().nullable(),
+  })
+  .meta({ id: 'MatchList' });
+
+export type MatchListResponse = z.infer<typeof matchListSchema>;
+export type MatchResultResponse = z.infer<typeof matchResultSchema>;
+
+export const openParcelListQuerySchema = z
+  .object({
+    cursor: z.string().max(200).optional(),
+    resultKey: resultKey.optional().meta({
+      description:
+        'Only this result, `<shipmentId>.<pickupStopId>.<deliveryStopId>` (the detail screen).',
+    }),
+  })
+  .strict()
+  .meta({ id: 'OpenParcelListQuery' });
+
+export type OpenParcelListQuery = z.infer<typeof openParcelListQuerySchema>;
+
+/** An OPEN parcel this trip can carry between two of its stops (MATCH-006); never recipient data. */
+export const openParcelSchema = z
+  .object({
+    resultKey: z.string(),
+    shipmentId: z.uuid(),
+    sizeClass: z.enum(SIZE_CLASSES),
+    weightG: z.int().positive(),
+    categoryName: z.string(),
+    description: z.string(),
+    fragile: z.boolean(),
+    originCityId: z.uuid(),
+    destinationCityId: z.uuid(),
+    pickupStop: matchStopSchema,
+    deliveryStop: matchStopSchema,
+    windowStart: instant,
+    windowEnd: instant,
+    declaredValueBand: z.enum(DECLARED_VALUE_BAND_CODES).meta({
+      description: 'DECLARED_VALUE_BANDS code (OP-12); the exact value is shown on the booking.',
+    }),
+    paymentMethod: z.enum(PAYMENT_METHODS),
+    shortHalt: z.boolean(),
+    sender: matchPartySchema,
+    earningPaise: z.int().positive().meta({ description: '"You earn ₹X" (PRICE-003).' }),
+    etaAt: instant,
+    liveBooking: matchLiveBookingSchema.nullable(),
+  })
+  .meta({ id: 'OpenParcel' });
+
+/** `GET /api/v1/trips/{id}/open-parcels` (marketplace spec §4.4): empty unless the trip is PUBLISHED. */
+export const openParcelListSchema = z
+  .object({
+    tripStatus: z.enum(TRIP_STATUSES),
+    items: z.array(openParcelSchema),
+    nextCursor: z.string().nullable(),
+  })
+  .meta({ id: 'OpenParcelList' });
+
+export type OpenParcelListResponse = z.infer<typeof openParcelListSchema>;
+export type OpenParcelResponse = z.infer<typeof openParcelSchema>;

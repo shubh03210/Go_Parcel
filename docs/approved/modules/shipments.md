@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.2 — APPROVED** by the product owner with the P3-07 pull request (1.1 with the P3-02 pull request; 1.0 approved 13 Dec 2026, P3 spec gate) |
+| Version | **1.3 — APPROVED** by the product owner with the P4-02 pull request (marketplace specification OP-6, OP-10): §5.4 money stub `cashThrottled`, §6.3 view `shp_v_open_shipment`. 1.2 (with the P3-07 pull request) archived unchanged at `docs/archive/modules/shipments_v1.2.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-20 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 28 Dec 2026 |
 | Covers | Implementation Plan v1.6 tasks **P3-01** (shipments and pricing tables), **P3-02** (category, distance-band and price seeds), **P3-06** (shipments: draft and autosave, declaration, publish gates, withdraw, cancel), **P3-07** (pricing function, quotes, draft estimate), the `money` dues stub P3-06 needs, the shipments part of **P3-11** (tests), and the backend side of **P3-09** (parcel screens) |
@@ -177,7 +177,7 @@ Order (first failure wins; one transaction; the order is fixed by P3-06 and arch
 
 ### 5.4 `money` dues stub (until P5-07)
 
-P3 creates the `money` module skeleton (`apps/api/src/modules/money/`, layer L2) with only `contracts/index.ts` exporting `MoneyDues { hasUnpaidSenderDues(userId): Promise<boolean> }` and an implementation that returns `false` (Plan P3-06 "stub returns no dues until P5-07"). Tests replace it with a fake returning `true`. P5-07 replaces the implementation; the contract does not change. No `money` tables in P3.
+P3 creates the `money` module skeleton (`apps/api/src/modules/money/`, layer L2) with only `contracts/index.ts` exporting `MoneyDues { hasUnpaidSenderDues(userId): Promise<boolean> }` and an implementation that returns `false` (Plan P3-06 "stub returns no dues until P5-07"). Tests replace it with a fake returning `true`. P5-07 replaces the implementation; the contract does not change. P4-02 adds `cashThrottled(travelerIds) → Set<travelerId>` (travelers whose dues are at or above `CFG-DUES-THROTTLE`, MATCH-001 rule 8), a stub returning an empty set until P5-07 (v1.3, marketplace specification OP-10). No `money` tables in P3.
 
 ---
 
@@ -202,6 +202,7 @@ All join the caller's transaction and assume the caller's locks.
 | `shipments.listDueExpire(now)`, `shipments.expire(id)` | OPEN with `expires_at ≤ now` → EXPIRED | P4-05 sweeper |
 | `shipments.lock(id)`, `unlock(id, cause)`, `markPickedUp(id)`, `close(id, outcome)`, `reopen(id)` | SHIP-006 transitions of §3 | marketplace P4, custody P6 |
 | `shipments.getFacts(id)` → non-personal fields (cities, size, weight, category, fragile, window, declared value, payment method, status) | read | marketplace P4 |
+| View `shp_v_open_shipment` (raw-objects registry): OPEN parcels — `shipment_id`, `sender_id`, origin and destination city, size class, weight, category id and name, description, fragile, declared value, window, payment method, `published_at`, `expires_at`; never recipient data or the declaration (v1.3, marketplace specification OP-6; arch §6.2 rule 2) | read (SQL) | marketplace matching P4-02 (traveler view), alerts P4-06 |
 | `shipments.getRecipientContact(id, viewer, purpose)` (logged, §11.2) | read | comms / custody P4–P6 |
 
 ---
@@ -458,3 +459,4 @@ Consumed: `access.user.personal_data_reset` ✓; `platform.config.changed` ✓ (
 | 1.0 | 13 Dec 2026 | **Approved** by the product owner (P3 spec gate). OP-1 … OP-20 accepted as recommended; no other change from 0.1 |
 | 1.1 | 14 Dec 2026 | §2.5 aligned with accepted OP-10: P3-02 seeds the alpha values as config only; the price tables are filled by the P3-07 handler. Approved with the P3-02 pull request |
 | 1.2 | 28 Dec 2026 | P3-07 details (no rule changed): §8.2 "as built" — price-row `config_version`, reconcile-to-stored-values handler, cross-key check, the first-deploy projection by migration; §8.3 `QUOTE_UNAVAILABLE` reasons, validation paths and `priceForMatch(legs[])`; §10, §15 new names. **APPROVED by the product owner with the P3-07 pull request** |
+| **1.3** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-6, OP-10): §5.4 — `money` stub adds `cashThrottled(travelerIds)` (empty set until P5-07); §6.3 — read view `shp_v_open_shipment` over OPEN parcels for the traveler's open-parcel list. No other change |

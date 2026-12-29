@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Implementation Plan (exact build sequence, tasks, gates, definition of done) |
-| Version | **1.12 — APPROVED** by the product owner with the P3-10a pull request (backoffice specification OP-6, network specification OP-14): P3-10 and P3-10a include the vehicle-document queue. v1.11 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.11.md` |
+| Version | **1.13 — APPROVED** by the product owner with the P4-02 pull request (marketplace specification OP-10): P4-02 names the `money.dues.cashThrottled` stub. v1.12 archived unchanged at `docs/archive/planning/GOPARCEL_IMPLEMENTATION_PLAN_v1.12.md` |
 | Date | 9 December 2026 |
 | Product owner | Shubham |
 | Builds on | PRD v2.4 · Architecture v1.4 (§14.1 spike and its outcome, §14.2a interim hosting, §16 build sequence, §19 change control) · TRD v1.3 · Spike Report v1.0 · App Flow v1.1 (§12 phase mapping) · UI/UX Design Brief v1.1 · Database Schema v1.1 |
@@ -221,7 +221,7 @@ flowchart LR
 | ID | Task | Tag |
 |---|---|---|
 | P4-01 | Tables: `bkg_booking` (`delivery_id` FK added in P6-01; adds the `ops_review_item.booking_id` FK), `bkg_pending_report`, `bkg_state_event`, `mtc_alert_log`, `rep_rating`, `rep_reliability_mark`; views `bkg_v_traveler_exposure`, `rep_v_reputation` | [BE] |
-| P4-02 | Matching query (all filters, short-halt flag, price per result, sort arrival/rating/price) + reverse query; **emergency switches (architecture §7.7, BR-44):** results in a paused mode (`SWITCH-MODE-<mode>`), city pair (`SWITCH-CITY-PAIR`) or with `SWITCH-NEW-BOOKINGS` paused are hidden | [BE] |
+| P4-02 | Matching query (all filters, short-halt flag, price per result, sort arrival/rating/price) + reverse query; **emergency switches (architecture §7.7, BR-44):** results in a paused mode (`SWITCH-MODE-<mode>`), city pair (`SWITCH-CITY-PAIR`) or with `SWITCH-NEW-BOOKINGS` paused are hidden. Stub → `money.dues.cashThrottled` (empty set until P5-07; marketplace specification OP-10) | [BE] |
 | P4-03 | Requests (limit 3), offers (limit 5), quotes attached, withdraw/reject/decline; new requests and offers in a paused mode or city pair, or with `SWITCH-NEW-BOOKINGS` paused → `SERVICE_PAUSED` (existing bookings continue) | [BE] |
 | P4-04 | Accept transaction (architecture §7.3), incl. the **re-check that the sender's KYC is VERIFIED** (`KYC_REQUIRED`) and the **direct re-read of the switch rows** (paused mode, city pair, `SWITCH-NEW-BOOKINGS`, or the chosen payment method's `SWITCH-PAY-ONLINE` / `SWITCH-PAY-CASH-PICKUP` / `SWITCH-PAY-COD` → `SERVICE_PAUSED`). **Stub →** a cash acceptance sets CONFIRMED and calls `custody.createDelivery`, which is a no-op until **P6-02**; dues read through the P3 stub until **P5-07** | [BE] |
 | P4-05 | Sweepers: `sweep-requests`, `sweep-shipment-expiry`, `sweep-trip-progress` (which also expires a trip still PENDING_VERIFICATION at its first departure, network specification OP-9). **Stub →** the IN_PROGRESS → COMPLETED step of `sweep-trip-progress` re-checks deliveries through custody's read contract, which is a stub until **P6-02** (it reports every CONFIRMED booking as not yet delivered, so such trips stay IN_PROGRESS; trips with no CONFIRMED bookings complete on schedule) | [BE] |
@@ -468,3 +468,4 @@ Posting rules by phase: E1, E4, E4f, E10, E11, E14, E15, E21, E22, E24, E26, E27
 | **1.10** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification OP-9): P4-05 — `sweep-trip-progress` also moves a trip still PENDING_VERIFICATION at `first_departure_at` to EXPIRED (network command `trips.expire`) |
 | **1.11** | 28 Dec 2026 | **Approved with the P3-06 pull request** (shipments specification OP-11): §5 lists the P3 sweeper `shipments.sweep-draft-retention` (built with P3-06, with the PD-42 handler `shipments.delete-reset-drafts`) |
 | **1.12** | 28 Dec 2026 | **Approved with the P3-10a pull request** (backoffice specification OP-6, network specification OP-14): P3-10 adds the Vehicles tab of `/admin/kyc`; P3-10a adds the vehicle-document decisions (`VEHICLE_REVIEW_DECIDE`) |
+| **1.13** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-10): the P4-02 row names its stub — `money.dues.cashThrottled` returns an empty set until P5-07. No other change |

@@ -121,6 +121,22 @@ export const insertSensitiveAccess = defineSql<
   VALUES ($1::uuid, $2::timestamptz, $3::uuid, $4, $5, $6, $7::uuid, $8)`);
 
 /** `access.getPublicIdentity` (§7.1, §14): what other users see. $1 user_id. */
+/** `getPublicIdentities` (access spec §14, OP-9 of the marketplace spec): many users at once. */
+export const publicIdentities = defineSql<
+  [string[]],
+  {
+    user_id: string;
+    display_first_name: string | null;
+    last_name_initial: string | null;
+    kyc_status: string | null;
+  }
+>(`
+  SELECT u.id::text AS user_id, p.display_first_name, p.last_name_initial, k.status AS kyc_status
+    FROM app.idn_user u
+    LEFT JOIN app.usr_profile p ON p.user_id = u.id
+    LEFT JOIN app.kyc_record k ON k.user_id = u.id
+   WHERE u.id = ANY($1::uuid[]) AND u.status <> 'DELETED'`);
+
 export const publicIdentity = defineSql<
   [string],
   { display_first_name: string | null; last_name_initial: string | null; kyc_status: string }

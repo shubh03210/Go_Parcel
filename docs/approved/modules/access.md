@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.9 — APPROVED** by the product owner with the P3-10a pull request (backoffice specification OP-1, OP-9, OP-10): §3.5 manual KYC decisions, §8.1 port `getReviewMaterial`, §8.7 the KYC review contracts. v1.8 archived unchanged at `docs/archive/modules/access_v1.8.md` |
+| Version | **1.10 — APPROVED** by the product owner with the P4-02 pull request (marketplace specification OP-9): §14 batch read `getPublicIdentities(userIds[])`. v1.9 archived unchanged at `docs/archive/modules/access_v1.9.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-24 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 12 Dec 2026 |
 | Covers | Implementation Plan v1.4 tasks **P2-01, P2-03, P2-04, P2-05, P2-06, P2-07, P2-08, P2-08a**, and the backend side of **P2-10** (endpoints the screens call) and **P2-12** (tests) |
@@ -718,6 +718,7 @@ No scheduled jobs or sweepers in access in P2 (Plan §5).
 | `getNotificationPreferences(userIds[])` | read | comms P2-09 |
 | `getContactForNotification(userId, notificationId)` | read (logged) | comms P2-09 |
 | `getPublicIdentity(userId)` (first name, last-name initial, KYC badge) → `{ firstName, lastNameInitial, kycVerified } \| null` (`kycVerified` = KYC status VERIFIED now; `null` for an unknown or DELETED account; v1.3) | read | marketplace, network |
+| `getPublicIdentities(userIds[])` → map of user id → the same `{ firstName, lastNameInitial, kycVerified }`, one query; unknown and DELETED accounts are absent (v1.10, marketplace specification OP-9) | read | marketplace matching P4-02 |
 | `kyc.listInReview`, `kyc.getForReview` (logged reveal), `kyc.decideReview` (`AccessKycReview`, §8.7, v1.9) | read / command | backoffice P3-10a |
 | `ActorResolver` implementation | kernel port | platform `authz` |
 
@@ -871,3 +872,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **1.7** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification OP-11): §14 read contract `compareLegalName(userId, candidate)` → `MATCH \| MISMATCH \| NOT_PRESENT \| NO_KYC_NAME` (normalised token comparison: case, punctuation, initials and order ignored); the legal name never leaves access |
 | **1.8** | 28 Dec 2026 | **Approved with the P3-06 pull request** (shipments specification OP-5, OP-14): §11.3 SUSPENDED accounts are served on the parcel owner reads and on parcel publish, so the publish use case reports `DUES_BLOCKED` first; §2.1 `usr_saved_recipient` is not written in P3 (no saved-recipient picker until a later phase) |
 | **1.9** | 28 Dec 2026 | **APPROVED by the product owner with the P3-10a pull request** (backoffice specification OP-1, OP-9, OP-10): §3.5 manual decisions (reject counts one retry, duplicate identity and suspected fraud use all; resubmission request counts none); §8.1 port `getReviewMaterial(providerRef)` with the face template reference a manual approval stores; §8.7 contract `AccessKycReview` (`listInReview`, `getForReview` with logged reveal, `decideReview`, incl. the under-age refusal and the staff-entered identity's dedup key); §14 and §15 names |
+| **1.10** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-9): §14 adds `getPublicIdentities(userIds[])`, the batch form of `getPublicIdentity` for match lists. No other change |

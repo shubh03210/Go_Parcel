@@ -1,0 +1,15 @@
+// Reputation reads (marketplace spec §2.2, §18.1; OP-19): visible-rating sums from `rep_v_reputation` and the
+// non-voided reliability marks inside the window, which needs the injected `now` and so is not in the view.
+import { defineSql } from '../../../../platform/db/index.js';
+
+/** $1 users, $2 window start (`now − CFG-RELIABILITY-WINDOW-DAYS`). Users with neither ratings nor marks are absent. */
+export const reputationOf = defineSql<
+  [string[], Date],
+  { user_id: string; rating_count: number; rating_sum: number; marks_in_window: number }
+>(`
+  SELECT u.user_id::text, COALESCE(r.rating_count, 0) AS rating_count, COALESCE(r.rating_sum, 0) AS rating_sum,
+         (SELECT count(*)::integer FROM app.rep_reliability_mark m
+           WHERE m.traveler_id = u.user_id AND m.voided_at IS NULL AND m.created_at > $2::timestamptz)
+           AS marks_in_window
+    FROM unnest($1::uuid[]) AS u(user_id)
+    LEFT JOIN app.rep_v_reputation r ON r.user_id = u.user_id`);

@@ -147,6 +147,11 @@ export class NetworkCapacity {
     return this.ledger.get(tripId);
   }
 
+  /** OP-8: free capacity of many trips, unlocked (match lists); trips without capacity are absent. */
+  list(tripIds: readonly string[]): Promise<ReadonlyMap<string, CapacityView>> {
+    return this.ledger.list(tripIds);
+  }
+
   reserve(tripId: string, sizeClass: SizeClass, weightG: number): Promise<void> {
     return this.ledger.reserve(tripId, sizeClass, weightG);
   }

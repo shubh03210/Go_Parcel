@@ -78,3 +78,9 @@ export const TRAIN_SCHEDULE_RATE_LIMIT = per(20, 60);
  * `GET /shipments/{id}/estimate` (the form asks again as the sender changes cities or size).
  */
 export const ESTIMATE_RATE_LIMIT = per(60, 60);
+
+/**
+ * `match:user:<user_id>` (marketplace spec §13.1, §19): 60 match-list reads per minute [PROPOSED] on
+ * `GET /shipments/{id}/matches` and `GET /trips/{id}/open-parcels` (one bucket for both lists).
+ */
+export const MATCH_RATE_LIMIT = per(60, 60);

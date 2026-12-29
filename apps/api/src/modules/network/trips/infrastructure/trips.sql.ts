@@ -212,6 +212,23 @@ export interface CapacityRow {
 export const capacityOfTrip = defineSql<[string], CapacityRow>(`
   SELECT size_class, slots_total, slots_used FROM app.rte_trip_capacity WHERE trip_id = $1::uuid`);
 
+/** `capacity.list` (§14, OP-8): every trip's capacity rows and weight in one unlocked read. */
+export const capacityOfTrips = defineSql<
+  [string[]],
+  {
+    trip_id: string;
+    weight_cap_g: number;
+    weight_used_g: number;
+    slots: { size_class: SizeClass; slots_total: number; slots_used: number }[];
+  }
+>(`
+  SELECT w.trip_id::text, w.weight_cap_g, w.weight_used_g,
+         COALESCE((SELECT json_agg(json_build_object('size_class', c.size_class, 'slots_total', c.slots_total,
+                                                     'slots_used', c.slots_used))
+                     FROM app.rte_trip_capacity c WHERE c.trip_id = w.trip_id), '[]'::json) AS slots
+    FROM app.rte_trip_weight w
+   WHERE w.trip_id = ANY($1::uuid[])`);
+
 export const weightOfTrip = defineSql<[string], { weight_cap_g: number; weight_used_g: number }>(`
   SELECT weight_cap_g, weight_used_g FROM app.rte_trip_weight WHERE trip_id = $1::uuid`);
 
@@ -406,6 +423,8 @@ export interface MatchableStopRow {
   distance_source: StopDistanceSource;
   cash_enabled: boolean;
   first_departure_at: Date;
+  published_at: Date | null;
+  place_name: string;
 }
 
 /** §2.5: `short_halt` computed here with the configured threshold ($3). NULL filters mean "any". */
@@ -416,7 +435,7 @@ export const matchableStops = defineSql<
   SELECT trip_id::text, traveler_id::text, mode, stop_id::text, seq, place_id::text, place_type, city_id::text,
          sched_arrival, sched_departure, est_arrival, est_departure, halt_minutes,
          COALESCE(halt_minutes < $3, false) AS short_halt, cum_distance_m, distance_source, cash_enabled,
-         first_departure_at
+         first_departure_at, published_at, place_name
     FROM app.rte_v_matchable_stop
    WHERE ($1::uuid[] IS NULL OR city_id = ANY($1::uuid[]))
      AND ($2::uuid[] IS NULL OR trip_id = ANY($2::uuid[]))

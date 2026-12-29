@@ -1293,6 +1293,10 @@ describe('network trips (P3-04)', () => {
     await capacity.reserve(car, 'S', 1000);
     expect((await capacity.get(car))?.slots.S).toEqual({ total: 2, used: 2, free: 0 });
     expect(await codeOf(capacity.reserve(car, 'S', 1000))).toBe('CAPACITY_UNAVAILABLE');
+    // `capacity.list` (marketplace OP-8): the same view for many trips in one unlocked read; unknown ids absent.
+    const listed = await capacity.list([car, randomUUID(), car]);
+    expect([...listed.keys()]).toEqual([car]);
+    expect(listed.get(car)).toEqual(await capacity.get(car));
     const res = await patch(t, `/trips/${car}`, {
       capacity: { S: 1, M: 1, weightCapG: 10_000 },
     }).expect(400);

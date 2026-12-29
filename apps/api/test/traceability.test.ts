@@ -21,7 +21,8 @@
 // (T-E2E-TRP-02, T-E2E-SHP-03): staging deploys are paused and the demo on real schedule data waits for the train-data
 // vendor (network OP-23), so those two ids are on the later list. P4-01 adds the schema row of marketplace spec §20
 // (tables, CHECKs, partial uniques, views, FKs, grants: T-DB-MKT-01); every other marketplace row belongs to a later
-// P4 task, which adds its own pattern.
+// P4 task, which adds its own pattern. P4-02 adds the matching rows (MATCH-001, MATCH-002, MATCH-003, MATCH-006,
+// NFR-PERF-02: T-MTC-01 … T-MTC-15); the screen test the MATCH-003 row names (T-E2E-MKT-01) belongs to P4-09.
 // The root turbo.json lists docs/approved/modules, apps/web/e2e and packages/contracts/test as inputs of this
 // package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -55,10 +56,15 @@ const P3_SCREENS_SCOPE = /P3-09 screens|P3-09 parcel screens|ROUTE-002/;
 const P3_REVIEW_SCREENS_SCOPE = /P3-10 screens/;
 /** Marketplace spec §20 row of P4-01 (marketplace tables and views). */
 const P4_SCHEMA_SCOPE = /P4-01 schema/;
+/** Marketplace spec §20 rows of P4-02 (matching and reverse query, switches, performance). */
+const P4_MATCHING_SCOPE = /^(MATCH-00[1236]|NFR-PERF-02)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
-/** Ids in scope rows that a later task owns: the P3 exit demo on staging (network OP-23, staging deploys paused). */
-const LATER = new Set<string>(['T-E2E-TRP-02', 'T-E2E-SHP-03']);
+/**
+ * Ids in scope rows that a later task owns: the P3 exit demo on staging (network OP-23, staging deploys paused) and
+ * the P4 sender screen test (P4-09) named in the MATCH-003 row.
+ */
+const LATER = new Set<string>(['T-E2E-TRP-02', 'T-E2E-SHP-03', 'T-E2E-MKT-01']);
 /** Each specification with the requirement pattern of its in-scope rows. */
 const spec = (file: string, scope: RegExp): [string, RegExp] => [
   join(ROOT, 'docs/approved/modules', file),
@@ -83,6 +89,7 @@ const SPECS = [
   spec('shipments.md', P3_PHASE_SCOPE),
   spec('backoffice.md', P3_PHASE_SCOPE),
   spec('marketplace.md', P4_SCHEMA_SCOPE),
+  spec('marketplace.md', P4_MATCHING_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -165,8 +172,11 @@ describe('phase 2 traceability (P2-12)', () => {
       expect(required.get(id)).toMatch(/(network|shipments|backoffice)\.md$/);
     }
     expect(required.get('T-DB-MKT-01')).toMatch(/marketplace\.md$/);
+    for (const id of ['T-MTC-01', 'T-MTC-08', 'T-MTC-12', 'T-MTC-13', 'T-MTC-15']) {
+      expect(required.get(id)).toMatch(/marketplace\.md$/);
+    }
     // Later P4 tasks own the other marketplace rows.
-    for (const id of ['T-MTC-01', 'T-BKG-01', 'T-ACC-01', 'T-REL-01', 'T-CAS-01', 'T-E2E-MKT-04']) {
+    for (const id of ['T-BKG-01', 'T-ACC-01', 'T-REL-01', 'T-CAS-01', 'T-ALR-01', 'T-E2E-MKT-01']) {
       expect(required.has(id)).toBe(false);
     }
     expect(required.has('T-E2E-TRP-02')).toBe(false);

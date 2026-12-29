@@ -5,7 +5,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Master PRD |
-| Version | **2.13 — APPROVED** by the product owner with the P4-01 pull request (marketplace specification OP-1): Appendix A alpha-draft tiers of `CFG-TRAVELER-CUSTODY-VALUE-CAP`. v2.12 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.12.md` |
+| Version | **2.14 — APPROVED** by the product owner with the P4-02 pull request (marketplace specification OP-12, OP-16, OP-19): MATCH-001 rule 4 online time guard, MATCH-006 declared-value bands, RATE-002 reliability score. v2.13 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.13.md` |
 | Status | Approved. In force from `docs/approved/product/` (see `docs/README.md`). |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
@@ -37,6 +37,7 @@
 | **2.11** | 28 Dec 2026 | **Approved with the P3-05 pull request** (network specification OP-13): KYC-005 note — insurance valid on every date of a car trip (expiry ≥ date of the last arrival); `EXPIRED` not set by a job in the pilot; a new insurance upload replaces the old one |
 | **2.12** | 28 Dec 2026 | **Approved with the P3-10a pull request** (backoffice specification OP-6, OP-10, OP-12; network specification OP-14): §3.5 adds the rows "Ticket approve / reject / ask for a new upload", "Route distance: accept fallback / override segment distance" and "Vehicle documents approve / reject (manual)" (ops and senior admin ⚠), the staff commands App Flow §11.2 already gives to O, SA; KYC-002 note — a reject counts one retry (duplicate identity or suspected fraud use every retry), a request for resubmission counts none |
 | **2.13** | 28 Dec 2026 | **APPROVED by the product owner with the P4-01 pull request** (marketplace specification OP-1): Appendix A — alpha-draft tiers of `CFG-TRAVELER-CUSTODY-VALUE-CAP` by completed deliveries as traveler (0–4: ₹5,000; 5–19: ₹10,000; 20 or more: ₹20,000); the key stays TBD for Stage P |
+| **2.14** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-12, OP-16, OP-19): MATCH-001 rule 4 — ONLINE parcels match only trips departing at least `CFG-BOOKING-CUTOFF` + `CFG-PAY-WINDOW` ahead; MATCH-006 — declared-value bands ≤ ₹1,000 / ₹1,001–2,500 / ₹2,501–5,000 [PROPOSED] in lists; RATE-002 — reliability score = non-voided marks in `CFG-RELIABILITY-WINDOW-DAYS`, shown separately from the rating. No other change |
 
 ---
 
@@ -816,7 +817,7 @@ Matching is **city-level** [CONFIRMED, PD-14]. Every station, bus stand and meet
 1. A comes before B on the trip [CONFIRMED, D-09]. If a trip has several stops in one city, each stop pair is a separate result.
 2. A and B are stops where the vehicle is scheduled to stop. **There is no minimum halt** [CONFIRMED, PD-24].
 3. The trip's expected arrival at B (latest estimate where one exists, otherwise the schedule) falls inside the parcel's delivery window.
-4. The trip's departure from A is at least `CFG-BOOKING-CUTOFF` in the future [PROPOSED 2 h].
+4. The trip's departure from A is at least `CFG-BOOKING-CUTOFF` in the future [PROPOSED 2 h]; for ONLINE parcels at least `CFG-BOOKING-CUTOFF` + `CFG-PAY-WINDOW`, because a booking accepted later could not be paid before the cutoff (BR-26) [CONFIRMED, marketplace specification OP-16].
 5. The trip has a free **whole-trip** slot of the parcel's size class and remaining trip weight ≥ parcel weight [CONFIRMED, PD-18].
 6. The mode allows the parcel's size class.
 7. The traveler is KYC VERIFIED, ACTIVE and not the sender.
@@ -867,7 +868,7 @@ Matching / Notifications · A, P · [CONFIRMED] PD-23
 Matching · A, P · [CONFIRMED] PD-23
 
 - A traveler sees the OPEN parcels that match each of their PUBLISHED trips (same MATCH-001 rules, applied from the trip's side).
-- Each parcel shows: size class, weight, contents category and description, origin and destination cities, the concrete stops on this trip, delivery window, declared-value band, fragile flag, payment method, short-halt warning if any, the sender's first name + initial, KYC badge and rating, and **"You earn ₹X"** for this trip.
+- Each parcel shows: size class, weight, contents category and description, origin and destination cities, the concrete stops on this trip, delivery window, declared-value band (≤ ₹1,000, ₹1,001–2,500 or ₹2,501–5,000 [PROPOSED]; the exact value is shown on the booking, BOOK-002) [CONFIRMED, marketplace specification OP-12], fragile flag, payment method, short-halt warning if any, the sender's first name + initial, KYC badge and rating, and **"You earn ₹X"** for this trip.
 - **Never shown:** the sender's full name or phone, the recipient's name or phone.
 - From this view the traveler may send an offer (BOOK-008).
 
@@ -1491,7 +1492,7 @@ After DELIVERED (or terminal), sender and traveler rate each other 1–5 with op
 ### RATE-002 — Reliability record
 Users / Fraud · P · [CONFIRMED] policies §8, §9 incl. "degrade profile rating"
 
-Marks for traveler cancellation, traveler no-show and traveler-caused missed handover. Marks lower the displayed rating/reliability score and ranking; `CFG-RELIABILITY-SUSPEND-THRESHOLD` marks in `CFG-RELIABILITY-WINDOW-DAYS` → automatic restriction (reason `RELIABILITY`) and ops review; the review lifts the restriction, keeps it, or suspends the account. Delay outside the traveler's control does not create a mark.
+Marks for traveler cancellation, traveler no-show and traveler-caused missed handover. Marks lower the displayed reliability score and ranking. The reliability score is the number of non-voided marks within `CFG-RELIABILITY-WINDOW-DAYS` (fewer ranks higher, MATCH-002); it is shown separately from the star rating and never blended into it [CONFIRMED, marketplace specification OP-19]; `CFG-RELIABILITY-SUSPEND-THRESHOLD` marks in `CFG-RELIABILITY-WINDOW-DAYS` → automatic restriction (reason `RELIABILITY`) and ops review; the review lifts the restriction, keeps it, or suspends the account. Delay outside the traveler's control does not create a mark.
 
 ## 4.16 Fraud and risk
 

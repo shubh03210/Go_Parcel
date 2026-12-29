@@ -352,6 +352,47 @@ describe('shipments and pricing tables (P3-01)', () => {
     });
   });
 
+  describe('shp_v_open_shipment (P4-02; marketplace OP-6, schema §11)', () => {
+    it('OPEN parcels only, with the category name; never the recipient or the declaration', async () => {
+      const open = await published({ description: 'Two books, wrapped' });
+      const draft = await rows.shipment(api, sender, { origin_city_id: cityA });
+      const locked = await published({ status: 'LOCKED' });
+      const { rows: found, fields } = await api.query<Record<string, unknown>>(
+        'SELECT * FROM app.shp_v_open_shipment WHERE shipment_id = ANY($1::uuid[])',
+        [[open, draft, locked]],
+      );
+      expect(fields.map((f) => f.name)).toEqual([
+        'shipment_id',
+        'sender_id',
+        'origin_city_id',
+        'destination_city_id',
+        'size_class',
+        'weight_g',
+        'category_id',
+        'category_name',
+        'description',
+        'fragile',
+        'declared_value_paise',
+        'window_start',
+        'window_end',
+        'payment_method',
+        'published_at',
+        'expires_at',
+      ]);
+      expect(found).toHaveLength(1);
+      expect(found[0]).toMatchObject({
+        shipment_id: open,
+        sender_id: sender,
+        category_name: 'Documents',
+        description: 'Two books, wrapped',
+      });
+      // Both processes read it.
+      expect((await worker.query('SELECT 1 FROM app.shp_v_open_shipment LIMIT 1')).rowCount).toBe(
+        1,
+      );
+    });
+  });
+
   describe('T-DB-SHP-01 (structure): recipient data and the typed name are stored only as ciphertext', () => {
     it('recipient name and phone, phone blind index, typed name and IP blind index are bytea; no plain-text copy exists', async () => {
       const { rows: cols } = await owner.query<{ table: string; column: string; type: string }>(
