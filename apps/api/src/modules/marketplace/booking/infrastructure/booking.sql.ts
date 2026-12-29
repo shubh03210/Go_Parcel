@@ -101,6 +101,36 @@ export const transitionBooking = defineSql<
    WHERE id = $1::uuid AND status = $2
   RETURNING id::text`);
 
+/** Accept §6.1 step 7: the ids of a parcel's REQUESTED/OFFERED bookings, to lock them (rank 4, ascending id). */
+export const pendingIdsOfShipment = defineSql<[string], { id: string }>(`
+  SELECT id::text FROM app.bkg_booking
+   WHERE shipment_id = $1::uuid AND status IN ('REQUESTED', 'OFFERED')
+   ORDER BY id`);
+
+/**
+ * Accept §6.1 step 14 (arch §7.3): REQUESTED/OFFERED → ACCEPTED_AWAITING_PAYMENT (`payment_due_at`) or CONFIRMED
+ * (`confirmed_at`), with `accepted_at` and the short-halt acknowledgement, in one statement (the payment-due CHECK).
+ * Zero rows when the booking is no longer in `from`.
+ */
+export const acceptBooking = defineSql<
+  [
+    id: string,
+    from: BookingStatus,
+    to: BookingStatus,
+    now: Date,
+    paymentDueAt: Date | null,
+    confirmedAt: Date | null,
+    shortHaltAck: boolean,
+  ],
+  { id: string }
+>(`
+  UPDATE app.bkg_booking
+     SET status = $3, accepted_at = $4::timestamptz, payment_due_at = $5::timestamptz,
+         confirmed_at = $6::timestamptz, short_halt_ack = short_halt_ack OR $7,
+         version = version + 1, updated_at = $4::timestamptz
+   WHERE id = $1::uuid AND status = $2
+  RETURNING id::text`);
+
 /** One `bkg_state_event` per transition (§2.5; aggregate type `booking`). */
 export const insertBookingStateEvent = defineSql<
   [string, Date, string, BookingStatus | null, BookingStatus, string, string, string | null, string]

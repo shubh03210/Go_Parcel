@@ -148,6 +148,20 @@ export const legsForTrip = defineSql<
      AND (p.payment_method = 'ONLINE' OR ce.cash_allowed)
      AND ($6::uuid IS NULL OR p.shipment_id = $6::uuid)`);
 
+/**
+ * Accept §6.1 step 5 (arch §7.3): the trip's cash eligibility (opt-in and trip switch) and the traveler's live exposure
+ * and completed deliveries, read after the caller locked the traveler profile. $1 trip.
+ */
+export const acceptEligibilityFacts = defineSql<
+  [string],
+  { cash_allowed: boolean; exposure_paise: string; completed_count: number }
+>(`
+  SELECT ce.cash_allowed, COALESCE(x.exposure_paise, 0)::text AS exposure_paise,
+         COALESCE(x.completed_count, 0) AS completed_count
+    FROM app.trv_v_cash_eligibility ce
+    LEFT JOIN app.bkg_v_traveler_exposure x ON x.traveler_id = ce.traveler_id
+   WHERE ce.trip_id = $1::uuid`);
+
 export interface PendingBookingRow {
   id: string;
   shipment_id: string;

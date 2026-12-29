@@ -1691,6 +1691,19 @@ export const offerRequestSchema = z
 
 export type OfferRequest = z.infer<typeof offerRequestSchema>;
 
+/** `POST /api/v1/bookings/{id}/accept` (§6.1): the receiving party accepts a request (traveler) or an offer (sender). */
+export const acceptBookingSchema = z
+  .object({
+    shortHaltAck: z.boolean().optional().meta({
+      description:
+        'Required true when the sender accepts an offer on a short-halt leg (PD-24); else SHORT_HALT_NOT_ACKNOWLEDGED.',
+    }),
+  })
+  .strict()
+  .meta({ id: 'AcceptBookingRequest' });
+
+export type AcceptBookingRequest = z.infer<typeof acceptBookingSchema>;
+
 /** A stop of a booking's leg: the place with its times and halt (§13.2). */
 export const bookingStopSchema = z
   .object({

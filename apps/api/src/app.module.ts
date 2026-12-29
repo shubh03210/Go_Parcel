@@ -7,6 +7,7 @@ import type { KycProvider } from './modules/access/application/kyc-provider.js';
 import type { JwtKeysConfig } from './modules/access/application/tokens.js';
 import { NetworkModule } from './modules/network/network.module.js';
 import { MarketplaceModule } from './modules/marketplace/marketplace.module.js';
+import { CustodyModule } from './modules/custody/custody.module.js';
 import { MoneyModule } from './modules/money/money.module.js';
 import { ShipmentsModule } from './modules/shipments/shipments.module.js';
 import type { NetworkAdapterFactories } from './modules/network/routes/infrastructure/adapters-from-env.js';
@@ -108,11 +109,13 @@ export class AppModule {
         network,
         MoneyModule,
         shipments,
+        CustodyModule,
         MarketplaceModule.forRoot({
           access,
           network,
           shipments,
           money: MoneyModule,
+          custody: CustodyModule,
           serveHttp: true,
         }),
         BackofficeModule.forRoot({ network, access, serveHttp: true }),

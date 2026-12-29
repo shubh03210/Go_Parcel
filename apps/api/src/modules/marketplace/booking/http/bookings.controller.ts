@@ -4,9 +4,12 @@
 // Idempotency-Key (kernel interceptors; a 4xx is stored and replayed). Not a party / not own → NOT_FOUND.
 //   POST /api/v1/bookings                   a sender's request for one leg (201)
 //   POST /api/v1/trips/{id}/offers          a traveler's offer on an OPEN parcel (201)
+//   POST /api/v1/bookings/{id}/accept       the receiving party accepts a request / an offer (P4-04; serves SUSPENDED,
+//                                           so that dues are reported first, OP-4)
 //   POST /api/v1/bookings/{id}/reject       the receiving party rejects a request / declines an offer
 //   POST /api/v1/bookings/{id}/withdraw     the initiator withdraws a request / an offer
 import {
+  acceptBookingSchema,
   type BookingResponse,
   bookingRequestSchema,
   bookingSchema,
@@ -19,11 +22,13 @@ import { User } from '../../../../platform/authz/index.js';
 import { DomainError } from '../../../../platform/errors/index.js';
 import { RequestContext } from '../../../../platform/request/index.js';
 import { AccountStatusGuard, ServesAccountStatus } from '../../../access/contracts/index.js';
+import { BookingAcceptance } from '../application/accept.js';
 import { BookingRequests } from '../application/requests.js';
 import { BookingResponses } from '../application/responses.js';
 
 class BookingRequestDto extends createZodDto(bookingRequestSchema) {}
 class OfferRequestDto extends createZodDto(offerRequestSchema) {}
+class AcceptBookingDto extends createZodDto(acceptBookingSchema) {}
 class BookingDto extends createZodDto(bookingSchema) {}
 
 function userId(): string {
@@ -39,6 +44,7 @@ export class BookingsController {
   constructor(
     private readonly requests: BookingRequests,
     private readonly responses: BookingResponses,
+    private readonly acceptance: BookingAcceptance,
   ) {}
 
   @Post()
@@ -53,6 +59,20 @@ export class BookingsController {
   @ApiCreatedResponse({ type: BookingDto })
   request(@Body() body: BookingRequestDto): Promise<BookingResponse> {
     return this.requests.request(userId(), body);
+  }
+
+  @Post(':id/accept')
+  @User()
+  @ServesAccountStatus('SUSPENDED')
+  @HttpCode(200)
+  @ApiOperation({
+    operationId: 'acceptBooking',
+    summary:
+      'The receiving party accepts a request (traveler) or an offer (sender): switches, dues, accounts, KYC, cash and custody cap, parcel, expiry, still matches, time guard, short halt and capacity are checked in that order; online → ACCEPTED_AWAITING_PAYMENT, cash → CONFIRMED',
+  })
+  @ApiOkResponse({ type: BookingDto })
+  accept(@Param('id') id: string, @Body() body: AcceptBookingDto): Promise<BookingResponse> {
+    return this.acceptance.accept(userId(), id, body);
   }
 
   @Post(':id/reject')

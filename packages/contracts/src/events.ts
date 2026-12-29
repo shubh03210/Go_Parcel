@@ -22,6 +22,7 @@ import {
   MESSAGE_SUBJECT_TYPES,
 } from './messaging.js';
 import { SIZE_CLASSES, TRAVEL_MODES } from './config.js';
+import { PAYMENT_METHODS } from './shipments.js';
 import {
   DELAY_MAX_MINUTES,
   TICKET_REJECT_REASONS,
@@ -287,6 +288,24 @@ export const EVENTS = {
    * comms notifies the initiator.
    */
   'marketplace.booking.rejected': z.object(bookingFacts).strict(),
+  /**
+   * The receiving party accepted a request or an offer (marketplace spec §6; BOOK-002, BOOK-008):
+   * ACCEPTED_AWAITING_PAYMENT with `paymentDueAt` (online) or CONFIRMED (cash). comms notifies the initiator.
+   */
+  'marketplace.booking.accepted': z
+    .object({
+      ...bookingFacts,
+      paymentMethod: z.enum(PAYMENT_METHODS),
+      paymentDueAt: z.iso.datetime().optional(),
+    })
+    .strict(),
+  /**
+   * A booking reached CONFIRMED (marketplace spec §6: cash accept in P4; capture from P5). comms notifies both parties
+   * (the recipient link from P6).
+   */
+  'marketplace.booking.confirmed': z
+    .object({ ...bookingFacts, paymentMethod: z.enum(PAYMENT_METHODS) })
+    .strict(),
   /**
    * A booking reached a CANCELLED_* state (marketplace spec §5.4, later §6, §7, §9, §12), with the state it left and
    * the reason. comms notifies the party that did not cancel.
