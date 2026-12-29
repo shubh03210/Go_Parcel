@@ -3,8 +3,8 @@
 // the registry and the PRD disagree. Values live in plt_config_value, set from
 // apps/api/prisma/config/config.yaml by `config:apply`; `proposed` is the PRD's proposed value, used only
 // to write that file and never read at runtime. `alphaDraft` is a product-owner value for Stage A only on a
-// TBD key (shipments OP-9, network OP-22): config.yaml carries it in alpha, and the Stage P startup check
-// treats a stored value equal to it as not set, so Stage P still needs the final value.
+// TBD key (shipments OP-9, network OP-22, marketplace OP-1): config.yaml carries it in alpha, and the Stage P
+// startup check treats a stored value equal to it as not set, so Stage P still needs the final value.
 //
 // Units follow the schema conventions (schema §1.2): money in integer paise, percentages in basis points
 // (15 % = 1500), weights in grams, lengths in millimetres; durations in the unit the PRD states.
@@ -636,6 +636,13 @@ export const CONFIG = {
     unit: 'STRUCTURE',
     owner: 'marketplace',
     status: 'TBD',
+    // marketplace OP-1 (product owner, 28 Dec 2026): ₹5,000 for 0–4 completed deliveries as traveler, ₹10,000 for
+    // 5–19, ₹20,000 for 20 or more
+    alphaDraft: [
+      { minCompletedDeliveries: 0, capPaise: 500_000 },
+      { minCompletedDeliveries: 5, capPaise: 1_000_000 },
+      { minCompletedDeliveries: 20, capPaise: 2_000_000 },
+    ],
   }),
 
   // custody — handovers, codes, evidence

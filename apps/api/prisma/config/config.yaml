@@ -5,11 +5,11 @@
 # product owner approves, ADMIN-007) and reason. Only changed keys get a new version and a history row.
 # Units are in packages/contracts/src/config.ts (paise, basis points, grams, millimetres; durations as named).
 #
-# Alpha-draft values (PRD TBD; set for Stage A only, shipments OP-9 and network OP-22). Each equals the key's
-# `alphaDraft` in packages/contracts/src/config.ts; the API and worker refuse to start in Stage P while a stored
-# value is still the alpha draft. Setting the final value: change it here and remove `alphaDraft` from the key.
+# Alpha-draft values (PRD TBD; set for Stage A only, shipments OP-9, network OP-22 and marketplace OP-1). Each
+# equals the key's `alphaDraft` in packages/contracts/src/config.ts; the API and worker refuse to start in Stage P
+# while a stored value is still the alpha draft. Setting the final value: change it here and remove `alphaDraft` from the key.
 #   CFG-MODE-WEIGHT-CAP, CFG-SIZE-DIMENSIONS, CFG-DISTANCE-BANDS, PRICE_TABLE, CFG-MIN-COMMISSION,
-#   CFG-MIN-TRAVELER-EARNING
+#   CFG-MIN-TRAVELER-EARNING, CFG-TRAVELER-CUSTODY-VALUE-CAP
 #
 # Not set yet (PRD TBD; the API and worker refuse to start in Stage P until each has a value):
 #   CFG-PAYOUT-RUN-SCHEDULE
@@ -19,7 +19,6 @@
 #   CFG-MISSED-HANDOVER-FEE
 #   CFG-MISSED-FEE-TRAVELER-SHARE
 #   CFG-ABANDON-DAYS
-#   CFG-TRAVELER-CUSTODY-VALUE-CAP
 #   CFG-PRIVACY-REQUEST-SLA-DAYS
 
 CFG-OTP-TTL:
@@ -390,6 +389,17 @@ CFG-RELIABILITY-WINDOW-DAYS:
   changedBy: engineering
   approvedBy: product-owner
   reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-TRAVELER-CUSTODY-VALUE-CAP: # paise in custody at once, by completed deliveries as traveler (INR 5,000 / 10,000 / 20,000)
+  value:
+    - minCompletedDeliveries: 0
+      capPaise: 500000
+    - minCompletedDeliveries: 5
+      capPaise: 1000000
+    - minCompletedDeliveries: 20
+      capPaise: 2000000
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: Alpha-draft value from the product owner, 28 Dec 2026 (marketplace OP-1); Stage A only, not accepted in Stage P (P4-01 seed)
 CFG-DELIVERY-OVERDUE-GRACE:
   value: 2
   changedBy: engineering

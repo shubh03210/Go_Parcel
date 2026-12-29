@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Database Schema (data organisation, authentication data flow, tables, columns, relationships) |
-| Version | **1.8 — APPROVED** by the product owner with the P3-08 pull request (backoffice specification OP-11): §9.2 `ops_review_item.source_event_id` listed as a dedupe key, not checked. v1.7 archived unchanged at `docs/archive/architecture/GOPARCEL_DATABASE_SCHEMA_v1.7.md` |
+| Version | **1.9 — APPROVED** by the product owner with the P4-01 pull request (marketplace specification OP-5, OP-19, OP-20): §8.2 `bkg_booking.declared_value_paise` and UNIQUE `(booking_id, type)` on `rep_reliability_mark`; §11 the two marketplace views as built. v1.8 archived unchanged at `docs/archive/architecture/GOPARCEL_DATABASE_SCHEMA_v1.8.md` |
 | Date | 13 December 2026 |
 | Product owner | Shubham |
 | Builds on | `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.2 (§6 modules, §7 state machines and locks, §8 domain design, §10 security, §11 data architecture) · `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 (§9 entities, PRIV-003 retention) · `docs/approved/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 |
@@ -568,6 +568,7 @@ erDiagram
 | pickup_stop_id, delivery_stop_id | uuid | FK → `rte_trip_stop` |
 | quote_id | uuid | FK → `prc_quote` |
 | price_paise, commission_paise, gst_paise, earning_paise | integer | Snapshot of the quote |
+| declared_value_paise | integer | The parcel's declared value at request/offer, CHECK 100–500000 (v1.9, marketplace specification OP-5); read by `bkg_v_traveler_exposure` |
 | config_snapshot | jsonb | Commission bp, GST bp, fees, refund %, shares (architecture §8.4) |
 | payment_method | text | CHECK `ONLINE, CASH_PICKUP, COD` |
 | short_halt_ack | boolean | PD-24 |
@@ -596,7 +597,7 @@ Constraints: partial UNIQUE `(shipment_id) WHERE status IN ('ACCEPTED_AWAITING_P
 | `bkg_pending_report` | std, sweep | `booking_id` FK, `stage`, `type` (`SENDER_CANCEL, TRAVELER_CANCEL, TRAVELER_NO_SHOW, SENDER_NO_SHOW, RECIPIENT_MISSED, TRIP_CANCEL`), `reporter_actor_*`, `reported_at`, `apply_at`, `status` CHECK `PENDING, APPLIED, SUPERSEDED` | Index `(apply_at) WHERE status = 'PENDING'` |
 | `mtc_alert_log` | append | `user_id` FK, `shipment_id` FK, `trip_id` FK, `direction` CHECK `TO_SENDER, TO_TRAVELER`, `sent_on` date (IST calendar day) | UNIQUE `(shipment_id, trip_id, direction)`; index `(user_id, sent_on)` (daily cap) |
 | `rep_rating` | std | `booking_id` FK, `rater_id` FK, `ratee_id` FK, `score` smallint CHECK 1–5, `tags` text[], `visible_at` | UNIQUE `(booking_id, rater_id)` |
-| `rep_reliability_mark` | std | `traveler_id` FK, `booking_id` FK, `type` CHECK `TRAVELER_CANCELLED, TRAVELER_NO_SHOW, TRAVELER_MISSED, WITHDREW_AWAITING_PAYMENT`, `voided_at`, `void_reason` | Index `(traveler_id, created_at) WHERE voided_at IS NULL` |
+| `rep_reliability_mark` | std | `traveler_id` FK, `booking_id` FK, `type` CHECK `TRAVELER_CANCELLED, TRAVELER_NO_SHOW, TRAVELER_MISSED, WITHDREW_AWAITING_PAYMENT`, `voided_at`, `void_reason` | Index `(traveler_id, created_at) WHERE voided_at IS NULL`; UNIQUE `(booking_id, type)` (v1.9, marketplace specification OP-20) |
 
 ### 8.3 Trust — disputes and fraud
 
@@ -738,8 +739,8 @@ Retention periods marked [EXTERNAL] await counsel / CA; jobs read them from conf
 | `ldg_v_party_dues` | money | Cached dues and oldest unpaid age (throttle, block) |
 | `rte_v_matchable_stop` | network | Published trips, eligible stops, free capacity, distances |
 | `trv_v_cash_eligibility` | network | Cash opt-in and per-trip switch |
-| `bkg_v_traveler_exposure` | marketplace | Declared value in AAP + CONFIRMED + IN_FULFILMENT, completed count, cap tier (PD-10, PD-25) |
-| `rep_v_reputation` | marketplace | Average rating, count, reliability score |
+| `bkg_v_traveler_exposure` | marketplace | Per traveler: declared value in AAP + CONFIRMED + IN_FULFILMENT (from `bkg_booking.declared_value_paise`), their count, completed count (PD-10, PD-25). The cap tier is config (`CFG-TRAVELER-CUSTODY-VALUE-CAP`), applied by the reading contract (v1.9, marketplace specification OP-5) |
+| `rep_v_reputation` | marketplace | Per user: count and sum of visible ratings (the reader computes the average). The reliability score — non-voided marks in `CFG-RELIABILITY-WINDOW-DAYS` — needs the injected time, so the contract `reputation.list(userIds, now)` adds it (v1.9, marketplace specification OP-19) |
 
 Views expose ids and non-personal facts only.
 
@@ -776,3 +777,4 @@ Views expose ids and non-personal facts only.
 | **1.6** | 13 Dec 2026 | **Approved with the P3-01 pull request** (network and shipments specifications 1.0 open points): §7.1 trip date and scheduled times NULL only in DRAFT (network OP-5), new append table `rte_trip_delay` (OP-6), `cancel_reason` values (OP-7 b), `rte_ticket_proof.ocr_status` values (OP-15), `trv_vehicle_document.status` values (OP-14), train-status partial index (OP-19); §7.2 shipment NULL rules (shipments OP-1), no recipient contact when sending to oneself (OP-4), draft-retention partial index (OP-11); §12 `DELETE` on `rte_trip_stop` for `api_rw` (network OP-7 a) and on `shp_shipment` for `api_rw` and `worker_rw` (shipments OP-11) |
 | **1.7** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification §4.6): §7.1 `rte_trip.cancel_note` text NULL, 1–200 characters, only with a `cancel_reason` (the note the traveler gives with a cancel; required for reason `OTHER`, checked by the command); migration `20261214130000_trip_cancel_note` |
 | **1.8** | 28 Dec 2026 | **APPROVED by the product owner with the P3-08 pull request** (backoffice specification OP-11): §9.2 `ops_review_item.source_event_id` → `plt_outbox` added to the FK-less references as a dedupe key, not checked by the nightly orphan job; migration `20261228130000_review_items` creates `ops_review_item` (P3 columns, backoffice specification §2.1) and `ops_state_event` |
+| **1.9** | 28 Dec 2026 | **APPROVED by the product owner with the P4-01 pull request** (marketplace specification OP-5, OP-19, OP-20): §8.2 `bkg_booking.declared_value_paise` integer, CHECK 100–500000 (snapshot at request/offer for the custody-cap view); `rep_reliability_mark` UNIQUE `(booking_id, type)`; §11 `bkg_v_traveler_exposure` without the cap tier (config, applied by the reader) and `rep_v_reputation` with rating count and sum only (the windowed reliability score is added by the contract). Migration `20261228150000_marketplace_tables` creates the six marketplace tables (marketplace specification §2.1), both views and the FK `ops_review_item.booking_id` |
