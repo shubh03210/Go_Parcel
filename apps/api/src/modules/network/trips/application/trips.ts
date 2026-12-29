@@ -96,6 +96,8 @@ export interface TripFacts {
     readonly id: string;
     readonly seq: number;
     readonly placeId: string;
+    /** The master-list place name (marketplace P4-03: the booking's stops). */
+    readonly placeName: string;
     readonly cityId: string;
     readonly placeType: string;
     readonly schedArrival: Date | null;
@@ -458,6 +460,7 @@ export class Trips {
         id: s.id,
         seq: s.seq,
         placeId: s.place_id,
+        placeName: s.place_name,
         cityId: s.city_id,
         placeType: s.place_type,
         schedArrival: s.sched_arrival,

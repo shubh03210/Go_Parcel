@@ -19,6 +19,7 @@ import { AccessProfiles } from '../../../access/contracts/index.js';
 import { CANCELLABLE_STATUSES } from '../domain/shipment-rules.js';
 import {
   anonymiseRecipients,
+  categoryById,
   expireShipment,
   insertShipmentSensitiveAccess,
   listDueExpire,
@@ -37,6 +38,10 @@ export interface ShipmentFacts {
   readonly sizeClass: SizeClass | null;
   readonly weightG: number | null;
   readonly categoryId: string | null;
+  /** The category's English name (marketplace OP-6: booking and request screens, BOOK-002). */
+  readonly categoryName: string | null;
+  /** The sender's contents description (marketplace OP-6). */
+  readonly description: string | null;
   readonly fragile: boolean;
   readonly windowStart: Date | null;
   readonly windowEnd: Date | null;
@@ -179,6 +184,11 @@ export class ShipmentLifecycle {
       sizeClass: row.size_class,
       weightG: row.weight_g,
       categoryId: row.category_id,
+      categoryName:
+        row.category_id === null
+          ? null
+          : ((await this.db.query(categoryById, row.category_id))[0]?.name ?? null),
+      description: row.description,
       fragile: row.fragile,
       windowStart: row.window_start,
       windowEnd: row.window_end,

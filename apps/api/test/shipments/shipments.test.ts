@@ -1228,7 +1228,11 @@ describe('shipments (P3-06)', () => {
 
     const facts = await commands.getFacts(id);
     expect(facts).toMatchObject({ id, status: 'OPEN', originCityId: INDORE, sizeClass: 'S' });
-    expect(Object.keys(facts).filter((k) => /recipient|name|phone/i.test(k))).toEqual([]);
+    // `categoryName` is the parcel category's label (marketplace OP-6), not a person's name.
+    expect(Object.keys(facts).filter((k) => /recipient|(?<!category)name|phone/i.test(k))).toEqual(
+      [],
+    );
+    expect(facts).toMatchObject({ description: expect.any(String) as unknown });
 
     const notificationId = randomUUID();
     const contact = await commands.getRecipientContact(

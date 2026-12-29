@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.25 — APPROVED** by the product owner with the P4-02 pull request (marketplace specification OP-6, OP-10, OP-16, OP-17, OP-18): §8.3 online time guard, paused switches, read views; §9.5 matching query parameters and errors. v1.24 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.24.md` |
+| Version | **1.26 — APPROVED** by the product owner with the P4-03 pull request (marketplace specification OP-2, OP-13, OP-23): §9.1 marketplace codes; §7.5 booking events named with their payloads; §9.5 request, offer and reject errors. v1.25 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.25.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
@@ -685,7 +685,7 @@ sequenceDiagram
 | `shipments.shipment.published` (v1.19, shipments specification §13, OP-18): `{ shipmentId, originCityId, destinationCityId, sizeClass }` — ids and non-personal facts only | shipments | marketplace (alerts to travelers) |
 | `custody.delivery.seat_revealed` / `.overdue` / `.photo_missing` / `.handover_claimed` / `.sync_overdue` / `.early_delivered` / `.packing_gap` | custody (`.overdue` by `custody.sweep-overdue`, `.photo_missing` by `custody.sweep-photos`, `.sync_overdue` by `custody.sweep-sync`, `.early_delivered` from the delivery plausibility check §8.9, `.packing_gap` from the packing-gap check §8.10) | comms, backoffice (opens the review item, §6.3 row 15), trust (fraud rules) |
 | `custody.recipient.report_submitted` | custody | backoffice (opens a support case for a report that is not a claim), trust (a claim-type report inside the DISP-001 windows becomes a dispute, §8.11); one report never creates both (§9.5) |
-| `marketplace.booking.*` (requested, offered, accepted, confirmed, cancelled, picked_up, delivered, completed, closed) | marketplace | trust (fraud), comms, backoffice |
+| `marketplace.booking.*` (requested, offered, accepted, confirmed, cancelled, picked_up, delivered, completed, closed; v1.26, marketplace specification OP-23: also rejected and expired). Payload (v1.26): ids and non-personal facts `{ bookingId, shipmentId, tripId, senderId, travelerId, initiator, status }`, plus `{ fromStatus, cancelReason }` for cancelled; the events built so far are `marketplace.booking.requested`, `marketplace.booking.offered`, `marketplace.booking.rejected` and `marketplace.booking.cancelled` (P4-03) | marketplace | trust (fraud), comms, backoffice |
 | `marketplace.booking.custody_resolution_required` | marketplace | trust (opens case) |
 | `marketplace.match_alert.created` | marketplace | comms |
 | `trust.dispute.*` (including `trust.dispute.final` when a dispute becomes FINAL and `trust.dispute.reversed` when an appeal reverses a decision), `trust.flag.raised` | trust | comms, backoffice; trust itself (`.final` / `.reversed` → `marketplace.recheckDeferredReversals`, §6.3 row 6) |
@@ -1253,6 +1253,19 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
   | `DECLARED_VALUE_ABOVE_CAP` | 400 | parcel autosave or publish: the declared value is above `CFG-DECLARED-VALUE-CAP` (SHIP-002 AC 1); safe extra `capPaise` and the field path `declaredValuePaise` in `errors` (v1.19) |
   | `DUES_BLOCKED` | 403 | any unpaid sender dues (PAY-010, PD-58): parcel publish (checked before the account and KYC checks, §7.3), and from P4 request and accept offer (v1.19) |
   | `QUOTE_UNAVAILABLE` | 409 | `shipments.pricing.createQuote` cannot price the leg: no band or price, pricing config not set, or the traveler would earn less than `CFG-MIN-TRAVELER-EARNING` (PRICE-002, §8.4); safe extra `reason`; marketplace maps it for its callers from P4 (v1.20) |
+
+  Marketplace codes (marketplace specification §14, OP-2; v1.26). Request, offer and accept also raise `DUES_BLOCKED`, `KYC_REQUIRED`, `ACCOUNT_RESTRICTED`, `ACCOUNT_SUSPENDED`, `SERVICE_PAUSED` (safe extra `switchKey`), `QUOTE_UNAVAILABLE` (marketplace maps `BELOW_MIN_EARNING` to `NO_LONGER_MATCHES` and passes the other reasons through), `CAPACITY_UNAVAILABLE`, `CANCEL_NOT_ALLOWED` and `STATE_CONFLICT` with the statuses above; a second live request or offer on the same (shipment, trip, pickup stop, delivery stop) is `STATE_CONFLICT` with safe extras `currentStatus` and `bookingId` (OP-13):
+
+  | Code | Status | When |
+  |---|---|---|
+  | `MAX_REQUESTS_REACHED` | 409 | request: the parcel already has `CFG-MAX-CONCURRENT-REQUESTS` live requests (BOOK-001 AC 1); safe extra `max` (v1.26) |
+  | `OFFER_LIMIT_REACHED` | 409 | offer: the parcel already has `CFG-MAX-OPEN-OFFERS-PER-PARCEL` live offers (BOOK-008 AC 1); safe extra `max` (v1.26) |
+  | `SHORT_HALT_NOT_ACKNOWLEDGED` | 400 | request, or the sender's accept of an offer, on a short-halt leg without `shortHaltAck: true` (PD-24); field path `shortHaltAck` in `errors` (v1.26) |
+  | `NO_LONGER_MATCHES` | 409 | request, offer or accept: the leg fails a matching rule on the locked rows, the traveler would earn less than the minimum, or the quote differs from the price the sender saw; safe extra `reason` (`RULE`, `PRICE_CHANGED`; OP-13) (v1.26) |
+  | `ALREADY_BOOKED` | 409 | accept: another booking already holds the parcel (BOOK-002 AC 1, BR-07) (v1.26) |
+  | `JOURNEY_TOO_SOON` | 409 | accept (and request and offer of an ONLINE parcel, marketplace specification OP-16): departure from the pickup stop is closer than the time guard of §7.3 (BR-26, PD-01) (v1.26) |
+  | `CUSTODY_CAP_REACHED` | 409 | offer or accept: the traveler's custody cap has no headroom for the parcel's declared value (PD-10, PD-25) (v1.26) |
+  | `REQUEST_EXPIRED` | 409 | accept or reject after `request_expires_at`, before the sweeper has run (BOOK-004) (v1.26) |
 - Cursor pagination on lists.
 - No personal data in URLs. The recipient token is the only path secret; URLs carrying it are redacted in logs.
 - Every mutation requires `Idempotency-Key` (§7.4). `202 PENDING_SYNC` is returned for reports held under PD-27.
@@ -1301,14 +1314,14 @@ All mutations require `Idempotency-Key`. "Own" = the use case checks ownership. 
 | POST /me/beneficiaries | user | KYC-004 (WhatsApp OTP + selfie) | BENEFICIARY_INVALID |
 | POST /vehicles; POST /vehicles/{id}/documents; POST /vehicles/{id}/documents/{docId}/complete (v1.18, network specification OP-4) | traveler | KYC-005; adding a vehicle checks `SWITCH-TRAVELER-ONBOARDING` (§7.7) | VEHICLE_INSURANCE_EXPIRED, SERVICE_PAUSED, TRAVEL_SETUP_REQUIRED, ACCOUNT_RESTRICTED |
 | POST /trips; PATCH /trips/{id}; POST /trips/{id}/publish \| /cancel \| /delay; POST /trips/{id}/ticket; POST /trips/{id}/ticket/{proofId}/complete (v1.17, network specification OP-4) | traveler (own) | TRIP-001..005; publish checks `SWITCH-MODE-<mode>` and, for a first trip, `SWITCH-TRAVELER-ONBOARDING` (§7.7) | TICKET_REQUIRED, TRIP_TOO_SOON, ROUTE_NOT_SUPPORTED, TRIP_LOCKED, TRIP_OVERLAP, VEHICLE_INSURANCE_EXPIRED, KYC_REQUIRED, CANCEL_NOT_ALLOWED, TRAVEL_SETUP_REQUIRED, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
-| GET /trips/{id}/open-parcels (`?cursor`, `?resultKey`); POST /trips/{id}/offers | traveler (own) | MATCH-006, BOOK-008 | OFFER_LIMIT_REACHED, NO_LONGER_MATCHES, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED; list: SERVICE_PAUSED, RATE_LIMITED |
+| GET /trips/{id}/open-parcels (`?cursor`, `?resultKey`); POST /trips/{id}/offers | traveler (own) | MATCH-006, BOOK-008 | OFFER_LIMIT_REACHED, NO_LONGER_MATCHES, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED; list: SERVICE_PAUSED, RATE_LIMITED; offer (v1.26): also KYC_REQUIRED, SERVICE_PAUSED, CUSTODY_CAP_REACHED, JOURNEY_TOO_SOON, QUOTE_UNAVAILABLE, STATE_CONFLICT |
 | GET /cities; GET /places (v1.23, network specification OP-4) | user | ROUTE-001, ROUTE-002: active pilot cities, and active places by city and type (a meeting point only when public) for the trip and parcel forms | VALIDATION_FAILED |
 | GET /trains/{number}/schedule (v1.23, network specification OP-4) | traveler | TRIP-001, INT-06: the train's stopping stations mapped to places, for the trip wizard; `{ available: false }` when the provider cannot answer | VALIDATION_FAILED, RATE_LIMITED |
 | GET /shipment-categories (v1.19, shipments specification OP-8) | user | SHIP-001, SHIP-002: selectable categories, the prohibited names for the declaration page and the size classes of `CFG-SIZE-DIMENSIONS` for the parcel form | — |
 | POST /shipments; PATCH /shipments/{id}; POST /shipments/{id}/publish \| /withdraw; GET /shipments/{id}/estimate | sender (own) | SHIP-001..004, PD-37; publish checks `SWITCH-NEW-BOOKINGS` and `SWITCH-CITY-PAIR` (§7.7); publish serves SUSPENDED accounts to the use case so that `DUES_BLOCKED` is reported first (v1.19, shipments specification OP-5) | DECLARED_VALUE_ABOVE_CAP, DUES_BLOCKED, KYC_REQUIRED, STATE_CONFLICT, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED; the estimate: RATE_LIMITED (per-user estimate limit, shipments specification §9; v1.20) |
 | GET /shipments/{id}/matches (`?sort=arrival\|rating\|price`, `?cursor`, `?resultKey`) | sender (own) | MATCH-001/002 | SERVICE_PAUSED, RATE_LIMITED |
-| POST /bookings (shipment, trip, stops, short_halt_ack) | sender (own) | BOOK-001 | MAX_REQUESTS_REACHED, SHORT_HALT_NOT_ACKNOWLEDGED, DUES_BLOCKED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
-| POST /bookings/{id}/accept; POST /bookings/{id}/reject | receiving party (own) | BOOK-002, BOOK-008 | §7.3 codes |
+| POST /bookings (shipment, trip, stops, short_halt_ack, expected price; v1.26) | sender (own); serves SUSPENDED accounts to the use case so that `DUES_BLOCKED` is reported first (marketplace specification OP-4) | BOOK-001 | MAX_REQUESTS_REACHED, SHORT_HALT_NOT_ACKNOWLEDGED, DUES_BLOCKED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED; v1.26: also KYC_REQUIRED, SERVICE_PAUSED, NO_LONGER_MATCHES, JOURNEY_TOO_SOON, QUOTE_UNAVAILABLE, STATE_CONFLICT |
+| POST /bookings/{id}/accept; POST /bookings/{id}/reject | receiving party (own) | BOOK-002, BOOK-008 | §7.3 codes; reject (v1.26): STATE_CONFLICT, REQUEST_EXPIRED, FORBIDDEN (the initiator) |
 | POST /bookings/{id}/withdraw; POST /bookings/{id}/cancel | party (own) | §8.8 | CANCEL_NOT_ALLOWED; 202 PENDING_SYNC |
 | POST /bookings/{id}/payments | sender (own) | PAY-001 | PAYMENT_WINDOW_CLOSED |
 | GET /bookings/{id}; GET /bookings?role= | party (own) | — | — |
@@ -1860,6 +1873,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.23** | 28 Dec 2026 | **APPROVED by the product owner with the P3-09 pull request** (network specification OP-4): §9.5 rows for `GET /cities`, `GET /places` (built with P3-09 for the trip and parcel screens) and `GET /trains/{number}/schedule` (built with P3-03), as network specification §10.1 defines them |
 | **1.24** | 28 Dec 2026 | **APPROVED by the product owner with the P4-01 pull request** (marketplace specification OP-5): §11.6 `bkg_booking` key fields add `declared_value_paise` — a snapshot of the parcel's declared value taken at request/offer (an OPEN or LOCKED parcel cannot change it), so the custody-cap view `bkg_v_traveler_exposure` reads only marketplace tables (§6.2 rule 2) |
 | **1.25** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-6, OP-10, OP-16, OP-17, OP-18): §8.3 — ONLINE parcels need departure ≥ now + `CFG-BOOKING-CUTOFF` + `CFG-PAY-WINDOW`; a switch hiding every result → `SERVICE_PAUSED`, a paused mode omits legs and is listed in `pausedModes[]`; read views add `shp_v_open_shipment`, cash dues via `money.dues.cashThrottled`. §9.5 — the two matching lists take `?cursor` and `?resultKey` (`?sort` on the parcel view) and return `RATE_LIMITED`; the trip list adds `SERVICE_PAUSED` |
+| **1.26** | 29 Dec 2026 | **APPROVED by the product owner with the P4-03 pull request** (marketplace specification OP-2, OP-13, OP-23): §9.1 — "Marketplace codes" table: `MAX_REQUESTS_REACHED`, `OFFER_LIMIT_REACHED`, `NO_LONGER_MATCHES`, `ALREADY_BOOKED`, `JOURNEY_TOO_SOON`, `CUSTODY_CAP_REACHED`, `REQUEST_EXPIRED` 409 and `SHORT_HALT_NOT_ACKNOWLEDGED` 400 with their safe extras; `NO_LONGER_MATCHES` `reason` and `STATE_CONFLICT` `bookingId` (OP-13); §7.5 — `marketplace.booking.*` names each event in full, adds `rejected` and `expired`, and gives the common payload (OP-23); §9.5 — the request, offer and reject rows list the codes they raise. No other change |
 
 ---
 

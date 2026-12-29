@@ -684,6 +684,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/bookings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Request one leg of a match result for the own OPEN parcel: dues, account, KYC, switches, limits, still matches, short halt and price are checked in that order */
+    post: operations['createBookingRequest'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/bookings/{id}/reject': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The receiving party rejects a request (traveler) or declines an offer (sender); no penalty */
+    post: operations['rejectBooking'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/bookings/{id}/withdraw': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The initiator withdraws a request (sender) or an offer (traveler, no reliability mark) */
+    post: operations['withdrawBooking'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/cities': {
     parameters: {
       query?: never;
@@ -1065,6 +1116,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/trips/{id}/offers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Offer to carry an OPEN parcel on a leg of the own PUBLISHED trip: account, KYC, switches, offer limit and the accept-time eligibility are checked */
+    post: operations['createTripOffer'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/trips/{id}/open-parcels': {
     parameters: {
       query?: never;
@@ -1211,6 +1279,163 @@ export interface components {
       title: string;
       /** @example urn:goparcel:problem:NOT_FOUND */
       type: string;
+    };
+    Booking: {
+      /** Format: date-time */
+      acceptedAt: string | null;
+      allowedActions: ('ACCEPT' | 'REJECT' | 'WITHDRAW' | 'CANCEL')[];
+      /** @enum {string|null} */
+      cancelReason:
+        | 'SENDER_WITHDREW'
+        | 'LATE'
+        | 'EARLY'
+        | 'SENDER_NO_SHOW'
+        | 'INSPECTION_REFUSED'
+        | 'TRAVELER_CANCELLED'
+        | 'TRAVELER_NO_SHOW'
+        | 'OFFER_WITHDRAWN'
+        | 'TRIP_CANCELLED'
+        | 'TRIP_CHANGED'
+        | 'DELAY_OUTSIDE_WINDOW'
+        | 'ANOTHER_ACCEPTED'
+        | 'PARCEL_WITHDRAWN'
+        | 'PARCEL_EXPIRED'
+        | 'PARCEL_CANCELLED'
+        | 'ACCOUNT_RESTRICTED'
+        | 'SUPPORT'
+        | 'MISMATCH'
+        | null;
+      /** Format: date-time */
+      confirmedAt: string | null;
+      counterpart: {
+        firstName: string | null;
+        kycVerified: boolean;
+        lastNameInitial: string | null;
+        ratingAvg: number | null;
+        ratingCount: number;
+      };
+      /** @description Traveler only: "You earn ₹X". */
+      earningPaise?: number;
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      initiator: 'SENDER' | 'TRAVELER';
+      /** @enum {string|null} */
+      opsAttention: 'CUSTODY_RESOLUTION' | null;
+      parcel: {
+        categoryName: string | null;
+        declaredValuePaise: number;
+        description: string | null;
+        /** Format: uuid */
+        destinationCityId: string;
+        fragile: boolean;
+        /** Format: uuid */
+        id: string;
+        /** Format: uuid */
+        originCityId: string;
+        /** @enum {string} */
+        sizeClass: 'S' | 'M' | 'L';
+        weightG: number;
+        /** Format: date-time */
+        windowEnd: string;
+        /** Format: date-time */
+        windowStart: string;
+      };
+      /** Format: date-time */
+      paymentDueAt: string | null;
+      /** @enum {string} */
+      paymentMethod: 'ONLINE' | 'CASH_PICKUP' | 'COD';
+      /** @description Sender only. */
+      pricePaise?: number;
+      /** Format: date-time */
+      requestExpiresAt: string | null;
+      shortCode: string;
+      shortHaltAck: boolean;
+      /** @enum {string} */
+      status:
+        | 'REQUESTED'
+        | 'OFFERED'
+        | 'REJECTED'
+        | 'EXPIRED'
+        | 'ACCEPTED_AWAITING_PAYMENT'
+        | 'PAYMENT_EXPIRED'
+        | 'CONFIRMED'
+        | 'IN_FULFILMENT'
+        | 'COMPLETED'
+        | 'CANCELLED_BY_SENDER'
+        | 'CANCELLED_BY_TRAVELER'
+        | 'CANCELLED_BY_SYSTEM'
+        | 'CANCELLED_AT_PICKUP'
+        | 'CLOSED_RETURNED'
+        | 'CLOSED_LOST'
+        | 'CLOSED_ABANDONED';
+      timeline: {
+        /** Format: date-time */
+        at: string;
+        /** @description BOOKING_STATE_CAUSES (REQUESTED, OFFERED, REJECTED, DECLINED, EXPIRED, ACCEPTED, CANCELLED, OPS_ATTENTION), CANCELLED with its reason. */
+        cause: string;
+        /** @enum {string} */
+        status:
+          | 'REQUESTED'
+          | 'OFFERED'
+          | 'REJECTED'
+          | 'EXPIRED'
+          | 'ACCEPTED_AWAITING_PAYMENT'
+          | 'PAYMENT_EXPIRED'
+          | 'CONFIRMED'
+          | 'IN_FULFILMENT'
+          | 'COMPLETED'
+          | 'CANCELLED_BY_SENDER'
+          | 'CANCELLED_BY_TRAVELER'
+          | 'CANCELLED_BY_SYSTEM'
+          | 'CANCELLED_AT_PICKUP'
+          | 'CLOSED_RETURNED'
+          | 'CLOSED_LOST'
+          | 'CLOSED_ABANDONED';
+      }[];
+      trip: {
+        deliveryStop: components['schemas']['BookingStop'];
+        /** Format: uuid */
+        id: string;
+        /** @enum {string} */
+        mode: 'TRAIN' | 'BUS' | 'CAR';
+        pickupStop: components['schemas']['BookingStop'];
+        shortHalt: boolean;
+      };
+      /** @enum {string} */
+      viewerRole: 'SENDER' | 'TRAVELER';
+    };
+    BookingRequest: {
+      /** Format: uuid */
+      deliveryStopId: string;
+      /** @description The price the sender saw on the result; a different quote → NO_LONGER_MATCHES with reason PRICE_CHANGED (OP-13). */
+      expectedPricePaise: number;
+      /** Format: uuid */
+      pickupStopId: string;
+      /** Format: uuid */
+      shipmentId: string;
+      /** @description Required true when the result is a short halt (PD-24); else SHORT_HALT_NOT_ACKNOWLEDGED. */
+      shortHaltAck?: boolean;
+      /** Format: uuid */
+      tripId: string;
+    };
+    BookingStop: {
+      /** Format: uuid */
+      cityId: string;
+      /** Format: date-time */
+      estArrival: string | null;
+      /** Format: date-time */
+      estDeparture: string | null;
+      haltMinutes: number | null;
+      /** Format: uuid */
+      placeId: string;
+      placeName: string;
+      /** Format: date-time */
+      schedArrival: string | null;
+      /** Format: date-time */
+      schedDeparture: string | null;
+      /** Format: uuid */
+      stopId: string;
     };
     City: {
       /** Format: uuid */
@@ -1558,6 +1783,14 @@ export interface components {
       /** @enum {string} */
       stage: 'alpha' | 'pilot';
     };
+    OfferRequest: {
+      /** Format: uuid */
+      deliveryStopId: string;
+      /** Format: uuid */
+      pickupStopId: string;
+      /** Format: uuid */
+      shipmentId: string;
+    };
     OpenParcel: {
       categoryName: string;
       /**
@@ -1815,7 +2048,15 @@ export interface components {
         | 'CAPACITY_UNAVAILABLE'
         | 'DECLARED_VALUE_ABOVE_CAP'
         | 'DUES_BLOCKED'
-        | 'QUOTE_UNAVAILABLE';
+        | 'QUOTE_UNAVAILABLE'
+        | 'MAX_REQUESTS_REACHED'
+        | 'OFFER_LIMIT_REACHED'
+        | 'SHORT_HALT_NOT_ACKNOWLEDGED'
+        | 'NO_LONGER_MATCHES'
+        | 'ALREADY_BOOKED'
+        | 'JOURNEY_TOO_SOON'
+        | 'CUSTODY_CAP_REACHED'
+        | 'REQUEST_EXPIRED';
       errors?: {
         code: string;
         path: string;
@@ -4019,6 +4260,98 @@ export interface operations {
       };
     };
   };
+  createBookingRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BookingRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Booking'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  rejectBooking: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Booking'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  withdrawBooking: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Booking'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
   listCities: {
     parameters: {
       query?: {
@@ -4916,6 +5249,40 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TripDelayResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  createTripOffer: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OfferRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Booking'];
         };
       };
       /** @description Error (problem+json) */

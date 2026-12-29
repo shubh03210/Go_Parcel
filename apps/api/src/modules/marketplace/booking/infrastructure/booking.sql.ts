@@ -1,0 +1,119 @@
+// Booking statements (marketplace spec §2.1, §3, §5; schema §8.2). Times are parameters from the injected clock
+// (platform spec §3.2). Status changes are conditional on the current status (arch §7.1).
+import type {
+  BookingCancelReason,
+  BookingInitiator,
+  BookingOpsAttention,
+  BookingStatus,
+  PaymentMethod,
+} from '@goparcel/contracts';
+import { defineSql } from '../../../../platform/db/index.js';
+
+export interface BookingRow {
+  id: string;
+  short_code: string;
+  shipment_id: string;
+  trip_id: string;
+  sender_id: string;
+  traveler_id: string;
+  initiator: BookingInitiator;
+  pickup_stop_id: string;
+  delivery_stop_id: string;
+  quote_id: string;
+  price_paise: number;
+  earning_paise: number;
+  declared_value_paise: number;
+  payment_method: PaymentMethod;
+  short_halt_ack: boolean;
+  status: BookingStatus;
+  cancel_reason: BookingCancelReason | null;
+  request_expires_at: Date | null;
+  payment_due_at: Date | null;
+  accepted_at: Date | null;
+  confirmed_at: Date | null;
+  ops_attention: BookingOpsAttention | null;
+}
+
+const BOOKING_COLUMNS = `
+  id::text, short_code, shipment_id::text, trip_id::text, sender_id::text, traveler_id::text, initiator,
+  pickup_stop_id::text, delivery_stop_id::text, quote_id::text, price_paise, earning_paise, declared_value_paise,
+  payment_method, short_halt_ack, status, cancel_reason, request_expires_at, payment_due_at, accepted_at,
+  confirmed_at, ops_attention`;
+
+export const bookingById = defineSql<[string], BookingRow>(`
+  SELECT ${BOOKING_COLUMNS} FROM app.bkg_booking WHERE id = $1::uuid`);
+
+/** §5.1 step 7 / §5.2 step 4: live requests (REQUESTED by the sender) or live offers (OFFERED) of a parcel. */
+export const countPendingOfShipment = defineSql<[string, BookingStatus], { n: number }>(`
+  SELECT count(*)::int AS n FROM app.bkg_booking WHERE shipment_id = $1::uuid AND status = $2`);
+
+/** OP-13: the live REQUESTED/OFFERED booking of one leg (at most one: partial unique index). */
+export const pendingOfLeg = defineSql<
+  [string, string, string, string],
+  { id: string; status: BookingStatus }
+>(`
+  SELECT id::text, status FROM app.bkg_booking
+   WHERE shipment_id = $1::uuid AND trip_id = $2::uuid AND pickup_stop_id = $3::uuid AND delivery_stop_id = $4::uuid
+     AND status IN ('REQUESTED', 'OFFERED')`);
+
+export const shortCodeTaken = defineSql<[string], { id: string }>(`
+  SELECT id::text FROM app.bkg_booking WHERE short_code = $1`);
+
+export const insertBooking = defineSql<
+  [
+    id: string,
+    now: Date,
+    shortCode: string,
+    shipmentId: string,
+    tripId: string,
+    senderId: string,
+    travelerId: string,
+    initiator: BookingInitiator,
+    pickupStopId: string,
+    deliveryStopId: string,
+    quoteId: string,
+    pricePaise: number,
+    commissionPaise: number,
+    gstPaise: number,
+    earningPaise: number,
+    declaredValuePaise: number,
+    configSnapshot: string,
+    paymentMethod: PaymentMethod,
+    shortHaltAck: boolean,
+    status: BookingStatus,
+    requestExpiresAt: Date,
+  ]
+>(`
+  INSERT INTO app.bkg_booking
+    (id, created_at, updated_at, short_code, shipment_id, trip_id, sender_id, traveler_id, initiator, pickup_stop_id,
+     delivery_stop_id, quote_id, price_paise, commission_paise, gst_paise, earning_paise, declared_value_paise,
+     config_snapshot, payment_method, short_halt_ack, status, request_expires_at)
+  VALUES ($1::uuid, $2::timestamptz, $2::timestamptz, $3, $4::uuid, $5::uuid, $6::uuid, $7::uuid, $8, $9::uuid,
+          $10::uuid, $11::uuid, $12, $13, $14, $15, $16, $17::jsonb, $18, $19, $20, $21::timestamptz)`);
+
+/** A status change (arch §7.1): zero rows when the booking is no longer in `from`. */
+export const transitionBooking = defineSql<
+  [string, BookingStatus, BookingStatus, BookingCancelReason | null, Date],
+  { id: string }
+>(`
+  UPDATE app.bkg_booking
+     SET status = $3, cancel_reason = $4, version = version + 1, updated_at = $5::timestamptz
+   WHERE id = $1::uuid AND status = $2
+  RETURNING id::text`);
+
+/** One `bkg_state_event` per transition (§2.5; aggregate type `booking`). */
+export const insertBookingStateEvent = defineSql<
+  [string, Date, string, BookingStatus | null, BookingStatus, string, string, string | null, string]
+>(`
+  INSERT INTO app.bkg_state_event
+    (id, created_at, aggregate_type, aggregate_id, from_status, to_status, cause, actor_type, actor_id, request_id)
+  VALUES ($1::uuid, $2::timestamptz, 'booking', $3::uuid, $4, $5, $6, $7, $8::uuid, $9)`);
+
+/** The booking's timeline (§13.2): status, cause and time; actor ids are never returned. */
+export const timelineOfBooking = defineSql<
+  [string],
+  { to_status: BookingStatus; cause: string; created_at: Date }
+>(`
+  SELECT to_status, cause, created_at FROM app.bkg_state_event
+   WHERE aggregate_type = 'booking' AND aggregate_id = $1::uuid
+   ORDER BY created_at, id`);

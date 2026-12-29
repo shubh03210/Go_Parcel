@@ -1,0 +1,62 @@
+// Pure booking rules (marketplace spec §3, §5, §13.2; P4-03): the request/offer expiry (arch §7.3), who answers a
+// pending booking, the allowed actions per viewer, the withdraw transitions (BOOK-006: an offer withdrawal is not a
+// traveler cancellation) and the transition table. The HTTP behaviour is in bookings.test.ts.
+import { BOOKING_STATUSES, isBookingTransition } from '@goparcel/contracts';
+import { describe, expect, it } from 'vitest';
+import {
+  allowedActions,
+  receivingRole,
+  requestExpiry,
+  withdrawalOf,
+} from '../../src/modules/marketplace/booking/domain/booking-rules.js';
+
+const HOUR = 3_600_000;
+const NOW = new Date('2026-12-29T00:00:00Z');
+
+describe('booking rules (P4-03)', () => {
+  it('expiry is the earlier of now + TTL and departure − cutoff', () => {
+    expect(requestExpiry(NOW, 6, new Date(NOW.getTime() + 24 * HOUR), 2)).toEqual(
+      new Date(NOW.getTime() + 6 * HOUR),
+    );
+    expect(requestExpiry(NOW, 6, new Date(NOW.getTime() + 7 * HOUR), 2)).toEqual(
+      new Date(NOW.getTime() + 5 * HOUR),
+    );
+  });
+
+  it('the traveler answers a request, the sender an offer; actions follow the viewer', () => {
+    expect(receivingRole('SENDER')).toBe('TRAVELER');
+    expect(receivingRole('TRAVELER')).toBe('SENDER');
+    expect(allowedActions('REQUESTED', 'SENDER', 'TRAVELER', false)).toEqual(['ACCEPT', 'REJECT']);
+    expect(allowedActions('REQUESTED', 'SENDER', 'TRAVELER', true)).toEqual([]);
+    expect(allowedActions('REQUESTED', 'SENDER', 'SENDER', false)).toEqual(['WITHDRAW']);
+    expect(allowedActions('OFFERED', 'TRAVELER', 'SENDER', false)).toEqual(['ACCEPT', 'REJECT']);
+    expect(allowedActions('ACCEPTED_AWAITING_PAYMENT', 'SENDER', 'TRAVELER', false)).toEqual([
+      'CANCEL',
+    ]);
+    expect(allowedActions('REJECTED', 'SENDER', 'SENDER', false)).toEqual([]);
+  });
+
+  it('withdraw: REQUESTED → CANCELLED_BY_SENDER, OFFERED → CANCELLED_BY_TRAVELER (OFFER_WITHDRAWN); nothing else', () => {
+    expect(withdrawalOf('REQUESTED')).toEqual({
+      to: 'CANCELLED_BY_SENDER',
+      reason: 'SENDER_WITHDREW',
+    });
+    expect(withdrawalOf('OFFERED')).toEqual({
+      to: 'CANCELLED_BY_TRAVELER',
+      reason: 'OFFER_WITHDRAWN',
+    });
+    for (const status of BOOKING_STATUSES.filter((s) => s !== 'REQUESTED' && s !== 'OFFERED')) {
+      expect(withdrawalOf(status)).toBeNull();
+    }
+  });
+
+  it('every P4-03 transition is in BOOKING_TRANSITIONS; a finished booking has none', () => {
+    expect(isBookingTransition('REQUESTED', 'REJECTED')).toBe(true);
+    expect(isBookingTransition('OFFERED', 'REJECTED')).toBe(true);
+    expect(isBookingTransition('REQUESTED', 'CANCELLED_BY_SENDER')).toBe(true);
+    expect(isBookingTransition('OFFERED', 'CANCELLED_BY_TRAVELER')).toBe(true);
+    expect(isBookingTransition('REQUESTED', 'CANCELLED_BY_TRAVELER')).toBe(false);
+    expect(isBookingTransition('OFFERED', 'CANCELLED_BY_SENDER')).toBe(false);
+    expect(isBookingTransition('REJECTED', 'REQUESTED')).toBe(false);
+  });
+});

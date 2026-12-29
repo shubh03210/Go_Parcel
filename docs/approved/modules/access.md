@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Version | **1.10 — APPROVED** by the product owner with the P4-02 pull request (marketplace specification OP-9): §14 batch read `getPublicIdentities(userIds[])`. v1.9 archived unchanged at `docs/archive/modules/access_v1.9.md` |
+| Version | **1.11 — APPROVED** by the product owner with the P4-03 pull request (marketplace specification OP-4): §11.3 the booking request and accept routes serve SUSPENDED accounts. v1.10 archived unchanged at `docs/archive/modules/access_v1.10.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-24 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
-| Date | 12 Dec 2026 |
+| Date | 29 Dec 2026 |
 | Covers | Implementation Plan v1.4 tasks **P2-01, P2-03, P2-04, P2-05, P2-06, P2-07, P2-08, P2-08a**, and the backend side of **P2-10** (endpoints the screens call) and **P2-12** (tests) |
 | Sources | PRD v2.5 §3.1, §3.2, §3.4, §3.5, AUTH-001 … AUTH-006, USER-001 … USER-003, KYC-001 … KYC-004, PRIV-001, PRIV-003, ADMIN-001, ADMIN-003, admin common acceptance criteria (§4.18), BR-01, BR-16, BR-18 … BR-21, BR-33, BR-41, NFR-PERF-04, NFR-SEC-02/05, NFR-PRIV-02, Appendix A (`CFG-OTP-*`, `CFG-SESSION-*`, `CFG-STAFF-SESSION-IDLE`, `CFG-MIN-AGE`, `CFG-KYC-*`, `CFG-RECYCLED-NUMBER-DAYS`, `CFG-DELETION-GRACE-DAYS`, `CFG-PAYOUT-HOLD-AFTER-PHONE-CHANGE`), PD-02, PD-13, PD-26, PD-42, PD-45, PD-56, PD-58, PD-59, R-08; Architecture v1.6 §4 (AD-06), §6.1, §6.3, §6.4, §7.1, §7.2, §7.4, §7.5, §8.1, §8.12, §8.13, §9.1, §9.2, §9.4, §9.5, §10.1–§10.4, §10.7, §11.3, §11.4, §11.7, §13.4, §16 step 2, AD-31, AD-38; Database Schema v1.3 §1.2, §1.3, §1.3a, §2, §3.1–§3.3, §3.5, §5.1–§5.9, §8.4, §9, §10, §11, §12; App Flow v1.2 §0.1, §2.2, §2.4, §3.1–§3.3, §8, §9, §10, §11; Implementation Plan v1.4 §2, P2, §5, §10; TRD §3.5; Decision record `GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0; platform specification v1.4; code read for exact names: `packages/contracts/src/{errors,events,config,permissions,actors,rate-limits,phone,crypto,switches}.ts`, `apps/api/src/platform/{authz,approvals}/` |
 
@@ -643,7 +643,7 @@ Each user route declares the statuses it serves (metadata read by an access guar
 | Status | Served |
 |---|---|
 | ACTIVE, RESTRICTED | Every access route. RESTRICTED limits come from the owning modules' use cases (`ACCOUNT_RESTRICTED`) |
-| SUSPENDED | `GET /me`, `PATCH /me` (consents only), logout, logout-all, `GET /kyc/status`, and the routes App Flow §3.3 lists in other modules (their specs declare them). Shipments (v1.8): the owner reads `GET /shipments`, `GET /shipments/{id}`, and `POST /shipments/{id}/publish`, whose use case reports unpaid dues (`DUES_BLOCKED`) before the account status (shipments specification OP-5). Others → `403 ACCOUNT_SUSPENDED` |
+| SUSPENDED | `GET /me`, `PATCH /me` (consents only), logout, logout-all, `GET /kyc/status`, and the routes App Flow §3.3 lists in other modules (their specs declare them). Shipments (v1.8): the owner reads `GET /shipments`, `GET /shipments/{id}`, and `POST /shipments/{id}/publish`, whose use case reports unpaid dues (`DUES_BLOCKED`) before the account status (shipments specification OP-5). Marketplace (v1.11): `POST /bookings` (P4-03) and `POST /bookings/{id}/accept` (P4-04), for the same reason (marketplace specification OP-4). Others → `403 ACCOUNT_SUSPENDED` |
 | PENDING_DELETION | Built in P9-06 (arch §8.1: `FORBIDDEN`), except `PATCH /me` with `consents[]` only, which every status may send (§7.3; v1.3) |
 
 ---
@@ -873,3 +873,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **1.8** | 28 Dec 2026 | **Approved with the P3-06 pull request** (shipments specification OP-5, OP-14): §11.3 SUSPENDED accounts are served on the parcel owner reads and on parcel publish, so the publish use case reports `DUES_BLOCKED` first; §2.1 `usr_saved_recipient` is not written in P3 (no saved-recipient picker until a later phase) |
 | **1.9** | 28 Dec 2026 | **APPROVED by the product owner with the P3-10a pull request** (backoffice specification OP-1, OP-9, OP-10): §3.5 manual decisions (reject counts one retry, duplicate identity and suspected fraud use all; resubmission request counts none); §8.1 port `getReviewMaterial(providerRef)` with the face template reference a manual approval stores; §8.7 contract `AccessKycReview` (`listInReview`, `getForReview` with logged reveal, `decideReview`, incl. the under-age refusal and the staff-entered identity's dedup key); §14 and §15 names |
 | **1.10** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-9): §14 adds `getPublicIdentities(userIds[])`, the batch form of `getPublicIdentity` for match lists. No other change |
+| **1.11** | 29 Dec 2026 | **APPROVED by the product owner with the P4-03 pull request** (marketplace specification OP-4): §11.3 — `POST /bookings` and `POST /bookings/{id}/accept` serve SUSPENDED accounts so that their use cases report `DUES_BLOCKED` before the account status. No other change |

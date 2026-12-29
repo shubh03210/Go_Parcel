@@ -23,6 +23,9 @@
 // (tables, CHECKs, partial uniques, views, FKs, grants: T-DB-MKT-01); every other marketplace row belongs to a later
 // P4 task, which adds its own pattern. P4-02 adds the matching rows (MATCH-001, MATCH-002, MATCH-003, MATCH-006,
 // NFR-PERF-02: T-MTC-01 … T-MTC-15); the screen test the MATCH-003 row names (T-E2E-MKT-01) belongs to P4-09.
+// P4-03 adds the request, offer, reject/decline, withdraw and switch rows (BOOK-001, BOOK-008 AC 1, workflow 1–3
+// and 5, BOOK-002 reject / decline, P4-03 switches: T-BKG-01 … T-BKG-11); the BOOK-008 AC 2 and AC 3 rows are accept
+// tests (P4-04).
 // The root turbo.json lists docs/approved/modules, apps/web/e2e and packages/contracts/test as inputs of this
 // package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -58,6 +61,9 @@ const P3_REVIEW_SCREENS_SCOPE = /P3-10 screens/;
 const P4_SCHEMA_SCOPE = /P4-01 schema/;
 /** Marketplace spec §20 rows of P4-02 (matching and reverse query, switches, performance). */
 const P4_MATCHING_SCOPE = /^(MATCH-00[1236]|NFR-PERF-02)/;
+/** Marketplace spec §20 rows of P4-03 (requests, offers, reject, decline, withdraw, switches). */
+const P4_BOOKING_SCOPE =
+  /^(BOOK-001|BOOK-008 AC 1|BOOK-008 workflow|BOOK-008 5|BOOK-002 reject|P4-03 switches)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
 /**
@@ -90,6 +96,7 @@ const SPECS = [
   spec('backoffice.md', P3_PHASE_SCOPE),
   spec('marketplace.md', P4_SCHEMA_SCOPE),
   spec('marketplace.md', P4_MATCHING_SCOPE),
+  spec('marketplace.md', P4_BOOKING_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -175,8 +182,19 @@ describe('phase 2 traceability (P2-12)', () => {
     for (const id of ['T-MTC-01', 'T-MTC-08', 'T-MTC-12', 'T-MTC-13', 'T-MTC-15']) {
       expect(required.get(id)).toMatch(/marketplace\.md$/);
     }
+    for (const id of ['T-BKG-01', 'T-BKG-04', 'T-BKG-08', 'T-BKG-10', 'T-BKG-11']) {
+      expect(required.get(id)).toMatch(/marketplace\.md$/);
+    }
     // Later P4 tasks own the other marketplace rows.
-    for (const id of ['T-BKG-01', 'T-ACC-01', 'T-REL-01', 'T-CAS-01', 'T-ALR-01', 'T-E2E-MKT-01']) {
+    for (const id of [
+      'T-BKG-12',
+      'T-ACC-06',
+      'T-ACC-01',
+      'T-REL-01',
+      'T-CAS-01',
+      'T-ALR-01',
+      'T-E2E-MKT-01',
+    ]) {
       expect(required.has(id)).toBe(false);
     }
     expect(required.has('T-E2E-TRP-02')).toBe(false);
