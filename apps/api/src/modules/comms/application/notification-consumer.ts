@@ -166,6 +166,17 @@ export class NotificationConsumer {
     return this.notify(CATALOGUE['comms.notify-shipment-expired'], payload, meta);
   }
 
+  // P4-07 (marketplace spec §12.2, §16).
+  @OnEvent('marketplace.booking.custody_resolution_required', {
+    handler: 'comms.notify-booking-ops-attention',
+  })
+  onBookingOpsAttention(
+    payload: EventPayload<'marketplace.booking.custody_resolution_required'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-booking-ops-attention'], payload, meta);
+  }
+
   /** §5.1 steps 1–3 for one event. Runs in the handler transaction. */
   async notify<E extends EventName, C extends NotificationTemplateCode>(
     entry: CatalogueEntry<E, C>,

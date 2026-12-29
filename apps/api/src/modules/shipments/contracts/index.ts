@@ -1,7 +1,7 @@
 // Contracts `shipments` offers to other modules (shipments spec §6.3, §11.2, §11.3, §14; architecture §6.2). The only
 // files of this module another module may import. Commands run on the caller's transaction (`db.tx` joins) and
 // assume the caller holds the higher-ranked locks (arch §7.2). `pricing.*` (§8.3, §14) is `ShipmentPricing` (P3-07).
-import type { Actor, RestrictionReason } from '@goparcel/contracts';
+import type { Actor, CascadeTrigger, ShipmentStatus } from '@goparcel/contracts';
 import { Injectable } from '@nestjs/common';
 import {
   isUsable,
@@ -35,9 +35,14 @@ export class ShipmentCommands {
     return this.lifecycle.cancel(shipmentId, actor);
   }
 
-  /** OPEN → DRAFT on an owner restriction (marketplace P4-07). */
-  unpublish(shipmentId: string, cause: RestrictionReason): Promise<void> {
+  /** OPEN → DRAFT on an owner restriction, suspension or re-verification (`UNPUBLISHED:<trigger>`, marketplace P4-07). */
+  unpublish(shipmentId: string, cause: CascadeTrigger): Promise<void> {
     return this.lifecycle.unpublish(shipmentId, cause);
+  }
+
+  /** The sender's parcel ids in `statuses` (marketplace P4-07 cascade; marketplace OP-6). */
+  listIdsBySender(senderId: string, statuses: readonly ShipmentStatus[]): Promise<string[]> {
+    return this.lifecycle.listIdsBySender(senderId, statuses);
   }
 
   /** OPEN parcels with `expires_at ≤ now` (P4-05 sweeper). */

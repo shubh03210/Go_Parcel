@@ -1,6 +1,7 @@
 // Marketplace module value lists (bookings, matching, reputation): Database Schema §8.2; architecture §7.1;
 // docs/approved/modules/marketplace.md §2. Each list named in a comment as a CHECK is exactly a CHECK constraint of the
 // P4-01 migration; the database test compares them. Payment methods are PAYMENT_METHODS in shipments.ts.
+import { RESTRICTION_REASONS } from './access.js';
 import type { TravelMode } from './config.js';
 import type { PaymentMethod } from './shipments.js';
 import type { SwitchKey } from './switches.js';
@@ -80,6 +81,21 @@ export type BookingCancelReason = (typeof BOOKING_CANCEL_REASONS)[number];
 /** `bkg_booking.ops_attention` (schema §8.2; AUTH-005): a CONFIRMED or IN_FULFILMENT booking ops must resolve. */
 export const BOOKING_OPS_ATTENTION = ['CUSTODY_RESOLUTION'] as const;
 export type BookingOpsAttention = (typeof BOOKING_OPS_ATTENTION)[number];
+
+/**
+ * What started a restriction cascade (marketplace spec §12; arch §8.1; P4-07): the restriction reason of
+ * `access.user.restricted`, `SUSPENDED` (`access.user.suspended`) or `KYC_REVERIFY` (`access.kyc.reverify_required`).
+ * It is the cause written on the trip (`WITHDRAWN:<trigger>`) and the parcel (`UNPUBLISHED:<trigger>`).
+ */
+export const CASCADE_TRIGGERS = [...RESTRICTION_REASONS, 'SUSPENDED', 'KYC_REVERIFY'] as const;
+export type CascadeTrigger = (typeof CASCADE_TRIGGERS)[number];
+
+/**
+ * The aggregates one cascade fans out to (`marketplace.cascade.item_due`, spec §12.2, OP-29), in the order of OP-30:
+ * awaiting-payment bookings, PUBLISHED trips, OPEN parcels, then CONFIRMED / IN_FULFILMENT bookings (flagged).
+ */
+export const CASCADE_KINDS = ['AAP_BOOKING', 'TRIP', 'SHIPMENT', 'LIVE_BOOKING'] as const;
+export type CascadeKind = (typeof CASCADE_KINDS)[number];
 
 /** `bkg_booking.return_plan` (schema §8.2; PD-53). */
 export const BOOKING_RETURN_PLANS = ['COLLECT_AT_DESTINATION', 'TRAVELER_RETURN_TRIP'] as const;

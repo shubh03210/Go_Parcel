@@ -160,3 +160,25 @@ export const timelineOfBooking = defineSql<
   SELECT to_status, cause, created_at FROM app.bkg_state_event
    WHERE aggregate_type = 'booking' AND aggregate_id = $1::uuid
    ORDER BY created_at, id`);
+
+/** Cascade enumeration (§12.2, P4-07): the bookings in `statuses` where the user is a party (sender or traveler). */
+export const bookingIdsOfParty = defineSql<[string, BookingStatus[]], { id: string }>(`
+  SELECT id::text FROM app.bkg_booking
+   WHERE (sender_id = $1::uuid OR traveler_id = $1::uuid) AND status = ANY($2::text[])
+   ORDER BY id`);
+
+/** Cascade trip item (§12.2 step 2): a trip's REQUESTED/OFFERED bookings with their parcels, to lock both in order. */
+export const pendingOfTrip = defineSql<[string], { id: string; shipment_id: string }>(`
+  SELECT id::text, shipment_id::text FROM app.bkg_booking
+   WHERE trip_id = $1::uuid AND status IN ('REQUESTED', 'OFFERED')
+   ORDER BY id`);
+
+/**
+ * Cascade step 4 (§12.2, AUTH-005 AC 1): flag a CONFIRMED or IN_FULFILMENT booking for custody resolution, only while
+ * the flag is NULL. Zero rows when already flagged or no longer in those states. Not a status change.
+ */
+export const flagCustodyResolution = defineSql<[string, Date], { id: string }>(`
+  UPDATE app.bkg_booking
+     SET ops_attention = 'CUSTODY_RESOLUTION', version = version + 1, updated_at = $2::timestamptz
+   WHERE id = $1::uuid AND ops_attention IS NULL AND status IN ('CONFIRMED', 'IN_FULFILMENT')
+  RETURNING id::text`);

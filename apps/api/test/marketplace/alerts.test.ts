@@ -495,6 +495,27 @@ describe('match alerts and marketplace notifications (P4-06)', () => {
     await cancelled('CANCELLED_BY_SYSTEM', 'TRIP_CANCELLED', 'SENDER', [sender, traveler]);
     await cancelled('CANCELLED_BY_SYSTEM', 'ANOTHER_ACCEPTED', 'SENDER', [sender]);
     await cancelled('CANCELLED_BY_SYSTEM', 'ANOTHER_ACCEPTED', 'TRAVELER', [traveler]);
+    // P4-07: the cascade's ops-attention message goes to the party that was not restricted (§12.2, §16).
+    await booking(
+      'marketplace.booking.custody_resolution_required',
+      'BOOKING_OPS_ATTENTION',
+      {
+        ...facts('SENDER', 'CONFIRMED'),
+        userId: traveler,
+        trigger: 'SUSPENDED',
+      } as EventPayload<'marketplace.booking.custody_resolution_required'>,
+      [sender],
+    );
+    await booking(
+      'marketplace.booking.custody_resolution_required',
+      'BOOKING_OPS_ATTENTION',
+      {
+        ...facts('SENDER', 'IN_FULFILMENT'),
+        userId: sender,
+        trigger: 'DUES',
+      } as EventPayload<'marketplace.booking.custody_resolution_required'>,
+      [traveler],
+    );
     const expiredParcel = randomUUID();
     await emit('marketplace.shipment.expired', { shipmentId: expiredParcel, senderId: sender });
     await run();

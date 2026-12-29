@@ -19,6 +19,8 @@ import {
   BOOKING_CANCEL_REASONS,
   BOOKING_INITIATORS,
   BOOKING_STATUSES,
+  CASCADE_KINDS,
+  CASCADE_TRIGGERS,
 } from './marketplace.js';
 import { FILE_PURPOSE_NAMES, parseObjectKey, SHA256_HEX } from './files.js';
 import {
@@ -330,6 +332,26 @@ export const EVENTS = {
       ...bookingFacts,
       fromStatus: z.enum(BOOKING_STATUSES),
       cancelReason: z.enum(BOOKING_CANCEL_REASONS),
+    })
+    .strict(),
+  /**
+   * The restriction cascade flagged a CONFIRMED or IN_FULFILMENT booking for custody resolution (marketplace spec
+   * §12.2 step 4; AUTH-005 AC 1): `ops_attention = CUSTODY_RESOLUTION`, never cancelled. `userId` is the restricted,
+   * suspended or re-verifying party; the booking facts `B` let comms tell the other party. Trust opens the case (P8).
+   */
+  'marketplace.booking.custody_resolution_required': z
+    .object({ ...bookingFacts, userId: z.uuid(), trigger: z.enum(CASCADE_TRIGGERS) })
+    .strict(),
+  /**
+   * One aggregate of a restriction cascade (marketplace spec §12.2, OP-29): the trigger handler emits one per
+   * aggregate so that `marketplace.cascade-item` handles each in its own transaction. Marketplace's own event.
+   */
+  'marketplace.cascade.item_due': z
+    .object({
+      userId: z.uuid(),
+      trigger: z.enum(CASCADE_TRIGGERS),
+      kind: z.enum(CASCADE_KINDS),
+      aggregateId: z.uuid(),
     })
     .strict(),
   /**

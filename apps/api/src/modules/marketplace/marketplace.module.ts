@@ -4,6 +4,7 @@ import { AccountStatusGuard } from '../access/contracts/index.js';
 import { BookingAcceptance } from './booking/application/accept.js';
 import { BookingRecords } from './booking/application/booking-records.js';
 import { BookingViews } from './booking/application/booking-views.js';
+import { RestrictionCascade } from './booking/application/cascade.js';
 import { BookingRequests } from './booking/application/requests.js';
 import { BookingResponses } from './booking/application/responses.js';
 import {
@@ -37,7 +38,7 @@ export interface MarketplaceModuleOptions {
   readonly serveHttp?: boolean;
   /**
    * The worker process: the sweepers `sweep-requests`, `sweep-shipment-expiry`, `sweep-trip-progress` (§10) and the
-   * match-alert handlers (§11).
+   * match-alert handlers (§11), the restriction cascade and resume publish (§12).
    */
   readonly worker?: boolean;
 }
@@ -49,7 +50,7 @@ const MODULE_OPTIONS = Symbol('MARKETPLACE_MODULE_OPTIONS');
  * the trip's open-parcel list with the switches — and `reputation/` reads (`MarketplaceReputation`). Calls the
  * kernel and the contracts of access, money, network and shipments; reads their published views (arch §6.2 rule 2).
  * P4-03: `booking/` — requests, offers, reject, decline and withdraw. P4-04: accept (with the `custody` skeleton).
- * P4-05: the §10 sweepers, registered in the worker only. P4-06: the §11 match-alert handlers (worker only). Needs the global kernel providers (Db, Clock, Config, Metrics,
+ * P4-05: the §10 sweepers, registered in the worker only. P4-06: the §11 match-alert handlers (worker only). P4-07: the §12 cascade and resume-publish handlers (worker only). Needs the global kernel providers (Db, Clock, Config, Metrics,
  * Switches, RateLimiter, Outbox, SweeperRegistry).
  */
 @Module({})
@@ -89,7 +90,7 @@ export class MarketplaceModule implements OnModuleInit {
         ShipmentExpirySweeper,
         TripProgressSweeper,
         ...(http ? [AccountStatusGuard, MatchRateLimit] : []),
-        ...(options.worker === true ? [MatchAlerts] : []),
+        ...(options.worker === true ? [MatchAlerts, RestrictionCascade] : []),
       ],
       exports: [MarketplaceReputation],
     };

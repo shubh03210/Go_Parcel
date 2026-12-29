@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.3 — APPROVED** by the product owner with the P4-05 pull request (marketplace specification OP-7): §2.1 the `rte_trip` completion due index; §5 and §14 the sweeper read `trips.listDueComplete(now)`. 1.2 (with the P4-03 pull request) archived unchanged at `docs/archive/modules/network_v1.2.md` |
+| Version | **1.4 — APPROVED** by the product owner with the P4-07 pull request (marketplace specification OP-7): §5 and §14 the read `trips.listIdsByTraveler(travelerId, statuses)` for the restriction cascade and resume publish. 1.3 (with the P4-05 pull request) archived unchanged at `docs/archive/modules/network_v1.3.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-27 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 29 Dec 2026 |
 | Covers | Implementation Plan v1.6 tasks **P3-01** (network tables and views), **P3-02** (network seeds), **P3-03** (train-data and routing ports, route distance, segment cache, fallback flag, job `network.train-status`), **P3-04** (trips), **P3-05** (Travel Partner profile, vehicles and documents, `PATCH /me/travel-settings`), the network side of **P3-10a** (ticket decision and route-distance commands that backoffice calls) and the network part of **P3-11** (tests). Backend side of **P3-09** (endpoints the screens call) |
@@ -257,6 +257,7 @@ All run on the caller's transaction (`db.tx` joins) and assume the caller holds 
 | `trips.complete(tripId)` | IN_PROGRESS → COMPLETED (caller asserts every delivery terminal) | custody P6 |
 | `trips.listDueStart(now)`, `trips.listDueExpire(now)` | sweeper read contracts (arch §7.6) | P4-05 |
 | `trips.listDueComplete(now)` (v1.3, marketplace specification OP-7) | sweeper read contract: IN_PROGRESS trips with `last_arrival_at ≤ now`, in arrival order (due index §2.1) | P4-05 (`marketplace.sweep-trip-progress`) |
+| `trips.listIdsByTraveler(travelerId, statuses)` (v1.4, marketplace specification OP-7) | read contract: the traveler's trip ids in the given statuses, by id (index `(traveler_id, status)`) | P4-07 (cascade: PUBLISHED; resume publish: WITHDRAWN) |
 | `capacity.reserve(tripId, sizeClass, weightG)` / `capacity.release(...)` | `version`-checked UPDATE of weight then capacity (rank 7); `CAPACITY_UNAVAILABLE` ✓ when full | marketplace P4 |
 
 ---
@@ -475,7 +476,7 @@ None from other modules in P3.
 
 | Contract | Kind | First caller |
 |---|---|---|
-| `trips.edit`, `trips.cancel`, `trips.withdraw`, `trips.restore`, `trips.start`, `trips.expire`, `trips.complete`, `trips.listDueStart`, `trips.listDueExpire`, `trips.listDueComplete` (v1.3) | command / read | marketplace P4, P4-05, custody P6 |
+| `trips.edit`, `trips.cancel`, `trips.withdraw`, `trips.restore`, `trips.start`, `trips.expire`, `trips.complete`, `trips.listDueStart`, `trips.listDueExpire`, `trips.listDueComplete` (v1.3), `trips.listIdsByTraveler` (v1.4) | command / read | marketplace P4, P4-05, custody P6 |
 | `trips.getFacts(tripId)` → `{ id, travelerId, mode, status, firstDepartureAt, lastArrivalAt, cashEnabled, distanceReview, stops: [{ id, seq, placeId, placeName, cityId, placeType, schedArrival, schedDeparture, estArrival, estDeparture, haltMinutes, cumDistanceM, distanceSource }] }` | read | shipments `createQuote` (P4), marketplace |
 | `trips.lockForShare(tripId)` / `trips.lockForUpdate(tripId)` | lock helper (rank 6) | marketplace P4 |
 | `capacity.get`, `capacity.reserve`, `capacity.release` | read / command (rank 7) | marketplace P4 |
@@ -655,3 +656,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **1.1** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-7, OP-8): §2.5 `rte_v_matchable_stop` appends `published_at` and `place_name` (same rows); §14 adds `capacity.list(tripIds)`, the batch form of `capacity.get` for match lists. No other change |
 | **1.2** | 29 Dec 2026 | **APPROVED by the product owner with the P4-03 pull request**: §14 — `trips.getFacts` returns each stop's `placeName` (the master-list place name), which the marketplace booking body shows (marketplace specification §13.2). No other change |
 | **1.3** | 29 Dec 2026 | **APPROVED by the product owner with the P4-05 pull request** (marketplace specification OP-7): §2.1 — `rte_trip` partial index `(last_arrival_at) WHERE status = 'IN_PROGRESS'` (the completion sweep's due index, Database Schema §1.3a); §5, §14 — sweeper read `trips.listDueComplete(now)` for `marketplace.sweep-trip-progress`. No other change |
+| **1.4** | 29 Dec 2026 | **APPROVED by the product owner with the P4-07 pull request** (marketplace specification OP-7): §5, §14 — read `trips.listIdsByTraveler(travelerId, statuses)` (the restriction cascade lists PUBLISHED trips, resume publish WITHDRAWN ones); `trips.withdraw` cause is the cascade trigger (`WITHDRAWN:<DUES|RELIABILITY|RISK|STAFF|SUSPENDED|KYC_REVERIFY>`) |

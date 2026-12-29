@@ -388,6 +388,12 @@ export const dueTrips = defineSql<[Date, string[], number], { id: string }>(`
    LIMIT $3`);
 
 /** Completion sweeper read (§5; marketplace OP-7): IN_PROGRESS trips whose last arrival has passed (due index). */
+/** §5 `trips.listIdsByTraveler` (marketplace OP-7, P4-07): a traveler's trips in the given statuses (index traveler_id, status). */
+export const tripIdsByTraveler = defineSql<[string, TripStatus[]], { id: string }>(`
+  SELECT id::text FROM app.rte_trip
+   WHERE traveler_id = $1::uuid AND status = ANY($2::text[])
+   ORDER BY id`);
+
 export const dueCompleteTrips = defineSql<[Date, number], { id: string }>(`
   SELECT id::text FROM app.rte_trip
    WHERE status = 'IN_PROGRESS' AND last_arrival_at <= $1::timestamptz

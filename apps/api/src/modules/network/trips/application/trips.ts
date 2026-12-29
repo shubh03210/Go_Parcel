@@ -10,6 +10,7 @@ import {
   type TravelMode,
   type TripCancelReason,
   type TripDelayReason,
+  type TripStatus,
   type TripUpdateRequest,
 } from '@goparcel/contracts';
 import { Injectable } from '@nestjs/common';
@@ -44,6 +45,7 @@ import {
   cancelTrip,
   deleteStops,
   dueCompleteTrips,
+  tripIdsByTraveler,
   dueTrips,
   insertStop,
   insertTravelerDelay,
@@ -445,6 +447,11 @@ export class Trips {
   }
 
   /** Sweeper read (§5; marketplace OP-7): IN_PROGRESS trips whose last arrival has passed, for the completion check. */
+  /** `trips.listIdsByTraveler` (§5; marketplace OP-7): the traveler's trip ids in `statuses` (cascade, resume). */
+  async listIdsByTraveler(travelerId: string, statuses: readonly TripStatus[]): Promise<string[]> {
+    return (await this.db.query(tripIdsByTraveler, travelerId, [...statuses])).map((r) => r.id);
+  }
+
   async listDueComplete(now: Date, limit = 100): Promise<string[]> {
     return (await this.db.query(dueCompleteTrips, now, limit)).map((r) => r.id);
   }
