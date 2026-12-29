@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.4 — APPROVED** by the product owner with the P4-07 pull request (marketplace specification OP-7): §5 and §14 the read `trips.listIdsByTraveler(travelerId, statuses)` for the restriction cascade and resume publish. 1.3 (with the P4-05 pull request) archived unchanged at `docs/archive/modules/network_v1.3.md` |
+| Version | **1.5 — APPROVED** by the product owner with the P4-11 pull request (marketplace specification OP-27): `PATCH /trips/{id}` and `POST /trips/{id}/cancel` are served by marketplace (§10.1); stop replacement keeps the stop rows of kept places (§4.1, OP-7); §14 read `trips.ownerView`. 1.4 (with the P4-07 pull request) archived unchanged at `docs/archive/modules/network_v1.4.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-27 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 29 Dec 2026 |
 | Covers | Implementation Plan v1.6 tasks **P3-01** (network tables and views), **P3-02** (network seeds), **P3-03** (train-data and routing ports, route distance, segment cache, fallback flag, job `network.train-status`), **P3-04** (trips), **P3-05** (Travel Partner profile, vehicles and documents, `PATCH /me/travel-settings`), the network side of **P3-10a** (ticket decision and route-distance commands that backoffice calls) and the network part of **P3-11** (tests). Backend side of **P3-09** (endpoints the screens call) |
@@ -165,7 +165,7 @@ Document: `UPLOADING` (row and upload URL created) → `PENDING` (upload verifie
 ### 4.1 Draft and autosave (TRIP-001 workflow 1; App Flow §6.2)
 
 - `POST /trips { mode }` creates a DRAFT (step 1). Requires a `trv_traveler_profile` with `rules_accepted_at` set; otherwise `TRAVEL_SETUP_REQUIRED` (**OP-1**, **OP-24**). No KYC needed for a draft (TRIP-001 preconditions). Route status guard: SUSPENDED → `ACCOUNT_SUSPENDED` (access §11.3).
-- `PATCH /trips/{id}` autosaves any subset of the editable fields (§4.4). Draft validation is **per field** (format, master-list membership, ordering), never completeness. Locks: trip FOR UPDATE (rank 6). Stops are written as a full ordered list each time the `stops` field is sent (replace semantics; **OP-7**).
+- `PATCH /trips/{id}` autosaves any subset of the editable fields (§4.4). Draft validation is **per field** (format, master-list membership, ordering), never completeness. Locks: trip FOR UPDATE (rank 6). Stops are written as a full ordered list each time the `stops` field is sent (replace semantics; **OP-7**). A place that stays on the list keeps its stop row and id (quotes and bookings reference stop ids); its seq, times and halt are rewritten and its estimates and distance cleared. Stops whose place left the list are deleted; one that a quote or booking references cannot be deleted → `VALIDATION_FAILED` path `stops`, code `stop_in_use` (v1.5, P4-11; the traveler cancels the trip and creates a new one).
 - Train prefill: `GET /trains/{number}/schedule?date=` (**OP-4**) calls `TrainDataProvider.getSchedule` (outside any transaction) and returns the stopping stations mapped to `rte_place` by station code, with arrival, departure, halt and cumulative km. The web then sends them as `stops` in `PATCH`. Stations without a master-list row are dropped and counted (**OP-16**). Provider unavailable → `200 { available: false }`; the traveler may then pick stations from the master list by hand and give times; the distance falls back (§7.1).
 - Bus and car: stops from the master list (`GET /places?cityId=&type=`), arrival per stop and planned halt; `sched_departure = sched_arrival + halt_minutes` is computed server-side (arch §8.2). Car stops: `halt_minutes ≥ CFG-SHORT-HALT-WARN-MINUTES` at publish.
 - Coach, seat, seat position, PNR: encrypted on write with AAD `rte_trip.<column>:<tripId>` (platform crypto). Validation: PNR `^[0-9]{10}$`; coach `^[A-Z0-9]{1,4}$` or `GEN`; GEN requires `seatPosition` (≤ 60 chars) instead of `seat` (D-07). These constants are `PNR_PATTERN`, `COACH_PATTERN`, `SEAT_POSITION_MAX`.
@@ -207,7 +207,7 @@ Rate limit: kernel write limit. Idempotency: required.
 
 ### 4.4 Edit (TRIP-003, PD-16; arch §8.2 "Edits")
 
-`network.trips.edit(tripId, patch, { actor, hasLiveBooking })` — the network command cannot see bookings, so the caller states whether a live booking exists (ACCEPTED_AWAITING_PAYMENT, CONFIRMED, IN_FULFILMENT). In P3 the HTTP handler passes `false` (no bookings exist before P4); from P4 the route calls marketplace P4-11, which computes it and calls this command in the same transaction.
+`network.trips.edit(tripId, patch, { actor, hasLiveBooking })` — the network command cannot see bookings, so the caller states whether a live booking exists (ACCEPTED_AWAITING_PAYMENT, CONFIRMED, IN_FULFILMENT). In P3 the HTTP handler passed `false` (no bookings existed before P4); from P4-11 the route is served by marketplace (marketplace specification §9.1, OP-27), which computes it and calls this command in the same transaction.
 
 | Trip status | `hasLiveBooking` | Allowed fields | Effect |
 |---|---|---|---|
@@ -232,7 +232,7 @@ Ticket-related fields (for **OP-8** and §4.4): `train_number`, `travel_date`, o
 
 ### 4.6 Cancel (TRIP-004)
 
-`POST /trips/{id}/cancel { reason, note? }`; `reason ∈ TRIP_CANCEL_REASONS` (**OP-7** b; values `PLANS_CHANGED`, `TRAVEL_CANCELLED_BY_OPERATOR`, `PERSONAL_EMERGENCY`, `OTHER`; `note` ≤ 200 chars, required for `OTHER`). Allowed from DRAFT, PENDING_VERIFICATION, PUBLISHED; otherwise `CANCEL_NOT_ALLOWED` (App Flow §6.3 shows the button only there; after pickup → support, TRIP-004 step 5). Sets `cancelled_at`, `cancel_reason`; state event `CANCELLED:<reason>`. In P3 there are no bookings; from P4 the route goes through marketplace P4-11 (lists affected bookings, cancels REQUESTED/OFFERED with `TRIP_CANCELLED`; ACCEPTED_AWAITING_PAYMENT/CONFIRMED from P7-02). Locks: user share (1), trip update (6). No account guard on cancel (a restricted traveler may still cancel).
+`POST /trips/{id}/cancel { reason, note? }`; `reason ∈ TRIP_CANCEL_REASONS` (**OP-7** b; values `PLANS_CHANGED`, `TRAVEL_CANCELLED_BY_OPERATOR`, `PERSONAL_EMERGENCY`, `OTHER`; `note` ≤ 200 chars, required for `OTHER`). Allowed from DRAFT, PENDING_VERIFICATION, PUBLISHED; otherwise `CANCEL_NOT_ALLOWED` (App Flow §6.3 shows the button only there; after pickup → support, TRIP-004 step 5). Sets `cancelled_at`, `cancel_reason`; state event `CANCELLED:<reason>`. In P3 there were no bookings; from P4-11 the route is served by marketplace (marketplace specification §9.2, OP-27; lists affected bookings, cancels REQUESTED/OFFERED with `TRIP_CANCELLED`; ACCEPTED_AWAITING_PAYMENT/CONFIRMED from P7-02). Locks: user share (1), trip update (6). No account guard on cancel (a restricted traveler may still cancel).
 
 ### 4.7 Delay (TRIP-005)
 
@@ -385,11 +385,11 @@ Staff reads for the queue: `tickets.listPending({ cursor })` (PENDING proofs who
 | GET /places | user | ROUTE-001, ROUTE-002 | `?cityId&type` → `{ items: [{ id, type, name, nameHi, code, cityId, location }] }`; only `active`, MEETING_POINT only `is_public` (**OP-4**) | — | — | VALIDATION_FAILED |
 | GET /trains/{number}/schedule | traveler | TRIP-001, INT-06 | `?date=YYYY-MM-DD` → `{ available: true, stops: [{ placeId, stationCode, schedArrival, schedDeparture, haltMinutes, cumDistanceM }], droppedStations }` \| `{ available: false }` (**OP-4**) | `TRAIN_SCHEDULE_RATE_LIMIT` [PROPOSED 20/min/user] | — | VALIDATION_FAILED, NOT_FOUND (train), RATE_LIMITED |
 | POST /trips | traveler | TRIP-001 | `{ mode }` → `201` trip (§4.8 shape) | write | yes | VALIDATION_FAILED, TRAVEL_SETUP_REQUIRED, ACCOUNT_SUSPENDED |
-| PATCH /trips/{id} | traveler (own) | TRIP-001, TRIP-003 | subset of `{ trainNumber, travelDate, vehicleId, stops[{ placeId, schedArrival, schedDeparture?, haltMinutes }], coach, seat, seatPosition, pnr, capacity{S,M,L,weightCapG}, cashEnabled }` → `200` trip | write | yes | VALIDATION_FAILED, NOT_FOUND, STATE_CONFLICT, TRIP_LOCKED (P4+) |
+| PATCH /trips/{id} — **served by marketplace** (P4-11, OP-27) | traveler (own) | TRIP-001, TRIP-003 | subset of `{ trainNumber, travelDate, vehicleId, stops[{ placeId, schedArrival, schedDeparture?, haltMinutes }], coach, seat, seatPosition, pnr, capacity{S,M,L,weightCapG}, cashEnabled }` → `200` trip | write | yes | VALIDATION_FAILED, NOT_FOUND, STATE_CONFLICT, TRIP_LOCKED (P4+) |
 | POST /trips/{id}/publish | traveler (own) | TRIP-001, TRIP-002, KYC-005, ADMIN-007 | — → `200 { status: 'PENDING_VERIFICATION' \| 'PUBLISHED', distanceReview }` | write | yes | VALIDATION_FAILED, TICKET_REQUIRED, TRIP_TOO_SOON, ROUTE_NOT_SUPPORTED, TRIP_OVERLAP, VEHICLE_INSURANCE_EXPIRED, KYC_REQUIRED, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED, STATE_CONFLICT |
 | POST /trips/{id}/ticket | traveler (own) | TRIP-001, TRIP-002 | `{ contentType, byteSize }` → `201 { proofId, upload }` | write | yes | VALIDATION_FAILED (mode CAR, type, size), STATE_CONFLICT, NOT_FOUND |
 | POST /trips/{id}/ticket/{proofId}/complete | traveler (own) | TRIP-002 | — → `200 { ticketStatus }` (**OP-4**) | write | yes | VALIDATION_FAILED (upload missing or mismatched), NOT_FOUND, STATE_CONFLICT |
-| POST /trips/{id}/cancel | traveler (own) | TRIP-004 | `{ reason, note? }` → `200 { status: 'CANCELLED' }` | write | yes | VALIDATION_FAILED, CANCEL_NOT_ALLOWED, NOT_FOUND |
+| POST /trips/{id}/cancel — **served by marketplace** (P4-11, OP-27) | traveler (own) | TRIP-004 | `{ reason, note? }` → `200 { status: 'CANCELLED' }` | write | yes | VALIDATION_FAILED, CANCEL_NOT_ALLOWED (also with an ACCEPTED_AWAITING_PAYMENT or CONFIRMED booking until P7-02, marketplace OP-15), NOT_FOUND |
 | POST /trips/{id}/delay | traveler (own) | TRIP-005 | `{ delayMinutes, fromSeq?, reason }` → `200` stops with new estimates | write | yes | VALIDATION_FAILED, STATE_CONFLICT, NOT_FOUND |
 | GET /trips; GET /trips/{id} | owner (any status incl. SUSPENDED) | TRIP-* | §4.8 | — | — | NOT_FOUND |
 | GET /me/travel-settings | user | PD-19 | §8.1 (**OP-4**) | — | — | — |
@@ -399,7 +399,7 @@ Staff reads for the queue: `tickets.listPending({ cursor })` (PENDING proofs who
 | POST /vehicles/{id}/documents/{docId}/complete | traveler (own) | KYC-005 | — → `200 { status }` (**OP-4**) | write | yes | VALIDATION_FAILED, NOT_FOUND, STATE_CONFLICT |
 | GET /vehicles | owner | KYC-005 | §8.2 | — | — | — |
 
-"Own" mismatch → `NOT_FOUND` (no existence leak). Staff endpoints for the queues are in the backoffice spec.
+"Own" mismatch → `NOT_FOUND` (no existence leak). Staff endpoints for the queues are in the backoffice spec. The two rows marked "served by marketplace" keep their paths, bodies and errors; their controllers live in marketplace because they must cancel REQUESTED/OFFERED bookings in the same transaction, which network (L3) cannot do (marketplace specification OP-27); network keeps the commands `trips.edit` / `trips.cancel` (§5).
 
 ---
 
@@ -478,6 +478,7 @@ None from other modules in P3.
 |---|---|---|
 | `trips.edit`, `trips.cancel`, `trips.withdraw`, `trips.restore`, `trips.start`, `trips.expire`, `trips.complete`, `trips.listDueStart`, `trips.listDueExpire`, `trips.listDueComplete` (v1.3), `trips.listIdsByTraveler` (v1.4) | command / read | marketplace P4, P4-05, custody P6 |
 | `trips.getFacts(tripId)` → `{ id, travelerId, mode, status, firstDepartureAt, lastArrivalAt, cashEnabled, distanceReview, stops: [{ id, seq, placeId, placeName, cityId, placeType, schedArrival, schedDeparture, estArrival, estDeparture, haltMinutes, cumDistanceM, distanceSource }] }` | read | shipments `createQuote` (P4), marketplace |
+| `trips.ownerView(ownerId, tripId)` → the owner's trip body of §4.8 (v1.5, P4-11) | read contract: the `PATCH /trips/{id}` response served by marketplace (OP-27); another user's trip → `NOT_FOUND` | marketplace P4-11 |
 | `trips.lockForShare(tripId)` / `trips.lockForUpdate(tripId)` | lock helper (rank 6) | marketplace P4 |
 | `capacity.get`, `capacity.reserve`, `capacity.release` | read / command (rank 7) | marketplace P4 |
 | `capacity.list(tripIds)` → map of trip id → the `capacity.get` view, one query, no lock (v1.1, marketplace specification OP-8) | read | marketplace matching P4-02 |
@@ -657,3 +658,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **1.2** | 29 Dec 2026 | **APPROVED by the product owner with the P4-03 pull request**: §14 — `trips.getFacts` returns each stop's `placeName` (the master-list place name), which the marketplace booking body shows (marketplace specification §13.2). No other change |
 | **1.3** | 29 Dec 2026 | **APPROVED by the product owner with the P4-05 pull request** (marketplace specification OP-7): §2.1 — `rte_trip` partial index `(last_arrival_at) WHERE status = 'IN_PROGRESS'` (the completion sweep's due index, Database Schema §1.3a); §5, §14 — sweeper read `trips.listDueComplete(now)` for `marketplace.sweep-trip-progress`. No other change |
 | **1.4** | 29 Dec 2026 | **APPROVED by the product owner with the P4-07 pull request** (marketplace specification OP-7): §5, §14 — read `trips.listIdsByTraveler(travelerId, statuses)` (the restriction cascade lists PUBLISHED trips, resume publish WITHDRAWN ones); `trips.withdraw` cause is the cascade trigger (`WITHDRAWN:<DUES|RELIABILITY|RISK|STAFF|SUSPENDED|KYC_REVERIFY>`) |
+| **1.5** | 29 Dec 2026 | **APPROVED by the product owner with the P4-11 pull request** (marketplace specification OP-27, OP-15): §10.1 — `PATCH /trips/{id}` and `POST /trips/{id}/cancel` are served by marketplace with unchanged paths and bodies; network keeps `trips.edit` / `trips.cancel`; §4.4, §4.6 wording to match. §4.1 (OP-7) — stop replacement keeps the rows (and ids) of places that stay and deletes only removed places; a removed stop referenced by a quote or booking → `VALIDATION_FAILED` `stop_in_use` (delete-and-reinsert broke the quote and booking foreign keys). §14 — read `trips.ownerView(ownerId, tripId)` |

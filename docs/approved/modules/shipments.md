@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.5 — APPROVED** by the product owner with the P4-07 pull request (marketplace specification OP-6, §12.2): §6.3 the read `shipments.listIdsBySender(senderId, statuses)`; `unpublish` causes include `SUSPENDED` and `KYC_REVERIFY`. 1.4 (with the P4-03 pull request) archived unchanged at `docs/archive/modules/shipments_v1.4.md` |
+| Version | **1.6 — APPROVED** by the product owner with the P4-11 pull request (marketplace specification OP-27): `POST /shipments/{id}/withdraw` and `/cancel` are served by marketplace (§9). 1.5 (with the P4-07 pull request) archived unchanged at `docs/archive/modules/shipments_v1.5.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-20 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 29 Dec 2026 |
 | Covers | Implementation Plan v1.6 tasks **P3-01** (shipments and pricing tables), **P3-02** (category, distance-band and price seeds), **P3-06** (shipments: draft and autosave, declaration, publish gates, withdraw, cancel), **P3-07** (pricing function, quotes, draft estimate), the `money` dues stub P3-06 needs, the shipments part of **P3-11** (tests), and the backend side of **P3-09** (parcel screens) |
@@ -185,11 +185,11 @@ P3 creates the `money` module skeleton (`apps/api/src/modules/money/`, layer L2)
 
 ### 6.1 Withdraw (SHIP-004)
 
-`POST /shipments/{id}/withdraw` → OPEN → DRAFT (state event `WITHDRAWN`); `published_at` and `expires_at` keep their values (`published_at` marks "was published once", §7); the next publish needs SHIP-002 and a new declaration. Status ≠ OPEN → `STATE_CONFLICT` (a LOCKED parcel has a live booking: SHIP-004 "cancel the booking first"). In P3 no bookings exist; from P4 the route calls marketplace P4-11, which cancels REQUESTED/OFFERED bookings (`PARCEL_WITHDRAWN`) and calls `shipments.withdraw` in the same transaction. No account guard (a restricted sender may still withdraw). Locks: shipment update (3).
+`POST /shipments/{id}/withdraw` → OPEN → DRAFT (state event `WITHDRAWN`); `published_at` and `expires_at` keep their values (`published_at` marks "was published once", §7); the next publish needs SHIP-002 and a new declaration. Status ≠ OPEN → `STATE_CONFLICT` (a LOCKED parcel has a live booking: SHIP-004 "cancel the booking first"). In P3 no bookings existed; from P4-11 the route is served by marketplace (OP-27), which cancels REQUESTED/OFFERED bookings (`PARCEL_WITHDRAWN`) and calls `shipments.withdraw` in the same transaction. No account guard (a restricted sender may still withdraw). Locks: shipment update (3).
 
 ### 6.2 Cancel (SHIP-006; App Flow "Delete draft")
 
-`POST /shipments/{id}/cancel` → DRAFT or OPEN → CANCELLED, `cancelled_at`. Other states → **`CANCEL_NOT_ALLOWED`** ✓ (arch §9.5). From P4 routed through P4-11 (`PARCEL_CANCELLED`). App Flow's "Delete draft" calls this route; the row stays as CANCELLED (no hard delete of a user-visible record; only never-published drafts past retention are deleted, §7). No account guard.
+`POST /shipments/{id}/cancel` → DRAFT or OPEN → CANCELLED, `cancelled_at`. Other states → **`CANCEL_NOT_ALLOWED`** ✓ (arch §9.5). From P4-11 served by marketplace (`PARCEL_CANCELLED`; OP-27). App Flow's "Delete draft" calls this route; the row stays as CANCELLED (no hard delete of a user-visible record; only never-published drafts past retention are deleted, §7). No account guard.
 
 ### 6.3 Contracts for marketplace and custody
 
@@ -276,9 +276,11 @@ Arch §8.4 says the band comes "from `prc_distance_band` (`CFG-DISTANCE-BANDS`)"
 | PATCH /shipments/{id} | sender (own) | SHIP-001, SHIP-004 | subset of §4.1 → `200` shipment | write | yes | VALIDATION_FAILED, DECLARED_VALUE_ABOVE_CAP, STATE_CONFLICT, NOT_FOUND, ACCOUNT_SUSPENDED |
 | GET /shipments/{id}/estimate | sender (own) | SHIP-001, PRICE-001, PD-37 | → §8.4 | `ESTIMATE_RATE_LIMIT` [PROPOSED 60/min/user] | — | NOT_FOUND, RATE_LIMITED |
 | POST /shipments/{id}/publish | sender (own) | SHIP-002, SHIP-003, PAY-010, ADMIN-007 | `{ declaration: { textVersion, typedName, accepted } }` → `200 { status: 'OPEN', expiresAt }` | write | yes | DUES_BLOCKED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED, KYC_REQUIRED, VALIDATION_FAILED, DECLARED_VALUE_ABOVE_CAP, SERVICE_PAUSED, STATE_CONFLICT, NOT_FOUND |
-| POST /shipments/{id}/withdraw | sender (own) | SHIP-004 | — → `200 { status: 'DRAFT' }` | write | yes | STATE_CONFLICT, NOT_FOUND |
-| POST /shipments/{id}/cancel | sender (own) | SHIP-006 | — → `200 { status: 'CANCELLED' }` | write | yes | CANCEL_NOT_ALLOWED, NOT_FOUND |
+| POST /shipments/{id}/withdraw — **served by marketplace** (P4-11, OP-27) | sender (own) | SHIP-004 | — → `200 { status: 'DRAFT' }` | write | yes | STATE_CONFLICT, NOT_FOUND |
+| POST /shipments/{id}/cancel — **served by marketplace** (P4-11, OP-27) | sender (own) | SHIP-006 | — → `200 { status: 'CANCELLED' }` | write | yes | CANCEL_NOT_ALLOWED, NOT_FOUND |
 | GET /shipments; GET /shipments/{id} | owner (any status incl. SUSPENDED) | SHIP-* | §4.2 | — | — | NOT_FOUND |
+
+The two rows marked "served by marketplace" keep their paths, bodies and errors; their controllers live in marketplace because they must cancel the parcel's REQUESTED/OFFERED bookings in the same transaction, which shipments (L4) cannot do (marketplace specification §9.3, OP-27); shipments keeps the commands `shipments.withdraw` / `cancel` (§6.3).
 
 ---
 
@@ -463,3 +465,4 @@ Consumed: `access.user.personal_data_reset` ✓; `platform.config.changed` ✓ (
 | **1.3** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-6, OP-10): §5.4 — `money` stub adds `cashThrottled(travelerIds)` (empty set until P5-07); §6.3 — read view `shp_v_open_shipment` over OPEN parcels for the traveler's open-parcel list. No other change |
 | **1.4** | 29 Dec 2026 | **APPROVED by the product owner with the P4-03 pull request** (marketplace specification OP-6): §6.3 — `getFacts` adds `categoryName` and `description`, which the booking body shows (BOOK-002, marketplace specification §13.2). Never recipient data. No other change |
 | **1.5** | 29 Dec 2026 | **APPROVED by the product owner with the P4-07 pull request** (marketplace specification OP-6, §12.2): §6.3 — read `shipments.listIdsBySender(senderId, statuses)` for the restriction cascade; `unpublish` takes the cascade trigger as cause (`UNPUBLISHED:<DUES|RELIABILITY|RISK|STAFF|SUSPENDED|KYC_REVERIFY>`) |
+| **1.6** | 29 Dec 2026 | **APPROVED by the product owner with the P4-11 pull request** (marketplace specification OP-27): §9 — `POST /shipments/{id}/withdraw` and `/cancel` are served by marketplace with unchanged paths and bodies; shipments keeps `shipments.withdraw` / `cancel`; §6.1, §6.2 wording to match. No other change |

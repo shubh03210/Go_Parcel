@@ -7,6 +7,7 @@ import type {
   TicketDecision,
   TicketRejectReason,
   TripCancelReason,
+  TripResponse,
   TripStatus,
   VehicleDocumentDecision,
   VehicleDocumentStatus,
@@ -36,6 +37,7 @@ import {
   type MatchableStop,
   NetworkLookups,
   TripCapacityLedger,
+  TripReads,
 } from '../trips/application/trip-reads.js';
 import {
   type EditOptions,
@@ -67,7 +69,10 @@ export type {
 /** `trips.*` (§5, §14): lifecycle commands, sweeper reads, facts, locks, seat reveal and retention. */
 @Injectable()
 export class NetworkTrips {
-  constructor(private readonly trips: Trips) {}
+  constructor(
+    private readonly trips: Trips,
+    private readonly reads: TripReads,
+  ) {}
 
   /** Before the caller's transaction: the distance plan an edit of a submitted trip's route needs (§4.4). */
   prepareEdit(tripId: string, patch: TripPatch): Promise<DistanceOutcome | undefined> {
@@ -124,6 +129,14 @@ export class NetworkTrips {
 
   getFacts(tripId: string): Promise<TripFacts> {
     return this.trips.getFacts(tripId);
+  }
+
+  /**
+   * §4.8: the owner's view of one trip (the `PATCH /trips/{id}` response, served by marketplace P4-11, OP-27);
+   * another user's trip → `NOT_FOUND`.
+   */
+  ownerView(ownerId: string, tripId: string): Promise<TripResponse> {
+    return this.reads.get(ownerId, tripId);
   }
 
   lockForShare(tripId: string): Promise<void> {

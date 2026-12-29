@@ -175,9 +175,26 @@ export const stopsOfTrip = defineSql<[string], StopRow>(`
 export const activePlaces = defineSql<[string[]], { id: string }>(`
   SELECT id::text FROM app.rte_place WHERE id = ANY($1::uuid[]) AND active`);
 
-/** Stop replacement (§4.1, OP-7): delete and re-insert, only under the trip's FOR UPDATE lock. */
-export const deleteStops = defineSql<[string]>(`
-  DELETE FROM app.rte_trip_stop WHERE trip_id = $1::uuid`);
+/**
+ * Stop replacement (§4.1, OP-7), only under the trip's FOR UPDATE lock: the stops whose place left the list are
+ * deleted; a place that stays keeps its row (and id, which quotes and bookings reference) and is rewritten in place.
+ */
+export const deleteStopsById = defineSql<[string, string[]]>(`
+  DELETE FROM app.rte_trip_stop WHERE trip_id = $1::uuid AND id = ANY($2::uuid[])`);
+
+/** Moves the kept stops out of the way of the new `(trip_id, seq)` keys before they are rewritten. */
+export const parkStops = defineSql<[string]>(`
+  UPDATE app.rte_trip_stop SET seq = seq + 10000 WHERE trip_id = $1::uuid`);
+
+/** $1 id, $2 now, $3 seq, $4 arrival, $5 departure, $6 halt: a kept stop rewritten like a new one (no estimates or distance). */
+export const rewriteStop = defineSql<
+  [string, Date, number, Date | null, Date | null, number | null]
+>(`
+  UPDATE app.rte_trip_stop
+     SET seq = $3, sched_arrival = $4::timestamptz, sched_departure = $5::timestamptz, halt_minutes = $6,
+         est_arrival = NULL, est_departure = NULL, cum_distance_m = NULL, distance_source = NULL,
+         updated_at = $2::timestamptz, version = version + 1
+   WHERE id = $1::uuid`);
 
 /** $1 id, $2 now, $3 trip, $4 seq, $5 place, $6 arrival, $7 departure, $8 halt. */
 export const insertStop = defineSql<
