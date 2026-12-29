@@ -12,5 +12,8 @@ export default defineConfig({
     // Each test file starts its own Postgres container. More than two at once exhausted WSL's memory on a
     // 6 GB laptop and froze it (P1-13, P1-14), so files run two at a time.
     maxWorkers: 2,
+    // Locally only failures print in full (dots for passes), which keeps agent and terminal output short; CI keeps
+    // the default reporter so its logs list every test.
+    reporters: process.env['CI'] === undefined ? ['dot'] : ['default'],
   },
 });

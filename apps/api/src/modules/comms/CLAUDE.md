@@ -1,0 +1,13 @@
+# Module `comms` (notification core)
+
+- Spec: `docs/approved/modules/comms.md`. Tables: `ntf_*`. Templates are seeded by migrations (`*_seed_ntf_templates_*`).
+- Folders: `notifications/` (templates, in-app rows, WhatsApp send with retries, dead letters), `application/`, `infrastructure/`, `contracts/` (`NOTIF`, `CommsRetention`).
+- Subscribes to other modules' events and sends through the platform messaging kernel (WhatsApp only, PD-59; console adapter locally and in CI).
+- Tests: `apps/api/test/comms/` (`notifications`, `notifications-e2e`, `rules`).
+- Gotchas: every new WhatsApp template must also be submitted to Meta by the product owner (list it in the PR); English copy from the team, Hindi only from a native speaker, never machine-translated.
+
+## Rules for every module
+
+- Other modules only through `modules/<other>/contracts/index.ts` or events (lint `goparcel-boundaries`, Architecture §6.3). Never import another module's `application/`, `domain/` or `infrastructure/`, never query its tables.
+- Time from the platform `Clock`; errors from `@goparcel/contracts` `errors.ts`; lock order Architecture §7.2; no personal data in logs or events.
+- Recipes: skills `new-endpoint`, `new-migration`, `approved-doc-bump`. Find spec sections for a task: `pnpm docs:task <task id>`.

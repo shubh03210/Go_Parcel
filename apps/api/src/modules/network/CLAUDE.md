@@ -1,0 +1,14 @@
+# Module `network` (routes, places, trips, Travel Partners, vehicles)
+
+- Spec: `docs/approved/modules/network.md`. Tables: `rte_*`, `trv_*`. Views `rte_v_matchable_stop`, `trv_v_cash_eligibility`. Seeds: `apps/api/prisma/seeds/network/*.csv` (`seed:network`).
+- Folders: `routes/` (cities, places, distances, train-data/routing/OCR ports with fake adapters, job `network.train-status`), `trips/`, `travelers/` (profile, vehicles, documents), `contracts/`.
+- Offers: `NetworkTrips`, `NetworkCapacity`, `NetworkMatching`, `NetworkTickets`, `NetworkRoutes`, `NetworkVehicles`.
+- Adapters: `TRAIN_DATA_ADAPTER` / `ROUTING_ADAPTER` / `TICKET_OCR_ADAPTER` default to fake/fake/stub; the real vendor is not chosen yet (OQ-19, network OP-23).
+- Tests: `apps/api/test/network/` (`trips`, `travelers`, `routing`, `distance`, `adapters`, `seeds`, `*-rules`).
+- Gotchas: PNR, seat and coach are encrypted and every staff view is logged (`rte_sensitive_access`); dates shown to users are India dates (IST).
+
+## Rules for every module
+
+- Other modules only through `modules/<other>/contracts/index.ts` or events (lint `goparcel-boundaries`, Architecture §6.3). Never import another module's `application/`, `domain/` or `infrastructure/`, never query its tables.
+- Time from the platform `Clock`; errors from `@goparcel/contracts` `errors.ts`; lock order Architecture §7.2; no personal data in logs or events.
+- Recipes: skills `new-endpoint`, `new-migration`, `approved-doc-bump`. Find spec sections for a task: `pnpm docs:task <task id>`.
