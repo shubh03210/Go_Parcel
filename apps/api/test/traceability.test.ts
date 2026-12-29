@@ -26,7 +26,8 @@
 // P4-03 adds the request, offer, reject/decline, withdraw and switch rows (BOOK-001, BOOK-008 AC 1, workflow 1–3
 // and 5, BOOK-002 reject / decline, P4-03 switches: T-BKG-01 … T-BKG-11); the BOOK-008 AC 2 and AC 3 rows are accept
 // tests (P4-04). P4-05 adds the sweeper rows (BOOK-004 REQUESTED/OFFERED, SHIP-005, TRIP-006, TRIP-006 completion:
-// T-SWM-01 … T-SWM-04).
+// T-SWM-01 … T-SWM-04). P4-06 adds the match-alert rows and the booking-notification row (MATCH-005, NOTIF-001 rows
+// of §16, OP-31: T-ALR-01 … T-ALR-03, T-NTF-MKT-01).
 // The root turbo.json lists docs/approved/modules, apps/web/e2e and packages/contracts/test as inputs of this
 // package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -67,6 +68,8 @@ const P4_BOOKING_SCOPE =
   /^(BOOK-001|BOOK-008 AC 1|BOOK-008 workflow|BOOK-008 5|BOOK-002 reject|P4-03 switches)/;
 /** Marketplace spec §20 rows of P4-05 (sweepers `sweep-requests`, `sweep-shipment-expiry`, `sweep-trip-progress`). */
 const P4_SWEEPER_SCOPE = /^(BOOK-004 \(REQUESTED\/OFFERED\)|.*\bP4-05\b)/;
+/** Marketplace spec §20 rows of P4-06 (match alerts and the §16 booking notifications). */
+const P4_ALERT_SCOPE = /^(MATCH-005|NOTIF-001 rows of §16)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
 /**
@@ -101,6 +104,7 @@ const SPECS = [
   spec('marketplace.md', P4_MATCHING_SCOPE),
   spec('marketplace.md', P4_BOOKING_SCOPE),
   spec('marketplace.md', P4_SWEEPER_SCOPE),
+  spec('marketplace.md', P4_ALERT_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -190,16 +194,11 @@ describe('phase 2 traceability (P2-12)', () => {
       expect(required.get(id)).toMatch(/marketplace\.md$/);
     }
     // Later P4 tasks own the other marketplace rows.
-    for (const id of [
-      'T-BKG-12',
-      'T-ACC-06',
-      'T-ACC-01',
-      'T-REL-01',
-      'T-CAS-01',
-      'T-ALR-01',
-      'T-E2E-MKT-01',
-    ]) {
+    for (const id of ['T-BKG-12', 'T-ACC-06', 'T-ACC-01', 'T-REL-01', 'T-CAS-01', 'T-E2E-MKT-01']) {
       expect(required.has(id)).toBe(false);
+    }
+    for (const id of ['T-ALR-01', 'T-ALR-02', 'T-ALR-03', 'T-NTF-MKT-01']) {
+      expect(required.get(id)).toMatch(/marketplace\.md$/);
     }
     expect(required.has('T-E2E-TRP-02')).toBe(false);
     expect(required.has('T-E2E-SHP-03')).toBe(false);

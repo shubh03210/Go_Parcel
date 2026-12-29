@@ -75,10 +75,22 @@ export interface NotificationTemplateSpec<P extends z.ZodObject = z.ZodObject> {
 
 const template = <P extends z.ZodObject>(spec: NotificationTemplateSpec<P>) => spec;
 const none = z.object({}).strict();
+const shipmentAndTrip = z.object({ shipmentId: z.uuid(), tripId: z.uuid() }).strict();
+const bookingOnly = z.object({ bookingId: z.uuid() }).strict();
+/** A booking message (marketplace spec §16): the booking id only; opens `/bookings/:id` (App Flow §10). */
+const bookingTemplate = (code: string) =>
+  template({
+    code,
+    category: 'TRANSACTIONAL',
+    params: bookingOnly,
+    whatsappParams: [],
+    deepLink: (p) => `/bookings/${p.bookingId}`,
+  });
 
 /**
  * The template registry (comms spec §3.2, §7.1). P2-09: the access notifications (KYC result, account status);
- * P3-10a: the ticket review result (`TRIP_VERIFIED`, `TICKET_REJECTED`). Later phases add their codes here (§3.4).
+ * P3-10a: the ticket review result (`TRIP_VERIFIED`, `TICKET_REJECTED`); P4-06: match alerts and the booking messages
+ * of marketplace spec §16 (OP-31). Later phases add their codes here (§3.4).
  */
 export const NOTIFICATION_TEMPLATES = {
   KYC_VERIFIED: template({
@@ -145,6 +157,38 @@ export const NOTIFICATION_TEMPLATES = {
     whatsappParams: [],
     deepLink: (p) => `/trips/${p.tripId}/ticket`,
   }),
+  // P4-06 (marketplace spec §11, §16, OP-31, OP-32; MATCH-005, NOTIF-001): match alerts both ways, then the booking
+  // messages. Params are ids only; every booking message opens the booking (App Flow §10).
+  MATCH_TRIP_FOR_PARCEL: template({
+    code: 'MATCH_TRIP_FOR_PARCEL',
+    category: 'TRANSACTIONAL',
+    params: shipmentAndTrip,
+    whatsappParams: [],
+    deepLink: (p) => `/parcels/${p.shipmentId}/matches`,
+  }),
+  MATCH_PARCEL_FOR_TRIP: template({
+    code: 'MATCH_PARCEL_FOR_TRIP',
+    category: 'TRANSACTIONAL',
+    params: shipmentAndTrip,
+    whatsappParams: [],
+    deepLink: (p) => `/trips/${p.tripId}/open-parcels`,
+  }),
+  BOOKING_REQUESTED: bookingTemplate('BOOKING_REQUESTED'),
+  BOOKING_OFFERED: bookingTemplate('BOOKING_OFFERED'),
+  BOOKING_ACCEPTED: bookingTemplate('BOOKING_ACCEPTED'),
+  BOOKING_REJECTED: bookingTemplate('BOOKING_REJECTED'),
+  BOOKING_EXPIRED: bookingTemplate('BOOKING_EXPIRED'),
+  BOOKING_CONFIRMED: bookingTemplate('BOOKING_CONFIRMED'),
+  BOOKING_CANCELLED: bookingTemplate('BOOKING_CANCELLED'),
+  PARCEL_EXPIRED: template({
+    code: 'PARCEL_EXPIRED',
+    category: 'TRANSACTIONAL',
+    params: z.object({ shipmentId: z.uuid() }).strict(),
+    whatsappParams: [],
+    deepLink: (p) => `/parcels/${p.shipmentId}`,
+  }),
+  // Seeded in P4-06; its event and comms handler come with the restriction cascade (P4-07, marketplace spec §12.2).
+  BOOKING_OPS_ATTENTION: bookingTemplate('BOOKING_OPS_ATTENTION'),
 } as const;
 
 export type NotificationTemplateCode = keyof typeof NOTIFICATION_TEMPLATES;

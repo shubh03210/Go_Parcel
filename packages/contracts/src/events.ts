@@ -14,7 +14,12 @@ import {
   SESSION_SUBJECT_TYPES,
 } from './access.js';
 import { REVIEW_ITEM_TYPES } from './backoffice.js';
-import { BOOKING_CANCEL_REASONS, BOOKING_INITIATORS, BOOKING_STATUSES } from './marketplace.js';
+import {
+  ALERT_DIRECTIONS,
+  BOOKING_CANCEL_REASONS,
+  BOOKING_INITIATORS,
+  BOOKING_STATUSES,
+} from './marketplace.js';
 import { FILE_PURPOSE_NAMES, parseObjectKey, SHA256_HEX } from './files.js';
 import {
   DELIVERY_REPORT_STATUSES,
@@ -325,6 +330,20 @@ export const EVENTS = {
       ...bookingFacts,
       fromStatus: z.enum(BOOKING_STATUSES),
       cancelReason: z.enum(BOOKING_CANCEL_REASONS),
+    })
+    .strict(),
+  /**
+   * A match alert was logged for one (parcel, trip) pair (marketplace spec §11; MATCH-005): `userId` is the sender
+   * (`TO_SENDER`) or the traveler (`TO_TRAVELER`). At most once per pair and direction, within the daily cap. comms
+   * sends it (P4-06).
+   */
+  'marketplace.match_alert.created': z
+    .object({
+      alertId: z.uuid(),
+      userId: z.uuid(),
+      shipmentId: z.uuid(),
+      tripId: z.uuid(),
+      direction: z.enum(ALERT_DIRECTIONS),
     })
     .strict(),
 

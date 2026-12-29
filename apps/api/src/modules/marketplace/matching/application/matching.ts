@@ -255,79 +255,11 @@ export class MatchFinder {
       offersCount: pending.filter((b) => b.status === 'OFFERED').length,
       nextCursor: null as string | null,
     };
-    const {
-      originCityId: origin,
-      destinationCityId: destination,
-      sizeClass,
-      weightG,
-      declaredValuePaise,
-      paymentMethod,
-      windowStart,
-      windowEnd,
-    } = parcel;
-    if (
-      parcel.status !== 'OPEN' ||
-      origin === null ||
-      destination === null ||
-      sizeClass === null ||
-      weightG === null ||
-      declaredValuePaise === null ||
-      paymentMethod === null ||
-      windowStart === null ||
-      windowEnd === null
-    ) {
-      return base;
-    }
-
-    // Rule 11 (§4.3): new bookings, the parcel's payment method and its city pair hide every result.
-    const pair = await this.network.cityPair(origin, destination);
-    await this.requireOn([
-      'SWITCH-NEW-BOOKINGS',
-      PAYMENT_METHOD_SWITCH[paymentMethod],
-      ...(pair === null ? [] : [{ key: 'SWITCH-CITY-PAIR' as const, scopeId: pair.id }]),
-    ]);
-    const pausedModes: TravelMode[] = [];
-    for (const mode of TRAVEL_MODES) {
-      if (!(await this.switches.isOn(TRAVEL_MODE_SWITCH[mode]))) pausedModes.push(mode);
-    }
+    const complete = parcelFacts(parcel);
+    if (parcel.status !== 'OPEN' || complete === null) return base;
+    const { pausedModes, kept } = await this.shipmentLegs(userId, complete, only);
 
     const now = this.clock.now();
-    const [sizeClasses, weightCaps, cutoffHours, payWindowMinutes] = await Promise.all([
-      this.config.get('CFG-MODE-SIZE-CLASSES'),
-      this.config.get('CFG-MODE-WEIGHT-CAP'),
-      this.config.get('CFG-BOOKING-CUTOFF'),
-      this.config.get('CFG-PAY-WINDOW'),
-    ]);
-    // Rule 6 and the mode switches.
-    const modes = TRAVEL_MODES.filter(
-      (m) =>
-        !pausedModes.includes(m) && sizeClasses[m].includes(sizeClass) && weightG <= weightCaps[m],
-    );
-    const rows =
-      modes.length === 0
-        ? []
-        : await this.db.query(
-            legsForShipment,
-            origin,
-            destination,
-            userId,
-            modes,
-            windowStart,
-            windowEnd,
-            earliestDeparture(now, paymentMethod === 'ONLINE', cutoffHours, payWindowMinutes),
-            paymentMethod !== 'ONLINE',
-            only?.id ?? null,
-          );
-    const kept = await this.applyRules(
-      rows
-        .filter(
-          (r) =>
-            only === null ||
-            (r.a_stop_id === only.pickupStopId && r.b_stop_id === only.deliveryStopId),
-        )
-        .map((row) => ({ row, sizeClass, weightG, declaredValuePaise, paymentMethod })),
-    );
-
     const travelerIds = kept.map((k) => k.row.traveler_id);
     const [identities, reputations, warnMinutes] = await Promise.all([
       this.profiles.getPublicIdentities(travelerIds),
@@ -391,48 +323,9 @@ export class MatchFinder {
     const base = { tripStatus: trip.status, items: [] as OpenParcelResponse[], nextCursor: null };
     if (trip.status !== 'PUBLISHED') return base;
 
-    // Rule 11 (§4.3): new bookings and the trip's mode hide every result; payment methods and city pairs some.
-    await this.requireOn(['SWITCH-NEW-BOOKINGS', TRAVEL_MODE_SWITCH[trip.mode]]);
-    const pausedMethods = new Set<PaymentMethod>();
-    for (const method of PAYMENT_METHODS) {
-      if (!(await this.switches.isOn(PAYMENT_METHOD_SWITCH[method]))) pausedMethods.add(method);
-    }
+    const kept = await this.tripLegs(trip, only);
 
     const now = this.clock.now();
-    const [sizeClasses, weightCaps, cutoffHours, payWindowMinutes] = await Promise.all([
-      this.config.get('CFG-MODE-SIZE-CLASSES'),
-      this.config.get('CFG-MODE-WEIGHT-CAP'),
-      this.config.get('CFG-BOOKING-CUTOFF'),
-      this.config.get('CFG-PAY-WINDOW'),
-    ]);
-    const rows = await this.db.query(
-      legsForTrip,
-      trip.id,
-      [...sizeClasses[trip.mode]],
-      weightCaps[trip.mode],
-      earliestDeparture(now, true, cutoffHours, payWindowMinutes),
-      earliestDeparture(now, false, cutoffHours, payWindowMinutes),
-      only?.id ?? null,
-    );
-    const pairOpen = await this.cityPairsOpen(rows);
-    const kept = await this.applyRules(
-      rows
-        .filter(
-          (r) =>
-            !pausedMethods.has(r.payment_method) &&
-            pairOpen.get(`${r.origin_city_id}:${r.destination_city_id}`) === true &&
-            (only === null ||
-              (r.a_stop_id === only.pickupStopId && r.b_stop_id === only.deliveryStopId)),
-        )
-        .map((row) => ({
-          row,
-          sizeClass: row.size_class,
-          weightG: row.weight_g,
-          declaredValuePaise: row.declared_value_paise,
-          paymentMethod: row.payment_method,
-        })),
-    );
-
     const senderIds = kept.map((k) => k.row.sender_id);
     const [identities, reputations, warnMinutes, pending] = await Promise.all([
       this.profiles.getPublicIdentities(senderIds),
@@ -488,6 +381,161 @@ export class MatchFinder {
     );
     this.report('trip', started, ranked.length);
     return { ...base, ...result };
+  }
+
+  /**
+   * The parcel view's legs (§4.1 rules 1–11) for an OPEN parcel's complete facts: the switches of §4.3 (new bookings,
+   * the parcel's payment method and its city pair → `SERVICE_PAUSED`; paused modes omitted), the candidate statement,
+   * then rules 5, 8–10. `only` keeps one leg (`?resultKey=`).
+   */
+  private async shipmentLegs(
+    senderId: string,
+    facts: NonNullable<ReturnType<typeof parcelFacts>>,
+    only: { id: string; pickupStopId: string; deliveryStopId: string } | null,
+  ): Promise<{ pausedModes: TravelMode[]; kept: Kept<LegRow>[] }> {
+    const { originCityId, destinationCityId, sizeClass, weightG, paymentMethod } = facts;
+    // Rule 11 (§4.3): new bookings, the parcel's payment method and its city pair hide every result.
+    const pair = await this.network.cityPair(originCityId, destinationCityId);
+    await this.requireOn([
+      'SWITCH-NEW-BOOKINGS',
+      PAYMENT_METHOD_SWITCH[paymentMethod],
+      ...(pair === null ? [] : [{ key: 'SWITCH-CITY-PAIR' as const, scopeId: pair.id }]),
+    ]);
+    const pausedModes: TravelMode[] = [];
+    for (const mode of TRAVEL_MODES) {
+      if (!(await this.switches.isOn(TRAVEL_MODE_SWITCH[mode]))) pausedModes.push(mode);
+    }
+
+    const now = this.clock.now();
+    const [sizeClasses, weightCaps, cutoffHours, payWindowMinutes] = await this.timeAndModeConfig();
+    // Rule 6 and the mode switches.
+    const modes = TRAVEL_MODES.filter(
+      (m) =>
+        !pausedModes.includes(m) && sizeClasses[m].includes(sizeClass) && weightG <= weightCaps[m],
+    );
+    const rows =
+      modes.length === 0
+        ? []
+        : await this.db.query(
+            legsForShipment,
+            originCityId,
+            destinationCityId,
+            senderId,
+            modes,
+            facts.windowStart,
+            facts.windowEnd,
+            earliestDeparture(now, paymentMethod === 'ONLINE', cutoffHours, payWindowMinutes),
+            paymentMethod !== 'ONLINE',
+            only?.id ?? null,
+          );
+    const kept = await this.applyRules(
+      rows
+        .filter(
+          (r) =>
+            only === null ||
+            (r.a_stop_id === only.pickupStopId && r.b_stop_id === only.deliveryStopId),
+        )
+        .map((row) => ({
+          row,
+          sizeClass,
+          weightG,
+          declaredValuePaise: facts.declaredValuePaise,
+          paymentMethod,
+        })),
+    );
+    return { pausedModes, kept };
+  }
+
+  /**
+   * The traveler view's legs (§4.1 from the trip's side, the reverse query) for a PUBLISHED trip: the switches of §4.3
+   * (new bookings and the trip's mode → `SERVICE_PAUSED`; parcels of a paused payment method or city pair omitted),
+   * the candidate statement, then rules 5, 8–10. `only` keeps one leg (`?resultKey=`).
+   */
+  private async tripLegs(
+    trip: { id: string; mode: TravelMode },
+    only: { id: string; pickupStopId: string; deliveryStopId: string } | null,
+  ): Promise<Kept<OpenParcelLegRow>[]> {
+    // Rule 11 (§4.3): new bookings and the trip's mode hide every result; payment methods and city pairs some.
+    await this.requireOn(['SWITCH-NEW-BOOKINGS', TRAVEL_MODE_SWITCH[trip.mode]]);
+    const pausedMethods = new Set<PaymentMethod>();
+    for (const method of PAYMENT_METHODS) {
+      if (!(await this.switches.isOn(PAYMENT_METHOD_SWITCH[method]))) pausedMethods.add(method);
+    }
+
+    const now = this.clock.now();
+    const [sizeClasses, weightCaps, cutoffHours, payWindowMinutes] = await this.timeAndModeConfig();
+    const rows = await this.db.query(
+      legsForTrip,
+      trip.id,
+      [...sizeClasses[trip.mode]],
+      weightCaps[trip.mode],
+      earliestDeparture(now, true, cutoffHours, payWindowMinutes),
+      earliestDeparture(now, false, cutoffHours, payWindowMinutes),
+      only?.id ?? null,
+    );
+    const pairOpen = await this.cityPairsOpen(rows);
+    return this.applyRules(
+      rows
+        .filter(
+          (r) =>
+            !pausedMethods.has(r.payment_method) &&
+            pairOpen.get(`${r.origin_city_id}:${r.destination_city_id}`) === true &&
+            (only === null ||
+              (r.a_stop_id === only.pickupStopId && r.b_stop_id === only.deliveryStopId)),
+        )
+        .map((row) => ({
+          row,
+          sizeClass: row.size_class,
+          weightG: row.weight_g,
+          declaredValuePaise: row.declared_value_paise,
+          paymentMethod: row.payment_method,
+        })),
+    );
+  }
+
+  /**
+   * Match alerts to senders (§11): the OPEN parcels a PUBLISHED trip matches on at least one leg, by the same rules as
+   * the traveler view. Empty when the trip is not PUBLISHED or a switch hides every leg (§4.3).
+   */
+  async alertPairsForTrip(tripId: string): Promise<{ shipmentId: string; senderId: string }[]> {
+    const trip = await this.trips.getFacts(tripId);
+    if (trip.status !== 'PUBLISHED') return [];
+    const kept = await this.unlessPaused(() => this.tripLegs(trip, null), []);
+    const pairs = new Map<string, string>();
+    for (const k of kept) pairs.set(k.row.shipment_id, k.row.sender_id);
+    return [...pairs].map(([shipmentId, senderId]) => ({ shipmentId, senderId }));
+  }
+
+  /**
+   * Match alerts to travelers (§11): the PUBLISHED trips an OPEN parcel matches on at least one leg, by the same rules
+   * as the parcel view. Empty when the parcel is not OPEN or a switch hides every leg (§4.3).
+   */
+  async alertPairsForShipment(
+    shipmentId: string,
+  ): Promise<{ tripId: string; travelerId: string }[]> {
+    const parcel = await this.shipments.getFacts(shipmentId);
+    const facts = parcelFacts(parcel);
+    if (parcel.status !== 'OPEN' || facts === null) return [];
+    const { kept } = await this.unlessPaused(
+      () => this.shipmentLegs(parcel.senderId, facts, null),
+      {
+        pausedModes: [],
+        kept: [],
+      },
+    );
+    const pairs = new Map<string, string>();
+    for (const k of kept) pairs.set(k.row.trip_id, k.row.traveler_id);
+    return [...pairs].map(([tripId, travelerId]) => ({ tripId, travelerId }));
+  }
+
+  /** A switch that hides every result (`SERVICE_PAUSED`) means nothing to alert. */
+  private async unlessPaused<T>(work: () => Promise<T>, paused: T): Promise<T> {
+    try {
+      return await work();
+    } catch (error) {
+      if (error instanceof DomainError && error.code === 'SERVICE_PAUSED') return paused;
+      throw error;
+    }
   }
 
   /**

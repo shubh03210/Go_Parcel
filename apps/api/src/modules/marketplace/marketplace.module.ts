@@ -13,6 +13,7 @@ import {
 } from './booking/application/sweepers.js';
 import { BookingsController, TripOffersController } from './booking/http/bookings.controller.js';
 import { MarketplaceReputation } from './contracts/index.js';
+import { MatchAlerts } from './matching/application/alerts.js';
 import { MatchFinder } from './matching/application/matching.js';
 import {
   MatchRateLimit,
@@ -34,7 +35,10 @@ export interface MarketplaceModuleOptions {
   readonly custody: Type | DynamicModule;
   /** The HTTP process: the match lists, requests, offers, accept, reject and withdraw (§13.1). */
   readonly serveHttp?: boolean;
-  /** The worker process: the sweepers `sweep-requests`, `sweep-shipment-expiry`, `sweep-trip-progress` (§10). */
+  /**
+   * The worker process: the sweepers `sweep-requests`, `sweep-shipment-expiry`, `sweep-trip-progress` (§10) and the
+   * match-alert handlers (§11).
+   */
   readonly worker?: boolean;
 }
 
@@ -45,7 +49,7 @@ const MODULE_OPTIONS = Symbol('MARKETPLACE_MODULE_OPTIONS');
  * the trip's open-parcel list with the switches — and `reputation/` reads (`MarketplaceReputation`). Calls the
  * kernel and the contracts of access, money, network and shipments; reads their published views (arch §6.2 rule 2).
  * P4-03: `booking/` — requests, offers, reject, decline and withdraw. P4-04: accept (with the `custody` skeleton).
- * P4-05: the §10 sweepers, registered in the worker only. Needs the global kernel providers (Db, Clock, Config, Metrics,
+ * P4-05: the §10 sweepers, registered in the worker only. P4-06: the §11 match-alert handlers (worker only). Needs the global kernel providers (Db, Clock, Config, Metrics,
  * Switches, RateLimiter, Outbox, SweeperRegistry).
  */
 @Module({})
@@ -85,6 +89,7 @@ export class MarketplaceModule implements OnModuleInit {
         ShipmentExpirySweeper,
         TripProgressSweeper,
         ...(http ? [AccountStatusGuard, MatchRateLimit] : []),
+        ...(options.worker === true ? [MatchAlerts] : []),
       ],
       exports: [MarketplaceReputation],
     };

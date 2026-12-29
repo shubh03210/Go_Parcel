@@ -3,8 +3,8 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel App Flow (navigation, screens, button destinations, journeys, phase mapping) |
-| Version | **1.10 — APPROVED** by the product owner with the P3-09 pull request (network specification OP-4): §2.5 the trip and parcel forms read `GET /cities`, `GET /places` and, for train trips, `GET /trains/{number}/schedule`. v1.9 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.9.md` |
-| Date | 1 December 2026 |
+| Version | **1.11 — APPROVED** by the product owner with the P4-06 pull request (marketplace specification OP-32): §10 rows "Parcel expired" → `/parcels/:id` and "Booking needs ops attention" → `/bookings/:id`. v1.10 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.10.md` |
+| Date | 29 December 2026 |
 | Product owner | Shubham |
 | Builds on | `GOPARCEL_MASTER_PRD.md` v2.4 · `GOPARCEL_ARCHITECTURE.md` v1.2 · `GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 (approved together with this one, in `docs/approved/`) |
 | Companion | `GOPARCEL_DESIGN_BRIEF.md` v1.1 (look and feel) |
@@ -667,6 +667,8 @@ Messages never contain handover codes (BR-42). Login and gates apply.
 | Return arranged (collection point and window, or return trip) | Sender | `/deliveries/:id/return` |
 | Return started | Sender, Travel Partner | `/deliveries/:id/return` |
 | Booking cancelled | All | `/bookings/:id` / `/r/:token` |
+| Parcel expired (its window passed while OPEN; SHIP-005) | Sender | `/parcels/:id` |
+| Booking needs ops attention (a party was restricted with a confirmed booking; AUTH-005) | The other party | `/bookings/:id` |
 | Refund status | Sender | `/bookings/:id` |
 | Money waiting for your account | Sender | `/money/payout-account` |
 | Payout paid / delayed / failed (bank) | Anyone receiving money (Travel Partner earnings; sender compensation or cash-booking refund) | `/money/payouts/:id` / failed (bank) → `/money/payout-account` |
@@ -851,3 +853,4 @@ For v1.1, the cross-document audit fixes are made in parallel drafts of all seve
 | **1.8** | 28 Dec 2026 | **Approved with the P3-06 pull request** (shipments specification OP-8): §2.5 the parcel form and the declaration page read `GET /shipment-categories` |
 | **1.9** | 28 Dec 2026 | **Approved with the P3-10a pull request** (backoffice specification OP-6, network specification OP-14; TRIP-002 "traveler notified"): §11.1 `/admin/kyc` has a Vehicles tab; §11.2 row "Vehicle documents: Approve · Reject" (O, SA); §10 rows "Ticket verified, trip live" → `/trips/:id` and "Ticket not accepted" → `/trips/:id/ticket` |
 | **1.10** | 28 Dec 2026 | **APPROVED by the product owner with the P3-09 pull request** (network specification OP-4): §2.5 the trip and parcel screens read the master data (`GET /cities`, `GET /places`) and the train wizard reads `GET /trains/{number}/schedule` |
+| **1.11** | 29 Dec 2026 | **APPROVED by the product owner with the P4-06 pull request** (marketplace specification OP-32): §10 rows "Parcel expired" (sender → `/parcels/:id`) and "Booking needs ops attention" (the other party → `/bookings/:id`) |

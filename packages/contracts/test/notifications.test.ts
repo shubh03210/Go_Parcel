@@ -68,7 +68,7 @@ describe('notification registry (comms spec §3.2)', () => {
     expect(NOTIFICATION_TEMPLATE_CODES).toEqual(Object.keys(NOTIFICATION_TEMPLATES));
   });
 
-  it('P2-09 codes (comms spec §12) and the P3-10a ticket-review codes (network spec §13.3)', () => {
+  it('P2-09 codes (comms spec §12), the P3-10a ticket-review codes (network spec §13.3) and the P4-06 codes (marketplace spec §16)', () => {
     expect([...NOTIFICATION_TEMPLATE_CODES].sort()).toEqual(
       [
         'ACCOUNT_REINSTATED',
@@ -79,6 +79,17 @@ describe('notification registry (comms spec §3.2)', () => {
         'KYC_VERIFIED',
         'TICKET_REJECTED',
         'TRIP_VERIFIED',
+        'MATCH_TRIP_FOR_PARCEL',
+        'MATCH_PARCEL_FOR_TRIP',
+        'BOOKING_REQUESTED',
+        'BOOKING_OFFERED',
+        'BOOKING_ACCEPTED',
+        'BOOKING_REJECTED',
+        'BOOKING_EXPIRED',
+        'BOOKING_CONFIRMED',
+        'BOOKING_CANCELLED',
+        'PARCEL_EXPIRED',
+        'BOOKING_OPS_ATTENTION',
       ].sort(),
     );
   });
@@ -151,6 +162,37 @@ describe('notification registry (comms spec §3.2)', () => {
     }
     expect(link('ACCOUNT_SUSPENDED')).toBe('/account/status');
     expect(link('ACCOUNT_REINSTATED')).toBe('/account/status');
+  });
+
+  it('T-NTF-MKT-01 (registry part): match alerts open the match lists, parcel expiry the parcel, bookings the booking (App Flow §10, OP-32)', () => {
+    const link = (code: keyof typeof NOTIFICATION_TEMPLATES, params: Record<string, unknown>) =>
+      (NOTIFICATION_TEMPLATES[code] as NotificationTemplateSpec).deepLink(params);
+    const shipmentId = crypto.randomUUID();
+    const tripId = crypto.randomUUID();
+    const bookingId = crypto.randomUUID();
+    expect(link('MATCH_TRIP_FOR_PARCEL', { shipmentId, tripId })).toBe(
+      `/parcels/${shipmentId}/matches`,
+    );
+    expect(link('MATCH_PARCEL_FOR_TRIP', { shipmentId, tripId })).toBe(
+      `/trips/${tripId}/open-parcels`,
+    );
+    expect(link('PARCEL_EXPIRED', { shipmentId })).toBe(`/parcels/${shipmentId}`);
+    for (const code of [
+      'BOOKING_REQUESTED',
+      'BOOKING_OFFERED',
+      'BOOKING_ACCEPTED',
+      'BOOKING_REJECTED',
+      'BOOKING_EXPIRED',
+      'BOOKING_CONFIRMED',
+      'BOOKING_CANCELLED',
+      'BOOKING_OPS_ATTENTION',
+    ] as const) {
+      expect(link(code, { bookingId })).toBe(`/bookings/${bookingId}`);
+      // Ids only (marketplace spec §16): nothing else passes the params schema.
+      expect(
+        NOTIFICATION_TEMPLATES[code].params.safeParse({ bookingId, status: 'X' }).success,
+      ).toBe(false);
+    }
   });
 
   it('the deep-link shape refuses tokens and foreign forms', () => {
