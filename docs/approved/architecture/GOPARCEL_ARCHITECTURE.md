@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.29 — APPROVED** by the product owner with the P4-07 pull request (marketplace specification §12, §15.1, OP-29, OP-30): §7.5 `marketplace.booking.custody_resolution_required` payload and comms subscriber, new own event `marketplace.cascade.item_due`; §8.1 cascade order. v1.28 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.28.md` |
+| Version | **1.30 — APPROVED** by the product owner with the P4-08 pull request (marketplace specification §7, §8.1, §15.1, OP-20): §7.5 new own event `marketplace.reliability.mark_recorded`. v1.29 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.29.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 29 December 2026 |
 | Product owner | Shubham |
@@ -689,6 +689,7 @@ sequenceDiagram
 | `marketplace.shipment.expired` (v1.28, marketplace specification §10.2, OP-23): `{ shipmentId, senderId }`, emitted by `marketplace.sweep-shipment-expiry` when an OPEN parcel expires (SHIP-005 "the sender is notified"; shipments emits no event for expiry) | marketplace | comms (sender's "parcel expired" message, P4-06) |
 | `marketplace.booking.custody_resolution_required` (v1.29, marketplace specification §12.2, §15.1): the booking payload `{ bookingId, shipmentId, tripId, senderId, travelerId, initiator, status }` plus `{ userId, trigger }` — the restricted, suspended or re-verifying party and the cascade trigger (restriction reason, `SUSPENDED` or `KYC_REVERIFY`) | marketplace | trust (opens case, P8); comms (tells the other party, `BOOKING_OPS_ATTENTION`) |
 | `marketplace.cascade.item_due` (v1.29, marketplace specification §12.2, OP-29): `{ userId, trigger, kind, aggregateId }`, one per aggregate of a restriction cascade, so each is handled in its own transaction | marketplace | marketplace (`marketplace.cascade-item`; its own event) |
+| `marketplace.reliability.mark_recorded` (v1.30, marketplace specification §7, §8.1, OP-20): `{ markId, travelerId }`, emitted in the transaction that inserts a `rep_reliability_mark` (P4-08: the traveler's withdrawal while awaiting payment), so the threshold check (§8.3) runs in its own transaction after the mark commits | marketplace | marketplace (`marketplace.check-reliability`, P4-08a; its own event) |
 | `marketplace.match_alert.created` | marketplace | comms |
 | `trust.dispute.*` (including `trust.dispute.final` when a dispute becomes FINAL and `trust.dispute.reversed` when an appeal reverses a decision), `trust.flag.raised` | trust | comms, backoffice; trust itself (`.final` / `.reversed` → `marketplace.recheckDeferredReversals`, §6.3 row 6) |
 | `platform.config.changed`, `platform.switch.changed` | platform | all processes (cache refresh) |
@@ -1879,6 +1880,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.27** | 29 Dec 2026 | **APPROVED by the product owner with the P4-04 pull request** (marketplace specification §6, §15.1): §7.5 — `marketplace.booking.accepted` (`B + { paymentMethod, paymentDueAt? }`) and `marketplace.booking.confirmed` (`B + { paymentMethod }`) named as built events with their payloads |
 | **1.28** | 29 Dec 2026 | **APPROVED by the product owner with the P4-05 pull request** (marketplace specification §10, §15.1, OP-23): §7.5 — `marketplace.booking.expired` named as a built event (P4-05 `marketplace.sweep-requests`); new row `marketplace.shipment.expired` (`{ shipmentId, senderId }`, from `marketplace.sweep-shipment-expiry`) |
 | **1.29** | 29 Dec 2026 | **APPROVED by the product owner with the P4-07 pull request** (marketplace specification §12, §15.1, OP-29, OP-30): §7.5 — `marketplace.booking.custody_resolution_required` payload (booking payload plus `userId`, `trigger`) and comms as subscriber (the other party's `BOOKING_OPS_ATTENTION` message); new own event `marketplace.cascade.item_due` (OP-29). §8.1 — cascade order AAP bookings → trips → parcels → flag CONFIRMED (OP-30); a restricted sender's AAP parcel goes to DRAFT after it is unlocked |
+| **1.30** | 29 Dec 2026 | **APPROVED by the product owner with the P4-08 pull request** (marketplace specification §7, §8.1, §15.1, OP-20): §7.5 — new own event `marketplace.reliability.mark_recorded` `{ markId, travelerId }`, emitted with each reliability mark; its subscriber `marketplace.check-reliability` is P4-08a. No other change |
 
 ---
 

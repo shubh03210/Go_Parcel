@@ -60,3 +60,20 @@ export function withdrawalOf(status: BookingStatus) {
   }
   return null;
 }
+
+/**
+ * Cancel while ACCEPTED_AWAITING_PAYMENT (§7; BOOK-005, BOOK-006, PD-17, OP-14), by the cancelling party: the sender →
+ * CANCELLED_BY_SENDER (`SENDER_WITHDREW`); the traveler → CANCELLED_BY_TRAVELER (`TRAVELER_CANCELLED`) with one
+ * `WITHDREW_AWAITING_PAYMENT` reliability mark. Null for any other status (CONFIRMED until P7-02, OP-15).
+ */
+export function awaitingPaymentCancelOf(status: BookingStatus, viewer: BookingViewerRole) {
+  if (status !== 'ACCEPTED_AWAITING_PAYMENT') return null;
+  if (viewer === 'SENDER') {
+    return { to: 'CANCELLED_BY_SENDER', reason: 'SENDER_WITHDREW', mark: null } as const;
+  }
+  return {
+    to: 'CANCELLED_BY_TRAVELER',
+    reason: 'TRAVELER_CANCELLED',
+    mark: 'WITHDREW_AWAITING_PAYMENT',
+  } as const;
+}

@@ -718,6 +718,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/bookings/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Either party cancels a booking awaiting payment: the sender (no money effect before P5) or the traveler (one reliability mark); capacity released, parcel open again. CONFIRMED → CANCEL_NOT_ALLOWED until P7-02 */
+    post: operations['cancelBooking'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/bookings/{id}/reject': {
     parameters: {
       query?: never;
@@ -1457,6 +1474,10 @@ export interface components {
       schedDeparture: string | null;
       /** Format: uuid */
       stopId: string;
+    };
+    CancelBookingRequest: {
+      /** @description Optional note; not read or stored before P7-02. */
+      reason?: string;
     };
     City: {
       /** Format: uuid */
@@ -4325,6 +4346,40 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['AcceptBookingRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Booking'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  cancelBooking: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['CancelBookingRequest'];
       };
     };
     responses: {

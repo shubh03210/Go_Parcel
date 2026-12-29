@@ -485,6 +485,18 @@
         ],
         "type": "object"
       },
+      "CancelBookingRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "description": "Optional note; not read or stored before P7-02.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "City": {
         "properties": {
           "id": {
@@ -6735,6 +6747,55 @@
           }
         },
         "summary": "The receiving party accepts a request (traveler) or an offer (sender): switches, dues, accounts, KYC, cash and custody cap, parcel, expiry, still matches, time guard, short halt and capacity are checked in that order; online → ACCEPTED_AWAITING_PAYMENT, cash → CONFIRMED",
+        "tags": ["marketplace"]
+      }
+    },
+    "/api/v1/bookings/{id}/cancel": {
+      "post": {
+        "operationId": "cancelBooking",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelBookingRequest"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Either party cancels a booking awaiting payment: the sender (no money effect before P5) or the traveler (one reliability mark); capacity released, parcel open again. CONFIRMED → CANCEL_NOT_ALLOWED until P7-02",
         "tags": ["marketplace"]
       }
     },

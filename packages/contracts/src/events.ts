@@ -355,6 +355,17 @@ export const EVENTS = {
     })
     .strict(),
   /**
+   * A reliability mark was inserted for a traveler (marketplace spec §7, §8.1; BOOK-006, PD-17, OP-20): in P4 the
+   * traveler's withdrawal while awaiting payment. Emitted in the same transaction as the mark; marketplace's own
+   * `check-reliability` handler (P4-08a) counts the marks against the threshold. Marketplace's own event.
+   */
+  'marketplace.reliability.mark_recorded': z
+    .object({
+      markId: z.uuid(),
+      travelerId: z.uuid(),
+    })
+    .strict(),
+  /**
    * A match alert was logged for one (parcel, trip) pair (marketplace spec §11; MATCH-005): `userId` is the sender
    * (`TO_SENDER`) or the traveler (`TO_TRAVELER`). At most once per pair and direction, within the daily cap. comms
    * sends it (P4-06).

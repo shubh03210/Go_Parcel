@@ -2,6 +2,7 @@ import { type DynamicModule, Inject, Module, type OnModuleInit, type Type } from
 import { SweeperRegistry } from '../../platform/sweep/index.js';
 import { AccountStatusGuard } from '../access/contracts/index.js';
 import { BookingAcceptance } from './booking/application/accept.js';
+import { BookingCancellation } from './booking/application/cancel.js';
 import { BookingRecords } from './booking/application/booking-records.js';
 import { BookingViews } from './booking/application/booking-views.js';
 import { RestrictionCascade } from './booking/application/cascade.js';
@@ -21,6 +22,7 @@ import {
   ShipmentMatchesController,
   TripOpenParcelsController,
 } from './matching/http/matching.controller.js';
+import { ReliabilityMarks } from './reputation/application/reliability-marks.js';
 import { Reputations } from './reputation/application/reputation.js';
 
 export interface MarketplaceModuleOptions {
@@ -34,7 +36,7 @@ export interface MarketplaceModuleOptions {
   readonly money: Type | DynamicModule;
   /** The `custody` module (its `CustodyDeliveries` contract; stubs until P6-02, spec §18.3, OP-11). */
   readonly custody: Type | DynamicModule;
-  /** The HTTP process: the match lists, requests, offers, accept, reject and withdraw (§13.1). */
+  /** The HTTP process: the match lists, requests, offers, accept, reject, withdraw and cancel (§13.1). */
   readonly serveHttp?: boolean;
   /**
    * The worker process: the sweepers `sweep-requests`, `sweep-shipment-expiry`, `sweep-trip-progress` (§10) and the
@@ -50,7 +52,7 @@ const MODULE_OPTIONS = Symbol('MARKETPLACE_MODULE_OPTIONS');
  * the trip's open-parcel list with the switches — and `reputation/` reads (`MarketplaceReputation`). Calls the
  * kernel and the contracts of access, money, network and shipments; reads their published views (arch §6.2 rule 2).
  * P4-03: `booking/` — requests, offers, reject, decline and withdraw. P4-04: accept (with the `custody` skeleton).
- * P4-05: the §10 sweepers, registered in the worker only. P4-06: the §11 match-alert handlers (worker only). P4-07: the §12 cascade and resume-publish handlers (worker only). Needs the global kernel providers (Db, Clock, Config, Metrics,
+ * P4-05: the §10 sweepers, registered in the worker only. P4-06: the §11 match-alert handlers (worker only). P4-07: the §12 cascade and resume-publish handlers (worker only). P4-08: the §7 cancel while awaiting payment and the reliability marks. Needs the global kernel providers (Db, Clock, Config, Metrics,
  * Switches, RateLimiter, Outbox, SweeperRegistry).
  */
 @Module({})
@@ -86,6 +88,8 @@ export class MarketplaceModule implements OnModuleInit {
         BookingRequests,
         BookingResponses,
         BookingAcceptance,
+        BookingCancellation,
+        ReliabilityMarks,
         RequestExpirySweeper,
         ShipmentExpirySweeper,
         TripProgressSweeper,

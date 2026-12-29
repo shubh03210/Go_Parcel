@@ -1704,6 +1704,22 @@ export const acceptBookingSchema = z
 
 export type AcceptBookingRequest = z.infer<typeof acceptBookingSchema>;
 
+/**
+ * `POST /api/v1/bookings/{id}/cancel` (marketplace spec §7, §13.1; BOOK-005, BOOK-006, PD-17): either party cancels a
+ * booking that is ACCEPTED_AWAITING_PAYMENT. The cancel reason follows from who cancels; `reason` is an optional note
+ * that P4 neither reads nor stores (the OpenAPI body only; the CONFIRMED rows of P7-02 decide its use).
+ */
+export const cancelBookingSchema = z
+  .object({
+    reason: z.string().trim().min(1).max(CANCEL_NOTE_MAX).optional().meta({
+      description: 'Optional note; not read or stored before P7-02.',
+    }),
+  })
+  .strict()
+  .meta({ id: 'CancelBookingRequest' });
+
+export type CancelBookingRequest = z.infer<typeof cancelBookingSchema>;
+
 /** A stop of a booking's leg: the place with its times and halt (§13.2). */
 export const bookingStopSchema = z
   .object({
