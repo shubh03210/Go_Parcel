@@ -5,6 +5,7 @@
 - Offers: `ShipmentCommands`, `ShipmentPricing`.
 - Prices and bands are config (`config.yaml`, alpha-draft); `prc_*` tables are a projection kept in sync by `shipments.sync-price-config` (OP-10). Money is in paise.
 - Publish gate order: dues → account status → KYC → validation → switches (tested in `shipments.test.ts`).
+- Withdraw and cancel routes are served by marketplace (P4-11, OP-27); shipments keeps the `withdraw` / `cancel` commands.
 - Tests: `apps/api/test/shipments/` (`shipments`, `pricing`, `price`, `shipment-rules`, `seeds`).
 
 ## Rules for every module

@@ -7,6 +7,7 @@ import { BookingReads } from './booking/application/booking-reads.js';
 import { BookingRecords } from './booking/application/booking-records.js';
 import { BookingViews } from './booking/application/booking-views.js';
 import { RestrictionCascade } from './booking/application/cascade.js';
+import { TripParcelChanges } from './booking/application/changes.js';
 import { BookingRequests } from './booking/application/requests.js';
 import { BookingResponses } from './booking/application/responses.js';
 import {
@@ -15,6 +16,10 @@ import {
   TripProgressSweeper,
 } from './booking/application/sweepers.js';
 import { BookingsController, TripOffersController } from './booking/http/bookings.controller.js';
+import {
+  ShipmentChangesController,
+  TripChangesController,
+} from './booking/http/changes.controller.js';
 import { MarketplaceReputation } from './contracts/index.js';
 import { MatchAlerts } from './matching/application/alerts.js';
 import { MatchFinder } from './matching/application/matching.js';
@@ -41,7 +46,7 @@ export interface MarketplaceModuleOptions {
   readonly money: Type | DynamicModule;
   /** The `custody` module (its `CustodyDeliveries` contract; stubs until P6-02, spec §18.3, OP-11). */
   readonly custody: Type | DynamicModule;
-  /** The HTTP process: the match lists, requests, offers, accept, reject, withdraw and cancel (§13.1). */
+  /** The HTTP process: the match lists, requests, offers, accept, reject, withdraw and cancel (§13.1), the §9 trip and parcel changes. */
   readonly serveHttp?: boolean;
   /**
    * The worker process: the sweepers `sweep-requests`, `sweep-shipment-expiry`, `sweep-trip-progress` (§10) and the
@@ -57,7 +62,7 @@ const MODULE_OPTIONS = Symbol('MARKETPLACE_MODULE_OPTIONS');
  * the trip's open-parcel list with the switches — and `reputation/` reads (`MarketplaceReputation`). Calls the
  * kernel and the contracts of access, money, network and shipments; reads their published views (arch §6.2 rule 2).
  * P4-03: `booking/` — requests, offers, reject, decline and withdraw. P4-04: accept (with the `custody` skeleton).
- * P4-05: the §10 sweepers, registered in the worker only. P4-06: the §11 match-alert handlers (worker only). P4-07: the §12 cascade and resume-publish handlers (worker only). P4-08: the §7 cancel while awaiting payment and the reliability marks. P4-08a: the §8 reliability threshold (`marketplace.check-reliability`, worker only). P4-09: the booking reads (`GET /bookings`, `GET /bookings/{id}`). Needs the global kernel providers (Db, Clock, Config, Metrics,
+ * P4-05: the §10 sweepers, registered in the worker only. P4-06: the §11 match-alert handlers (worker only). P4-07: the §12 cascade and resume-publish handlers (worker only). P4-08: the §7 cancel while awaiting payment and the reliability marks. P4-08a: the §8 reliability threshold (`marketplace.check-reliability`, worker only). P4-09: the booking reads (`GET /bookings`, `GET /bookings/{id}`). P4-11: the §9 trip and parcel changes (`PATCH /trips/{id}`, `POST /trips/{id}/cancel`, `POST /shipments/{id}/withdraw`, `/cancel`; OP-27). Needs the global kernel providers (Db, Clock, Config, Metrics,
  * Switches, RateLimiter, Outbox, SweeperRegistry).
  */
 @Module({})
@@ -81,6 +86,8 @@ export class MarketplaceModule implements OnModuleInit {
             TripOpenParcelsController,
             BookingsController,
             TripOffersController,
+            TripChangesController,
+            ShipmentChangesController,
           ]
         : [],
       providers: [
@@ -95,6 +102,7 @@ export class MarketplaceModule implements OnModuleInit {
         BookingResponses,
         BookingAcceptance,
         BookingCancellation,
+        TripParcelChanges,
         ReliabilityMarks,
         ReliabilityThreshold,
         RequestExpirySweeper,

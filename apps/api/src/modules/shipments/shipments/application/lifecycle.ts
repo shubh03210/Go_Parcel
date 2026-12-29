@@ -1,7 +1,7 @@
 // Shipment status changes other than publish (shipments spec §3, §6; SHIP-004 … SHIP-006) and the reads offered to
-// higher modules (§6.3, §11.2, §11.3). The commands join the caller's transaction and assume the caller's locks;
-// the user routes (withdraw, cancel) lock the shipment FOR UPDATE (rank 3) first. From P4 the user routes go through
-// marketplace P4-11, which cancels REQUESTED/OFFERED bookings in the same transaction.
+// higher modules (§6.3, §11.2, §11.3). The commands join the caller's transaction and assume the caller's locks.
+// The user routes (withdraw, cancel) are marketplace routes since P4-11 (OP-27): they lock the shipment FOR UPDATE
+// (rank 3), cancel its REQUESTED/OFFERED bookings and call `withdraw` / `cancel` in the same transaction.
 import {
   type Actor,
   type CascadeTrigger,
@@ -67,28 +67,6 @@ export class ShipmentLifecycle {
     private readonly records: ShipmentRecords,
     private readonly profiles: AccessProfiles,
   ) {}
-
-  // --- user routes (§6.1, §6.2) ----------------------------------------------------------------------------
-
-  /** `POST /shipments/{id}/withdraw`: own parcel; no account guard (a restricted sender may still withdraw). */
-  async withdrawOwn(senderId: string, shipmentId: string): Promise<{ status: 'DRAFT' }> {
-    await this.records.row(shipmentId, senderId);
-    await this.db.tx(async () => {
-      await this.records.lock(shipmentId, senderId);
-      await this.withdraw(shipmentId, { type: 'USER', id: senderId });
-    });
-    return { status: 'DRAFT' };
-  }
-
-  /** `POST /shipments/{id}/cancel` (App Flow "Delete draft"): own parcel; no account guard. */
-  async cancelOwn(senderId: string, shipmentId: string): Promise<{ status: 'CANCELLED' }> {
-    await this.records.row(shipmentId, senderId);
-    await this.db.tx(async () => {
-      await this.records.lock(shipmentId, senderId);
-      await this.cancel(shipmentId, { type: 'USER', id: senderId });
-    });
-    return { status: 'CANCELLED' };
-  }
 
   // --- commands (§6.3) -------------------------------------------------------------------------------------
 

@@ -2,13 +2,13 @@
 // access route guard (SUSPENDED → ACCOUNT_SUSPENDED) except the owner reads, which also serve SUSPENDED (App Flow
 // §3.3). Mutations take the kernel write limit and need an Idempotency-Key. Another user's trip → NOT_FOUND.
 //   POST  /api/v1/trips                                   create a DRAFT (201)
-//   PATCH /api/v1/trips/{id}                              autosave / edit
 //   POST  /api/v1/trips/{id}/publish                      publish (§4.3)
 //   POST  /api/v1/trips/{id}/ticket                       ticket upload URL (201)
 //   POST  /api/v1/trips/{id}/ticket/{proofId}/complete    upload completed (OP-4)
-//   POST  /api/v1/trips/{id}/cancel                       cancel with reason (§4.6)
 //   POST  /api/v1/trips/{id}/delay                        delay with reason (§4.7)
 //   GET   /api/v1/trips, GET /api/v1/trips/{id}           own trips (§4.8)
+// `PATCH /trips/{id}` and `POST /trips/{id}/cancel` are served by marketplace (P4-11, OP-27), which cancels the
+// trip's REQUESTED/OFFERED bookings and calls `trips.edit` / `trips.cancel` in the same transaction.
 import {
   type TicketCompleteResponse,
   ticketCompleteRequestSchema,
@@ -16,9 +16,6 @@ import {
   type TicketUploadResponse,
   ticketUploadRequestSchema,
   ticketUploadSchema,
-  type TripCancelResponse,
-  tripCancelRequestSchema,
-  tripCancelSchema,
   tripCreateRequestSchema,
   type TripDelayResponse,
   tripDelayRequestSchema,
@@ -30,7 +27,6 @@ import {
   tripPublishSchema,
   type TripResponse,
   tripSchema,
-  tripUpdateRequestSchema,
 } from '@goparcel/contracts';
 import {
   Body,
@@ -39,7 +35,6 @@ import {
   Header,
   HttpCode,
   Param,
-  Patch,
   Post,
   Query,
   UseGuards,
@@ -56,7 +51,6 @@ import { TripReads } from '../application/trip-reads.js';
 import { TripUserCommands } from '../application/user-commands.js';
 
 class TripCreateRequestDto extends createZodDto(tripCreateRequestSchema) {}
-class TripUpdateRequestDto extends createZodDto(tripUpdateRequestSchema) {}
 class TripDto extends createZodDto(tripSchema) {}
 class TripListQueryDto extends createZodDto(tripListQuerySchema) {}
 class TripListDto extends createZodDto(tripListSchema) {}
@@ -65,8 +59,6 @@ class TicketUploadRequestDto extends createZodDto(ticketUploadRequestSchema) {}
 class TicketUploadDto extends createZodDto(ticketUploadSchema) {}
 class TicketCompleteRequestDto extends createZodDto(ticketCompleteRequestSchema) {}
 class TicketCompleteDto extends createZodDto(ticketCompleteSchema) {}
-class TripCancelRequestDto extends createZodDto(tripCancelRequestSchema) {}
-class TripCancelDto extends createZodDto(tripCancelSchema) {}
 class TripDelayRequestDto extends createZodDto(tripDelayRequestSchema) {}
 class TripDelayDto extends createZodDto(tripDelaySchema) {}
 
@@ -122,18 +114,6 @@ export class TripsController {
     return this.reads.get(userId(), id);
   }
 
-  @Patch(':id')
-  @User()
-  @ApiOperation({
-    operationId: 'updateTrip',
-    summary:
-      'Autosave a draft or edit a trip: any subset of the editable fields; stops replace the list',
-  })
-  @ApiOkResponse({ type: TripDto })
-  update(@Param('id') id: string, @Body() body: TripUpdateRequestDto): Promise<TripResponse> {
-    return this.commands.update(userId(), id, body);
-  }
-
   @Post(':id/publish')
   @User()
   @HttpCode(200)
@@ -178,15 +158,6 @@ export class TripsController {
     @Body() body: TicketCompleteRequestDto,
   ): Promise<TicketCompleteResponse> {
     return this.tickets.completeUpload(userId(), id, proofId, body.sha256);
-  }
-
-  @Post(':id/cancel')
-  @User()
-  @HttpCode(200)
-  @ApiOperation({ operationId: 'cancelTrip', summary: 'Cancel a trip with a reason' })
-  @ApiOkResponse({ type: TripCancelDto })
-  cancel(@Param('id') id: string, @Body() body: TripCancelRequestDto): Promise<TripCancelResponse> {
-    return this.commands.cancel(userId(), id, body.reason, body.note);
   }
 
   @Post(':id/delay')

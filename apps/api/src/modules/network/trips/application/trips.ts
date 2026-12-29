@@ -43,13 +43,15 @@ import {
 import {
   activePlaces,
   cancelTrip,
-  deleteStops,
+  deleteStopsById,
   dueCompleteTrips,
   tripIdsByTraveler,
   dueTrips,
   insertStop,
   insertTravelerDelay,
   insertTrip,
+  parkStops,
+  rewriteStop,
   insertSensitiveAccess,
   purgeSecrets,
   setCashEnabled,
@@ -114,6 +116,8 @@ export interface TripFacts {
 }
 
 const OVERLAP = '23P01';
+const FOREIGN_KEY_VIOLATION = '23503';
+const STOP_DELETE_SAVEPOINT = 'trip_stop_delete';
 
 const sameTime = (a: Date | null, b: Date | null): boolean =>
   (a === null && b === null) || (a !== null && b !== null && a.getTime() === b.getTime());
@@ -742,23 +746,7 @@ export class Trips {
     if (patch.cashEnabled !== undefined && patch.cashEnabled !== row.cash_enabled) {
       await this.db.execute(setCashEnabled, id, patch.cashEnabled, now);
     }
-    if (stops !== null) {
-      // Replace semantics (§4.1, OP-7): delete and re-insert under the trip lock; distances are re-applied.
-      await this.db.execute(deleteStops, id);
-      for (const [seq, stop] of stops.entries()) {
-        await this.db.execute(
-          insertStop,
-          uuidv7(),
-          now,
-          id,
-          seq,
-          stop.placeId,
-          stop.schedArrival,
-          stop.schedDeparture,
-          stop.haltMinutes,
-        );
-      }
-    }
+    if (stops !== null) await this.replaceStops(id, stops, now);
     if (capacity !== null) {
       await this.db.lockSet([
         { table: 'rte_trip_weight', keys: [id] },
@@ -768,6 +756,59 @@ export class Trips {
       for (const sizeClass of SIZE_CLASSES) {
         await this.db.execute(upsertCapacity, id, sizeClass, capacity.slots[sizeClass]);
       }
+    }
+  }
+
+  /**
+   * Replace semantics (§4.1, OP-7) under the trip lock; distances are re-applied by the caller. A place that stays on
+   * the list keeps its stop row and id (quotes and bookings reference stop ids, schema §2: no delete of a referenced
+   * stop); removed places are deleted. A removed stop that a quote or booking references → `VALIDATION_FAILED`
+   * `stops` / `stop_in_use` (marketplace P4-11): the traveler cancels the trip and creates a new one instead.
+   */
+  private async replaceStops(tripId: string, stops: readonly StopPlan[], now: Date): Promise<void> {
+    const existing = await this.db.query(stopsOfTrip, tripId);
+    const kept = new Map(existing.map((s) => [s.place_id, s.id]));
+    const wanted = new Set(stops.map((s) => s.placeId));
+    const removed = existing.filter((s) => !wanted.has(s.place_id)).map((s) => s.id);
+    if (removed.length > 0) {
+      await this.db.savepoint(STOP_DELETE_SAVEPOINT);
+      try {
+        await this.db.execute(deleteStopsById, tripId, removed);
+      } catch (error) {
+        if (sqlStateOf(error) !== FOREIGN_KEY_VIOLATION) throw error;
+        await this.db.rollbackToSavepoint(STOP_DELETE_SAVEPOINT);
+        throw new DomainError('VALIDATION_FAILED', {
+          errors: [{ path: 'stops', code: 'stop_in_use' }],
+        });
+      }
+      await this.db.releaseSavepoint(STOP_DELETE_SAVEPOINT);
+    }
+    await this.db.execute(parkStops, tripId);
+    for (const [seq, stop] of stops.entries()) {
+      const keptId = kept.get(stop.placeId);
+      if (keptId !== undefined && !removed.includes(keptId)) {
+        await this.db.execute(
+          rewriteStop,
+          keptId,
+          now,
+          seq,
+          stop.schedArrival,
+          stop.schedDeparture,
+          stop.haltMinutes,
+        );
+        continue;
+      }
+      await this.db.execute(
+        insertStop,
+        uuidv7(),
+        now,
+        tripId,
+        seq,
+        stop.placeId,
+        stop.schedArrival,
+        stop.schedDeparture,
+        stop.haltMinutes,
+      );
     }
   }
 }

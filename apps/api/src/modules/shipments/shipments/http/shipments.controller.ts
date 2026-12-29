@@ -6,16 +6,14 @@
 //   POST  /api/v1/shipments                       create a DRAFT (201)
 //   PATCH /api/v1/shipments/{id}                  autosave a DRAFT
 //   POST  /api/v1/shipments/{id}/publish          declaration + publish gates (§5)
-//   POST  /api/v1/shipments/{id}/withdraw         OPEN → DRAFT (§6.1)
-//   POST  /api/v1/shipments/{id}/cancel           DRAFT/OPEN → CANCELLED (§6.2, "Delete draft")
 //   GET   /api/v1/shipments, GET /api/v1/shipments/{id}   own parcels (§4.2)
 //   GET   /api/v1/shipments/{id}/estimate         draft estimate from the city-pair distance (§8.4; P3-07), rate limit
 //                                                 `estimate:user` (ESTIMATE_RATE_LIMIT)
+// `POST /shipments/{id}/withdraw` and `/cancel` (§6.1, §6.2) are served by marketplace (P4-11, OP-27), which cancels
+// the parcel's REQUESTED/OFFERED bookings and calls `shipments.withdraw` / `cancel` in the same transaction.
 import type { IncomingMessage } from 'node:http';
 import {
   ESTIMATE_RATE_LIMIT,
-  type ShipmentCancelResponse,
-  shipmentCancelSchema,
   type ShipmentCategoriesResponse,
   shipmentCategoriesSchema,
   shipmentDraftRequestSchema,
@@ -29,8 +27,6 @@ import {
   shipmentPublishSchema,
   type ShipmentResponse,
   shipmentSchema,
-  type ShipmentWithdrawResponse,
-  shipmentWithdrawSchema,
 } from '@goparcel/contracts';
 import {
   Body,
@@ -56,7 +52,6 @@ import { RequestContext } from '../../../../platform/request/index.js';
 import { AccountStatusGuard, ServesAccountStatus } from '../../../access/contracts/index.js';
 import { ShipmentEstimates } from '../../pricing/application/estimate.js';
 import { ShipmentDrafts } from '../application/drafts.js';
-import { ShipmentLifecycle } from '../application/lifecycle.js';
 import { ShipmentPublisher } from '../application/publish.js';
 import { ShipmentReads } from '../application/shipment-reads.js';
 
@@ -66,8 +61,6 @@ class ShipmentListQueryDto extends createZodDto(shipmentListQuerySchema) {}
 class ShipmentListDto extends createZodDto(shipmentListSchema) {}
 class ShipmentPublishRequestDto extends createZodDto(shipmentPublishRequestSchema) {}
 class ShipmentPublishDto extends createZodDto(shipmentPublishSchema) {}
-class ShipmentWithdrawDto extends createZodDto(shipmentWithdrawSchema) {}
-class ShipmentCancelDto extends createZodDto(shipmentCancelSchema) {}
 class ShipmentCategoriesDto extends createZodDto(shipmentCategoriesSchema) {}
 class ShipmentEstimateDto extends createZodDto(shipmentEstimateSchema) {}
 
@@ -122,7 +115,6 @@ export class ShipmentsController {
   constructor(
     private readonly drafts: ShipmentDrafts,
     private readonly publisher: ShipmentPublisher,
-    private readonly lifecycle: ShipmentLifecycle,
     private readonly reads: ShipmentReads,
     private readonly estimates: ShipmentEstimates,
   ) {}
@@ -209,29 +201,5 @@ export class ShipmentsController {
     @Req() req: HttpRequest,
   ): Promise<ShipmentPublishResponse> {
     return this.publisher.publish(userId(), id, body, clientIp(req));
-  }
-
-  @Post(':id/withdraw')
-  @User()
-  @HttpCode(200)
-  @ApiOperation({
-    operationId: 'withdrawShipment',
-    summary: 'Take an open parcel back to draft; publishing again needs a new declaration',
-  })
-  @ApiOkResponse({ type: ShipmentWithdrawDto })
-  withdraw(@Param('id') id: string): Promise<ShipmentWithdrawResponse> {
-    return this.lifecycle.withdrawOwn(userId(), id);
-  }
-
-  @Post(':id/cancel')
-  @User()
-  @HttpCode(200)
-  @ApiOperation({
-    operationId: 'cancelShipment',
-    summary: 'Cancel a draft or open parcel ("Delete draft"); the record is kept as CANCELLED',
-  })
-  @ApiOkResponse({ type: ShipmentCancelDto })
-  cancel(@Param('id') id: string): Promise<ShipmentCancelResponse> {
-    return this.lifecycle.cancelOwn(userId(), id);
   }
 }

@@ -7716,7 +7716,7 @@
           }
         },
         "summary": "Cancel a draft or open parcel (\"Delete draft\"); the record is kept as CANCELLED",
-        "tags": ["shipments"]
+        "tags": ["marketplace"]
       }
     },
     "/api/v1/shipments/{id}/estimate": {
@@ -7911,7 +7911,7 @@
           }
         },
         "summary": "Take an open parcel back to draft; publishing again needs a new declaration",
-        "tags": ["shipments"]
+        "tags": ["marketplace"]
       }
     },
     "/api/v1/trains/{number}/schedule": {
@@ -8135,7 +8135,7 @@
           }
         },
         "summary": "Autosave a draft or edit a trip: any subset of the editable fields; stops replace the list",
-        "tags": ["network"]
+        "tags": ["marketplace"]
       }
     },
     "/api/v1/trips/{id}/cancel": {
@@ -8184,7 +8184,7 @@
           }
         },
         "summary": "Cancel a trip with a reason",
-        "tags": ["network"]
+        "tags": ["marketplace"]
       }
     },
     "/api/v1/trips/{id}/delay": {
