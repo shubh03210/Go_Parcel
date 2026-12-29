@@ -494,12 +494,57 @@ describe('comms notification core (P2-09)', () => {
         reason: 'UNREADABLE',
         reuploadAllowed: true,
       });
+      // P4-06: the marketplace templates (marketplace spec §16), with the user on both sides of each booking.
+      const ids = { shipmentId: randomUUID(), tripId };
+      for (const direction of ['TO_SENDER', 'TO_TRAVELER'] as const) {
+        await emit('marketplace.match_alert.created', {
+          alertId: randomUUID(),
+          userId: user.userId,
+          ...ids,
+          direction,
+        });
+      }
+      const facts = {
+        bookingId: randomUUID(),
+        ...ids,
+        senderId: user.userId,
+        travelerId: user.userId,
+        initiator: 'SENDER' as const,
+      };
+      await emit('marketplace.booking.requested', { ...facts, status: 'REQUESTED' });
+      await emit('marketplace.booking.offered', { ...facts, status: 'OFFERED' });
+      await emit('marketplace.booking.accepted', {
+        ...facts,
+        status: 'CONFIRMED',
+        paymentMethod: 'CASH_PICKUP',
+      });
+      await emit('marketplace.booking.rejected', { ...facts, status: 'REJECTED' });
+      await emit('marketplace.booking.expired', { ...facts, status: 'EXPIRED' });
+      await emit('marketplace.booking.confirmed', {
+        ...facts,
+        status: 'CONFIRMED',
+        paymentMethod: 'CASH_PICKUP',
+      });
+      await emit('marketplace.booking.cancelled', {
+        ...facts,
+        status: 'CANCELLED_BY_SENDER',
+        fromStatus: 'REQUESTED',
+        cancelReason: 'SENDER_WITHDREW',
+      });
+      await emit('marketplace.shipment.expired', {
+        shipmentId: ids.shipmentId,
+        senderId: user.userId,
+      });
       await worker.drain();
       const rows = await rowsOf(user.userId);
       expect(rows.every((r) => r.channel === 'IN_APP' && r.status === 'DELIVERED')).toBe(true);
-      expect(rows.map((r) => r.template_code).sort()).toEqual(
-        [...NOTIFICATION_TEMPLATE_CODES].sort(),
+      // Every template some catalogue event sends (BOOKING_OPS_ATTENTION has its event from P4-07).
+      expect([...new Set(rows.map((r) => r.template_code))].sort()).toEqual(
+        [...new Set(Object.values(CATALOGUE).map((e) => e.template))].sort(),
       );
+      expect(
+        NOTIFICATION_TEMPLATE_CODES.filter((c) => !rows.some((r) => r.template_code === c)),
+      ).toEqual(['BOOKING_OPS_ATTENTION']);
       expect(adapter.templateCalls).toBe(0);
     });
 
@@ -528,7 +573,7 @@ describe('comms notification core (P2-09)', () => {
         reuploadAllowed: false,
       });
       await worker.drain();
-      expect(Object.keys(CATALOGUE)).toHaveLength(8);
+      expect(Object.keys(CATALOGUE)).toHaveLength(18); // P2 (6), P3-10a (2), P4-06 (10)
       const links = Object.fromEntries(
         (await rowsOf(user.userId)).map((r) => [r.template_code, r.deep_link_path]),
       );

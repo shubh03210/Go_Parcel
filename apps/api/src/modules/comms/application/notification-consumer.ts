@@ -85,6 +85,87 @@ export class NotificationConsumer {
     return this.notify(CATALOGUE['comms.notify-ticket-rejected'], payload, meta);
   }
 
+  // P4-06 (marketplace spec §11, §16, OP-31).
+  @OnEvent('marketplace.match_alert.created', { handler: 'comms.notify-match-alert-to-sender' })
+  onMatchAlertToSender(
+    payload: EventPayload<'marketplace.match_alert.created'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-match-alert-to-sender'], payload, meta);
+  }
+
+  @OnEvent('marketplace.match_alert.created', { handler: 'comms.notify-match-alert-to-traveler' })
+  onMatchAlertToTraveler(
+    payload: EventPayload<'marketplace.match_alert.created'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-match-alert-to-traveler'], payload, meta);
+  }
+
+  @OnEvent('marketplace.booking.requested', { handler: 'comms.notify-booking-requested' })
+  onBookingRequested(
+    payload: EventPayload<'marketplace.booking.requested'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-booking-requested'], payload, meta);
+  }
+
+  @OnEvent('marketplace.booking.offered', { handler: 'comms.notify-booking-offered' })
+  onBookingOffered(
+    payload: EventPayload<'marketplace.booking.offered'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-booking-offered'], payload, meta);
+  }
+
+  @OnEvent('marketplace.booking.accepted', { handler: 'comms.notify-booking-accepted' })
+  onBookingAccepted(
+    payload: EventPayload<'marketplace.booking.accepted'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-booking-accepted'], payload, meta);
+  }
+
+  @OnEvent('marketplace.booking.rejected', { handler: 'comms.notify-booking-rejected' })
+  onBookingRejected(
+    payload: EventPayload<'marketplace.booking.rejected'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-booking-rejected'], payload, meta);
+  }
+
+  @OnEvent('marketplace.booking.expired', { handler: 'comms.notify-booking-expired' })
+  onBookingExpired(
+    payload: EventPayload<'marketplace.booking.expired'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-booking-expired'], payload, meta);
+  }
+
+  @OnEvent('marketplace.booking.confirmed', { handler: 'comms.notify-booking-confirmed' })
+  onBookingConfirmed(
+    payload: EventPayload<'marketplace.booking.confirmed'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-booking-confirmed'], payload, meta);
+  }
+
+  @OnEvent('marketplace.booking.cancelled', { handler: 'comms.notify-booking-cancelled' })
+  onBookingCancelled(
+    payload: EventPayload<'marketplace.booking.cancelled'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-booking-cancelled'], payload, meta);
+  }
+
+  @OnEvent('marketplace.shipment.expired', { handler: 'comms.notify-shipment-expired' })
+  onShipmentExpired(
+    payload: EventPayload<'marketplace.shipment.expired'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-shipment-expired'], payload, meta);
+  }
+
   /** §5.1 steps 1–3 for one event. Runs in the handler transaction. */
   async notify<E extends EventName, C extends NotificationTemplateCode>(
     entry: CatalogueEntry<E, C>,
@@ -96,6 +177,7 @@ export class NotificationConsumer {
     const params = spec.params.parse(entry.params(payload));
     const deepLink = spec.deepLink(params);
     const recipients = entry.recipients(payload);
+    if (recipients.length === 0) return; // e.g. the other direction's match-alert handler
     const prefs = await this.access.getNotificationPreferences(recipients.map((r) => r.userId));
     const now = this.clock.now();
     for (const recipient of recipients) {

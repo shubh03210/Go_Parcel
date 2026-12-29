@@ -96,7 +96,8 @@ export class WorkerModule {
         // The draft-retention sweeper and the PD-42 reset handler (shipments spec §7).
         MoneyModule,
         shipments,
-        // The sweepers `sweep-requests`, `sweep-shipment-expiry`, `sweep-trip-progress` (marketplace spec §10).
+        // The sweepers `sweep-requests`, `sweep-shipment-expiry`, `sweep-trip-progress` (marketplace spec §10) and the
+        // match-alert handlers (§11).
         CustodyModule,
         MarketplaceModule.forRoot({
           access,

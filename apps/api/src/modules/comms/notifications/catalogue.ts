@@ -2,6 +2,7 @@
 // params. Each entry has exactly one `@OnEvent` handler in `NotificationConsumer` (checked by a test). Later phases
 // add their rows here with their templates.
 import type {
+  BookingStatus,
   EventName,
   EventPayload,
   NotificationParams,
@@ -29,7 +30,41 @@ const theUser = (payload: { userId: string }): readonly UserRecipient[] => [
   { type: 'USER', userId: payload.userId },
 ];
 
-/** §7.1: the access events of P2 and the ticket-review events of P3-10a (TRANSACTIONAL; recipient = the user). */
+const user = (userId: string): UserRecipient => ({ type: 'USER', userId });
+
+/** The booking parties of a marketplace booking event (marketplace spec §15.1 payload `B`). */
+interface BookingParties {
+  readonly bookingId: string;
+  readonly senderId: string;
+  readonly travelerId: string;
+  readonly initiator: 'SENDER' | 'TRAVELER';
+}
+const initiatorOf = (p: BookingParties): readonly UserRecipient[] => [
+  user(p.initiator === 'SENDER' ? p.senderId : p.travelerId),
+];
+const bothOf = (p: BookingParties): readonly UserRecipient[] => [
+  user(p.senderId),
+  user(p.travelerId),
+];
+const booking = (p: { bookingId: string }) => ({ bookingId: p.bookingId });
+
+/**
+ * `BOOKING_CANCELLED` recipients (marketplace spec §16): the party that did not cancel; both for system causes, except
+ * `ANOTHER_ACCEPTED` (another booking of the parcel was accepted), which goes to the initiator only.
+ */
+export function cancelledRecipients(
+  p: BookingParties & { status: BookingStatus; cancelReason: string },
+): readonly UserRecipient[] {
+  if (p.status === 'CANCELLED_BY_SENDER') return [user(p.travelerId)];
+  if (p.status === 'CANCELLED_BY_TRAVELER') return [user(p.senderId)];
+  if (p.cancelReason === 'ANOTHER_ACCEPTED') return initiatorOf(p);
+  return bothOf(p);
+}
+
+/**
+ * §7.1: the access events of P2, the ticket-review events of P3-10a and the marketplace events of P4-06 (marketplace
+ * spec §16). All TRANSACTIONAL.
+ */
 export const CATALOGUE = {
   'comms.notify-kyc-verified': entry({
     event: 'access.kyc.verified',
@@ -91,6 +126,78 @@ export const CATALOGUE = {
       reason: payload.reason,
       reuploadAllowed: payload.reuploadAllowed,
     }),
+  }),
+  // P4-06 (marketplace spec §11, §16, OP-31): match alerts — one handler per direction on the same event, each sending
+  // only for its own direction — and the booking messages.
+  'comms.notify-match-alert-to-sender': entry({
+    event: 'marketplace.match_alert.created',
+    handler: 'comms.notify-match-alert-to-sender',
+    template: 'MATCH_TRIP_FOR_PARCEL',
+    recipients: (payload) => (payload.direction === 'TO_SENDER' ? [user(payload.userId)] : []),
+    params: (payload) => ({ shipmentId: payload.shipmentId, tripId: payload.tripId }),
+  }),
+  'comms.notify-match-alert-to-traveler': entry({
+    event: 'marketplace.match_alert.created',
+    handler: 'comms.notify-match-alert-to-traveler',
+    template: 'MATCH_PARCEL_FOR_TRIP',
+    recipients: (payload) => (payload.direction === 'TO_TRAVELER' ? [user(payload.userId)] : []),
+    params: (payload) => ({ shipmentId: payload.shipmentId, tripId: payload.tripId }),
+  }),
+  'comms.notify-booking-requested': entry({
+    event: 'marketplace.booking.requested',
+    handler: 'comms.notify-booking-requested',
+    template: 'BOOKING_REQUESTED',
+    recipients: (payload) => [user(payload.travelerId)],
+    params: booking,
+  }),
+  'comms.notify-booking-offered': entry({
+    event: 'marketplace.booking.offered',
+    handler: 'comms.notify-booking-offered',
+    template: 'BOOKING_OFFERED',
+    recipients: (payload) => [user(payload.senderId)],
+    params: booking,
+  }),
+  'comms.notify-booking-accepted': entry({
+    event: 'marketplace.booking.accepted',
+    handler: 'comms.notify-booking-accepted',
+    template: 'BOOKING_ACCEPTED',
+    recipients: initiatorOf,
+    params: booking,
+  }),
+  'comms.notify-booking-rejected': entry({
+    event: 'marketplace.booking.rejected',
+    handler: 'comms.notify-booking-rejected',
+    template: 'BOOKING_REJECTED',
+    recipients: initiatorOf,
+    params: booking,
+  }),
+  'comms.notify-booking-expired': entry({
+    event: 'marketplace.booking.expired',
+    handler: 'comms.notify-booking-expired',
+    template: 'BOOKING_EXPIRED',
+    recipients: initiatorOf,
+    params: booking,
+  }),
+  'comms.notify-booking-confirmed': entry({
+    event: 'marketplace.booking.confirmed',
+    handler: 'comms.notify-booking-confirmed',
+    template: 'BOOKING_CONFIRMED',
+    recipients: bothOf,
+    params: booking,
+  }),
+  'comms.notify-booking-cancelled': entry({
+    event: 'marketplace.booking.cancelled',
+    handler: 'comms.notify-booking-cancelled',
+    template: 'BOOKING_CANCELLED',
+    recipients: cancelledRecipients,
+    params: booking,
+  }),
+  'comms.notify-shipment-expired': entry({
+    event: 'marketplace.shipment.expired',
+    handler: 'comms.notify-shipment-expired',
+    template: 'PARCEL_EXPIRED',
+    recipients: (payload) => [user(payload.senderId)],
+    params: (payload) => ({ shipmentId: payload.shipmentId }),
   }),
 } as const;
 

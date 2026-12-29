@@ -158,7 +158,7 @@ describe('catalogue (§3.4, §7.1)', () => {
     }
   });
 
-  it('comms handlers are exactly the names of comms spec §12 and the P3-10a ticket-review handlers (backoffice spec §11.1)', () => {
+  it('comms handlers are exactly the names of comms spec §12, the P3-10a ticket-review handlers (backoffice spec §11.1) and the P4-06 marketplace handlers (marketplace spec §16)', () => {
     expect(comms.map((s) => s.handler).sort()).toEqual(
       [
         'comms.notify-kyc-verified',
@@ -169,6 +169,16 @@ describe('catalogue (§3.4, §7.1)', () => {
         'comms.notify-user-reinstated',
         'comms.notify-trip-verified',
         'comms.notify-ticket-rejected',
+        'comms.notify-match-alert-to-sender',
+        'comms.notify-match-alert-to-traveler',
+        'comms.notify-booking-requested',
+        'comms.notify-booking-offered',
+        'comms.notify-booking-accepted',
+        'comms.notify-booking-rejected',
+        'comms.notify-booking-expired',
+        'comms.notify-booking-confirmed',
+        'comms.notify-booking-cancelled',
+        'comms.notify-shipment-expired',
         'comms.send-whatsapp',
         'comms.record-delivery-report',
       ].sort(),

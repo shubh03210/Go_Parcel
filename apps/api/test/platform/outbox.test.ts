@@ -16,6 +16,7 @@ import { ReviewItemSubscriber } from '../../src/modules/backoffice/review-items/
 import { RecordDeliveryReport } from '../../src/modules/comms/application/delivery-report.js';
 import { NotificationConsumer } from '../../src/modules/comms/application/notification-consumer.js';
 import { WhatsAppSender } from '../../src/modules/comms/application/whatsapp-sender.js';
+import { MatchAlerts } from '../../src/modules/marketplace/matching/application/alerts.js';
 import { TicketOcrHandler } from '../../src/modules/network/trips/application/tickets.js';
 import { ResetDraftsHandler } from '../../src/modules/shipments/shipments/application/draft-deletion.js';
 import { PriceConfigSync } from '../../src/modules/shipments/pricing/application/price-config-sync.js';
@@ -162,7 +163,7 @@ describe('kernel outbox and jobs (P1-09)', () => {
       // starts a worker for each, so the module handlers' providers must exist here too (P2-03: access; P2-09: comms,
       // as no-op stand-ins; P3-04: network ticket OCR, as a no-op stand-in; P3-06: the shipments PD-42 reset, as a
       // no-op stand-in; P3-07: the shipments price-config sync, as a no-op stand-in; P3-08: the backoffice
-      // review-item subscriber, as a no-op stand-in).
+      // review-item subscriber, as a no-op stand-in; P4-06: the marketplace match-alert handlers, as a no-op stand-in).
       providers: [
         TestHandlers,
         RecordOtpDelivery,
@@ -173,6 +174,7 @@ describe('kernel outbox and jobs (P1-09)', () => {
         stubHandlers(ResetDraftsHandler),
         stubHandlers(PriceConfigSync),
         stubHandlers(ReviewItemSubscriber),
+        stubHandlers(MatchAlerts),
       ],
     })
     class TestWorkerModule {}
