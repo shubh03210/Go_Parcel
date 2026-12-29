@@ -2409,7 +2409,7 @@
                 "type": "string"
               },
               "type": {
-                "enum": ["ROUTE_DISTANCE_FALLBACK"],
+                "enum": ["ROUTE_DISTANCE_FALLBACK", "RELIABILITY_REVIEW"],
                 "type": "string"
               }
             },
@@ -2584,7 +2584,7 @@
             "type": "string"
           },
           "type": {
-            "enum": ["ROUTE_DISTANCE_FALLBACK"],
+            "enum": ["ROUTE_DISTANCE_FALLBACK", "RELIABILITY_REVIEW"],
             "type": "string"
           }
         },
@@ -5496,7 +5496,7 @@
             "name": "type",
             "required": false,
             "schema": {
-              "enum": ["ROUTE_DISTANCE_FALLBACK"],
+              "enum": ["ROUTE_DISTANCE_FALLBACK", "RELIABILITY_REVIEW"],
               "type": "string"
             }
           },

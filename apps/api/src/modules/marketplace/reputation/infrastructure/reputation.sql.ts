@@ -24,3 +24,11 @@ export const insertReliabilityMark = defineSql<
 >(`
   INSERT INTO app.rep_reliability_mark (id, created_at, updated_at, traveler_id, booking_id, type)
   VALUES ($1::uuid, $2::timestamptz, $2::timestamptz, $3::uuid, $4::uuid, $5)`);
+
+/**
+ * The traveler's non-voided marks created after the window start (§8.2 step 1, the partial index of §2.1; P4-08a).
+ * $1 traveler, $2 window start (`now − CFG-RELIABILITY-WINDOW-DAYS`).
+ */
+export const reliabilityMarksInWindow = defineSql<[string, Date], { marks: number }>(`
+  SELECT count(*)::integer AS marks FROM app.rep_reliability_mark
+   WHERE traveler_id = $1::uuid AND voided_at IS NULL AND created_at > $2::timestamptz`);

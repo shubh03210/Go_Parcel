@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Version | **1.2 — APPROVED** by the product owner with the P3-10a pull request (1.1 with P3-08; 1.0 approved 13 Dec 2026, draft 0.1, P3 spec gate) |
+| Version | **1.3 — APPROVED** by the product owner with the P4-08a pull request (marketplace specification §8.3, OP-21: the `RELIABILITY_REVIEW` type, `user_id`, its subscriber, SLA and duplicate rule; test T-REV-18). 1.2 archived unchanged at `docs/archive/modules/backoffice_v1.2.md` (1.2 with P3-10a; 1.1 with P3-08; 1.0 approved 13 Dec 2026, draft 0.1, P3 spec gate) |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-15 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
-| Date | 28 Dec 2026 |
+| Date | 29 Dec 2026 |
 | Covers | Implementation Plan v1.6 tasks **P3-08** (review-item core: `ops_review_item`, `ops_state_event`, event subscriber for `network.trip.distance_fallback`, SLA sweeper `backoffice.sweep-review-item-sla`) and **P3-10a** (backend of the `/admin/kyc`, `/admin/tickets`, `/admin/routes` queues: KYC-002 approve / reject / ask to resubmit; TRIP-002 ticket decision; route-distance accept fallback / override segment distance), the backoffice part of **P3-11** (SLA sweeper tests), and the endpoints the **P3-10** screens call |
 | Sources | PRD v2.8 §3.5, KYC-002, TRIP-002, ADMIN-004, admin common acceptance criteria (§4.18), BR-19, Appendix A (`CFG-KYC-REVIEW-SLA`, `CFG-KYC-MAX-RETRIES`); Architecture v1.14 §6.1, §6.3, §7.1, §7.2, §7.5, §7.6, §8.2, §8.12, §9.1, §9.2, §9.5, §10.1, §11.3, §13.4, §16 step 3, §19; Database Schema v1.5 §1.3, §1.3a, §5.8, §5.9, §7.1, §8.4, §9, §12; App Flow v1.6 §11.1, §11.2; Implementation Plan v1.6 §2, P3-08, P3-10, P3-10a, P3-11, P4-01, P4-08a, P6-01, P6-05, P7-03, P9-02, §5; platform specification v1.8 §5.7 (orphan checks), §7.2–§7.4 (approvals, audit, authz), §9 (`sweep`); access specification v1.6 §2, §8, §14; network specification draft v0.1 §7.4, §8.3, §9, §14; code read for exact names: `packages/contracts/src/{permissions,events,errors,config}.ts`, `apps/api/src/modules/backoffice/` |
 
@@ -35,12 +35,12 @@
 | Vehicle-document queue (§9) | P3-10a | Full (network **OP-14** / §18 **OP-6** accepted) |
 | Staff commands for these queues in contracts `permissions.ts` (§10) | P3-10a | Full |
 | Backoffice part of P3-11 (§17) | P3-11 | Full |
+| `RELIABILITY_REVIEW` type, `user_id` column and the subscriber on `marketplace.reliability.threshold_reached` (§2.1, §4.1, §4.2, §5.1) | P4-08a | Full (marketplace specification §8.3, **OP-21**); its decision is P9-02 |
 
 ### 1.2 Out of scope here
 
 | Item | Where |
 |---|---|
-| Other review-item types and their subscribers: `RELIABILITY_REVIEW` (+ `user_id` column) | P4-08a |
 | `booking_id` FK; `delivery_id` FK; `EARLY_DELIVERY`, `DELIVERY_OVERDUE`, `PHOTO_MISSING`, `HANDOVER_SYNC_OVERDUE`, `PACKING_GAP` | P4-01; P6-01, P6-05 |
 | `RETURN_NEEDED` | P7-03 |
 | Decision commands for the later types | P9-02 and their phases |
@@ -72,6 +72,8 @@ Columns exactly as schema §8.4 and §1.3; this section adds types, NULL rules, 
 | `ops_state_event` (append) | as schema §1.3; `aggregate_type` `review_item` (support cases join in P6) | index `(aggregate_id, created_at)` |
 
 `user_id` (P4-08a), `booking_id` (P4-01) and `delivery_id` (P6-01) are added by those tasks with their FKs (schema §8.4, arch §11.3 "backoffice → lower").
+
+**P4-08a** (migration `20261229160000_reliability_review_items`; marketplace specification §8.3, **OP-21**): `user_id uuid NULL` FK → `idn_user` (the traveler) with index `(user_id)`; type CHECK widened with `RELIABILITY_REVIEW`; CHECK `type <> 'RELIABILITY_REVIEW' OR user_id IS NOT NULL`; partial UNIQUE `(type, user_id) WHERE status IN ('OPEN','IN_PROGRESS') AND type = 'RELIABILITY_REVIEW'` (one open reliability review per traveler, §4.2).
 
 ### 2.2 Grants and orphan checks
 
@@ -106,12 +108,13 @@ A registry `REVIEW_ITEM_SOURCES` maps an event name to `{ type, keyFields, slaPo
 | Event | Type | Keys | SLA |
 |---|---|---|---|
 | `network.trip.distance_fallback` ✓ | `ROUTE_DISTANCE_FALLBACK` ✓ (handler `backoffice.open-review-item-route-distance-fallback`) | `trip_id = payload.tripId` | §5.1 |
+| `marketplace.reliability.threshold_reached` ✓ (P4-08a, **OP-21**) | `RELIABILITY_REVIEW` ✓ (handler `backoffice.open-review-item-reliability-review`) | `user_id = payload.travelerId` | §5.1 |
 
 Later phases add rows (arch §7.5 event → type mapping) without changing the framework.
 
 ### 4.2 Duplicates per trip
 
-A trip can fall back again (edit before booking, network spec §4.4) while its item is still open. The insert then hits the partial unique `(type, trip_id)` for open items: the handler leaves the open item in place (no new item, `sla_due_at` unchanged) and records nothing else; the queue shows the trip's current fallback segments read live from network. A fallback after the previous item was CLOSED opens a new item.
+A trip can fall back again (edit before booking, network spec §4.4) while its item is still open. The insert then hits the partial unique `(type, trip_id)` for open items: the handler leaves the open item in place (no new item, `sla_due_at` unchanged) and records nothing else; the queue shows the trip's current fallback segments read live from network. A fallback after the previous item was CLOSED opens a new item. `RELIABILITY_REVIEW` follows the same rule per traveler (partial unique `(type, user_id)`, P4-08a): a second `threshold_reached` while a review is open opens nothing; after it is DECIDED or CLOSED, a new one opens an item.
 
 ---
 
@@ -119,7 +122,7 @@ A trip can fall back again (edit before booking, network spec §4.4) while its i
 
 ### 5.1 SLA values
 
-`sla_due_at` = `created_at + REVIEW_ITEM_SLA[type]`; for `ROUTE_DISTANCE_FALLBACK` the earlier of `created_at + 24 h` [PROPOSED] and the trip's `first_departure_at − 2 h` (an unreviewed fallback should be looked at before the trip runs); never earlier than `created_at` (a trip leaving within the margin is due at once), and `created_at + 24 h` when the trip has no departure yet (P3-08 as built). No PRD config key exists for review-item SLAs (**OP-4**).
+`sla_due_at` = `created_at + REVIEW_ITEM_SLA[type]`; for `ROUTE_DISTANCE_FALLBACK` the earlier of `created_at + 24 h` [PROPOSED] and the trip's `first_departure_at − 2 h` (an unreviewed fallback should be looked at before the trip runs); never earlier than `created_at` (a trip leaving within the margin is due at once), and `created_at + 24 h` when the trip has no departure yet (P3-08 as built). For `RELIABILITY_REVIEW`, `created_at + 24 h` [PROPOSED] (P4-08a, marketplace specification §8.3, **OP-21**). No PRD config key exists for review-item SLAs (**OP-4**).
 
 ### 5.2 `backoffice.sweep-review-item-sla`
 
@@ -249,6 +252,7 @@ No new codes. Uses `STATE_CONFLICT` (access spec §12) with `currentStatus` or `
 | Event | Direction | Payload | Notes |
 |---|---|---|---|
 | `network.trip.distance_fallback` ✓ | consumed | `{ tripId, fallbackSegments }` | §4 |
+| `marketplace.reliability.threshold_reached` ✓ | consumed (P4-08a) | `{ travelerId, restrictionId, markCount }` (marketplace specification §8.2, OP-23) | §4; comms does not subscribe (access already sends "account restricted", **OP-21**) |
 | `backoffice.review_item.sla_breached` (new, **OP-5**) | emitted | `{ reviewItemId, type, overdueSeconds }` | no subscriber in P3 (metric and queue flag); a staff alert channel can subscribe later |
 | `access.kyc.verified` ✓, `access.kyc.rejected` ✓ | emitted by access on KYC decisions | as access spec §13 | comms notifies the user |
 | `network.trip.published` ✓, `network.trip.verified`, `network.trip.ticket_rejected` | emitted by network on ticket decisions | network spec §13 | comms |
@@ -261,6 +265,7 @@ No new codes. Uses `STATE_CONFLICT` (access spec §12) with `currentStatus` or `
 |---|---|---|---|
 | `backoffice.sweep-review-item-sla` | sweeper | every 15 min | ✓ P3 |
 | `backoffice.open-review-item-route-distance-fallback` | handler | `network.trip.distance_fallback` | (handler; not a job) |
+| `backoffice.open-review-item-reliability-review` | handler | `marketplace.reliability.threshold_reached` | (handler; not a job; P4-08a) |
 
 ---
 
@@ -268,7 +273,7 @@ No new codes. Uses `STATE_CONFLICT` (access spec §12) with `currentStatus` or `
 
 **Config keys used:** `CFG-KYC-REVIEW-SLA` ✓ (display and alert), `CFG-KYC-MAX-RETRIES` ✓ (through access). New: review-item SLA per type (**OP-4**).
 
-**New names for `packages/contracts`:** staff commands `KYC_REVIEW_DECIDE`, `TICKET_REVIEW_DECIDE`, `ROUTE_DISTANCE_DECIDE`, (`VEHICLE_REVIEW_DECIDE`); review-item type `ROUTE_DISTANCE_FALLBACK` ✓ and statuses (schema); decisions `ACCEPT_FALLBACK`, `OVERRIDE_SEGMENT`, `SUBJECT_CLOSED`; `KYC_REVIEW_DECISIONS` (`APPROVE`, `REJECT`, `REQUEST_RESUBMISSION`), `KYC_REVIEW_REJECT_REASONS`, `KYC_RESUBMISSION_REASONS`, outcome reason `RESUBMISSION_REQUESTED`; event `backoffice.review_item.sla_breached`; constants `REVIEW_ITEM_SLA` (per type), `REVIEW_NOTE_MAX` (500), `TICKET_REVIEW_PURPOSE`, `KYC_REVIEW_PURPOSE`, `VEHICLE_REVIEW_PURPOSE`, `REVIEW_QUEUES`, `REVIEW_PAGE_SIZE_MAX` (50), `SEGMENT_OVERRIDE_MAX_M` (5,000,000) (P3-10a); registry `REVIEW_ITEM_SOURCES`; notification templates `TRIP_VERIFIED`, `TICKET_REJECTED` (P3-10a).
+**New names for `packages/contracts`:** staff commands `KYC_REVIEW_DECIDE`, `TICKET_REVIEW_DECIDE`, `ROUTE_DISTANCE_DECIDE`, (`VEHICLE_REVIEW_DECIDE`); review-item types `ROUTE_DISTANCE_FALLBACK` ✓ and `RELIABILITY_REVIEW` ✓ (P4-08a) and statuses (schema); decisions `ACCEPT_FALLBACK`, `OVERRIDE_SEGMENT`, `SUBJECT_CLOSED`; `KYC_REVIEW_DECISIONS` (`APPROVE`, `REJECT`, `REQUEST_RESUBMISSION`), `KYC_REVIEW_REJECT_REASONS`, `KYC_RESUBMISSION_REASONS`, outcome reason `RESUBMISSION_REQUESTED`; event `backoffice.review_item.sla_breached`; constants `REVIEW_ITEM_SLA` (per type), `REVIEW_NOTE_MAX` (500), `TICKET_REVIEW_PURPOSE`, `KYC_REVIEW_PURPOSE`, `VEHICLE_REVIEW_PURPOSE`, `REVIEW_QUEUES`, `REVIEW_PAGE_SIZE_MAX` (50), `SEGMENT_OVERRIDE_MAX_M` (5,000,000) (P3-10a); registry `REVIEW_ITEM_SOURCES`; notification templates `TRIP_VERIFIED`, `TICKET_REJECTED` (P3-10a).
 
 **Privacy:** queue lists never include names, phones, PNR or legal names; detail views decrypt only what the decision needs and log it (`rte_sensitive_access` `PNR_VIEW`, `idn_sensitive_access` `STAFF_REVEAL`); download URLs are short-lived (5 min) and not logged in request logs; staff notes may not contain personal data (UI hint; notes are stored in the audit row, which is masked per platform audit rules).
 
@@ -311,10 +316,11 @@ No new codes. Uses `STATE_CONFLICT` (access spec §12) with `currentStatus` or `
 | Admin common AC 1: wrong role → 403 and logged | **T-REV-17** generated authorisation matrix over the new commands and their read routes (SUPPORT, FINANCE refused; OPS, SENIOR_ADMIN allowed) | Int |
 | Admin common AC 2 / BR-19: audit with actor, reason, before/after | covered by T-REV-05, T-REV-12, T-REV-14, T-REV-15 | Int |
 | Admin host isolation | T-SEC-02 (access) extended with the new admin routes | Int |
+| P4-08a: subscriber `marketplace.reliability.threshold_reached` → `RELIABILITY_REVIEW` (marketplace specification §8.3, **OP-21**) | **T-REV-18** threshold event → one OPEN item with `user_id`, `source_event_id`, `sla_due_at = created_at + 24 h`; replay → still one; second event while open → no new item; after CLOSED → new item | Int |
 | Schema checks of §2.1 | **T-DB-OPS-01** CHECKs, unique `source_event_id`, partial unique open item per trip, due index definition | Int |
 | P3-10 screens | **T-E2E-REV-01** staff logs in, sees a ticket in `/admin/tickets`, approves it; sees a KYC item in `/admin/kyc` and approves it; accepts a fallback in `/admin/routes` | E2E |
 
-Deferred to their owners: the other review-item types and their tests (P4-08a, P6-05, P7-03), their decisions (P9-02), dashboard (P9-07).
+Deferred to their owners: the other review-item types and their tests (P6-05, P7-03), their decisions (P9-02), dashboard (P9-07).
 
 ---
 
@@ -348,3 +354,4 @@ Deferred to their owners: the other review-item types and their tests (P4-08a, P
 | 1.0 | 13 Dec 2026 | **Approved** by the product owner (P3 spec gate). OP-1 … OP-15 accepted as recommended; no other change from 0.1 |
 | 1.1 | 28 Dec 2026 | P3-08 as built (no rule changed): §4.1 handler name `backoffice.open-review-item-route-distance-fallback` (kernel handler-name rule) and `ON CONFLICT DO NOTHING` covering both unique keys; §5.1 SLA never before `created_at`, 24 h without a departure; §5.2 the alert form (log line, Sentry event, metric) and the gauges reported by each sweeper run; §14 handler name. OP-5 and OP-11 doc changes made in Architecture v1.21 §7.5 and Schema v1.8 §9.2. **APPROVED by the product owner with the P3-08 pull request** |
 | 1.2 | 28 Dec 2026 | P3-10a as built (§11.1; no rule changed): the vehicle-document queue is built (OP-6 accepted); list counts and pagination; audit actions per queue, vehicle decisions audited once by network; `decisions_total` dimensions; KYC approve refuses an under-age birth date and keys a staff-entered identity; the OP-3 terminal-trip filter is not built (lists show the trip status). OP-1, OP-9, OP-10 doc changes made in access specification v1.9; OP-6 in App Flow v1.9, PRD v2.12 §3.5 and Implementation Plan v1.12; OP-10 in PRD v2.12 KYC-002; OP-12 in PRD v2.12 §3.5; OP-13 in platform specification v1.12 §7.4; OP-14 in Architecture v1.22 §9.5. **APPROVED by the product owner with the P3-10a pull request** |
+| 1.3 | 29 Dec 2026 | P4-08a (marketplace specification §8.3, **OP-21** accepted): §1.1/§1.2 the `RELIABILITY_REVIEW` type is delivered; §2.1 `user_id` FK → `idn_user` with index, type CHECK widened, CHECK `type <> 'RELIABILITY_REVIEW' OR user_id IS NOT NULL`, partial unique open review per traveler; §4.1 mapping `marketplace.reliability.threshold_reached` → `RELIABILITY_REVIEW` (handler `backoffice.open-review-item-reliability-review`); §4.2 duplicates per traveler; §5.1 SLA 24 h [PROPOSED]; §13, §14, §15 names; §17 test **T-REV-18**. Architecture v1.31 §7.5: comms is not a subscriber of `threshold_reached`. **APPROVED by the product owner with the P4-08a pull request** |

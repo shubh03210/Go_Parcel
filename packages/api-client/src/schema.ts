@@ -2147,7 +2147,7 @@ export interface components {
         /** Format: uuid */
         tripId: string | null;
         /** @enum {string} */
-        type: 'ROUTE_DISTANCE_FALLBACK';
+        type: 'ROUTE_DISTANCE_FALLBACK' | 'RELIABILITY_REVIEW';
       };
       stateEvents: {
         /** Format: uuid */
@@ -2199,7 +2199,7 @@ export interface components {
       /** Format: uuid */
       tripId: string | null;
       /** @enum {string} */
-      type: 'ROUTE_DISTANCE_FALLBACK';
+      type: 'ROUTE_DISTANCE_FALLBACK' | 'RELIABILITY_REVIEW';
     };
     RouteReviewFacts: {
       /** Format: uuid */
@@ -3466,7 +3466,7 @@ export interface operations {
   listReviewItems: {
     parameters: {
       query?: {
-        type?: 'ROUTE_DISTANCE_FALLBACK';
+        type?: 'ROUTE_DISTANCE_FALLBACK' | 'RELIABILITY_REVIEW';
         /** @description Comma-separated statuses; default `OPEN,IN_PROGRESS`. */
         status?: string;
         cursor?: string;

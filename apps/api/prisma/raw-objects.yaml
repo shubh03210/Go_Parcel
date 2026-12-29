@@ -1017,3 +1017,14 @@
   name: rte_trip_completion_due_idx
   table: rte_trip
   migration: 20261229140000_trip_completion_due_index
+
+# 20261229160000_reliability_review_items (P4-08a; marketplace spec §8.3, OP-21; backoffice spec §2.1). It also
+# re-creates ops_review_item_type_chk (registered above with its first migration) with RELIABILITY_REVIEW.
+- kind: check
+  name: ops_review_item_user_chk
+  table: ops_review_item
+  migration: 20261229160000_reliability_review_items
+- kind: partial_index
+  name: ops_review_item_open_reliability_user_key
+  table: ops_review_item
+  migration: 20261229160000_reliability_review_items

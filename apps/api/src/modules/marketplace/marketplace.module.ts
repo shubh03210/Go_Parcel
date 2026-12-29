@@ -23,6 +23,10 @@ import {
   TripOpenParcelsController,
 } from './matching/http/matching.controller.js';
 import { ReliabilityMarks } from './reputation/application/reliability-marks.js';
+import {
+  ReliabilityCheckHandler,
+  ReliabilityThreshold,
+} from './reputation/application/reliability-threshold.js';
 import { Reputations } from './reputation/application/reputation.js';
 
 export interface MarketplaceModuleOptions {
@@ -40,7 +44,7 @@ export interface MarketplaceModuleOptions {
   readonly serveHttp?: boolean;
   /**
    * The worker process: the sweepers `sweep-requests`, `sweep-shipment-expiry`, `sweep-trip-progress` (§10) and the
-   * match-alert handlers (§11), the restriction cascade and resume publish (§12).
+   * match-alert handlers (§11), the restriction cascade and resume publish (§12), the reliability check (§8).
    */
   readonly worker?: boolean;
 }
@@ -52,7 +56,7 @@ const MODULE_OPTIONS = Symbol('MARKETPLACE_MODULE_OPTIONS');
  * the trip's open-parcel list with the switches — and `reputation/` reads (`MarketplaceReputation`). Calls the
  * kernel and the contracts of access, money, network and shipments; reads their published views (arch §6.2 rule 2).
  * P4-03: `booking/` — requests, offers, reject, decline and withdraw. P4-04: accept (with the `custody` skeleton).
- * P4-05: the §10 sweepers, registered in the worker only. P4-06: the §11 match-alert handlers (worker only). P4-07: the §12 cascade and resume-publish handlers (worker only). P4-08: the §7 cancel while awaiting payment and the reliability marks. Needs the global kernel providers (Db, Clock, Config, Metrics,
+ * P4-05: the §10 sweepers, registered in the worker only. P4-06: the §11 match-alert handlers (worker only). P4-07: the §12 cascade and resume-publish handlers (worker only). P4-08: the §7 cancel while awaiting payment and the reliability marks. P4-08a: the §8 reliability threshold (`marketplace.check-reliability`, worker only). Needs the global kernel providers (Db, Clock, Config, Metrics,
  * Switches, RateLimiter, Outbox, SweeperRegistry).
  */
 @Module({})
@@ -90,11 +94,14 @@ export class MarketplaceModule implements OnModuleInit {
         BookingAcceptance,
         BookingCancellation,
         ReliabilityMarks,
+        ReliabilityThreshold,
         RequestExpirySweeper,
         ShipmentExpirySweeper,
         TripProgressSweeper,
         ...(http ? [AccountStatusGuard, MatchRateLimit] : []),
-        ...(options.worker === true ? [MatchAlerts, RestrictionCascade] : []),
+        ...(options.worker === true
+          ? [MatchAlerts, RestrictionCascade, ReliabilityCheckHandler]
+          : []),
       ],
       exports: [MarketplaceReputation],
     };

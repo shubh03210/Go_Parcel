@@ -9,6 +9,7 @@ export interface ReviewItemRow {
   id: string;
   type: ReviewItemType;
   trip_id: string | null;
+  user_id: string | null;
   source_event_id: string;
   status: ReviewItemStatus;
   decision: ReviewItemDecision | null;
@@ -20,7 +21,7 @@ export interface ReviewItemRow {
   updated_at: Date;
 }
 
-const REVIEW_ITEM_COLUMNS = `id::text, type, trip_id::text, source_event_id::text, status, decision,
+const REVIEW_ITEM_COLUMNS = `id::text, type, trip_id::text, user_id::text, source_event_id::text, status, decision,
   decided_by_staff_id::text, decided_at, sla_due_at, sla_alerted_at, created_at, updated_at`;
 
 /** The states a staff member still acts on (contracts REVIEW_ITEM_OPEN_STATUSES; the due index's filter). */
@@ -31,15 +32,16 @@ export const reviewItemById = defineSql<[string], ReviewItemRow>(`
 
 /**
  * A new OPEN item (§4.1). Any unique conflict leaves the table unchanged and returns no row: the same source event
- * again (`source_event_id`, replay) or an open item of the same type for the trip (§4.2). $1 id, $2 now, $3 type,
- * $4 trip, $5 source event, $6 sla_due_at.
+ * again (`source_event_id`, replay), an open item of the same type for the trip (§4.2) or an open reliability review
+ * for the traveler (P4-08a). $1 id, $2 now, $3 type, $4 trip, $5 user, $6 source event, $7 sla_due_at.
  */
 export const insertReviewItem = defineSql<
-  [string, Date, ReviewItemType, string | null, string, Date],
+  [string, Date, ReviewItemType, string | null, string | null, string, Date],
   { id: string }
 >(`
-  INSERT INTO app.ops_review_item (id, created_at, updated_at, type, trip_id, source_event_id, status, sla_due_at)
-  VALUES ($1::uuid, $2::timestamptz, $2::timestamptz, $3, $4::uuid, $5::uuid, 'OPEN', $6::timestamptz)
+  INSERT INTO app.ops_review_item
+    (id, created_at, updated_at, type, trip_id, user_id, source_event_id, status, sla_due_at)
+  VALUES ($1::uuid, $2::timestamptz, $2::timestamptz, $3, $4::uuid, $5::uuid, $6::uuid, 'OPEN', $7::timestamptz)
   ON CONFLICT DO NOTHING
   RETURNING id::text`);
 

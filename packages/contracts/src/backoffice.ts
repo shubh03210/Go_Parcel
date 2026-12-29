@@ -3,15 +3,21 @@
 // database test compares them. Later tasks widen `REVIEW_ITEM_TYPES` with their own types and migrations (P4-08a
 // `RELIABILITY_REVIEW`, P6-05, P7-03); the schema lists the final set.
 
-/** `ops_review_item.type` (schema §8.4; backoffice spec §2.1): the types created so far. */
-export const REVIEW_ITEM_TYPES = ['ROUTE_DISTANCE_FALLBACK'] as const;
+/**
+ * `ops_review_item.type` (schema §8.4; backoffice spec §2.1): the types created so far — `ROUTE_DISTANCE_FALLBACK`
+ * (P3-08) and `RELIABILITY_REVIEW` (P4-08a, `user_id` = the traveler; marketplace spec §8.3, OP-21).
+ */
+export const REVIEW_ITEM_TYPES = ['ROUTE_DISTANCE_FALLBACK', 'RELIABILITY_REVIEW'] as const;
 export type ReviewItemType = (typeof REVIEW_ITEM_TYPES)[number];
 
 /** `ops_review_item.status` (schema §8.4; backoffice spec §3). */
 export const REVIEW_ITEM_STATUSES = ['OPEN', 'IN_PROGRESS', 'DECIDED', 'CLOSED'] as const;
 export type ReviewItemStatus = (typeof REVIEW_ITEM_STATUSES)[number];
 
-/** The states a staff member still has to act on: swept for the SLA, one open route item per trip (§2.1, §5.2). */
+/**
+ * The states a staff member still has to act on: swept for the SLA, one open route item per trip and one open
+ * reliability review per traveler (§2.1, §4.2, §5.2).
+ */
 export const REVIEW_ITEM_OPEN_STATUSES = [
   'OPEN',
   'IN_PROGRESS',
@@ -40,6 +46,7 @@ const HOUR_MS = 60 * 60 * 1000;
  */
 export const REVIEW_ITEM_SLA = {
   ROUTE_DISTANCE_FALLBACK: { maxMs: 24 * HOUR_MS, beforeDepartureMs: 2 * HOUR_MS },
+  RELIABILITY_REVIEW: { maxMs: 24 * HOUR_MS },
 } as const satisfies Record<ReviewItemType, { maxMs: number; beforeDepartureMs?: number }>;
 
 // --- P3 review queues (backoffice spec §6 … §11, P3-10a) ----------------------------------------------------
