@@ -1,6 +1,7 @@
 // The accept transaction through HTTP against a migrated database with the alpha config and price tables (Plan P4-04;
 // marketplace spec §6, §18.3, §20; BOOK-002, BOOK-008 4, PRICE-003; arch §7.3, §7.7; OP-4, OP-10, OP-11, OP-24):
-// T-ACC-01 … T-ACC-11. The route runs in the HTTP app (api_rw) with a fake `money` dues contract and a spy on the
+// T-ACC-01 … T-ACC-11; and the cancel while awaiting payment (P4-08, spec §7; BOOK-005, BOOK-006, PD-17, OP-14):
+// T-BKG-13 (sender), T-REL-01 (traveler, reliability mark). The route runs in the HTTP app (api_rw) with a fake `money` dues contract and a spy on the
 // `custody` skeleton. Bookings are created through the request and offer routes (P4-03) by signed-in users; trips,
 // parcels and users are inserted as rows (owner) on a test clock, each test in its own new cities. The fixtures are
 // those of bookings.test.ts.
@@ -926,5 +927,153 @@ describe('accept (P4-04)', () => {
     expect(await acceptedRow(c0.id)).toMatchObject({ status: 'CONFIRMED' });
     expect(await shipmentStatus(confirmedParcel)).toBe('LOCKED');
     await app.get(Switches).reload();
+  });
+
+  // --- P4-08: cancel while awaiting payment (spec §7; BOOK-005, BOOK-006, PD-17, OP-14) ------------------------
+  const cancel = (userId: string, bookingId: string, body: Body = {}, key?: string) =>
+    post(userId, `/bookings/${bookingId}/cancel`, body, key);
+  const weightUsed = async (tripId: string) =>
+    (
+      await owner.query<{ weight_used_g: number }>(
+        `SELECT weight_used_g FROM app.rte_trip_weight WHERE trip_id = $1`,
+        [tripId],
+      )
+    ).rows[0]?.weight_used_g;
+  const marksOf = async (bookingId: string) =>
+    (
+      await owner.query<{ id: string; traveler_id: string; type: string; voided_at: Date | null }>(
+        `SELECT id::text, traveler_id::text, type, voided_at FROM app.rep_reliability_mark WHERE booking_id = $1`,
+        [bookingId],
+      )
+    ).rows;
+  const markEvents = async (markId: string) =>
+    (
+      await owner.query<{ payload: Body }>(
+        `SELECT payload FROM app.plt_outbox WHERE event_name = 'marketplace.reliability.mark_recorded'
+            AND aggregate_id = $1`,
+        [markId],
+      )
+    ).rows.map((r) => r.payload);
+  /** An online request on a new corridor accepted by the traveler → ACCEPTED_AWAITING_PAYMENT. */
+  const awaitingPayment = async () => {
+    const [a, b] = await corridor();
+    const sender = await user({ signedIn: true });
+    const p = await parcel(sender, a, b);
+    const t = await simpleTrip(a, b, { traveler: await partner() });
+    const r = await requested(sender, p, t);
+    expect(ok(await accept(t.traveler, r.id), 200).status).toBe('ACCEPTED_AWAITING_PAYMENT');
+    expect(await slotsUsed(t.id)).toBe(1);
+    expect(await weightUsed(t.id)).toBeGreaterThan(0);
+    return { sender, p, t, r };
+  };
+
+  it('T-BKG-13: the sender cancels an AAP booking → CANCELLED_BY_SENDER SENDER_WITHDREW, no mark, capacity released, parcel OPEN and matchable again; replay, a second cancel, a stranger and a pending booking are refused (BOOK-005 AAP row, OP-14, MATCH-004)', async () => {
+    const { sender, p, t, r } = await awaitingPayment();
+    const stranger = await user({ signedIn: true });
+    fails(await cancel(stranger, r.id), 404, { code: 'NOT_FOUND' });
+    const key = randomUUID();
+    const res = ok(await cancel(sender, r.id, { reason: 'Plans changed' }, key), 200);
+    expect(res).toMatchObject({
+      status: 'CANCELLED_BY_SENDER',
+      viewerRole: 'SENDER',
+      allowedActions: [],
+    });
+    expect(await acceptedRow(r.id)).toMatchObject({
+      status: 'CANCELLED_BY_SENDER',
+      cancel_reason: 'SENDER_WITHDREW',
+    });
+    expect(await marksOf(r.id)).toEqual([]);
+    expect(await slotsUsed(t.id)).toBe(0);
+    expect(await weightUsed(t.id)).toBe(0);
+    expect(await shipmentStatus(p)).toBe('OPEN');
+    expect(await eventsOf('marketplace.booking.cancelled', r.id)).toEqual([
+      {
+        bookingId: r.id,
+        shipmentId: p,
+        tripId: t.id,
+        senderId: sender,
+        travelerId: t.traveler,
+        initiator: 'SENDER',
+        status: 'CANCELLED_BY_SENDER',
+        fromStatus: 'ACCEPTED_AWAITING_PAYMENT',
+        cancelReason: 'SENDER_WITHDREW',
+      },
+    ]);
+    // The same key replays the stored answer; a new key meets the ended booking.
+    const replay = await cancel(sender, r.id, { reason: 'Plans changed' }, key);
+    expect(replay.status).toBe(200);
+    expect(replay.body).toEqual(res);
+    fails(await cancel(sender, r.id), 409, {
+      code: 'CANCEL_NOT_ALLOWED',
+      currentStatus: 'CANCELLED_BY_SENDER',
+    });
+    expect(await eventsOf('marketplace.booking.cancelled', r.id)).toHaveLength(1);
+    // MATCH-004: the parcel shows the trip again and can be requested on it.
+    const again = await requested(sender, p, t);
+    expect(again.status).toBe('REQUESTED');
+    fails(await cancel(sender, again.id), 409, {
+      code: 'CANCEL_NOT_ALLOWED',
+      currentStatus: 'REQUESTED',
+    });
+  });
+
+  it('T-REL-01: the traveler withdraws an AAP booking → CANCELLED_BY_TRAVELER TRAVELER_CANCELLED, one WITHDREW_AWAITING_PAYMENT mark with mark_recorded, capacity released, parcel OPEN (a restricted traveler too); CONFIRMED cancel → CANCEL_NOT_ALLOWED (BOOK-006, PD-17, until P7-02)', async () => {
+    const { sender, p, t, r } = await awaitingPayment();
+    await setStatus(t.traveler, 'RESTRICTED', 'RISK'); // no account check (§7)
+    const res = ok(await cancel(t.traveler, r.id), 200);
+    expect(res).toMatchObject({ status: 'CANCELLED_BY_TRAVELER', viewerRole: 'TRAVELER' });
+    expect(await acceptedRow(r.id)).toMatchObject({
+      status: 'CANCELLED_BY_TRAVELER',
+      cancel_reason: 'TRAVELER_CANCELLED',
+    });
+    const marks = await marksOf(r.id);
+    expect(marks).toHaveLength(1);
+    expect(marks[0]).toMatchObject({
+      traveler_id: t.traveler,
+      type: 'WITHDREW_AWAITING_PAYMENT',
+      voided_at: null,
+    });
+    const markId = marks[0]?.id as string;
+    expect(await markEvents(markId)).toEqual([{ markId, travelerId: t.traveler }]);
+    expect(await slotsUsed(t.id)).toBe(0);
+    expect(await weightUsed(t.id)).toBe(0);
+    expect(await shipmentStatus(p)).toBe('OPEN');
+    expect(await eventsOf('marketplace.booking.cancelled', r.id)).toEqual([
+      {
+        bookingId: r.id,
+        shipmentId: p,
+        tripId: t.id,
+        senderId: sender,
+        travelerId: t.traveler,
+        initiator: 'SENDER',
+        status: 'CANCELLED_BY_TRAVELER',
+        fromStatus: 'ACCEPTED_AWAITING_PAYMENT',
+        cancelReason: 'TRAVELER_CANCELLED',
+      },
+    ]);
+    // A second cancel changes nothing: still one mark.
+    fails(await cancel(t.traveler, r.id), 409, {
+      code: 'CANCEL_NOT_ALLOWED',
+      currentStatus: 'CANCELLED_BY_TRAVELER',
+    });
+    expect(await marksOf(r.id)).toHaveLength(1);
+
+    // CONFIRMED (cash): either party → CANCEL_NOT_ALLOWED until P7-02 (OP-15); nothing changes.
+    const [c, d] = await corridor();
+    const s2 = await user({ signedIn: true });
+    const p2 = await parcel(s2, c, d, { payment_method: 'COD' });
+    const t2 = await simpleTrip(c, d, { traveler: await partner(true), cash: true });
+    const r2 = await requested(s2, p2, t2);
+    expect(ok(await accept(t2.traveler, r2.id), 200).status).toBe('CONFIRMED');
+    for (const who of [t2.traveler, s2]) {
+      fails(await cancel(who, r2.id), 409, {
+        code: 'CANCEL_NOT_ALLOWED',
+        currentStatus: 'CONFIRMED',
+      });
+    }
+    expect(await acceptedRow(r2.id)).toMatchObject({ status: 'CONFIRMED' });
+    expect(await marksOf(r2.id)).toEqual([]);
+    expect(await shipmentStatus(p2)).toBe('LOCKED');
+    expect(await slotsUsed(t2.id)).toBe(1);
   });
 });

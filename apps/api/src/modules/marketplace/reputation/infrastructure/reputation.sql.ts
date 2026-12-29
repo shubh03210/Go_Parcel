@@ -1,5 +1,6 @@
 // Reputation reads (marketplace spec §2.2, §18.1; OP-19): visible-rating sums from `rep_v_reputation` and the
 // non-voided reliability marks inside the window, which needs the injected `now` and so is not in the view.
+import type { ReliabilityMarkType } from '@goparcel/contracts';
 import { defineSql } from '../../../../platform/db/index.js';
 
 /** $1 users, $2 window start (`now − CFG-RELIABILITY-WINDOW-DAYS`). Users with neither ratings nor marks are absent. */
@@ -13,3 +14,13 @@ export const reputationOf = defineSql<
            AS marks_in_window
     FROM unnest($1::uuid[]) AS u(user_id)
     LEFT JOIN app.rep_v_reputation r ON r.user_id = u.user_id`);
+
+/**
+ * A reliability mark (§7, §8.1; schema §8.2): $1 id, $2 now, $3 traveler, $4 booking, $5 type. One per booking and
+ * type (UNIQUE, OP-20): the caller's conditional booking transition makes a second insert unreachable.
+ */
+export const insertReliabilityMark = defineSql<
+  [string, Date, string, string, ReliabilityMarkType]
+>(`
+  INSERT INTO app.rep_reliability_mark (id, created_at, updated_at, traveler_id, booking_id, type)
+  VALUES ($1::uuid, $2::timestamptz, $2::timestamptz, $3::uuid, $4::uuid, $5)`);

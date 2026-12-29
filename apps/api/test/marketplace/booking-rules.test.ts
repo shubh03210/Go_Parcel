@@ -5,6 +5,7 @@ import { BOOKING_STATUSES, isBookingTransition } from '@goparcel/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   allowedActions,
+  awaitingPaymentCancelOf,
   receivingRole,
   requestExpiry,
   withdrawalOf,
@@ -58,5 +59,25 @@ describe('booking rules (P4-03)', () => {
     expect(isBookingTransition('REQUESTED', 'CANCELLED_BY_TRAVELER')).toBe(false);
     expect(isBookingTransition('OFFERED', 'CANCELLED_BY_SENDER')).toBe(false);
     expect(isBookingTransition('REJECTED', 'REQUESTED')).toBe(false);
+  });
+
+  it('cancel while awaiting payment (P4-08, §7): the sender without a mark, the traveler with one; any other status → null', () => {
+    expect(awaitingPaymentCancelOf('ACCEPTED_AWAITING_PAYMENT', 'SENDER')).toEqual({
+      to: 'CANCELLED_BY_SENDER',
+      reason: 'SENDER_WITHDREW',
+      mark: null,
+    });
+    expect(awaitingPaymentCancelOf('ACCEPTED_AWAITING_PAYMENT', 'TRAVELER')).toEqual({
+      to: 'CANCELLED_BY_TRAVELER',
+      reason: 'TRAVELER_CANCELLED',
+      mark: 'WITHDREW_AWAITING_PAYMENT',
+    });
+    for (const status of BOOKING_STATUSES.filter((s) => s !== 'ACCEPTED_AWAITING_PAYMENT')) {
+      expect(awaitingPaymentCancelOf(status, 'SENDER')).toBeNull();
+      expect(awaitingPaymentCancelOf(status, 'TRAVELER')).toBeNull();
+    }
+    for (const to of ['CANCELLED_BY_SENDER', 'CANCELLED_BY_TRAVELER'] as const) {
+      expect(isBookingTransition('ACCEPTED_AWAITING_PAYMENT', to)).toBe(true);
+    }
   });
 });

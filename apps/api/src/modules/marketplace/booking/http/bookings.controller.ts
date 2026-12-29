@@ -8,27 +8,31 @@
 //                                           so that dues are reported first, OP-4)
 //   POST /api/v1/bookings/{id}/reject       the receiving party rejects a request / declines an offer
 //   POST /api/v1/bookings/{id}/withdraw     the initiator withdraws a request / an offer
+//   POST /api/v1/bookings/{id}/cancel       either party cancels while ACCEPTED_AWAITING_PAYMENT (P4-08, spec §7)
 import {
   acceptBookingSchema,
   type BookingResponse,
   bookingRequestSchema,
   bookingSchema,
+  cancelBookingSchema,
   offerRequestSchema,
 } from '@goparcel/contracts';
 import { Body, Controller, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import { User } from '../../../../platform/authz/index.js';
 import { DomainError } from '../../../../platform/errors/index.js';
 import { RequestContext } from '../../../../platform/request/index.js';
 import { AccountStatusGuard, ServesAccountStatus } from '../../../access/contracts/index.js';
 import { BookingAcceptance } from '../application/accept.js';
+import { BookingCancellation } from '../application/cancel.js';
 import { BookingRequests } from '../application/requests.js';
 import { BookingResponses } from '../application/responses.js';
 
 class BookingRequestDto extends createZodDto(bookingRequestSchema) {}
 class OfferRequestDto extends createZodDto(offerRequestSchema) {}
 class AcceptBookingDto extends createZodDto(acceptBookingSchema) {}
+class CancelBookingDto extends createZodDto(cancelBookingSchema) {}
 class BookingDto extends createZodDto(bookingSchema) {}
 
 function userId(): string {
@@ -45,6 +49,7 @@ export class BookingsController {
     private readonly requests: BookingRequests,
     private readonly responses: BookingResponses,
     private readonly acceptance: BookingAcceptance,
+    private readonly cancellation: BookingCancellation,
   ) {}
 
   @Post()
@@ -99,6 +104,21 @@ export class BookingsController {
   @ApiOkResponse({ type: BookingDto })
   withdraw(@Param('id') id: string): Promise<BookingResponse> {
     return this.responses.withdraw(userId(), id);
+  }
+
+  @Post(':id/cancel')
+  @User()
+  @HttpCode(200)
+  @ApiOperation({
+    operationId: 'cancelBooking',
+    summary:
+      'Either party cancels a booking awaiting payment: the sender (no money effect before P5) or the traveler (one reliability mark); capacity released, parcel open again. CONFIRMED → CANCEL_NOT_ALLOWED until P7-02',
+  })
+  // The optional `reason` note is documented but not read: P4 stores no note (P7-02 decides its use).
+  @ApiBody({ type: CancelBookingDto, required: false })
+  @ApiOkResponse({ type: BookingDto })
+  cancel(@Param('id') id: string): Promise<BookingResponse> {
+    return this.cancellation.cancel(userId(), id);
   }
 }
 
