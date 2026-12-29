@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.4 — APPROVED** by the product owner with the P4-03 pull request (marketplace specification OP-6): §6.3 `getFacts` adds the category name and the description. 1.3 (with the P4-02 pull request) archived unchanged at `docs/archive/modules/shipments_v1.3.md` |
+| Version | **1.5 — APPROVED** by the product owner with the P4-07 pull request (marketplace specification OP-6, §12.2): §6.3 the read `shipments.listIdsBySender(senderId, statuses)`; `unpublish` causes include `SUSPENDED` and `KYC_REVERIFY`. 1.4 (with the P4-03 pull request) archived unchanged at `docs/archive/modules/shipments_v1.4.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-20 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 29 Dec 2026 |
 | Covers | Implementation Plan v1.6 tasks **P3-01** (shipments and pricing tables), **P3-02** (category, distance-band and price seeds), **P3-06** (shipments: draft and autosave, declaration, publish gates, withdraw, cancel), **P3-07** (pricing function, quotes, draft estimate), the `money` dues stub P3-06 needs, the shipments part of **P3-11** (tests), and the backend side of **P3-09** (parcel screens) |
@@ -198,7 +198,8 @@ All join the caller's transaction and assume the caller's locks.
 | Command | Effect | First caller |
 |---|---|---|
 | `shipments.withdraw(id, actor)`, `shipments.cancel(id, actor)` | §6.1, §6.2 | marketplace P4-11 |
-| `shipments.unpublish(id, cause)` | OPEN → DRAFT (`UNPUBLISHED:<restriction>`) | marketplace P4-07 |
+| `shipments.unpublish(id, cause)` | OPEN → DRAFT (`UNPUBLISHED:<restriction>`; v1.5: the cause is the cascade trigger — a restriction reason, `SUSPENDED` or `KYC_REVERIFY`) | marketplace P4-07 |
+| `shipments.listIdsBySender(senderId, statuses)` (v1.5, marketplace OP-6) | read: the sender's parcel ids in the given statuses, by id (index `(sender_id, status)`) | marketplace P4-07 (cascade: OPEN) |
 | `shipments.listDueExpire(now)`, `shipments.expire(id)` | OPEN with `expires_at ≤ now` → EXPIRED | P4-05 sweeper |
 | `shipments.lock(id)`, `unlock(id, cause)`, `markPickedUp(id)`, `close(id, outcome)`, `reopen(id)` | SHIP-006 transitions of §3 | marketplace P4, custody P6 |
 | `shipments.getFacts(id)` → non-personal fields (cities, size, weight, category id and name, description, fragile, window, declared value, payment method, status; v1.4, marketplace OP-6) | read | marketplace P4 |
@@ -461,3 +462,4 @@ Consumed: `access.user.personal_data_reset` ✓; `platform.config.changed` ✓ (
 | 1.2 | 28 Dec 2026 | P3-07 details (no rule changed): §8.2 "as built" — price-row `config_version`, reconcile-to-stored-values handler, cross-key check, the first-deploy projection by migration; §8.3 `QUOTE_UNAVAILABLE` reasons, validation paths and `priceForMatch(legs[])`; §10, §15 new names. **APPROVED by the product owner with the P3-07 pull request** |
 | **1.3** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-6, OP-10): §5.4 — `money` stub adds `cashThrottled(travelerIds)` (empty set until P5-07); §6.3 — read view `shp_v_open_shipment` over OPEN parcels for the traveler's open-parcel list. No other change |
 | **1.4** | 29 Dec 2026 | **APPROVED by the product owner with the P4-03 pull request** (marketplace specification OP-6): §6.3 — `getFacts` adds `categoryName` and `description`, which the booking body shows (BOOK-002, marketplace specification §13.2). Never recipient data. No other change |
+| **1.5** | 29 Dec 2026 | **APPROVED by the product owner with the P4-07 pull request** (marketplace specification OP-6, §12.2): §6.3 — read `shipments.listIdsBySender(senderId, statuses)` for the restriction cascade; `unpublish` takes the cascade trigger as cause (`UNPUBLISHED:<DUES|RELIABILITY|RISK|STAFF|SUSPENDED|KYC_REVERIFY>`) |

@@ -7,6 +7,7 @@ import type {
   TicketDecision,
   TicketRejectReason,
   TripCancelReason,
+  TripStatus,
   VehicleDocumentDecision,
   VehicleDocumentStatus,
   VehicleStatus,
@@ -114,6 +115,11 @@ export class NetworkTrips {
   /** IN_PROGRESS trips with `last_arrival_at ≤ now` (marketplace `sweep-trip-progress`, marketplace OP-7). */
   listDueComplete(now: Date, limit?: number): Promise<string[]> {
     return this.trips.listDueComplete(now, limit);
+  }
+
+  /** The traveler's trip ids in `statuses` (marketplace P4-07 cascade and resume publish; marketplace OP-7). */
+  listIdsByTraveler(travelerId: string, statuses: readonly TripStatus[]): Promise<string[]> {
+    return this.trips.listIdsByTraveler(travelerId, statuses);
   }
 
   getFacts(tripId: string): Promise<TripFacts> {

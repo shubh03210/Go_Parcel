@@ -535,16 +535,23 @@ describe('comms notification core (P2-09)', () => {
         shipmentId: ids.shipmentId,
         senderId: user.userId,
       });
+      // P4-07: the restriction cascade's ops-attention message (marketplace spec §12.2, §16).
+      await emit('marketplace.booking.custody_resolution_required', {
+        ...facts,
+        status: 'CONFIRMED',
+        userId: user.userId,
+        trigger: 'SUSPENDED',
+      });
       await worker.drain();
       const rows = await rowsOf(user.userId);
       expect(rows.every((r) => r.channel === 'IN_APP' && r.status === 'DELIVERED')).toBe(true);
-      // Every template some catalogue event sends (BOOKING_OPS_ATTENTION has its event from P4-07).
+      // Every template some catalogue event sends, and every template has its event.
       expect([...new Set(rows.map((r) => r.template_code))].sort()).toEqual(
         [...new Set(Object.values(CATALOGUE).map((e) => e.template))].sort(),
       );
       expect(
         NOTIFICATION_TEMPLATE_CODES.filter((c) => !rows.some((r) => r.template_code === c)),
-      ).toEqual(['BOOKING_OPS_ATTENTION']);
+      ).toEqual([]);
       expect(adapter.templateCalls).toBe(0);
     });
 
@@ -573,7 +580,7 @@ describe('comms notification core (P2-09)', () => {
         reuploadAllowed: false,
       });
       await worker.drain();
-      expect(Object.keys(CATALOGUE)).toHaveLength(18); // P2 (6), P3-10a (2), P4-06 (10)
+      expect(Object.keys(CATALOGUE)).toHaveLength(19); // P2 (6), P3-10a (2), P4-06 (10), P4-07 (1)
       const links = Object.fromEntries(
         (await rowsOf(user.userId)).map((r) => [r.template_code, r.deep_link_path]),
       );

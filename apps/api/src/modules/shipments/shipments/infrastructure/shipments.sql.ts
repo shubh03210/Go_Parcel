@@ -116,6 +116,12 @@ export const listDueExpire = defineSql<[Date, number], { id: string }>(`
    ORDER BY expires_at, id
    LIMIT $2`);
 
+/** §6.3 `listIdsBySender` (marketplace OP-6, P4-07): a sender's parcels in the given statuses (index sender_id, status). */
+export const shipmentIdsBySender = defineSql<[string, string[]], { id: string }>(`
+  SELECT id::text FROM app.shp_shipment
+   WHERE sender_id = $1::uuid AND status = ANY($2::text[])
+   ORDER BY id`);
+
 /** One `shp_state_event` row per transition (§3; aggregate type `shipment`, §2.1). */
 export const insertShipmentStateEvent = defineSql<
   [

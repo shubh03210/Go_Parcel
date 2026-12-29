@@ -4,8 +4,8 @@
 // marketplace P4-11, which cancels REQUESTED/OFFERED bookings in the same transaction.
 import {
   type Actor,
+  type CascadeTrigger,
   type PaymentMethod,
-  type RestrictionReason,
   type ShipmentSensitiveField,
   type ShipmentStatus,
   type SizeClass,
@@ -23,6 +23,7 @@ import {
   expireShipment,
   insertShipmentSensitiveAccess,
   listDueExpire,
+  shipmentIdsBySender,
 } from '../infrastructure/shipments.sql.js';
 import { ShipmentRecords } from './shipment-records.js';
 
@@ -111,8 +112,13 @@ export class ShipmentLifecycle {
   }
 
   /** OPEN → DRAFT on an owner restriction (`UNPUBLISHED:<reason>`; marketplace P4-07). */
-  unpublish(shipmentId: string, cause: RestrictionReason): Promise<void> {
+  unpublish(shipmentId: string, cause: CascadeTrigger): Promise<void> {
     return this.step(shipmentId, 'OPEN', 'DRAFT', `UNPUBLISHED:${cause}`, SYSTEM_ACTOR);
+  }
+
+  /** The sender's parcels in `statuses`, by id (marketplace P4-07 cascade enumeration; marketplace OP-6). */
+  async listIdsBySender(senderId: string, statuses: readonly ShipmentStatus[]): Promise<string[]> {
+    return (await this.db.query(shipmentIdsBySender, senderId, [...statuses])).map((r) => r.id);
   }
 
   /** OPEN parcels whose window has ended, oldest first (the P4-05 sweeper's read). */

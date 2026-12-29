@@ -46,6 +46,10 @@ const bothOf = (p: BookingParties): readonly UserRecipient[] => [
   user(p.senderId),
   user(p.travelerId),
 ];
+/** The booking party that is not `userId` (the restricted party of a cascade event). */
+const otherPartyOf = (p: BookingParties & { userId: string }): readonly UserRecipient[] => [
+  user(p.userId.toLowerCase() === p.senderId.toLowerCase() ? p.travelerId : p.senderId),
+];
 const booking = (p: { bookingId: string }) => ({ bookingId: p.bookingId });
 
 /**
@@ -62,8 +66,8 @@ export function cancelledRecipients(
 }
 
 /**
- * §7.1: the access events of P2, the ticket-review events of P3-10a and the marketplace events of P4-06 (marketplace
- * spec §16). All TRANSACTIONAL.
+ * §7.1: the access events of P2, the ticket-review events of P3-10a and the marketplace events of P4-06 and P4-07
+ * (marketplace spec §16). All TRANSACTIONAL.
  */
 export const CATALOGUE = {
   'comms.notify-kyc-verified': entry({
@@ -198,6 +202,15 @@ export const CATALOGUE = {
     template: 'PARCEL_EXPIRED',
     recipients: (payload) => [user(payload.senderId)],
     params: (payload) => ({ shipmentId: payload.shipmentId }),
+  }),
+  // P4-07 (marketplace spec §12.2 step 4, §16; AUTH-005 AC 1): the party who was not restricted, suspended or sent to
+  // re-verification hears that ops will resolve the booking.
+  'comms.notify-booking-ops-attention': entry({
+    event: 'marketplace.booking.custody_resolution_required',
+    handler: 'comms.notify-booking-ops-attention',
+    template: 'BOOKING_OPS_ATTENTION',
+    recipients: otherPartyOf,
+    params: booking,
   }),
 } as const;
 
