@@ -920,4 +920,72 @@ describe('requests and offers (P4-03)', () => {
     }
     expect(ok(await post(sender, '/bookings', body)).status).toBe('REQUESTED');
   });
+  // --- reads (P4-09) -----------------------------------------------------------------------------------------
+
+  it('P4-09 booking reads (§13.1, §13.2; no spec test id): GET /bookings/{id} gives each party its view (viewerRole, price or earning, counterpart public identity, timeline, allowedActions); a stranger → NOT_FOUND; GET /bookings filters by role, statuses, parcel and trip with a cursor; no phone or full name in either body', async () => {
+    const [a, b] = await corridor();
+    const sender = await user({ signedIn: true, firstName: 'Meera' });
+    const traveler = await signedTraveler();
+    const stranger = await signedTraveler();
+    const p1 = await parcel(sender, a, b);
+    const p2 = await parcel(sender, a, b);
+    const t = await simpleTrip(a, b, { traveler });
+    const requested = ok(await requestLeg(sender, p1, t));
+    clock.advance(1000);
+    const offered = ok(await offer(t, p2));
+
+    const senderView = (await get(sender, `/bookings/${requested.id}`).expect(200)).body as Body;
+    expect(senderView).toMatchObject({
+      id: requested.id,
+      status: 'REQUESTED',
+      viewerRole: 'SENDER',
+      initiator: 'SENDER',
+      opsAttention: null,
+      allowedActions: ['WITHDRAW'],
+      parcel: { id: p1 },
+      trip: { id: t.id, pickupStop: { stopId: first(t) }, deliveryStop: { stopId: last(t) } },
+      timeline: [{ status: 'REQUESTED' }],
+    });
+    expect(senderView['pricePaise']).toEqual(expect.any(Number));
+    expect(senderView).not.toHaveProperty('earningPaise');
+    const travelerView = (await get(traveler, `/bookings/${requested.id}`).expect(200))
+      .body as Body;
+    expect(travelerView).toMatchObject({
+      viewerRole: 'TRAVELER',
+      allowedActions: ['ACCEPT', 'REJECT'],
+      counterpart: { firstName: 'Meera', lastNameInitial: 'V', kycVerified: true },
+    });
+    expect(travelerView['earningPaise']).toEqual(expect.any(Number));
+    expect(travelerView).not.toHaveProperty('pricePaise');
+    await get(stranger, `/bookings/${requested.id}`).expect(404);
+    await get(sender, '/bookings/not-a-uuid').expect(404);
+    const text = JSON.stringify(senderView) + JSON.stringify(travelerView);
+    expect(text).not.toMatch(/\+91\d{10}/);
+    expect(text).not.toMatch(/pnr|seat|coach|recipient/i);
+
+    const ids = async (userId: string, qs = '') => {
+      const res = await get(userId, `/bookings${qs}`);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const list = res.body as {
+        items: { id: string; viewerRole: string }[];
+        nextCursor: string | null;
+      };
+      return { ids: list.items.map((i) => i.id), nextCursor: list.nextCursor };
+    };
+    expect((await ids(sender)).ids).toEqual([offered.id, requested.id]); // newest first
+    expect((await ids(sender, '?role=TRAVELER')).ids).toEqual([]);
+    expect((await ids(traveler, '?role=TRAVELER')).ids).toEqual([offered.id, requested.id]);
+    expect((await ids(sender, `?shipmentId=${p2}&status=OFFERED`)).ids).toEqual([offered.id]);
+    expect((await ids(sender, '?status=REQUESTED,OFFERED')).ids).toHaveLength(2);
+    expect((await ids(sender, '?status=CONFIRMED')).ids).toEqual([]);
+    expect((await ids(traveler, `?tripId=${t.id}`)).ids).toHaveLength(2);
+    expect((await ids(stranger)).ids).toEqual([]);
+    const page1 = await ids(sender, '?limit=1');
+    expect(page1.ids).toEqual([offered.id]);
+    expect(page1.nextCursor).not.toBeNull();
+    const page2 = await ids(sender, `?limit=1&cursor=${page1.nextCursor ?? ''}`);
+    expect(page2).toEqual({ ids: [requested.id], nextCursor: null });
+    fails(await get(sender, '/bookings?status=NOPE'), 400, { code: 'VALIDATION_FAILED' });
+    fails(await get(sender, '/bookings?cursor=bad'), 400, { code: 'VALIDATION_FAILED' });
+  });
 });

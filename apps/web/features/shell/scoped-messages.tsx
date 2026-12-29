@@ -19,6 +19,26 @@ export const USER_GROUPS = [
   'kyc',
 ] as const;
 
+type Messages = { [key: string]: unknown };
+
+/**
+ * Copies `messages[path]` into `into` at the same path. A dotted key (`market.bookingStatus`) sends only that part of
+ * a group, for a screen that needs a few of another section's strings (P4-09).
+ */
+function pick(messages: Messages, into: Messages, path: readonly string[]): void {
+  const [head, ...rest] = path;
+  if (head === undefined) return;
+  const value = messages[head];
+  if (rest.length === 0 || typeof value !== 'object' || value === null) {
+    into[head] = value;
+    return;
+  }
+  const existing = into[head];
+  const next = (typeof existing === 'object' && existing !== null ? existing : {}) as Messages;
+  into[head] = next;
+  pick(value as Messages, next, rest);
+}
+
 export async function ScopedMessages({
   groups,
   children,
@@ -27,6 +47,7 @@ export async function ScopedMessages({
   children: ReactNode;
 }) {
   const messages = await getMessages();
-  const scoped = Object.fromEntries([...BASE_GROUPS, ...groups].map((key) => [key, messages[key]]));
+  const scoped: Messages = {};
+  for (const key of [...BASE_GROUPS, ...groups]) pick(messages as Messages, scoped, key.split('.'));
   return <NextIntlClientProvider messages={scoped}>{children}</NextIntlClientProvider>;
 }

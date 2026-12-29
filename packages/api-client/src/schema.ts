@@ -691,10 +691,28 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    /** The viewer's bookings, newest first, each as the booking body; filter by role, statuses (comma list), parcel and trip */
+    get: operations['listBookings'];
     put?: never;
     /** Request one leg of a match result for the own OPEN parcel: dues, account, KYC, switches, limits, still matches, short halt and price are checked in that order */
     post: operations['createBookingRequest'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/bookings/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One booking as the viewer (a party) sees it; not a party → NOT_FOUND */
+    get: operations['getBooking'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1442,6 +1460,10 @@ export interface components {
       };
       /** @enum {string} */
       viewerRole: 'SENDER' | 'TRAVELER';
+    };
+    BookingList: {
+      items: components['schemas']['Booking'][];
+      nextCursor: string | null;
     };
     BookingRequest: {
       /** Format: uuid */
@@ -4302,6 +4324,43 @@ export interface operations {
       };
     };
   };
+  listBookings: {
+    parameters: {
+      query?: {
+        /** @description Only bookings where the viewer is the sender (SENDER) or the traveler (TRAVELER). */
+        role?: 'SENDER' | 'TRAVELER';
+        /** @description One status or several separated by commas, e.g. `REQUESTED,OFFERED`. */
+        status?: string;
+        shipmentId?: string;
+        tripId?: string;
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BookingList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
   createBookingRequest: {
     parameters: {
       query?: never;
@@ -4316,6 +4375,36 @@ export interface operations {
     };
     responses: {
       201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Booking'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getBooking: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
         headers: {
           [name: string]: unknown;
         };

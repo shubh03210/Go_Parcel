@@ -4,7 +4,7 @@
 // with { textVersion, typedName, accepted }. Gates and errors (App Flow §3.3, §9): KYC not verified →
 // /kyc?returnTo=…&resume=PUBLISH_PARCEL (in review → /kyc/status); DUES_BLOCKED → pay dues; ACCOUNT_RESTRICTED → the
 // reason; SERVICE_PAUSED ("New bookings are paused" / "This route is paused") keeps the DRAFT; DECLARED_VALUE_ABOVE_CAP
-// and missing fields → **Edit**. Published → the parcel page (matching results arrive in P4).
+// and missing fields → **Edit**. Published → /parcels/:id/matches?published=1 (App Flow §5.1, P4-09).
 import { CURRENT_DECLARATION_TEXT_VERSION, TYPED_NAME_LENGTH } from '@goparcel/contracts/shipments';
 import { BackLink, Button, Input, buttonClasses } from '@goparcel/ui';
 import { useTranslations } from 'next-intl';
@@ -157,7 +157,7 @@ function Sign({
     setBusy(false);
     setOpen(false);
     if (result.ok) {
-      router.push(`/parcels/${shipment.id}?published=1`);
+      router.push(`/parcels/${shipment.id}/matches?published=1`);
       return;
     }
     const code = codeOf(result);

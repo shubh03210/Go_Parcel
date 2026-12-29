@@ -1801,3 +1801,42 @@ export const bookingSchema = z
   .meta({ id: 'Booking' });
 
 export type BookingResponse = z.infer<typeof bookingSchema>;
+
+const bookingStatusSet = new Set<string>(BOOKING_STATUSES);
+
+/**
+ * `GET /api/v1/bookings` (marketplace spec §13.1; P4-09): the filters serve `/bookings`, `/parcels/:id/offers`,
+ * `/parcels/:id` and `/trips/:id` (App Flow §5.1, §6.3) without new paths.
+ */
+export const bookingListQuerySchema = z
+  .object({
+    role: z.enum(BOOKING_VIEWER_ROLES).optional().meta({
+      description:
+        'Only bookings where the viewer is the sender (SENDER) or the traveler (TRAVELER).',
+    }),
+    status: z
+      .string()
+      .max(400)
+      .refine((v) => v.split(',').every((s) => bookingStatusSet.has(s)), {
+        error: 'must be booking statuses separated by commas',
+      })
+      .optional()
+      .meta({
+        description: 'One status or several separated by commas, e.g. `REQUESTED,OFFERED`.',
+      }),
+    shipmentId: z.uuid().optional(),
+    tripId: z.uuid().optional(),
+    cursor: z.string().max(200).optional(),
+    limit: z.coerce.number().int().min(1).max(50).optional(),
+  })
+  .strict()
+  .meta({ id: 'BookingListQuery' });
+
+export type BookingListQuery = z.infer<typeof bookingListQuerySchema>;
+
+/** `GET /api/v1/bookings`: the viewer's bookings, newest first, each as the §13.2 body, with a cursor. */
+export const bookingListSchema = z
+  .object({ items: z.array(bookingSchema), nextCursor: z.string().nullable() })
+  .meta({ id: 'BookingList' });
+
+export type BookingListResponse = z.infer<typeof bookingListSchema>;
