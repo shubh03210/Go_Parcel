@@ -3,6 +3,7 @@ import { SweeperRegistry } from '../../platform/sweep/index.js';
 import { AccountStatusGuard } from '../access/contracts/index.js';
 import { BookingAcceptance } from './booking/application/accept.js';
 import { BookingCancellation } from './booking/application/cancel.js';
+import { BookingReads } from './booking/application/booking-reads.js';
 import { BookingRecords } from './booking/application/booking-records.js';
 import { BookingViews } from './booking/application/booking-views.js';
 import { RestrictionCascade } from './booking/application/cascade.js';
@@ -56,7 +57,7 @@ const MODULE_OPTIONS = Symbol('MARKETPLACE_MODULE_OPTIONS');
  * the trip's open-parcel list with the switches — and `reputation/` reads (`MarketplaceReputation`). Calls the
  * kernel and the contracts of access, money, network and shipments; reads their published views (arch §6.2 rule 2).
  * P4-03: `booking/` — requests, offers, reject, decline and withdraw. P4-04: accept (with the `custody` skeleton).
- * P4-05: the §10 sweepers, registered in the worker only. P4-06: the §11 match-alert handlers (worker only). P4-07: the §12 cascade and resume-publish handlers (worker only). P4-08: the §7 cancel while awaiting payment and the reliability marks. P4-08a: the §8 reliability threshold (`marketplace.check-reliability`, worker only). Needs the global kernel providers (Db, Clock, Config, Metrics,
+ * P4-05: the §10 sweepers, registered in the worker only. P4-06: the §11 match-alert handlers (worker only). P4-07: the §12 cascade and resume-publish handlers (worker only). P4-08: the §7 cancel while awaiting payment and the reliability marks. P4-08a: the §8 reliability threshold (`marketplace.check-reliability`, worker only). P4-09: the booking reads (`GET /bookings`, `GET /bookings/{id}`). Needs the global kernel providers (Db, Clock, Config, Metrics,
  * Switches, RateLimiter, Outbox, SweeperRegistry).
  */
 @Module({})
@@ -89,6 +90,7 @@ export class MarketplaceModule implements OnModuleInit {
         MatchFinder,
         BookingRecords,
         BookingViews,
+        BookingReads,
         BookingRequests,
         BookingResponses,
         BookingAcceptance,

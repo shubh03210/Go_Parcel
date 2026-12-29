@@ -182,3 +182,32 @@ export const flagCustodyResolution = defineSql<[string, Date], { id: string }>(`
      SET ops_attention = 'CUSTODY_RESOLUTION', version = version + 1, updated_at = $2::timestamptz
    WHERE id = $1::uuid AND ops_attention IS NULL AND status IN ('CONFIRMED', 'IN_FULFILMENT')
   RETURNING id::text`);
+
+/**
+ * `GET /bookings` (§13.1, P4-09): the user's bookings, newest first (UUIDv7 ids), filtered by role, statuses, parcel
+ * and trip; `after` is the last id of the previous page. Indexes (sender_id, status), (traveler_id, status).
+ */
+export const listBookingsOfUser = defineSql<
+  [
+    userId: string,
+    role: 'SENDER' | 'TRAVELER' | null,
+    statuses: BookingStatus[] | null,
+    shipmentId: string | null,
+    tripId: string | null,
+    after: string | null,
+    limit: number,
+  ],
+  BookingRow
+>(`
+  SELECT ${BOOKING_COLUMNS} FROM app.bkg_booking
+   WHERE CASE $2::text
+           WHEN 'SENDER' THEN sender_id = $1::uuid
+           WHEN 'TRAVELER' THEN traveler_id = $1::uuid
+           ELSE (sender_id = $1::uuid OR traveler_id = $1::uuid)
+         END
+     AND ($3::text[] IS NULL OR status = ANY($3::text[]))
+     AND ($4::uuid IS NULL OR shipment_id = $4::uuid)
+     AND ($5::uuid IS NULL OR trip_id = $5::uuid)
+     AND ($6::uuid IS NULL OR id < $6::uuid)
+   ORDER BY id DESC
+   LIMIT $7`);

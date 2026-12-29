@@ -4,7 +4,8 @@
 // cash. Actions by status: **Edit** (DRAFT, PENDING_VERIFICATION, PUBLISHED), **Report delay** (PUBLISHED,
 // WITHDRAWN, IN_PROGRESS), **Upload new ticket** (ticket rejected or re-upload asked), **Cancel trip** ▣ with a
 // reason (DRAFT, PENDING_VERIFICATION, PUBLISHED; ⇢ POST /trips/:id/cancel → /trips), otherwise **Contact support**.
-// Matching parcels and handovers arrive with marketplace (P4) and custody (P6).
+// PUBLISHED: **See matching parcels** → /trips/:id/open-parcels; the requests and bookings of the trip (⇢ GET
+// /bookings?tripId=, App Flow §6.3, P4-09) → /bookings/:id. Handovers arrive with custody (P6).
 import { TRIP_CANCEL_REASONS } from '@goparcel/contracts/network';
 import { BackLink, Button, Select, StatusBadge, Textarea, buttonClasses } from '@goparcel/ui';
 import { useTranslations } from 'next-intl';
@@ -19,6 +20,7 @@ import { type MasterData, useMasterData } from '../data/master-data';
 import { useMarketProblem } from '../data/problems';
 import { TRIP_TONE } from '../data/status';
 import { useApi } from '../data/use-api';
+import { LiveBookings } from '../market/booking-list';
 import { Facts, FormMessage, LoadFailed, Loading, PageFrame, Section } from '../data/ui';
 import { StopList } from './stops';
 import { TicketState } from './ticket-upload';
@@ -79,6 +81,7 @@ function TripView({
 }) {
   const t = useTranslations('trips');
   const tn = useTranslations('network');
+  const tm = useTranslations('market');
   const f = useFormat();
   const cap = trip.capacity;
   const ticketProblem =
@@ -114,6 +117,21 @@ function TripView({
         <FormMessage>{t('detail.ticketRejected')}</FormMessage>
       )}
       {trip.distanceReview && <FormMessage tone="info">{t('detail.distanceReview')}</FormMessage>}
+      {trip.status === 'PUBLISHED' && (
+        <Section title={tm('section.tripParcels')}>
+          <Link
+            href={`/trips/${trip.id}/open-parcels`}
+            className={buttonClasses({ size: 'lg', fullWidth: true })}
+          >
+            {tm('section.seeOpenParcels')}
+          </Link>
+        </Section>
+      )}
+      {(trip.status === 'PUBLISHED' ||
+        trip.status === 'WITHDRAWN' ||
+        trip.status === 'IN_PROGRESS') && (
+        <LiveBookings query={{ tripId: trip.id }} title={tm('section.tripBookings')} />
+      )}
       <Section title={t('review.route')}>
         {trip.stops.length > 0 ? (
           <StopList stops={trip.stops} master={master} showDistance />

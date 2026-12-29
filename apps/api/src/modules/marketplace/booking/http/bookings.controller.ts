@@ -9,15 +9,31 @@
 //   POST /api/v1/bookings/{id}/reject       the receiving party rejects a request / declines an offer
 //   POST /api/v1/bookings/{id}/withdraw     the initiator withdraws a request / an offer
 //   POST /api/v1/bookings/{id}/cancel       either party cancels while ACCEPTED_AWAITING_PAYMENT (P4-08, spec §7)
+//   GET  /api/v1/bookings                   the viewer's bookings, filters role/status/shipmentId/tripId (P4-09)
+//   GET  /api/v1/bookings/{id}              one booking as the viewer sees it, §13.2 (P4-09)
+// The reads serve SUSPENDED users (App Flow §3.3) and carry no Idempotency-Key.
 import {
   acceptBookingSchema,
+  type BookingListResponse,
+  bookingListQuerySchema,
+  bookingListSchema,
   type BookingResponse,
   bookingRequestSchema,
   bookingSchema,
   cancelBookingSchema,
   offerRequestSchema,
 } from '@goparcel/contracts';
-import { Body, Controller, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBody, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import { User } from '../../../../platform/authz/index.js';
@@ -25,6 +41,7 @@ import { DomainError } from '../../../../platform/errors/index.js';
 import { RequestContext } from '../../../../platform/request/index.js';
 import { AccountStatusGuard, ServesAccountStatus } from '../../../access/contracts/index.js';
 import { BookingAcceptance } from '../application/accept.js';
+import { BookingReads } from '../application/booking-reads.js';
 import { BookingCancellation } from '../application/cancel.js';
 import { BookingRequests } from '../application/requests.js';
 import { BookingResponses } from '../application/responses.js';
@@ -34,6 +51,8 @@ class OfferRequestDto extends createZodDto(offerRequestSchema) {}
 class AcceptBookingDto extends createZodDto(acceptBookingSchema) {}
 class CancelBookingDto extends createZodDto(cancelBookingSchema) {}
 class BookingDto extends createZodDto(bookingSchema) {}
+class BookingListQueryDto extends createZodDto(bookingListQuerySchema) {}
+class BookingListDto extends createZodDto(bookingListSchema) {}
 
 function userId(): string {
   const actor = RequestContext.actor();
@@ -50,7 +69,35 @@ export class BookingsController {
     private readonly responses: BookingResponses,
     private readonly acceptance: BookingAcceptance,
     private readonly cancellation: BookingCancellation,
+    private readonly reads: BookingReads,
   ) {}
+
+  @Get()
+  @User()
+  @ServesAccountStatus('SUSPENDED')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    operationId: 'listBookings',
+    summary:
+      "The viewer's bookings, newest first, each as the booking body; filter by role, statuses (comma list), parcel and trip",
+  })
+  @ApiOkResponse({ type: BookingListDto })
+  list(@Query() query: BookingListQueryDto): Promise<BookingListResponse> {
+    return this.reads.list(userId(), query);
+  }
+
+  @Get(':id')
+  @User()
+  @ServesAccountStatus('SUSPENDED')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    operationId: 'getBooking',
+    summary: 'One booking as the viewer (a party) sees it; not a party → NOT_FOUND',
+  })
+  @ApiOkResponse({ type: BookingDto })
+  get(@Param('id') id: string): Promise<BookingResponse> {
+    return this.reads.get(userId(), id);
+  }
 
   @Post()
   @User()

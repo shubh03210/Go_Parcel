@@ -9,6 +9,7 @@ import {
   bodyOf,
   IDS,
   inDays,
+  matchList,
   mockApi,
   type ApiMock,
   type Shipment,
@@ -129,6 +130,7 @@ test.describe('parcel screens', () => {
     await expect(page.getByText('New bookings are paused')).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/parcels/${IDS.shipment}/declaration$`));
 
+    api.on('GET', '/shipments/:id/matches', { json: matchList([]) });
     api.on('POST', '/shipments/:id/publish', () => {
       const open = {
         ...current(),
@@ -142,12 +144,13 @@ test.describe('parcel screens', () => {
     });
     await page.getByRole('button', { name: 'Sign & publish' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Sign & publish' }).click();
-    await expect(page).toHaveURL(new RegExp(`/parcels/${IDS.shipment}\\?published=1$`));
+    // App Flow §5.1: Sign & publish → /parcels/:id/matches (P4-09).
+    await expect(page).toHaveURL(new RegExp(`/parcels/${IDS.shipment}/matches\\?published=1$`));
     expect(api.calls('POST', '/shipments/:id/publish').at(-1)).toMatchObject({
       declaration: { accepted: true, typedName: 'Asha Verma' },
     });
     await expect(page.getByText('Your parcel is published.', { exact: false })).toBeVisible();
-    await expect(page.getByText('Open', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Matching trips');
   });
 
   test('form validation: Continue focuses the first invalid field; same city is refused', async ({

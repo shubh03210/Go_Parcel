@@ -15,6 +15,7 @@ import { Confirm } from '../data/confirm';
 import { useFormat } from '../data/format';
 import { useMasterData } from '../data/master-data';
 import { useMarketProblem } from '../data/problems';
+import { LiveBookings } from '../market/booking-list';
 import { PARCEL_TONE } from '../data/status';
 import { FormMessage, LoadFailed, Loading, PageFrame, Section } from '../data/ui';
 import { ParcelFacts } from './summary';
@@ -37,6 +38,7 @@ export function ParcelDetail({
   const tn = useTranslations('network');
   const tl = useTranslations('loading');
   const tc = useTranslations('common');
+  const tm = useTranslations('market');
   const f = useFormat();
   const router = useRouter();
   const problemText = useMarketProblem();
@@ -162,6 +164,27 @@ export function ParcelDetail({
           ))}
         </ol>
       </Section>
+      {s.status === 'OPEN' && (
+        <Section title={tm('section.find')}>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Link
+              href={`/parcels/${s.id}/matches`}
+              className={buttonClasses({ size: 'lg', fullWidth: true })}
+            >
+              {tm('section.seeMatches')}
+            </Link>
+            <Link
+              href={`/parcels/${s.id}/offers`}
+              className={buttonClasses({ variant: 'outline', size: 'lg', fullWidth: true })}
+            >
+              {tm('section.seeOffers')}
+            </Link>
+          </div>
+        </Section>
+      )}
+      {(s.status === 'OPEN' || s.status === 'LOCKED' || s.status === 'IN_DELIVERY') && (
+        <LiveBookings query={{ shipmentId: s.id }} title={tm('section.parcelBookings')} />
+      )}
       <div className="flex flex-col gap-2">
         {s.status === 'DRAFT' && (
           <>
