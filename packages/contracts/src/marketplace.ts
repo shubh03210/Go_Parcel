@@ -213,3 +213,59 @@ export const TRAVEL_MODE_SWITCH = {
   BUS: 'SWITCH-MODE-BUS',
   CAR: 'SWITCH-MODE-CAR',
 } as const satisfies Record<TravelMode, SwitchKey>;
+
+// --- Requests and offers (P4-03; marketplace spec §3, §5, §13.2, §14) -----------------------------------------
+
+/**
+ * Allowed booking transitions (marketplace spec §3; arch §7.1): the only definition. Every status change is a
+ * conditional UPDATE from one of these pairs with one state event and one outbox event. The rows are those of
+ * spec §3 (P4, and the P5-04 payment rows); the custody and dispute rows of arch §7.1 are added with P6 and P7.
+ */
+export const BOOKING_TRANSITIONS = {
+  REQUESTED: [
+    'REJECTED',
+    'EXPIRED',
+    'CANCELLED_BY_SENDER',
+    'CANCELLED_BY_SYSTEM',
+    'ACCEPTED_AWAITING_PAYMENT',
+    'CONFIRMED',
+  ],
+  OFFERED: [
+    'REJECTED',
+    'EXPIRED',
+    'CANCELLED_BY_TRAVELER',
+    'CANCELLED_BY_SYSTEM',
+    'ACCEPTED_AWAITING_PAYMENT',
+    'CONFIRMED',
+  ],
+  ACCEPTED_AWAITING_PAYMENT: [
+    'CANCELLED_BY_SENDER',
+    'CANCELLED_BY_TRAVELER',
+    'CANCELLED_BY_SYSTEM',
+    'CONFIRMED',
+    'PAYMENT_EXPIRED',
+  ],
+} as const satisfies Partial<Record<BookingStatus, readonly BookingStatus[]>>;
+
+/** True when spec §3 allows `from → to`. */
+export function isBookingTransition(from: BookingStatus, to: BookingStatus): boolean {
+  const allowed = (BOOKING_TRANSITIONS as Partial<Record<BookingStatus, readonly BookingStatus[]>>)[
+    from
+  ];
+  return allowed?.includes(to) ?? false;
+}
+
+/** The buttons a booking offers its viewer (marketplace spec §13.2 `allowedActions`; App Flow §4). */
+export const BOOKING_ACTIONS = ['ACCEPT', 'REJECT', 'WITHDRAW', 'CANCEL'] as const;
+export type BookingAction = (typeof BOOKING_ACTIONS)[number];
+
+/** Who looks at a booking (§13.2 `viewerRole`): the sender sees `pricePaise`, the traveler `earningPaise`. */
+export const BOOKING_VIEWER_ROLES = ['SENDER', 'TRAVELER'] as const;
+export type BookingViewerRole = (typeof BOOKING_VIEWER_ROLES)[number];
+
+/**
+ * `NO_LONGER_MATCHES` extra `reason` (marketplace spec §14, OP-13): `RULE` — a MATCH-001 rule fails on the locked rows
+ * (or the traveler would earn less than the minimum); `PRICE_CHANGED` — the quote differs from `expectedPricePaise`.
+ */
+export const NO_LONGER_MATCHES_REASONS = ['RULE', 'PRICE_CHANGED'] as const;
+export type NoLongerMatchesReason = (typeof NO_LONGER_MATCHES_REASONS)[number];

@@ -14,6 +14,7 @@ import {
   SESSION_SUBJECT_TYPES,
 } from './access.js';
 import { REVIEW_ITEM_TYPES } from './backoffice.js';
+import { BOOKING_CANCEL_REASONS, BOOKING_INITIATORS, BOOKING_STATUSES } from './marketplace.js';
 import { FILE_PURPOSE_NAMES, parseObjectKey, SHA256_HEX } from './files.js';
 import {
   DELIVERY_REPORT_STATUSES,
@@ -31,6 +32,19 @@ import {
 
 export const SWITCH_STATES = ['ON', 'PAUSED'] as const;
 export type SwitchState = (typeof SWITCH_STATES)[number];
+
+/**
+ * The common booking payload `B` (marketplace spec §15.1): ids and non-personal facts only (arch §7.5).
+ */
+const bookingFacts = {
+  bookingId: z.uuid(),
+  shipmentId: z.uuid(),
+  tripId: z.uuid(),
+  senderId: z.uuid(),
+  travelerId: z.uuid(),
+  initiator: z.enum(BOOKING_INITIATORS),
+  status: z.enum(BOOKING_STATUSES),
+};
 
 export const EVENTS = {
   // Platform events (platform spec §5.6). Domain events are added by their modules' tasks.
@@ -260,6 +274,28 @@ export const EVENTS = {
       originCityId: z.uuid(),
       destinationCityId: z.uuid(),
       sizeClass: z.enum(SIZE_CLASSES),
+    })
+    .strict(),
+
+  // marketplace (marketplace specification §15.1, OP-23). Ids and non-personal facts only (§17).
+  /** A sender requested a leg (marketplace spec §5.1; BOOK-001): REQUESTED. comms notifies the traveler. */
+  'marketplace.booking.requested': z.object(bookingFacts).strict(),
+  /** A traveler offered to carry a parcel (marketplace spec §5.2; BOOK-008): OFFERED. comms notifies the sender. */
+  'marketplace.booking.offered': z.object(bookingFacts).strict(),
+  /**
+   * The receiving party rejected a request or declined an offer (marketplace spec §5.3; BOOK-002, BOOK-008): REJECTED.
+   * comms notifies the initiator.
+   */
+  'marketplace.booking.rejected': z.object(bookingFacts).strict(),
+  /**
+   * A booking reached a CANCELLED_* state (marketplace spec §5.4, later §6, §7, §9, §12), with the state it left and
+   * the reason. comms notifies the party that did not cancel.
+   */
+  'marketplace.booking.cancelled': z
+    .object({
+      ...bookingFacts,
+      fromStatus: z.enum(BOOKING_STATUSES),
+      cancelReason: z.enum(BOOKING_CANCEL_REASONS),
     })
     .strict(),
 

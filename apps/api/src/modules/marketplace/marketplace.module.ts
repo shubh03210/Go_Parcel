@@ -1,5 +1,10 @@
 import { type DynamicModule, Module, type Type } from '@nestjs/common';
 import { AccountStatusGuard } from '../access/contracts/index.js';
+import { BookingRecords } from './booking/application/booking-records.js';
+import { BookingViews } from './booking/application/booking-views.js';
+import { BookingRequests } from './booking/application/requests.js';
+import { BookingResponses } from './booking/application/responses.js';
+import { BookingsController, TripOffersController } from './booking/http/bookings.controller.js';
 import { MarketplaceReputation } from './contracts/index.js';
 import { MatchFinder } from './matching/application/matching.js';
 import {
@@ -18,7 +23,7 @@ export interface MarketplaceModuleOptions {
   readonly shipments: DynamicModule;
   /** The `money` module (its `MoneyDues` contract; stubs until P5-07). */
   readonly money: Type | DynamicModule;
-  /** The HTTP process: the match lists (§13.1). */
+  /** The HTTP process: the match lists, requests, offers, reject and withdraw (§13.1). */
   readonly serveHttp?: boolean;
 }
 
@@ -26,8 +31,8 @@ export interface MarketplaceModuleOptions {
  * `marketplace` (L6; architecture §6.1, marketplace specification). P4-02: `matching/` — the parcel's match list and
  * the trip's open-parcel list with the switches — and `reputation/` reads (`MarketplaceReputation`). Calls the
  * kernel and the contracts of access, money, network and shipments; reads their published views (arch §6.2 rule 2).
- * Needs the global kernel providers (Db, Clock, Config, Metrics, Switches, RateLimiter). Bookings (`booking/`) come
- * with P4-03 onward.
+ * P4-03: `booking/` — requests, offers, reject, decline and withdraw. Needs the global kernel providers (Db, Clock,
+ * Config, Metrics, Switches, RateLimiter, Outbox).
  */
 @Module({})
 export class MarketplaceModule {
@@ -36,11 +41,22 @@ export class MarketplaceModule {
     return {
       module: MarketplaceModule,
       imports: [options.access, options.network, options.shipments, options.money],
-      controllers: http ? [ShipmentMatchesController, TripOpenParcelsController] : [],
+      controllers: http
+        ? [
+            ShipmentMatchesController,
+            TripOpenParcelsController,
+            BookingsController,
+            TripOffersController,
+          ]
+        : [],
       providers: [
         Reputations,
         MarketplaceReputation,
         MatchFinder,
+        BookingRecords,
+        BookingViews,
+        BookingRequests,
+        BookingResponses,
         ...(http ? [AccountStatusGuard, MatchRateLimit] : []),
       ],
       exports: [MarketplaceReputation],

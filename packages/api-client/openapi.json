@@ -64,6 +64,417 @@
         "required": ["type", "title", "status", "code", "requestId", "approvalId"],
         "type": "object"
       },
+      "Booking": {
+        "properties": {
+          "acceptedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "allowedActions": {
+            "items": {
+              "enum": ["ACCEPT", "REJECT", "WITHDRAW", "CANCEL"],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "cancelReason": {
+            "enum": [
+              "SENDER_WITHDREW",
+              "LATE",
+              "EARLY",
+              "SENDER_NO_SHOW",
+              "INSPECTION_REFUSED",
+              "TRAVELER_CANCELLED",
+              "TRAVELER_NO_SHOW",
+              "OFFER_WITHDRAWN",
+              "TRIP_CANCELLED",
+              "TRIP_CHANGED",
+              "DELAY_OUTSIDE_WINDOW",
+              "ANOTHER_ACCEPTED",
+              "PARCEL_WITHDRAWN",
+              "PARCEL_EXPIRED",
+              "PARCEL_CANCELLED",
+              "ACCOUNT_RESTRICTED",
+              "SUPPORT",
+              "MISMATCH",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "confirmedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "counterpart": {
+            "properties": {
+              "firstName": {
+                "nullable": true,
+                "type": "string"
+              },
+              "kycVerified": {
+                "type": "boolean"
+              },
+              "lastNameInitial": {
+                "nullable": true,
+                "type": "string"
+              },
+              "ratingAvg": {
+                "nullable": true,
+                "type": "number"
+              },
+              "ratingCount": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["firstName", "lastNameInitial", "kycVerified", "ratingAvg", "ratingCount"],
+            "type": "object"
+          },
+          "earningPaise": {
+            "description": "Traveler only: \"You earn ₹X\".",
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "initiator": {
+            "enum": ["SENDER", "TRAVELER"],
+            "type": "string"
+          },
+          "opsAttention": {
+            "enum": ["CUSTODY_RESOLUTION", null],
+            "nullable": true,
+            "type": "string"
+          },
+          "parcel": {
+            "properties": {
+              "categoryName": {
+                "nullable": true,
+                "type": "string"
+              },
+              "declaredValuePaise": {
+                "exclusiveMinimum": true,
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": {
+                "nullable": true,
+                "type": "string"
+              },
+              "destinationCityId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "fragile": {
+                "type": "boolean"
+              },
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "originCityId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "sizeClass": {
+                "enum": ["S", "M", "L"],
+                "type": "string"
+              },
+              "weightG": {
+                "exclusiveMinimum": true,
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "windowEnd": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                "type": "string"
+              },
+              "windowStart": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "sizeClass",
+              "weightG",
+              "categoryName",
+              "description",
+              "fragile",
+              "declaredValuePaise",
+              "originCityId",
+              "destinationCityId",
+              "windowStart",
+              "windowEnd"
+            ],
+            "type": "object"
+          },
+          "paymentDueAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "paymentMethod": {
+            "enum": ["ONLINE", "CASH_PICKUP", "COD"],
+            "type": "string"
+          },
+          "pricePaise": {
+            "description": "Sender only.",
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "requestExpiresAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "shortCode": {
+            "type": "string"
+          },
+          "shortHaltAck": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "REQUESTED",
+              "OFFERED",
+              "REJECTED",
+              "EXPIRED",
+              "ACCEPTED_AWAITING_PAYMENT",
+              "PAYMENT_EXPIRED",
+              "CONFIRMED",
+              "IN_FULFILMENT",
+              "COMPLETED",
+              "CANCELLED_BY_SENDER",
+              "CANCELLED_BY_TRAVELER",
+              "CANCELLED_BY_SYSTEM",
+              "CANCELLED_AT_PICKUP",
+              "CLOSED_RETURNED",
+              "CLOSED_LOST",
+              "CLOSED_ABANDONED"
+            ],
+            "type": "string"
+          },
+          "timeline": {
+            "items": {
+              "properties": {
+                "at": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "type": "string"
+                },
+                "cause": {
+                  "description": "BOOKING_STATE_CAUSES (REQUESTED, OFFERED, REJECTED, DECLINED, EXPIRED, ACCEPTED, CANCELLED, OPS_ATTENTION), CANCELLED with its reason.",
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "REQUESTED",
+                    "OFFERED",
+                    "REJECTED",
+                    "EXPIRED",
+                    "ACCEPTED_AWAITING_PAYMENT",
+                    "PAYMENT_EXPIRED",
+                    "CONFIRMED",
+                    "IN_FULFILMENT",
+                    "COMPLETED",
+                    "CANCELLED_BY_SENDER",
+                    "CANCELLED_BY_TRAVELER",
+                    "CANCELLED_BY_SYSTEM",
+                    "CANCELLED_AT_PICKUP",
+                    "CLOSED_RETURNED",
+                    "CLOSED_LOST",
+                    "CLOSED_ABANDONED"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": ["status", "cause", "at"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "trip": {
+            "properties": {
+              "deliveryStop": {
+                "$ref": "#/components/schemas/BookingStop"
+              },
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "mode": {
+                "enum": ["TRAIN", "BUS", "CAR"],
+                "type": "string"
+              },
+              "pickupStop": {
+                "$ref": "#/components/schemas/BookingStop"
+              },
+              "shortHalt": {
+                "type": "boolean"
+              }
+            },
+            "required": ["id", "mode", "pickupStop", "deliveryStop", "shortHalt"],
+            "type": "object"
+          },
+          "viewerRole": {
+            "enum": ["SENDER", "TRAVELER"],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "shortCode",
+          "status",
+          "cancelReason",
+          "initiator",
+          "viewerRole",
+          "paymentMethod",
+          "requestExpiresAt",
+          "paymentDueAt",
+          "acceptedAt",
+          "confirmedAt",
+          "opsAttention",
+          "shortHaltAck",
+          "parcel",
+          "trip",
+          "counterpart",
+          "timeline",
+          "allowedActions"
+        ],
+        "type": "object"
+      },
+      "BookingRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "deliveryStopId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "expectedPricePaise": {
+            "description": "The price the sender saw on the result; a different quote → NO_LONGER_MATCHES with reason PRICE_CHANGED (OP-13).",
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pickupStopId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "shipmentId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "shortHaltAck": {
+            "description": "Required true when the result is a short halt (PD-24); else SHORT_HALT_NOT_ACKNOWLEDGED.",
+            "type": "boolean"
+          },
+          "tripId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "shipmentId",
+          "tripId",
+          "pickupStopId",
+          "deliveryStopId",
+          "expectedPricePaise"
+        ],
+        "type": "object"
+      },
+      "BookingStop": {
+        "properties": {
+          "cityId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "estArrival": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "estDeparture": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "haltMinutes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "placeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "placeName": {
+            "type": "string"
+          },
+          "schedArrival": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "schedDeparture": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "stopId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stopId",
+          "placeId",
+          "placeName",
+          "cityId",
+          "schedArrival",
+          "schedDeparture",
+          "estArrival",
+          "estDeparture",
+          "haltMinutes"
+        ],
+        "type": "object"
+      },
       "City": {
         "properties": {
           "id": {
@@ -1168,6 +1579,28 @@
         "required": ["stage", "messagingIncident"],
         "type": "object"
       },
+      "OfferRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "deliveryStopId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "pickupStopId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "shipmentId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": ["shipmentId", "pickupStopId", "deliveryStopId"],
+        "type": "object"
+      },
       "OpenParcel": {
         "properties": {
           "categoryName": {
@@ -1802,7 +2235,15 @@
               "CAPACITY_UNAVAILABLE",
               "DECLARED_VALUE_ABOVE_CAP",
               "DUES_BLOCKED",
-              "QUOTE_UNAVAILABLE"
+              "QUOTE_UNAVAILABLE",
+              "MAX_REQUESTS_REACHED",
+              "OFFER_LIMIT_REACHED",
+              "SHORT_HALT_NOT_ACKNOWLEDGED",
+              "NO_LONGER_MATCHES",
+              "ALREADY_BOOKED",
+              "JOURNEY_TOO_SOON",
+              "CUSTODY_CAP_REACHED",
+              "REQUEST_EXPIRED"
             ],
             "type": "string"
           },
@@ -6198,6 +6639,124 @@
         "tags": ["auth"]
       }
     },
+    "/api/v1/bookings": {
+      "post": {
+        "operationId": "createBookingRequest",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Request one leg of a match result for the own OPEN parcel: dues, account, KYC, switches, limits, still matches, short halt and price are checked in that order",
+        "tags": ["marketplace"]
+      }
+    },
+    "/api/v1/bookings/{id}/reject": {
+      "post": {
+        "operationId": "rejectBooking",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The receiving party rejects a request (traveler) or declines an offer (sender); no penalty",
+        "tags": ["marketplace"]
+      }
+    },
+    "/api/v1/bookings/{id}/withdraw": {
+      "post": {
+        "operationId": "withdrawBooking",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The initiator withdraws a request (sender) or an offer (traveler, no reliability mark)",
+        "tags": ["marketplace"]
+      }
+    },
     "/api/v1/cities": {
       "get": {
         "operationId": "listCities",
@@ -7412,6 +7971,55 @@
         },
         "summary": "Report a delay with a reason; shifts the estimates, never the schedule",
         "tags": ["network"]
+      }
+    },
+    "/api/v1/trips/{id}/offers": {
+      "post": {
+        "operationId": "createTripOffer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Offer to carry an OPEN parcel on a leg of the own PUBLISHED trip: account, KYC, switches, offer limit and the accept-time eligibility are checked",
+        "tags": ["marketplace"]
       }
     },
     "/api/v1/trips/{id}/open-parcels": {

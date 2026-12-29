@@ -5,7 +5,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Master PRD |
-| Version | **2.14 — APPROVED** by the product owner with the P4-02 pull request (marketplace specification OP-12, OP-16, OP-19): MATCH-001 rule 4 online time guard, MATCH-006 declared-value bands, RATE-002 reliability score. v2.13 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.13.md` |
+| Version | **2.15 — APPROVED** by the product owner with the P4-03 pull request (marketplace specification OP-16): BOOK-001 and BOOK-008 online time guard (`JOURNEY_TOO_SOON` at request and offer). v2.14 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.14.md` |
 | Status | Approved. In force from `docs/approved/product/` (see `docs/README.md`). |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
@@ -38,6 +38,7 @@
 | **2.12** | 28 Dec 2026 | **Approved with the P3-10a pull request** (backoffice specification OP-6, OP-10, OP-12; network specification OP-14): §3.5 adds the rows "Ticket approve / reject / ask for a new upload", "Route distance: accept fallback / override segment distance" and "Vehicle documents approve / reject (manual)" (ops and senior admin ⚠), the staff commands App Flow §11.2 already gives to O, SA; KYC-002 note — a reject counts one retry (duplicate identity or suspected fraud use every retry), a request for resubmission counts none |
 | **2.13** | 28 Dec 2026 | **APPROVED by the product owner with the P4-01 pull request** (marketplace specification OP-1): Appendix A — alpha-draft tiers of `CFG-TRAVELER-CUSTODY-VALUE-CAP` by completed deliveries as traveler (0–4: ₹5,000; 5–19: ₹10,000; 20 or more: ₹20,000); the key stays TBD for Stage P |
 | **2.14** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-12, OP-16, OP-19): MATCH-001 rule 4 — ONLINE parcels match only trips departing at least `CFG-BOOKING-CUTOFF` + `CFG-PAY-WINDOW` ahead; MATCH-006 — declared-value bands ≤ ₹1,000 / ₹1,001–2,500 / ₹2,501–5,000 [PROPOSED] in lists; RATE-002 — reliability score = non-voided marks in `CFG-RELIABILITY-WINDOW-DAYS`, shown separately from the rating. No other change |
+| **2.15** | 29 Dec 2026 | **APPROVED by the product owner with the P4-03 pull request** (marketplace specification OP-16): BOOK-001 and BOOK-008 rules — a request or offer for an ONLINE parcel whose departure from the pickup stop is less than `CFG-BOOKING-CUTOFF` + `CFG-PAY-WINDOW` away fails with `JOURNEY_TOO_SOON`, because it could never be paid before the cutoff (BR-26). No other change |
 
 ---
 
@@ -914,7 +915,7 @@ Booking · A, P · [CONFIRMED] D-05; concurrency limit [PROPOSED]
 4. Booking state REQUESTED (initiator SENDER), with the locked quote for that trip and stops (PD-15). Traveler notified.
 5. Request expires at the earlier of `CFG-REQUEST-TTL` (proposed 6 h) or departure from the pickup stop minus `CFG-BOOKING-CUTOFF`.
 
-**Rules:** one live request or offer per parcel–trip–stop pair; a sender cannot request their own trip. Traveler offers (BOOK-008) do not count toward `CFG-MAX-CONCURRENT-REQUESTS`.
+**Rules:** one live request or offer per parcel–trip–stop pair; a sender cannot request their own trip. Traveler offers (BOOK-008) do not count toward `CFG-MAX-CONCURRENT-REQUESTS`. For an ONLINE parcel, a request whose departure from the pickup stop is less than `CFG-BOOKING-CUTOFF` + `CFG-PAY-WINDOW` away fails with `JOURNEY_TOO_SOON` (it could never be paid in time, BR-26) [CONFIRMED, marketplace specification OP-16].
 
 **Acceptance criteria**
 - Given 3 live requests, when a 4th is attempted, then it fails with `MAX_REQUESTS_REACHED`.
@@ -1030,6 +1031,7 @@ Booking · A, P · [CONFIRMED] PD-23
 **Rules**
 - At most `CFG-MAX-OPEN-OFFERS-PER-PARCEL` open offers per parcel; a further offer fails with `OFFER_LIMIT_REACHED`.
 - One live request or offer per parcel–trip–stop pair.
+- For an ONLINE parcel, an offer whose departure from the pickup stop is less than `CFG-BOOKING-CUTOFF` + `CFG-PAY-WINDOW` away fails with `JOURNEY_TOO_SOON` (BR-26) [CONFIRMED, marketplace specification OP-16].
 - Offers are not payment commitments: the online payment window starts only when the sender accepts.
 
 **Acceptance criteria**

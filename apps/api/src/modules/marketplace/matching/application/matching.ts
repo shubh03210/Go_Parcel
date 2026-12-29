@@ -41,13 +41,19 @@ import {
   NetworkMatching,
   NetworkTrips,
 } from '../../../network/contracts/index.js';
-import { ShipmentCommands, ShipmentPricing } from '../../../shipments/contracts/index.js';
+import {
+  ShipmentCommands,
+  type ShipmentFacts,
+  ShipmentPricing,
+} from '../../../shipments/contracts/index.js';
+import { requireSwitchesOn } from './switch-guard.js';
 import { type Reputation, Reputations } from '../../reputation/application/reputation.js';
 import {
   arrivalAt,
   custodyCap,
   type CustodyCapTier,
   decodeCursor,
+  departureAt,
   earliestDeparture,
   encodeCursor,
   isShortHalt,
@@ -77,6 +83,52 @@ interface Candidate<R extends LegRow> {
   readonly weightG: number;
   readonly declaredValuePaise: number;
   readonly paymentMethod: PaymentMethod;
+}
+
+/** One leg of a trip: (trip, pickup stop, delivery stop). */
+export interface LegRef {
+  readonly tripId: string;
+  readonly pickupStopId: string;
+  readonly deliveryStopId: string;
+}
+
+/** `assertStillMatches` outcome (§4.5): the rule that failed, or OK. */
+export type LegVerdict = 'OK' | 'RULE' | 'CUSTODY_CAP' | 'TOO_SOON';
+
+/** The parcel facts the rules need; null while the parcel is incomplete (only an OPEN parcel is complete). */
+function parcelFacts(p: ShipmentFacts) {
+  const {
+    originCityId,
+    destinationCityId,
+    sizeClass,
+    weightG,
+    declaredValuePaise,
+    paymentMethod,
+    windowStart,
+    windowEnd,
+  } = p;
+  if (
+    originCityId === null ||
+    destinationCityId === null ||
+    sizeClass === null ||
+    weightG === null ||
+    declaredValuePaise === null ||
+    paymentMethod === null ||
+    windowStart === null ||
+    windowEnd === null
+  ) {
+    return null;
+  }
+  return {
+    originCityId,
+    destinationCityId,
+    sizeClass,
+    weightG,
+    declaredValuePaise,
+    paymentMethod,
+    windowStart,
+    windowEnd,
+  };
 }
 
 /** A leg that passed every rule, with its price. */
@@ -436,30 +488,8 @@ export class MatchFinder {
     candidates: readonly Candidate<R>[],
   ): Promise<Kept<R>[]> {
     if (candidates.length === 0) return [];
-    const cashTravelers = candidates
-      .filter((c) => c.paymentMethod !== 'ONLINE')
-      .map((c) => c.row.traveler_id);
-    const [capacity, throttled, tiers] = await Promise.all([
-      this.capacity.list(candidates.map((c) => c.row.trip_id)),
-      cashTravelers.length === 0
-        ? Promise.resolve(new Set<string>() as ReadonlySet<string>)
-        : this.dues.cashThrottled([...new Set(cashTravelers)]),
-      this.custodyCapTiers(),
-    ]);
-    const eligible = candidates.filter((c) => {
-      const free = capacity.get(c.row.trip_id);
-      if (free === undefined || free.slots[c.sizeClass].free < 1 || free.weightFreeG < c.weightG) {
-        return false;
-      }
-      if (
-        c.paymentMethod !== 'ONLINE' &&
-        (!c.row.cash_allowed || throttled.has(c.row.traveler_id))
-      ) {
-        return false;
-      }
-      const cap = custodyCap(tiers, c.row.completed_count);
-      return withinCustodyCap(Number(c.row.exposure_paise), c.declaredValuePaise, cap);
-    });
+    const fails = await this.ruleChecker(candidates);
+    const eligible = candidates.filter((c) => fails(c) === null);
     const withDistance = eligible.filter((c) => c.row.b_cum_distance_m > c.row.a_cum_distance_m);
     const prices = await this.pricing.priceForMatch(
       withDistance.map((c) => ({
@@ -476,6 +506,144 @@ export class MatchFinder {
       }
     }
     return kept;
+  }
+
+  /**
+   * Rules 5, 8 (throttle) and 9 for a batch of candidates, read once: the returned function names the first rule a
+   * candidate fails — `RULE` (capacity, cash) or `CUSTODY_CAP` — or null.
+   */
+  private async ruleChecker<R extends LegRow>(
+    candidates: readonly Candidate<R>[],
+  ): Promise<(c: Candidate<R>) => 'RULE' | 'CUSTODY_CAP' | null> {
+    const cashTravelers = candidates
+      .filter((c) => c.paymentMethod !== 'ONLINE')
+      .map((c) => c.row.traveler_id);
+    const [capacity, throttled, tiers] = await Promise.all([
+      this.capacity.list(candidates.map((c) => c.row.trip_id)),
+      cashTravelers.length === 0
+        ? Promise.resolve(new Set<string>() as ReadonlySet<string>)
+        : this.dues.cashThrottled([...new Set(cashTravelers)]),
+      this.custodyCapTiers(),
+    ]);
+    return (c) => {
+      const free = capacity.get(c.row.trip_id);
+      if (free === undefined || free.slots[c.sizeClass].free < 1 || free.weightFreeG < c.weightG) {
+        return 'RULE';
+      }
+      if (
+        c.paymentMethod !== 'ONLINE' &&
+        (!c.row.cash_allowed || throttled.has(c.row.traveler_id))
+      ) {
+        return 'RULE';
+      }
+      const cap = custodyCap(tiers, c.row.completed_count);
+      return withinCustodyCap(Number(c.row.exposure_paise), c.declaredValuePaise, cap)
+        ? null
+        : 'CUSTODY_CAP';
+    };
+  }
+
+  /**
+   * `assertStillMatches` for a request (§4.5, §5.1 step 8): MATCH-001 rules 1–9 for the sender's OPEN parcel and one
+   * leg, on fresh reads after the caller locked the shipment and the trip FOR SHARE. Rule 10 (minimum earning) is
+   * the quote's (`QUOTE_UNAVAILABLE` `BELOW_MIN_EARNING`); the switches are checked before the locks. `TOO_SOON` = the
+   * online time guard (OP-16) on a leg that otherwise matches. A custody-cap failure is `RULE` at request (§5.1).
+   */
+  async checkRequestLeg(senderId: string, parcel: ShipmentFacts, leg: LegRef): Promise<LegVerdict> {
+    const facts = parcelFacts(parcel);
+    if (facts === null) return 'RULE';
+    const [sizeClasses, weightCaps, cutoffHours, payWindowMinutes] = await this.timeAndModeConfig();
+    const modes = TRAVEL_MODES.filter(
+      (m) => sizeClasses[m].includes(facts.sizeClass) && facts.weightG <= weightCaps[m],
+    );
+    if (modes.length === 0) return 'RULE';
+    const now = this.clock.now();
+    const rows = await this.db.query(
+      legsForShipment,
+      facts.originCityId,
+      facts.destinationCityId,
+      senderId,
+      modes,
+      facts.windowStart,
+      facts.windowEnd,
+      earliestDeparture(now, false, cutoffHours, payWindowMinutes),
+      facts.paymentMethod !== 'ONLINE',
+      leg.tripId,
+    );
+    const row = rows.find(
+      (r) => r.a_stop_id === leg.pickupStopId && r.b_stop_id === leg.deliveryStopId,
+    );
+    if (row === undefined) return 'RULE';
+    const candidate = { row, ...facts };
+    const failed = (await this.ruleChecker([candidate]))(candidate);
+    if (failed !== null) return 'RULE';
+    return this.timeGuard(row, facts.paymentMethod, now, cutoffHours, payWindowMinutes);
+  }
+
+  /**
+   * Eligibility of an offer "as at accept" (§5.2 step 5; BOOK-008 workflow 1): the reverse query for one parcel and
+   * leg of the traveler's trip — rules 1–9 incl. cash and the custody cap (`CUSTODY_CAP`), the sender ACTIVE and KYC
+   * VERIFIED (views), and the online time guard (`TOO_SOON`, OP-16).
+   */
+  async checkOfferLeg(
+    trip: { id: string; mode: TravelMode },
+    shipmentId: string,
+    leg: Omit<LegRef, 'tripId'>,
+  ): Promise<LegVerdict> {
+    const [sizeClasses, weightCaps, cutoffHours, payWindowMinutes] = await this.timeAndModeConfig();
+    const now = this.clock.now();
+    const cashEarliest = earliestDeparture(now, false, cutoffHours, payWindowMinutes);
+    const rows = await this.db.query(
+      legsForTrip,
+      trip.id,
+      [...sizeClasses[trip.mode]],
+      weightCaps[trip.mode],
+      cashEarliest,
+      cashEarliest,
+      shipmentId,
+    );
+    const row = rows.find(
+      (r) => r.a_stop_id === leg.pickupStopId && r.b_stop_id === leg.deliveryStopId,
+    );
+    if (row === undefined) return 'RULE';
+    const candidate = {
+      row,
+      sizeClass: row.size_class,
+      weightG: row.weight_g,
+      declaredValuePaise: row.declared_value_paise,
+      paymentMethod: row.payment_method,
+    };
+    const failed = (await this.ruleChecker([candidate]))(candidate);
+    if (failed !== null) return failed;
+    return this.timeGuard(row, row.payment_method, now, cutoffHours, payWindowMinutes);
+  }
+
+  private timeAndModeConfig() {
+    return Promise.all([
+      this.config.get('CFG-MODE-SIZE-CLASSES'),
+      this.config.get('CFG-MODE-WEIGHT-CAP'),
+      this.config.get('CFG-BOOKING-CUTOFF'),
+      this.config.get('CFG-PAY-WINDOW'),
+    ]);
+  }
+
+  /** OP-16: an ONLINE booking needs departure from A ≥ now + cutoff + pay window (BR-26). */
+  private timeGuard(
+    row: LegRow,
+    paymentMethod: PaymentMethod,
+    now: Date,
+    cutoffHours: number,
+    payWindowMinutes: number,
+  ): LegVerdict {
+    if (paymentMethod !== 'ONLINE') return 'OK';
+    const departure = departureAt({
+      schedArrival: row.a_sched_arrival,
+      schedDeparture: row.a_sched_departure,
+      estArrival: row.a_est_arrival,
+      estDeparture: row.a_est_departure,
+    });
+    const earliest = earliestDeparture(now, true, cutoffHours, payWindowMinutes);
+    return departure !== null && departure >= earliest ? 'OK' : 'TOO_SOON';
   }
 
   /** `CFG-TRAVELER-CUSTODY-VALUE-CAP`; with no value the cap fails closed (OP-1: no legs). */
@@ -501,16 +669,8 @@ export class MatchFinder {
   }
 
   /** `SERVICE_PAUSED` with every paused switch (`switches`) and the first as `switchKey` (§4.3; cached read). */
-  private async requireOn(refs: readonly SwitchRef[]): Promise<void> {
-    try {
-      await this.switches.requireOn(refs);
-    } catch (error) {
-      if (error instanceof DomainError && error.code === 'SERVICE_PAUSED') {
-        const switches = (error.extra?.['switches'] ?? []) as readonly string[];
-        throw new DomainError('SERVICE_PAUSED', { switches, switchKey: switches[0] ?? null });
-      }
-      throw error;
-    }
+  private requireOn(refs: readonly SwitchRef[]): Promise<void> {
+    return requireSwitchesOn(this.switches, refs);
   }
 
   /** `marketplace.match.latency_ms{view}` and `marketplace.match.results{view}` (§19). */

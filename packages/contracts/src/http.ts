@@ -58,7 +58,18 @@ import {
   SHIPMENT_STATUSES,
 } from './shipments.js';
 import { InvalidPhoneError, normalizePhoneE164 } from './phone.js';
-import { DECLARED_VALUE_BAND_CODES, MATCH_SORTS, RESULT_KEY_PATTERN } from './marketplace.js';
+import {
+  BOOKING_ACTIONS,
+  BOOKING_CANCEL_REASONS,
+  BOOKING_INITIATORS,
+  BOOKING_OPS_ATTENTION,
+  BOOKING_STATE_CAUSES,
+  BOOKING_STATUSES,
+  BOOKING_VIEWER_ROLES,
+  DECLARED_VALUE_BAND_CODES,
+  MATCH_SORTS,
+  RESULT_KEY_PATTERN,
+} from './marketplace.js';
 
 const errorCodes = Object.keys(ERROR_CODES) as [ErrorCode, ...ErrorCode[]];
 
@@ -1644,3 +1655,120 @@ export const openParcelListSchema = z
 
 export type OpenParcelListResponse = z.infer<typeof openParcelListSchema>;
 export type OpenParcelResponse = z.infer<typeof openParcelSchema>;
+
+// --- Requests, offers and bookings (marketplace spec §5, §13; BOOK-001, BOOK-002, BOOK-008; P4-03) ----------------
+
+/** `POST /api/v1/bookings` (§5.1): a sender's request for one leg of a match result. */
+export const bookingRequestSchema = z
+  .object({
+    shipmentId: z.uuid(),
+    tripId: z.uuid(),
+    pickupStopId: z.uuid(),
+    deliveryStopId: z.uuid(),
+    shortHaltAck: z.boolean().optional().meta({
+      description:
+        'Required true when the result is a short halt (PD-24); else SHORT_HALT_NOT_ACKNOWLEDGED.',
+    }),
+    expectedPricePaise: z.int().positive().meta({
+      description:
+        'The price the sender saw on the result; a different quote → NO_LONGER_MATCHES with reason PRICE_CHANGED (OP-13).',
+    }),
+  })
+  .strict()
+  .meta({ id: 'BookingRequest' });
+
+export type BookingRequest = z.infer<typeof bookingRequestSchema>;
+
+/** `POST /api/v1/trips/{id}/offers` (§5.2): a traveler's offer to carry an OPEN parcel on one of the trip's legs. */
+export const offerRequestSchema = z
+  .object({
+    shipmentId: z.uuid(),
+    pickupStopId: z.uuid(),
+    deliveryStopId: z.uuid(),
+  })
+  .strict()
+  .meta({ id: 'OfferRequest' });
+
+export type OfferRequest = z.infer<typeof offerRequestSchema>;
+
+/** A stop of a booking's leg: the place with its times and halt (§13.2). */
+export const bookingStopSchema = z
+  .object({
+    stopId: z.uuid(),
+    placeId: z.uuid(),
+    placeName: z.string(),
+    cityId: z.uuid(),
+    schedArrival: instant.nullable(),
+    schedDeparture: instant.nullable(),
+    estArrival: instant.nullable(),
+    estDeparture: instant.nullable(),
+    haltMinutes: z.int().nonnegative().nullable(),
+  })
+  .meta({ id: 'BookingStop' });
+
+/**
+ * A booking as one party sees it (marketplace spec §13.2). Never PNR, coach, seat, phone, full name or recipient
+ * data (BR-27). `pricePaise` only for the sender, `earningPaise` only for the traveler.
+ */
+export const bookingSchema = z
+  .object({
+    id: z.uuid(),
+    shortCode: z.string(),
+    status: z.enum(BOOKING_STATUSES),
+    cancelReason: z.enum(BOOKING_CANCEL_REASONS).nullable(),
+    initiator: z.enum(BOOKING_INITIATORS),
+    viewerRole: z.enum(BOOKING_VIEWER_ROLES),
+    paymentMethod: z.enum(PAYMENT_METHODS),
+    requestExpiresAt: instant.nullable(),
+    paymentDueAt: instant.nullable(),
+    acceptedAt: instant.nullable(),
+    confirmedAt: instant.nullable(),
+    opsAttention: z.enum(BOOKING_OPS_ATTENTION).nullable(),
+    shortHaltAck: z.boolean(),
+    parcel: z.object({
+      id: z.uuid(),
+      sizeClass: z.enum(SIZE_CLASSES),
+      weightG: z.int().positive(),
+      categoryName: z.string().nullable(),
+      description: z.string().nullable(),
+      fragile: z.boolean(),
+      declaredValuePaise: z.int().positive(),
+      originCityId: z.uuid(),
+      destinationCityId: z.uuid(),
+      windowStart: instant,
+      windowEnd: instant,
+    }),
+    trip: z.object({
+      id: z.uuid(),
+      mode: z.enum(TRAVEL_MODES),
+      pickupStop: bookingStopSchema,
+      deliveryStop: bookingStopSchema,
+      shortHalt: z.boolean(),
+    }),
+    pricePaise: z.int().positive().optional().meta({ description: 'Sender only.' }),
+    earningPaise: z
+      .int()
+      .positive()
+      .optional()
+      .meta({ description: 'Traveler only: "You earn ₹X".' }),
+    counterpart: z.object({
+      firstName: z.string().nullable(),
+      lastNameInitial: z.string().nullable(),
+      kycVerified: z.boolean(),
+      ratingAvg: z.number().nullable(),
+      ratingCount: z.int().nonnegative(),
+    }),
+    timeline: z.array(
+      z.object({
+        status: z.enum(BOOKING_STATUSES),
+        cause: z.string().meta({
+          description: `BOOKING_STATE_CAUSES (${BOOKING_STATE_CAUSES.join(', ')}), CANCELLED with its reason.`,
+        }),
+        at: instant,
+      }),
+    ),
+    allowedActions: z.array(z.enum(BOOKING_ACTIONS)),
+  })
+  .meta({ id: 'Booking' });
+
+export type BookingResponse = z.infer<typeof bookingSchema>;

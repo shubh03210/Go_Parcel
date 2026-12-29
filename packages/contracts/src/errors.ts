@@ -117,11 +117,39 @@ export const SHIPMENTS_ERRORS = {
   QUOTE_UNAVAILABLE: { status: 409, title: 'This trip cannot carry the parcel at a price' },
 } as const satisfies Record<string, ErrorDefinition>;
 
+/**
+ * Codes raised by `marketplace` (marketplace spec §14, OP-2; architecture §9.1). All 409 except
+ * `SHORT_HALT_NOT_ACKNOWLEDGED` (400, field path `shortHaltAck` in `errors`). Safe extension members:
+ * `MAX_REQUESTS_REACHED` and `OFFER_LIMIT_REACHED` carry `max`; `NO_LONGER_MATCHES` carries `reason` (`RULE`,
+ * `PRICE_CHANGED`; OP-13). Marketplace also raises `DUES_BLOCKED`, `KYC_REQUIRED`, `CANCEL_NOT_ALLOWED`,
+ * `CAPACITY_UNAVAILABLE`, `QUOTE_UNAVAILABLE`, `ACCOUNT_RESTRICTED`, `ACCOUNT_SUSPENDED`, `SERVICE_PAUSED` and
+ * `STATE_CONFLICT` (with `bookingId` for a second live booking on the same leg, OP-13).
+ */
+export const MARKETPLACE_ERRORS = {
+  /** A request when the parcel already has `CFG-MAX-CONCURRENT-REQUESTS` live requests (BOOK-001 AC 1); `max`. */
+  MAX_REQUESTS_REACHED: { status: 409, title: 'This parcel already has the most requests allowed' },
+  /** An offer when the parcel already has `CFG-MAX-OPEN-OFFERS-PER-PARCEL` live offers (BOOK-008 AC 1); `max`. */
+  OFFER_LIMIT_REACHED: { status: 409, title: 'This parcel already has the most offers allowed' },
+  /** A short-halt leg requested (or an offer accepted) without `shortHaltAck: true` (PD-24). */
+  SHORT_HALT_NOT_ACKNOWLEDGED: { status: 400, title: 'The short halt must be acknowledged' },
+  /** The trip and stops no longer match the parcel, or the price changed (BOOK-001, BOOK-002); `reason`. */
+  NO_LONGER_MATCHES: { status: 409, title: 'This trip no longer matches the parcel' },
+  /** Accept of a parcel another booking already holds (BOOK-002 AC 1, BR-07). */
+  ALREADY_BOOKED: { status: 409, title: 'This parcel was just booked' },
+  /** Departure from the pickup stop is too soon for this payment method (BR-26, PD-01; OP-16). */
+  JOURNEY_TOO_SOON: { status: 409, title: 'The journey starts too soon to book' },
+  /** The traveler's custody cap has no headroom for the parcel's declared value (PD-10, PD-25). */
+  CUSTODY_CAP_REACHED: { status: 409, title: 'The traveler cannot carry more declared value now' },
+  /** Accept or reject after `request_expires_at` (BOOK-004). */
+  REQUEST_EXPIRED: { status: 409, title: 'This request or offer has expired' },
+} as const satisfies Record<string, ErrorDefinition>;
+
 export const ERROR_CODES = {
   ...KERNEL_ERRORS,
   ...ACCESS_ERRORS,
   ...NETWORK_ERRORS,
   ...SHIPMENTS_ERRORS,
+  ...MARKETPLACE_ERRORS,
 } as const satisfies Record<string, ErrorDefinition>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

@@ -1,0 +1,103 @@
+// Requests, offers, reject and withdraw (marketplace spec §5, §13.1; BOOK-001, BOOK-002, BOOK-008; P4-03). User routes
+// behind the access route guard (SUSPENDED → ACCOUNT_SUSPENDED) except `POST /bookings`, which serves SUSPENDED so
+// that the use case reports `DUES_BLOCKED` first (OP-4). Mutations take the kernel write limit and need an
+// Idempotency-Key (kernel interceptors; a 4xx is stored and replayed). Not a party / not own → NOT_FOUND.
+//   POST /api/v1/bookings                   a sender's request for one leg (201)
+//   POST /api/v1/trips/{id}/offers          a traveler's offer on an OPEN parcel (201)
+//   POST /api/v1/bookings/{id}/reject       the receiving party rejects a request / declines an offer
+//   POST /api/v1/bookings/{id}/withdraw     the initiator withdraws a request / an offer
+import {
+  type BookingResponse,
+  bookingRequestSchema,
+  bookingSchema,
+  offerRequestSchema,
+} from '@goparcel/contracts';
+import { Body, Controller, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
+import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { createZodDto } from 'nestjs-zod';
+import { User } from '../../../../platform/authz/index.js';
+import { DomainError } from '../../../../platform/errors/index.js';
+import { RequestContext } from '../../../../platform/request/index.js';
+import { AccountStatusGuard, ServesAccountStatus } from '../../../access/contracts/index.js';
+import { BookingRequests } from '../application/requests.js';
+import { BookingResponses } from '../application/responses.js';
+
+class BookingRequestDto extends createZodDto(bookingRequestSchema) {}
+class OfferRequestDto extends createZodDto(offerRequestSchema) {}
+class BookingDto extends createZodDto(bookingSchema) {}
+
+function userId(): string {
+  const actor = RequestContext.actor();
+  if (actor?.type !== 'USER') throw new DomainError('UNAUTHENTICATED');
+  return actor.id;
+}
+
+@ApiTags('marketplace')
+@Controller('api/v1/bookings')
+@UseGuards(AccountStatusGuard)
+export class BookingsController {
+  constructor(
+    private readonly requests: BookingRequests,
+    private readonly responses: BookingResponses,
+  ) {}
+
+  @Post()
+  @User()
+  @ServesAccountStatus('SUSPENDED')
+  @HttpCode(201)
+  @ApiOperation({
+    operationId: 'createBookingRequest',
+    summary:
+      'Request one leg of a match result for the own OPEN parcel: dues, account, KYC, switches, limits, still matches, short halt and price are checked in that order',
+  })
+  @ApiCreatedResponse({ type: BookingDto })
+  request(@Body() body: BookingRequestDto): Promise<BookingResponse> {
+    return this.requests.request(userId(), body);
+  }
+
+  @Post(':id/reject')
+  @User()
+  @HttpCode(200)
+  @ApiOperation({
+    operationId: 'rejectBooking',
+    summary:
+      'The receiving party rejects a request (traveler) or declines an offer (sender); no penalty',
+  })
+  @ApiOkResponse({ type: BookingDto })
+  reject(@Param('id') id: string): Promise<BookingResponse> {
+    return this.responses.reject(userId(), id);
+  }
+
+  @Post(':id/withdraw')
+  @User()
+  @HttpCode(200)
+  @ApiOperation({
+    operationId: 'withdrawBooking',
+    summary:
+      'The initiator withdraws a request (sender) or an offer (traveler, no reliability mark)',
+  })
+  @ApiOkResponse({ type: BookingDto })
+  withdraw(@Param('id') id: string): Promise<BookingResponse> {
+    return this.responses.withdraw(userId(), id);
+  }
+}
+
+@ApiTags('marketplace')
+@Controller('api/v1/trips')
+@UseGuards(AccountStatusGuard)
+export class TripOffersController {
+  constructor(private readonly requests: BookingRequests) {}
+
+  @Post(':id/offers')
+  @User()
+  @HttpCode(201)
+  @ApiOperation({
+    operationId: 'createTripOffer',
+    summary:
+      'Offer to carry an OPEN parcel on a leg of the own PUBLISHED trip: account, KYC, switches, offer limit and the accept-time eligibility are checked',
+  })
+  @ApiCreatedResponse({ type: BookingDto })
+  offer(@Param('id') id: string, @Body() body: OfferRequestDto): Promise<BookingResponse> {
+    return this.requests.offer(userId(), id, body);
+  }
+}

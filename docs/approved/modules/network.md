@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Version | **1.1 — APPROVED** by the product owner with the P4-02 pull request (marketplace specification OP-7, OP-8): §2.5 `rte_v_matchable_stop` adds `published_at` and `place_name`; §14 batch read `capacity.list(tripIds)`. 1.0 (approved 13 Dec 2026, P3 spec gate) archived unchanged at `docs/archive/modules/network_v1.0.md` |
+| Version | **1.2 — APPROVED** by the product owner with the P4-03 pull request: §14 `trips.getFacts` stops add `placeName` (the booking's stops, marketplace specification §13.2). 1.1 (with the P4-02 pull request) archived unchanged at `docs/archive/modules/network_v1.1.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-27 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
-| Date | 13 Dec 2026 |
+| Date | 29 Dec 2026 |
 | Covers | Implementation Plan v1.6 tasks **P3-01** (network tables and views), **P3-02** (network seeds), **P3-03** (train-data and routing ports, route distance, segment cache, fallback flag, job `network.train-status`), **P3-04** (trips), **P3-05** (Travel Partner profile, vehicles and documents, `PATCH /me/travel-settings`), the network side of **P3-10a** (ticket decision and route-distance commands that backoffice calls) and the network part of **P3-11** (tests). Backend side of **P3-09** (endpoints the screens call) |
 | Sources | PRD v2.8 §3.5, KYC-005, TRIP-001 … TRIP-006, ROUTE-001, ROUTE-002, INT-06, INT-07, INT-09, ADMIN-007, ADMIN-010, AUTH-005, Appendix A (`CFG-MODE-SIZE-CLASSES`, `CFG-MODE-WEIGHT-CAP`, `CFG-TRIP-MIN-LEAD`, `CFG-SHORT-HALT-WARN-MINUTES`, `CFG-TRIP-OVERDUE-GRACE`, `CFG-SEAT-REVEAL-LEAD`), PD-04, PD-16, PD-18, PD-19, PD-24, PD-26, PD-37, PD-40, PD-48, PD-59, D-06a, D-07, D-19; Architecture v1.14 §6.1–§6.4, §7.1, §7.2, §7.4–§7.7, §8.1, §8.2, §8.12, §8.14, §9.1, §9.5, §10.2, §11.3, §11.4, §12, §13.4, §19; Database Schema v1.5 §1.2, §1.3, §1.3a, §2, §7.1, §9, §10, §11, §12; App Flow v1.6 §2.4, §2.5, §3.3, §6.1–§6.3, §9, §11.1, §11.2; Implementation Plan v1.6 §2, P3, P4-05, P4-07, P4-11, §5, §8; TRD v1.6 §3 (vendor adapters: thin `fetch` clients, recorded-response contract tests); platform specification v1.8; access specification v1.6 §10, §11.3, §14; comms specification v1.1 §3.4; code read for exact names: `packages/contracts/src/{errors,events,config,switches,permissions,files}.ts`, `apps/api/src/modules/access/contracts/index.ts`, `apps/api/src/modules/backoffice/`, `apps/api/prisma/raw-objects.yaml` |
 
@@ -475,7 +475,7 @@ None from other modules in P3.
 | Contract | Kind | First caller |
 |---|---|---|
 | `trips.edit`, `trips.cancel`, `trips.withdraw`, `trips.restore`, `trips.start`, `trips.expire`, `trips.complete`, `trips.listDueStart`, `trips.listDueExpire` | command / read | marketplace P4, P4-05, custody P6 |
-| `trips.getFacts(tripId)` → `{ id, travelerId, mode, status, firstDepartureAt, lastArrivalAt, cashEnabled, distanceReview, stops: [{ id, seq, placeId, cityId, placeType, schedArrival, schedDeparture, estArrival, estDeparture, haltMinutes, cumDistanceM, distanceSource }] }` | read | shipments `createQuote` (P4), marketplace |
+| `trips.getFacts(tripId)` → `{ id, travelerId, mode, status, firstDepartureAt, lastArrivalAt, cashEnabled, distanceReview, stops: [{ id, seq, placeId, placeName, cityId, placeType, schedArrival, schedDeparture, estArrival, estDeparture, haltMinutes, cumDistanceM, distanceSource }] }` | read | shipments `createQuote` (P4), marketplace |
 | `trips.lockForShare(tripId)` / `trips.lockForUpdate(tripId)` | lock helper (rank 6) | marketplace P4 |
 | `capacity.get`, `capacity.reserve`, `capacity.release` | read / command (rank 7) | marketplace P4 |
 | `capacity.list(tripIds)` → map of trip id → the `capacity.get` view, one query, no lock (v1.1, marketplace specification OP-8) | read | marketplace matching P4-02 |
@@ -652,3 +652,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | 0.1 | 13 Dec 2026 | First draft for product-owner review, against PRD v2.8, Architecture v1.14, Schema v1.5, App Flow v1.6, Implementation Plan v1.6, TRD v1.6, platform specification v1.8, access specification v1.6 and comms specification v1.1. Train-data and routing vendors not yet chosen (OQ-19) |
 | 1.0 | 13 Dec 2026 | **Approved** by the product owner (P3 spec gate). OP-1 … OP-27 accepted as recommended; no other change from 0.1 |
 | **1.1** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-7, OP-8): §2.5 `rte_v_matchable_stop` appends `published_at` and `place_name` (same rows); §14 adds `capacity.list(tripIds)`, the batch form of `capacity.get` for match lists. No other change |
+| **1.2** | 29 Dec 2026 | **APPROVED by the product owner with the P4-03 pull request**: §14 — `trips.getFacts` returns each stop's `placeName` (the master-list place name), which the marketplace booking body shows (marketplace specification §13.2). No other change |
