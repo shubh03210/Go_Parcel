@@ -262,6 +262,7 @@ model IdnUser {
   ratingsGiven    RepRating[]          @relation("RatingRater")
   ratingsReceived RepRating[]          @relation("RatingRatee")
   reliability     RepReliabilityMark[]
+  reviewItems     OpsReviewItem[]
 
   @@map("idn_user")
   @@schema("app")
@@ -1436,6 +1437,8 @@ model OpsReviewItem {
   type             String
   tripId           String?   @map("trip_id") @db.Uuid
   bookingId        String?   @map("booking_id") @db.Uuid
+  // The traveler, for RELIABILITY_REVIEW (P4-08a, marketplace spec §8.3, OP-21)
+  userId           String?   @map("user_id") @db.Uuid
   // → plt_outbox id, no FK (different lifetime; a dedupe key, not orphan-checked, schema §9.2)
   sourceEventId    String    @unique @map("source_event_id") @db.Uuid
   status           String    @default("OPEN")
@@ -1448,11 +1451,13 @@ model OpsReviewItem {
 
   trip      RteTrip?      @relation(fields: [tripId], references: [id])
   booking   BkgBooking?   @relation(fields: [bookingId], references: [id])
+  user      IdnUser?      @relation(fields: [userId], references: [id])
   decidedBy IdnStaffUser? @relation(fields: [decidedByStaffId], references: [id])
 
   @@index([type, status, createdAt])
   @@index([tripId])
   @@index([bookingId])
+  @@index([userId])
   @@index([decidedByStaffId])
   @@map("ops_review_item")
   @@schema("app")

@@ -1,12 +1,17 @@
 // Review-item subscribers (backoffice spec §4; architecture §6.3: a higher module learns of a lower one only through
 // its events). One kernel handler per `REVIEW_ITEM_SOURCES` row; each runs once per event (`plt_processed_event`)
 // in the handler's transaction and inserts with `ON CONFLICT DO NOTHING` (replay-safe on `source_event_id`, and one
-// open route item per trip, §4.2). P3: `network.trip.distance_fallback` → `ROUTE_DISTANCE_FALLBACK`.
+// open route item per trip, §4.2). P3: `network.trip.distance_fallback` → `ROUTE_DISTANCE_FALLBACK`. P4-08a:
+// `marketplace.reliability.threshold_reached` → `RELIABILITY_REVIEW` (one open review per traveler; marketplace spec
+// §8.3, OP-21).
 import type { EventPayload } from '@goparcel/contracts';
 import { Injectable, Logger } from '@nestjs/common';
 import { type EventMeta, OnEvent } from '../../../../platform/outbox/index.js';
 import { NetworkTrips } from '../../../network/contracts/index.js';
-import { ROUTE_DISTANCE_FALLBACK_SOURCE } from '../domain/review-item-sources.js';
+import {
+  RELIABILITY_REVIEW_SOURCE,
+  ROUTE_DISTANCE_FALLBACK_SOURCE,
+} from '../domain/review-item-sources.js';
 import { ReviewItems } from './review-items.js';
 
 @Injectable()
@@ -27,13 +32,40 @@ export class ReviewItemSubscriber {
     meta: EventMeta,
   ): Promise<void> {
     const source = ROUTE_DISTANCE_FALLBACK_SOURCE;
-    const { tripId } = source.keys(payload);
+    const { tripId, userId } = source.keys(payload);
     const facts = tripId === null ? null : await this.trips.getFacts(tripId);
     const id = await this.items.open({
       type: source.type,
       tripId,
+      userId,
       sourceEventId: meta.eventId,
       firstDepartureAt: facts?.firstDepartureAt ?? null,
+      cause: source.event,
+    });
+    if (id === null) {
+      this.logger.debug(
+        `no new ${source.type} item for event ${meta.eventId} (replay or already open)`,
+      );
+    }
+  }
+
+  /**
+   * Marketplace spec §8.3 (OP-21): one OPEN `RELIABILITY_REVIEW` item for the traveler, `sla_due_at = created_at +
+   * REVIEW_ITEM_SLA.RELIABILITY_REVIEW` (24 h [PROPOSED]); a second threshold event while one is open opens nothing.
+   */
+  @OnEvent(RELIABILITY_REVIEW_SOURCE.event, { handler: RELIABILITY_REVIEW_SOURCE.handler })
+  async onReliabilityThreshold(
+    payload: EventPayload<'marketplace.reliability.threshold_reached'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    const source = RELIABILITY_REVIEW_SOURCE;
+    const { tripId, userId } = source.keys(payload);
+    const id = await this.items.open({
+      type: source.type,
+      tripId,
+      userId,
+      sourceEventId: meta.eventId,
+      firstDepartureAt: null,
       cause: source.event,
     });
     if (id === null) {

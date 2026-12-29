@@ -34,6 +34,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export interface OpenReviewItem {
   readonly type: ReviewItemType;
   readonly tripId: string | null;
+  /** The traveler of a `RELIABILITY_REVIEW` item (P4-08a); null for the other types. */
+  readonly userId: string | null;
   /** The publishing module's event (`plt_outbox` id): the dedupe key. */
   readonly sourceEventId: string;
   /** The subject's facts the SLA needs (§5.1). */
@@ -67,7 +69,8 @@ export class ReviewItems {
 
   /**
    * — → OPEN (§3, §4): returns the new item's id, or null when the source event already opened one (replay) or the
-   * trip already has an open item of this type (§4.2: nothing else is recorded, `sla_due_at` stays as it was).
+   * subject (the trip, §4.2; the traveler for `RELIABILITY_REVIEW`) already has an open item of this type: nothing
+   * else is recorded, `sla_due_at` stays as it was.
    */
   async open(input: OpenReviewItem): Promise<string | null> {
     return this.db.tx(async () => {
@@ -81,6 +84,7 @@ export class ReviewItems {
         now,
         input.type,
         input.tripId,
+        input.userId,
         input.sourceEventId,
         slaDueAt,
       );

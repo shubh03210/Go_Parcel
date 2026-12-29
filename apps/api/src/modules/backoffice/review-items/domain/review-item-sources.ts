@@ -1,5 +1,5 @@
 // Review-item sources and SLA (backoffice spec §4.1, §5.1; architecture §7.5 event → type mapping). Pure rules: the
-// registry maps a published event to the item it opens; later phases add rows (P4-08a, P6-05, P7-03) without
+// registry maps a published event to the item it opens; later phases add rows (P4-08a ✓, P6-05, P7-03) without
 // changing the framework. Each row is one kernel handler, `backoffice.open-review-item-<type>` (the kernel's
 // handler-name rule allows only lower case and hyphens after the module, platform spec §5.3).
 import {
@@ -15,7 +15,13 @@ export interface ReviewItemSource<N extends EventName> {
   /** The kernel handler (and pg-boss queue) that opens the item. */
   readonly handler: string;
   /** The subject columns of the item, from the event's payload. */
-  readonly keys: (payload: EventPayload<N>) => { readonly tripId: string | null };
+  readonly keys: (payload: EventPayload<N>) => ReviewItemKeys;
+}
+
+/** The subject columns of a review item (schema §8.4): one of them names the subject of each type. */
+export interface ReviewItemKeys {
+  readonly tripId: string | null;
+  readonly userId: string | null;
 }
 
 /** `network.trip.distance_fallback` → `ROUTE_DISTANCE_FALLBACK` with `trip_id = payload.tripId` (§4.1). */
@@ -23,12 +29,25 @@ export const ROUTE_DISTANCE_FALLBACK_SOURCE: ReviewItemSource<'network.trip.dist
   event: 'network.trip.distance_fallback',
   type: 'ROUTE_DISTANCE_FALLBACK',
   handler: 'backoffice.open-review-item-route-distance-fallback',
-  keys: (payload) => ({ tripId: payload.tripId }),
+  keys: (payload) => ({ tripId: payload.tripId, userId: null }),
 };
+
+/**
+ * `marketplace.reliability.threshold_reached` → `RELIABILITY_REVIEW` with `user_id = payload.travelerId`
+ * (marketplace spec §8.3, OP-21; backoffice spec §4.1): one open review per traveler.
+ */
+export const RELIABILITY_REVIEW_SOURCE: ReviewItemSource<'marketplace.reliability.threshold_reached'> =
+  {
+    event: 'marketplace.reliability.threshold_reached',
+    type: 'RELIABILITY_REVIEW',
+    handler: 'backoffice.open-review-item-reliability-review',
+    keys: (payload) => ({ tripId: null, userId: payload.travelerId }),
+  };
 
 /** Every source, by event (§4.1 `REVIEW_ITEM_SOURCES`). */
 export const REVIEW_ITEM_SOURCES = {
   'network.trip.distance_fallback': ROUTE_DISTANCE_FALLBACK_SOURCE,
+  'marketplace.reliability.threshold_reached': RELIABILITY_REVIEW_SOURCE,
 } as const satisfies Partial<{ [N in EventName]: ReviewItemSource<N> }>;
 
 /**

@@ -17,6 +17,7 @@ import { RecordDeliveryReport } from '../../src/modules/comms/application/delive
 import { NotificationConsumer } from '../../src/modules/comms/application/notification-consumer.js';
 import { WhatsAppSender } from '../../src/modules/comms/application/whatsapp-sender.js';
 import { RestrictionCascade } from '../../src/modules/marketplace/booking/application/cascade.js';
+import { ReliabilityCheckHandler } from '../../src/modules/marketplace/reputation/application/reliability-threshold.js';
 import { MatchAlerts } from '../../src/modules/marketplace/matching/application/alerts.js';
 import { TicketOcrHandler } from '../../src/modules/network/trips/application/tickets.js';
 import { ResetDraftsHandler } from '../../src/modules/shipments/shipments/application/draft-deletion.js';
@@ -177,6 +178,7 @@ describe('kernel outbox and jobs (P1-09)', () => {
         stubHandlers(ReviewItemSubscriber),
         stubHandlers(MatchAlerts),
         stubHandlers(RestrictionCascade),
+        stubHandlers(ReliabilityCheckHandler),
       ],
     })
     class TestWorkerModule {}

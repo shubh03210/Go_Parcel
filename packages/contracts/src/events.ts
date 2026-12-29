@@ -366,6 +366,20 @@ export const EVENTS = {
     })
     .strict(),
   /**
+   * A traveler's non-voided reliability marks within `CFG-RELIABILITY-WINDOW-DAYS` reached
+   * `CFG-RELIABILITY-SUSPEND-THRESHOLD` and `marketplace.check-reliability` opened the `RELIABILITY` restriction
+   * (marketplace spec §8.2, OP-23; arch §8.3; RATE-002). Emitted once per opened restriction, never while a
+   * `RELIABILITY` row is already open. Backoffice opens a `RELIABILITY_REVIEW` item (§8.3, OP-21); comms does not
+   * subscribe (access already sends "account restricted").
+   */
+  'marketplace.reliability.threshold_reached': z
+    .object({
+      travelerId: z.uuid(),
+      restrictionId: z.uuid(),
+      markCount: z.int().positive(),
+    })
+    .strict(),
+  /**
    * A match alert was logged for one (parcel, trip) pair (marketplace spec §11; MATCH-005): `userId` is the sender
    * (`TO_SENDER`) or the traveler (`TO_TRAVELER`). At most once per pair and direction, within the daily cap. comms
    * sends it (P4-06).

@@ -1,6 +1,7 @@
 // Review-item tables (Plan P3-08; schema §8.4, §1.3; docs/approved/modules/backoffice.md §2): T-DB-OPS-01 — CHECK
 // lists equal the contracts, each added CHECK, the unique `source_event_id`, the partial unique open route item per
-// trip and the due index definition. Grants (no DELETE; append-only `ops_state_event`, T-DB-03 / T-DB-04) and the
+// trip and the due index definition; P4-08a adds the RELIABILITY_REVIEW subject rule (`user_id`) and the partial
+// unique open reliability review per traveler (marketplace spec §8.3, OP-21). Grants (no DELETE; append-only `ops_state_event`, T-DB-03 / T-DB-04) and the
 // raw-object registry (T-DB-05) are in database.test.ts.
 import { randomUUID } from 'node:crypto';
 import { ACTOR_TYPES, REVIEW_ITEM_STATUSES, REVIEW_ITEM_TYPES } from '@goparcel/contracts';
@@ -119,17 +120,37 @@ describe('review-item tables (P3-08)', () => {
       await item({ trip_id: t });
     });
 
-    it('partial indexes: the SLA due index (open, not alerted) and the open route item per trip', async () => {
+    it('P4-08a: a RELIABILITY_REVIEW item names its traveler (user_id FK); one open review per traveler; a closed one does not count', async () => {
+      const review = (over: Record<string, unknown> = {}) =>
+        item({ type: 'RELIABILITY_REVIEW', user_id: traveler, ...over });
+      expect(await sqlState(review({ user_id: null }))).toBe(CHECK);
+      expect(await sqlState(review({ user_id: randomUUID() }))).toBe('23503');
+      const first = await review();
+      expect(await sqlState(review())).toBe(UNIQUE);
+      expect(await sqlState(review({ status: 'IN_PROGRESS' }))).toBe(UNIQUE);
+      await worker.query(
+        `UPDATE app.ops_review_item SET status = 'CLOSED', decision = 'SUBJECT_CLOSED', decided_at = $2
+          WHERE id = $1`,
+        [first, NOW],
+      );
+      await review();
+      // Another type for the same user is not limited by the reliability rule.
+      await item({ trip_id: await trip(), user_id: traveler });
+    });
+
+    it('partial indexes: the SLA due index (open, not alerted), the open route item per trip and the open reliability review per traveler', async () => {
       const { rows: defs } = await owner.query<{ name: string; def: string }>(
         `SELECT indexname AS name, indexdef AS def FROM pg_indexes
           WHERE schemaname = 'app' AND tablename = 'ops_review_item' AND indexdef LIKE '% WHERE %' ORDER BY 1`,
       );
       expect(defs.map((d) => d.name)).toEqual([
+        'ops_review_item_open_reliability_user_key',
         'ops_review_item_open_route_trip_key',
         'ops_review_item_sla_due_idx',
       ]);
-      expect(defs[0]?.def).toMatch(/CREATE UNIQUE INDEX .* \(type, trip_id\) WHERE/);
-      expect(defs[1]?.def).toMatch(
+      expect(defs[0]?.def).toMatch(/CREATE UNIQUE INDEX .* \(type, user_id\) WHERE/);
+      expect(defs[1]?.def).toMatch(/CREATE UNIQUE INDEX .* \(type, trip_id\) WHERE/);
+      expect(defs[2]?.def).toMatch(
         /\(sla_due_at\) WHERE \(\(sla_alerted_at IS NULL\) AND \(status = ANY \(ARRAY\['OPEN'::text, 'IN_PROGRESS'::text\]\)\)\)/,
       );
     });

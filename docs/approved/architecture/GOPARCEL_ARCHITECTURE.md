@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.30 — APPROVED** by the product owner with the P4-08 pull request (marketplace specification §7, §8.1, §15.1, OP-20): §7.5 new own event `marketplace.reliability.mark_recorded`. v1.29 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.29.md` |
+| Version | **1.31 — APPROVED** by the product owner with the P4-08a pull request (marketplace specification §8.2, §8.3, OP-21, OP-23): §7.5 `marketplace.reliability.threshold_reached` payload and subscribers (backoffice only; comms does not subscribe). v1.30 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.30.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 29 December 2026 |
 | Product owner | Shubham |
@@ -676,7 +676,7 @@ sequenceDiagram
 | `money.refund.succeeded` / `.failed`; `money.payout.leg_paid` / `.leg_failed` | money | comms, backoffice; marketplace (re-checks and posts any E23R / E25R deferred on that leg, §8.5.4) |
 | `money.dues.changed` | money | money (`money.dues-policy`, §8.6) |
 | `money.dues.paid` | money | marketplace (re-enable cash), comms |
-| `marketplace.reliability.threshold_reached` | marketplace | backoffice (opens a `RELIABILITY_REVIEW` item), comms |
+| `marketplace.reliability.threshold_reached` (v1.31, marketplace specification §8.2, §8.3, OP-21, OP-23): `{ travelerId, restrictionId, markCount }`, emitted once when the threshold check opens the `RELIABILITY` restriction | marketplace | backoffice (`backoffice.open-review-item-reliability-review` opens a `RELIABILITY_REVIEW` item, P4-08a). Comms does not subscribe: the `access.user.restricted` message already tells the traveler (OP-21) |
 | `network.trip.published` / `.capacity_increased` / `.delay_reported` (v1.17: `network.trip.capacity_increased` named in full) | network | marketplace (alerts to senders, re-estimates), comms |
 | `network.trip.verified`, `network.trip.ticket_rejected` (v1.17; network specification §13, OP-15) | network | comms ("trip is live", "ticket rejected") |
 | `network.ticket.submitted` (v1.17; network specification §13, OP-15): a completed ticket upload is ready for OCR | network | network (`network.ocr-ticket`; its own event) |
@@ -1881,6 +1881,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.28** | 29 Dec 2026 | **APPROVED by the product owner with the P4-05 pull request** (marketplace specification §10, §15.1, OP-23): §7.5 — `marketplace.booking.expired` named as a built event (P4-05 `marketplace.sweep-requests`); new row `marketplace.shipment.expired` (`{ shipmentId, senderId }`, from `marketplace.sweep-shipment-expiry`) |
 | **1.29** | 29 Dec 2026 | **APPROVED by the product owner with the P4-07 pull request** (marketplace specification §12, §15.1, OP-29, OP-30): §7.5 — `marketplace.booking.custody_resolution_required` payload (booking payload plus `userId`, `trigger`) and comms as subscriber (the other party's `BOOKING_OPS_ATTENTION` message); new own event `marketplace.cascade.item_due` (OP-29). §8.1 — cascade order AAP bookings → trips → parcels → flag CONFIRMED (OP-30); a restricted sender's AAP parcel goes to DRAFT after it is unlocked |
 | **1.30** | 29 Dec 2026 | **APPROVED by the product owner with the P4-08 pull request** (marketplace specification §7, §8.1, §15.1, OP-20): §7.5 — new own event `marketplace.reliability.mark_recorded` `{ markId, travelerId }`, emitted with each reliability mark; its subscriber `marketplace.check-reliability` is P4-08a. No other change |
+| **1.31** | 29 Dec 2026 | **APPROVED by the product owner with the P4-08a pull request** (marketplace specification §8.2, §8.3, OP-21, OP-23): §7.5 — `marketplace.reliability.threshold_reached` gets its payload `{ travelerId, restrictionId, markCount }` and the handler name of its backoffice subscriber; comms removed from its subscribers (access already sends "account restricted"). No other change |
 
 ---
 
