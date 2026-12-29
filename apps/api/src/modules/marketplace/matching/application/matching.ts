@@ -65,6 +65,7 @@ import {
   withinCustodyCap,
 } from '../domain/match-rules.js';
 import {
+  acceptEligibilityFacts,
   type LegRow,
   legsForShipment,
   legsForTrip,
@@ -94,6 +95,16 @@ export interface LegRef {
 
 /** `assertStillMatches` outcome (§4.5): the rule that failed, or OK. */
 export type LegVerdict = 'OK' | 'RULE' | 'CUSTODY_CAP' | 'TOO_SOON';
+
+/** The leg as accept re-reads it (§6.1 step 9): its departure from A (PD-01) and the two halts (PD-24). */
+export interface AcceptLeg {
+  readonly departure: Date | null;
+  readonly pickupHaltMinutes: number | null;
+  readonly deliveryHaltMinutes: number | null;
+}
+
+/** Any instant before every departure: the accept re-read leaves the time guard to its own step (§6.1 step 10). */
+const BEFORE_ANY_DEPARTURE = new Date(0);
 
 /** The parcel facts the rules need; null while the parcel is incomplete (only an OPEN parcel is complete). */
 function parcelFacts(p: ShipmentFacts) {
@@ -616,6 +627,76 @@ export class MatchFinder {
     const failed = (await this.ruleChecker([candidate]))(candidate);
     if (failed !== null) return failed;
     return this.timeGuard(row, row.payment_method, now, cutoffHours, payWindowMinutes);
+  }
+
+  /**
+   * Accept §6.1 step 5 (arch §7.3), after the caller locked the traveler profile: a cash booking needs `cash_allowed`
+   * (opt-in and trip switch) and a traveler who is not cash-throttled (OP-10) → `RULE`; then the custody cap on
+   * `bkg_v_traveler_exposure` (AAP counts) → `CUSTODY_CAP`.
+   */
+  async checkAcceptEligibility(input: {
+    tripId: string;
+    travelerId: string;
+    paymentMethod: PaymentMethod;
+    declaredValuePaise: number;
+  }): Promise<LegVerdict> {
+    const [facts] = await this.db.query(acceptEligibilityFacts, input.tripId);
+    if (facts === undefined) return 'RULE';
+    if (input.paymentMethod !== 'ONLINE') {
+      if (!facts.cash_allowed) return 'RULE';
+      if ((await this.dues.cashThrottled([input.travelerId])).has(input.travelerId)) return 'RULE';
+    }
+    const cap = custodyCap(await this.custodyCapTiers(), facts.completed_count);
+    return withinCustodyCap(Number(facts.exposure_paise), input.declaredValuePaise, cap)
+      ? 'OK'
+      : 'CUSTODY_CAP';
+  }
+
+  /**
+   * `assertStillMatches` at accept (§6.1 step 9), on fresh reads after the caller locked the shipment, the bookings
+   * and the trip FOR SHARE: MATCH-001 rules 1–4 (cities, PUBLISHED trip, arrival at B in the window — a delay that
+   * moved it out fails here), 6 (mode, size class, weight cap) and 7 (not own trip), with the traveler still ACTIVE
+   * and VERIFIED. Cash and the cap are step 5, the time guard step 10 and capacity step 13, each with its own code, so
+   * they are not repeated here. Null = the leg no longer matches (`NO_LONGER_MATCHES`).
+   */
+  async checkAcceptLeg(
+    senderId: string,
+    parcel: ShipmentFacts,
+    leg: LegRef,
+  ): Promise<AcceptLeg | null> {
+    const facts = parcelFacts(parcel);
+    if (facts === null) return null;
+    const [sizeClasses, weightCaps] = await this.timeAndModeConfig();
+    const modes = TRAVEL_MODES.filter(
+      (m) => sizeClasses[m].includes(facts.sizeClass) && facts.weightG <= weightCaps[m],
+    );
+    if (modes.length === 0) return null;
+    const rows = await this.db.query(
+      legsForShipment,
+      facts.originCityId,
+      facts.destinationCityId,
+      senderId,
+      modes,
+      facts.windowStart,
+      facts.windowEnd,
+      BEFORE_ANY_DEPARTURE,
+      false,
+      leg.tripId,
+    );
+    const row = rows.find(
+      (r) => r.a_stop_id === leg.pickupStopId && r.b_stop_id === leg.deliveryStopId,
+    );
+    if (row === undefined) return null;
+    return {
+      departure: departureAt({
+        schedArrival: row.a_sched_arrival,
+        schedDeparture: row.a_sched_departure,
+        estArrival: row.a_est_arrival,
+        estDeparture: row.a_est_departure,
+      }),
+      pickupHaltMinutes: row.a_halt_minutes,
+      deliveryHaltMinutes: row.b_halt_minutes,
+    };
   }
 
   private timeAndModeConfig() {

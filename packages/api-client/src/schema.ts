@@ -701,6 +701,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/bookings/{id}/accept': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The receiving party accepts a request (traveler) or an offer (sender): switches, dues, accounts, KYC, cash and custody cap, parcel, expiry, still matches, time guard, short halt and capacity are checked in that order; online → ACCEPTED_AWAITING_PAYMENT, cash → CONFIRMED */
+    post: operations['acceptBooking'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/bookings/{id}/reject': {
     parameters: {
       query?: never;
@@ -1257,6 +1274,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    AcceptBookingRequest: {
+      /** @description Required true when the sender accepts an offer on a short-halt leg (PD-24); else SHORT_HALT_NOT_ACKNOWLEDGED. */
+      shortHaltAck?: boolean;
+    };
     /** @description A new access token; the refresh cookie is rotated. */
     AccessToken: {
       /** @description EdDSA JWT for the Authorization header; keep it in memory only. */
@@ -4274,6 +4295,40 @@ export interface operations {
     };
     responses: {
       201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Booking'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  acceptBooking: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AcceptBookingRequest'];
+      };
+    };
+    responses: {
+      200: {
         headers: {
           [name: string]: unknown;
         };

@@ -20,6 +20,7 @@ import { Metrics } from '../../../../platform/metrics/index.js';
 import { Outbox } from '../../../../platform/outbox/index.js';
 import { RequestContext } from '../../../../platform/request/index.js';
 import {
+  acceptBooking,
   bookingById,
   type BookingRow,
   insertBookingStateEvent,
@@ -98,6 +99,39 @@ export class BookingRecords {
       throw new DomainError('STATE_CONFLICT', { currentStatus: current.status });
     }
     await this.stateEvent(row.id, row.status, to, cause, actor);
+  }
+
+  /**
+   * Accept (§6.1 step 14): REQUESTED/OFFERED → ACCEPTED_AWAITING_PAYMENT with `paymentDueAt`, or → CONFIRMED with
+   * `confirmed_at = now`; `accepted_at = now`; the short-halt acknowledgement stored when given. Conditional on
+   * `row.status` (zero rows → `STATE_CONFLICT`), with the state event.
+   */
+  async accept(
+    row: BookingRow,
+    to: 'ACCEPTED_AWAITING_PAYMENT' | 'CONFIRMED',
+    paymentDueAt: Date | null,
+    shortHaltAck: boolean,
+    actor: Actor,
+  ): Promise<void> {
+    if (!isBookingTransition(row.status, to)) {
+      throw new Error(`booking transition ${row.status} → ${to} is not in BOOKING_TRANSITIONS`);
+    }
+    const now = this.clock.now();
+    const [updated] = await this.db.query(
+      acceptBooking,
+      row.id,
+      row.status,
+      to,
+      now,
+      paymentDueAt,
+      to === 'CONFIRMED' ? now : null,
+      shortHaltAck,
+    );
+    if (updated === undefined) {
+      const current = await this.row(row.id);
+      throw new DomainError('STATE_CONFLICT', { currentStatus: current.status });
+    }
+    await this.stateEvent(row.id, row.status, to, 'ACCEPTED', actor);
   }
 
   /** One `bkg_state_event` (§2.5) and the transition metric (§19). */

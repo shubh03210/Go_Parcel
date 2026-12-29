@@ -1,6 +1,16 @@
 {
   "components": {
     "schemas": {
+      "AcceptBookingRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "shortHaltAck": {
+            "description": "Required true when the sender accepts an offer on a short-halt leg (PD-24); else SHORT_HALT_NOT_ACKNOWLEDGED.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "AccessToken": {
         "description": "A new access token; the refresh cookie is rotated.",
         "properties": {
@@ -6676,6 +6686,55 @@
           }
         },
         "summary": "Request one leg of a match result for the own OPEN parcel: dues, account, KYC, switches, limits, still matches, short halt and price are checked in that order",
+        "tags": ["marketplace"]
+      }
+    },
+    "/api/v1/bookings/{id}/accept": {
+      "post": {
+        "operationId": "acceptBooking",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptBookingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The receiving party accepts a request (traveler) or an offer (sender): switches, dues, accounts, KYC, cash and custody cap, parcel, expiry, still matches, time guard, short halt and capacity are checked in that order; online → ACCEPTED_AWAITING_PAYMENT, cash → CONFIRMED",
         "tags": ["marketplace"]
       }
     },

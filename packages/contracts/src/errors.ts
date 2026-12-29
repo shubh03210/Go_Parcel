@@ -73,7 +73,8 @@ export const ACCESS_ERRORS = {
 /**
  * Codes raised by `network` (network spec §15, OP-1; architecture §9.1). `KYC_REQUIRED` and `CANCEL_NOT_ALLOWED`
  * are shared with the modules above network (shipments, marketplace), which raise them for their own aggregates.
- * Safe extension members: `KYC_REQUIRED` carries `kycStatus`.
+ * Safe extension members: `KYC_REQUIRED` carries `kycStatus` (and, at marketplace accept, `party`: `SELF` or `OTHER`;
+ * marketplace OP-24).
  */
 export const NETWORK_ERRORS = {
   /** A route segment with neither a provider distance nor a city-pair distance (network spec §7.1; arch §8.2). */
@@ -123,7 +124,8 @@ export const SHIPMENTS_ERRORS = {
  * `MAX_REQUESTS_REACHED` and `OFFER_LIMIT_REACHED` carry `max`; `NO_LONGER_MATCHES` carries `reason` (`RULE`,
  * `PRICE_CHANGED`; OP-13). Marketplace also raises `DUES_BLOCKED`, `KYC_REQUIRED`, `CANCEL_NOT_ALLOWED`,
  * `CAPACITY_UNAVAILABLE`, `QUOTE_UNAVAILABLE`, `ACCOUNT_RESTRICTED`, `ACCOUNT_SUSPENDED`, `SERVICE_PAUSED` and
- * `STATE_CONFLICT` (with `bookingId` for a second live booking on the same leg, OP-13).
+ * `STATE_CONFLICT` (with `bookingId` for a second live booking on the same leg, OP-13). `SERVICE_PAUSED` from marketplace
+ * carries `switches` (every paused key) and `switchKey` (the first).
  */
 export const MARKETPLACE_ERRORS = {
   /** A request when the parcel already has `CFG-MAX-CONCURRENT-REQUESTS` live requests (BOOK-001 AC 1); `max`. */
