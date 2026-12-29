@@ -111,6 +111,11 @@ export class NetworkTrips {
     return this.trips.listDueExpire(now, limit);
   }
 
+  /** IN_PROGRESS trips with `last_arrival_at ≤ now` (marketplace `sweep-trip-progress`, marketplace OP-7). */
+  listDueComplete(now: Date, limit?: number): Promise<string[]> {
+    return this.trips.listDueComplete(now, limit);
+  }
+
   getFacts(tripId: string): Promise<TripFacts> {
     return this.trips.getFacts(tripId);
   }

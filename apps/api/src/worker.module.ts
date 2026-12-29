@@ -3,6 +3,8 @@ import type { AppStage } from '@goparcel/contracts';
 import { AccessModule } from './modules/access/access.module.js';
 import { BackofficeModule, PendingApprovalStore } from './modules/backoffice/backoffice.module.js';
 import { CommsModule } from './modules/comms/comms.module.js';
+import { CustodyModule } from './modules/custody/custody.module.js';
+import { MarketplaceModule } from './modules/marketplace/marketplace.module.js';
 import { NetworkModule } from './modules/network/network.module.js';
 import { MoneyModule } from './modules/money/money.module.js';
 import { ShipmentsModule } from './modules/shipments/shipments.module.js';
@@ -60,6 +62,13 @@ export class WorkerModule {
       worker: true,
       ...(config.network === undefined ? {} : { adapters: config.network }),
     });
+    // One instance: its contracts are also imported by marketplace (parcel facts, expiry).
+    const shipments = ShipmentsModule.forRoot({
+      access,
+      network,
+      money: MoneyModule,
+      worker: true,
+    });
     return {
       module: WorkerModule,
       imports: [
@@ -86,7 +95,17 @@ export class WorkerModule {
         network,
         // The draft-retention sweeper and the PD-42 reset handler (shipments spec §7).
         MoneyModule,
-        ShipmentsModule.forRoot({ access, network, money: MoneyModule, worker: true }),
+        shipments,
+        // The sweepers `sweep-requests`, `sweep-shipment-expiry`, `sweep-trip-progress` (marketplace spec §10).
+        CustodyModule,
+        MarketplaceModule.forRoot({
+          access,
+          network,
+          shipments,
+          money: MoneyModule,
+          custody: CustodyModule,
+          worker: true,
+        }),
         // Review-item subscribers and the SLA sweeper (backoffice spec §4, §5).
         BackofficeModule.forRoot({ network, worker: true }),
         // The notification consumer (comms spec, P2-09): event handlers, retry sweeper.

@@ -12,6 +12,8 @@ import {
   PendingApprovalStore,
 } from '../../src/modules/backoffice/backoffice.module.js';
 import { CommsModule } from '../../src/modules/comms/comms.module.js';
+import { CustodyModule } from '../../src/modules/custody/custody.module.js';
+import { MarketplaceModule } from '../../src/modules/marketplace/marketplace.module.js';
 import { MoneyModule } from '../../src/modules/money/money.module.js';
 import {
   NetworkModule,
@@ -93,6 +95,7 @@ export async function startTestWorker(options: TestWorkerOptions): Promise<TestW
 
   const access = AccessModule.forRoot();
   const network = NetworkModule.forRoot({ ...options.network, access, worker: true });
+  const shipments = ShipmentsModule.forRoot({ access, network, money: MoneyModule, worker: true });
   const builder = Test.createTestingModule({
     imports: [
       TestMetricsModule,
@@ -120,7 +123,16 @@ export async function startTestWorker(options: TestWorkerOptions): Promise<TestW
       CommsModule.forRoot({ access }),
       network,
       MoneyModule,
-      ShipmentsModule.forRoot({ access, network, money: MoneyModule, worker: true }),
+      shipments,
+      CustodyModule,
+      MarketplaceModule.forRoot({
+        access,
+        network,
+        shipments,
+        money: MoneyModule,
+        custody: CustodyModule,
+        worker: true,
+      }),
     ],
   });
   for (const { provide, useValue } of options.overrides ?? []) {
