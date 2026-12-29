@@ -1011,3 +1011,9 @@
 - kind: view
   name: shp_v_open_shipment
   migration: 20261229120000_matching_views
+
+# 20261229140000_trip_completion_due_index (P4-05; marketplace spec §10.3, OP-7; network spec §2.1)
+- kind: partial_index
+  name: rte_trip_completion_due_idx
+  table: rte_trip
+  migration: 20261229140000_trip_completion_due_index

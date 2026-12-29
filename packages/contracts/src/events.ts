@@ -289,6 +289,16 @@ export const EVENTS = {
    */
   'marketplace.booking.rejected': z.object(bookingFacts).strict(),
   /**
+   * A request or offer reached `request_expires_at` unanswered (marketplace spec §10.1 `sweep-requests`; BOOK-004):
+   * EXPIRED. comms notifies the initiator (P4-06).
+   */
+  'marketplace.booking.expired': z.object(bookingFacts).strict(),
+  /**
+   * An OPEN parcel passed its window and was expired by `sweep-shipment-expiry` (marketplace spec §10.2; SHIP-005).
+   * comms sends the sender's "parcel expired" message (P4-06).
+   */
+  'marketplace.shipment.expired': z.object({ shipmentId: z.uuid(), senderId: z.uuid() }).strict(),
+  /**
    * The receiving party accepted a request or an offer (marketplace spec §6; BOOK-002, BOOK-008):
    * ACCEPTED_AWAITING_PAYMENT with `paymentDueAt` (online) or CONFIRMED (cash). comms notifies the initiator.
    */

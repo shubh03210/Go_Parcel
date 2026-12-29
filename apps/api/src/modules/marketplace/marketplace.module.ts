@@ -1,10 +1,16 @@
-import { type DynamicModule, Module, type Type } from '@nestjs/common';
+import { type DynamicModule, Inject, Module, type OnModuleInit, type Type } from '@nestjs/common';
+import { SweeperRegistry } from '../../platform/sweep/index.js';
 import { AccountStatusGuard } from '../access/contracts/index.js';
 import { BookingAcceptance } from './booking/application/accept.js';
 import { BookingRecords } from './booking/application/booking-records.js';
 import { BookingViews } from './booking/application/booking-views.js';
 import { BookingRequests } from './booking/application/requests.js';
 import { BookingResponses } from './booking/application/responses.js';
+import {
+  RequestExpirySweeper,
+  ShipmentExpirySweeper,
+  TripProgressSweeper,
+} from './booking/application/sweepers.js';
 import { BookingsController, TripOffersController } from './booking/http/bookings.controller.js';
 import { MarketplaceReputation } from './contracts/index.js';
 import { MatchFinder } from './matching/application/matching.js';
@@ -28,17 +34,30 @@ export interface MarketplaceModuleOptions {
   readonly custody: Type | DynamicModule;
   /** The HTTP process: the match lists, requests, offers, accept, reject and withdraw (§13.1). */
   readonly serveHttp?: boolean;
+  /** The worker process: the sweepers `sweep-requests`, `sweep-shipment-expiry`, `sweep-trip-progress` (§10). */
+  readonly worker?: boolean;
 }
+
+const MODULE_OPTIONS = Symbol('MARKETPLACE_MODULE_OPTIONS');
 
 /**
  * `marketplace` (L6; architecture §6.1, marketplace specification). P4-02: `matching/` — the parcel's match list and
  * the trip's open-parcel list with the switches — and `reputation/` reads (`MarketplaceReputation`). Calls the
  * kernel and the contracts of access, money, network and shipments; reads their published views (arch §6.2 rule 2).
- * P4-03: `booking/` — requests, offers, reject, decline and withdraw. P4-04: accept (with the `custody` skeleton). Needs the global kernel providers (Db, Clock,
- * Config, Metrics, Switches, RateLimiter, Outbox).
+ * P4-03: `booking/` — requests, offers, reject, decline and withdraw. P4-04: accept (with the `custody` skeleton).
+ * P4-05: the §10 sweepers, registered in the worker only. Needs the global kernel providers (Db, Clock, Config, Metrics,
+ * Switches, RateLimiter, Outbox, SweeperRegistry).
  */
 @Module({})
-export class MarketplaceModule {
+export class MarketplaceModule implements OnModuleInit {
+  constructor(
+    private readonly sweepers: SweeperRegistry,
+    private readonly requestSweeper: RequestExpirySweeper,
+    private readonly shipmentSweeper: ShipmentExpirySweeper,
+    private readonly tripSweeper: TripProgressSweeper,
+    @Inject(MODULE_OPTIONS) private readonly options: MarketplaceModuleOptions,
+  ) {}
+
   static forRoot(options: MarketplaceModuleOptions): DynamicModule {
     const http = options.serveHttp === true;
     return {
@@ -53,6 +72,7 @@ export class MarketplaceModule {
           ]
         : [],
       providers: [
+        { provide: MODULE_OPTIONS, useValue: options },
         Reputations,
         MarketplaceReputation,
         MatchFinder,
@@ -61,9 +81,19 @@ export class MarketplaceModule {
         BookingRequests,
         BookingResponses,
         BookingAcceptance,
+        RequestExpirySweeper,
+        ShipmentExpirySweeper,
+        TripProgressSweeper,
         ...(http ? [AccountStatusGuard, MatchRateLimit] : []),
       ],
       exports: [MarketplaceReputation],
     };
+  }
+
+  onModuleInit(): void {
+    if (this.options.worker !== true) return;
+    this.sweepers.register(this.requestSweeper);
+    this.sweepers.register(this.shipmentSweeper);
+    this.sweepers.register(this.tripSweeper);
   }
 }

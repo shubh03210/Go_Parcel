@@ -107,6 +107,19 @@ export const pendingIdsOfShipment = defineSql<[string], { id: string }>(`
    WHERE shipment_id = $1::uuid AND status IN ('REQUESTED', 'OFFERED')
    ORDER BY id`);
 
+/** `sweep-requests` (§10.1): REQUESTED/OFFERED bookings past `request_expires_at`, oldest first (own due index). */
+export const dueRequestIds = defineSql<[Date, number], { id: string }>(`
+  SELECT id::text FROM app.bkg_booking
+   WHERE status IN ('REQUESTED', 'OFFERED') AND request_expires_at <= $1::timestamptz
+   ORDER BY request_expires_at, id
+   LIMIT $2`);
+
+/** `sweep-trip-progress` (§10.3, OP-25): the trip's live bookings — AAP, CONFIRMED, IN_FULFILMENT — read unlocked. */
+export const liveIdsOfTrip = defineSql<[string], { id: string }>(`
+  SELECT id::text FROM app.bkg_booking
+   WHERE trip_id = $1::uuid AND status IN ('ACCEPTED_AWAITING_PAYMENT', 'CONFIRMED', 'IN_FULFILMENT')
+   ORDER BY id`);
+
 /**
  * Accept §6.1 step 14 (arch §7.3): REQUESTED/OFFERED → ACCEPTED_AWAITING_PAYMENT (`payment_due_at`) or CONFIRMED
  * (`confirmed_at`), with `accepted_at` and the short-halt acknowledgement, in one statement (the payment-due CHECK).

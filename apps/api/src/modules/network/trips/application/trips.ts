@@ -43,6 +43,7 @@ import {
   activePlaces,
   cancelTrip,
   deleteStops,
+  dueCompleteTrips,
   dueTrips,
   insertStop,
   insertTravelerDelay,
@@ -441,6 +442,11 @@ export class Trips {
     return (
       await this.db.query(dueTrips, now, ['PENDING_VERIFICATION', 'PUBLISHED', 'WITHDRAWN'], limit)
     ).map((r) => r.id);
+  }
+
+  /** Sweeper read (§5; marketplace OP-7): IN_PROGRESS trips whose last arrival has passed, for the completion check. */
+  async listDueComplete(now: Date, limit = 100): Promise<string[]> {
+    return (await this.db.query(dueCompleteTrips, now, limit)).map((r) => r.id);
   }
 
   /** `trips.getFacts` (§14): ids, times and distances; no personal data (no coach, seat or PNR). */
