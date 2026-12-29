@@ -1,6 +1,9 @@
 // Marketplace module value lists (bookings, matching, reputation): Database Schema §8.2; architecture §7.1;
 // docs/approved/modules/marketplace.md §2. Each list named in a comment as a CHECK is exactly a CHECK constraint of the
 // P4-01 migration; the database test compares them. Payment methods are PAYMENT_METHODS in shipments.ts.
+import type { TravelMode } from './config.js';
+import type { PaymentMethod } from './shipments.js';
+import type { SwitchKey } from './switches.js';
 
 /** `bkg_booking.status` (schema §8.2; architecture §7.1 booking state machine). */
 export const BOOKING_STATUSES = [
@@ -155,3 +158,58 @@ export type ReliabilityMarkType = (typeof RELIABILITY_MARK_TYPES)[number];
 
 /** `rep_rating.score` bounds (schema §8.2 CHECK 1–5; RATE-001). */
 export const RATING_SCORE = { min: 1, max: 5 } as const;
+
+// --- Matching (P4-02; marketplace spec §4, §19) ---------------------------------------------------------------
+
+/** `GET /shipments/{id}/matches?sort=` (MATCH-002, PD-50): default `arrival`. No paid placement. */
+export const MATCH_SORTS = ['arrival', 'rating', 'price'] as const;
+export type MatchSort = (typeof MATCH_SORTS)[number];
+
+/** Legs considered per list after sorting (marketplace spec §4.4) [PROPOSED]. */
+export const MATCH_RESULTS_MAX = 100;
+
+/** Results per page of either match list (marketplace spec §4.4). */
+export const MATCH_PAGE_SIZE = 20;
+
+/**
+ * A match result's key (marketplace spec §4.4, OP-18): `<tripId>.<pickupStopId>.<deliveryStopId>` in the parcel view,
+ * `<shipmentId>.<pickupStopId>.<deliveryStopId>` in the traveler view (lower-case UUIDs).
+ */
+export const RESULT_KEY_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){2}$/;
+
+/**
+ * Declared-value bands shown in the traveler's open-parcel list (MATCH-006, OP-12) [PROPOSED]: a parcel is in the
+ * first band whose `maxPaise` is at least its declared value (₹1,000 / ₹2,500 / ₹5,000, the PD-25 maximum). The exact
+ * value is shown only on the booking (BOOK-002).
+ */
+export const DECLARED_VALUE_BANDS = [
+  { code: 'UP_TO_1000', maxPaise: 100_000 },
+  { code: 'UP_TO_2500', maxPaise: 250_000 },
+  { code: 'UP_TO_5000', maxPaise: 500_000 },
+] as const;
+export type DeclaredValueBand = (typeof DECLARED_VALUE_BANDS)[number]['code'];
+export const DECLARED_VALUE_BAND_CODES = DECLARED_VALUE_BANDS.map((b) => b.code) as [
+  DeclaredValueBand,
+  ...DeclaredValueBand[],
+];
+
+/** The band of a declared value (OP-12); values above the last band (never stored, PD-25) fall in the last. */
+export function declaredValueBand(declaredValuePaise: number): DeclaredValueBand {
+  const band = DECLARED_VALUE_BANDS.find((b) => declaredValuePaise <= b.maxPaise);
+  return (band ?? DECLARED_VALUE_BANDS[2]).code;
+}
+
+/** The pause switch of each payment method (arch §7.7; marketplace spec §4.3, §19). */
+export const PAYMENT_METHOD_SWITCH = {
+  ONLINE: 'SWITCH-PAY-ONLINE',
+  CASH_PICKUP: 'SWITCH-PAY-CASH-PICKUP',
+  COD: 'SWITCH-PAY-COD',
+} as const satisfies Record<PaymentMethod, SwitchKey>;
+
+/** The pause switch of each travel mode (arch §7.7). */
+export const TRAVEL_MODE_SWITCH = {
+  TRAIN: 'SWITCH-MODE-TRAIN',
+  BUS: 'SWITCH-MODE-BUS',
+  CAR: 'SWITCH-MODE-CAR',
+} as const satisfies Record<TravelMode, SwitchKey>;

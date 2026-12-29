@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Database Schema (data organisation, authentication data flow, tables, columns, relationships) |
-| Version | **1.9 — APPROVED** by the product owner with the P4-01 pull request (marketplace specification OP-5, OP-19, OP-20): §8.2 `bkg_booking.declared_value_paise` and UNIQUE `(booking_id, type)` on `rep_reliability_mark`; §11 the two marketplace views as built. v1.8 archived unchanged at `docs/archive/architecture/GOPARCEL_DATABASE_SCHEMA_v1.8.md` |
+| Version | **1.10 — APPROVED** by the product owner with the P4-02 pull request (marketplace specification OP-6, OP-7): §11 `shp_v_open_shipment` (new) and `rte_v_matchable_stop` as built. v1.9 archived unchanged at `docs/archive/architecture/GOPARCEL_DATABASE_SCHEMA_v1.9.md` |
 | Date | 13 December 2026 |
 | Product owner | Shubham |
 | Builds on | `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.2 (§6 modules, §7 state machines and locks, §8 domain design, §10 security, §11 data architecture) · `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 (§9 entities, PRIV-003 retention) · `docs/approved/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 |
@@ -737,8 +737,9 @@ Retention periods marked [EXTERNAL] await counsel / CA; jobs read them from conf
 | `idn_v_user_status` | access | Account status for matching and guards |
 | `kyc_v_kyc_status` | access | KYC status |
 | `ldg_v_party_dues` | money | Cached dues and oldest unpaid age (throttle, block) |
-| `rte_v_matchable_stop` | network | Published trips, eligible stops, free capacity, distances |
+| `rte_v_matchable_stop` | network | Published trips and their eligible stops: times, halt, cumulative distance, cash flag, `published_at`, place name (v1.10, marketplace specification OP-7). Free capacity is not in the view; it is read through the network contract `capacity.list(tripIds)` |
 | `trv_v_cash_eligibility` | network | Cash opt-in and per-trip switch |
+| `shp_v_open_shipment` | shipments | OPEN parcels: sender, cities, size class, weight, category id and name, description, fragile, declared value, delivery window, payment method, published and expiry times. Never recipient data or the declaration (v1.10, marketplace specification OP-6) |
 | `bkg_v_traveler_exposure` | marketplace | Per traveler: declared value in AAP + CONFIRMED + IN_FULFILMENT (from `bkg_booking.declared_value_paise`), their count, completed count (PD-10, PD-25). The cap tier is config (`CFG-TRAVELER-CUSTODY-VALUE-CAP`), applied by the reading contract (v1.9, marketplace specification OP-5) |
 | `rep_v_reputation` | marketplace | Per user: count and sum of visible ratings (the reader computes the average). The reliability score — non-voided marks in `CFG-RELIABILITY-WINDOW-DAYS` — needs the injected time, so the contract `reputation.list(userIds, now)` adds it (v1.9, marketplace specification OP-19) |
 
@@ -778,3 +779,4 @@ Views expose ids and non-personal facts only.
 | **1.7** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification §4.6): §7.1 `rte_trip.cancel_note` text NULL, 1–200 characters, only with a `cancel_reason` (the note the traveler gives with a cancel; required for reason `OTHER`, checked by the command); migration `20261214130000_trip_cancel_note` |
 | **1.8** | 28 Dec 2026 | **APPROVED by the product owner with the P3-08 pull request** (backoffice specification OP-11): §9.2 `ops_review_item.source_event_id` → `plt_outbox` added to the FK-less references as a dedupe key, not checked by the nightly orphan job; migration `20261228130000_review_items` creates `ops_review_item` (P3 columns, backoffice specification §2.1) and `ops_state_event` |
 | **1.9** | 28 Dec 2026 | **APPROVED by the product owner with the P4-01 pull request** (marketplace specification OP-5, OP-19, OP-20): §8.2 `bkg_booking.declared_value_paise` integer, CHECK 100–500000 (snapshot at request/offer for the custody-cap view); `rep_reliability_mark` UNIQUE `(booking_id, type)`; §11 `bkg_v_traveler_exposure` without the cap tier (config, applied by the reader) and `rep_v_reputation` with rating count and sum only (the windowed reliability score is added by the contract). Migration `20261228150000_marketplace_tables` creates the six marketplace tables (marketplace specification §2.1), both views and the FK `ops_review_item.booking_id` |
+| **1.10** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-6, OP-7): §11 adds `shp_v_open_shipment` (shipments; OPEN parcels' non-personal facts for the traveler view and alerts); `rte_v_matchable_stop` row describes the view as built — adds `published_at` and the place name, and free capacity is read through the network contract, not the view |

@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.24 — APPROVED** by the product owner with the P4-01 pull request (marketplace specification OP-5): §11.6 `bkg_booking.declared_value_paise`, the parcel's declared value copied at request/offer for `bkg_v_traveler_exposure`. v1.23 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.23.md` |
+| Version | **1.25 — APPROVED** by the product owner with the P4-02 pull request (marketplace specification OP-6, OP-10, OP-16, OP-17, OP-18): §8.3 online time guard, paused switches, read views; §9.5 matching query parameters and errors. v1.24 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.24.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
@@ -815,15 +815,16 @@ Rules:
 - **Filters (all must hold):**
   - trip PUBLISHED; switches ON for new bookings, the trip's mode, the parcel's payment method and the city pair
   - arrival at B (latest estimate where one exists, otherwise the schedule) inside the parcel's delivery window
-  - departure from A (earlier of schedule and estimate) ≥ now + `CFG-BOOKING-CUTOFF`
+  - departure from A (earlier of schedule and estimate) ≥ now + `CFG-BOOKING-CUTOFF`; for ONLINE parcels ≥ now + `CFG-BOOKING-CUTOFF` + `CFG-PAY-WINDOW` (BR-26; marketplace specification OP-16)
   - whole-trip capacity: a free slot of the size class and enough remaining weight
   - the mode allows the size class (`CFG-MODE-SIZE-CLASSES`, `CFG-MODE-WEIGHT-CAP`)
   - traveler ACTIVE, KYC VERIFIED, not the sender. (A traveler whose phone equals the recipient's phone is not excluded; FRAUD-001 raises a risk flag when the request or offer is created.)
   - cash: opt-in **and** trip cash switch **and** dues below `CFG-DUES-THROTTLE`
   - custody-cap headroom ≥ declared value (PD-10, PD-25)
   - traveler earning at this price ≥ `CFG-MIN-TRAVELER-EARNING`
+- **Paused switches (§7.7; marketplace specification OP-17).** A switch that would hide every result of the request (`SWITCH-NEW-BOOKINGS`, the parcel's `SWITCH-PAY-*`, its `SWITCH-CITY-PAIR`; on the traveler view also the trip's `SWITCH-MODE-*`) is answered with `SERVICE_PAUSED` (`details.switchKey`); a switch that hides only some results omits them — a paused mode on the parcel view omits that mode's legs and lists it in `pausedModes[]`.
 - **Short halt (PD-24).** If the halt at A or B is below `CFG-SHORT-HALT-WARN-MINUTES`, the result carries `short_halt = true`. The request (or the sender's acceptance of an offer) must include `short_halt_ack = true`, otherwise `SHORT_HALT_NOT_ACKNOWLEDGED`.
-- **Read views used (each owned by its module):** `rte_v_matchable_stop`, `trv_v_cash_eligibility`, `ldg_v_party_dues`, `idn_v_user_status`, `kyc_v_kyc_status`, `bkg_v_traveler_exposure`, `rep_v_reputation`.
+- **Read views used (each owned by its module):** `rte_v_matchable_stop`, `trv_v_cash_eligibility`, `ldg_v_party_dues`, `idn_v_user_status`, `kyc_v_kyc_status`, `bkg_v_traveler_exposure`, `rep_v_reputation`, and for the traveler view `shp_v_open_shipment` (marketplace specification OP-6). Cash dues are read through the `money` contract `dues.cashThrottled` (stub until P5-07). Capacity, public identity and windowed reliability come from the owning modules' batch contracts.
 - **Ranking (MATCH-002):** earliest arrival, then reliability, then rating, then earliest published. Sender may re-sort by arrival, rating or price, lowest first (PD-50); `GET /shipments/{id}/matches?sort=arrival|rating|price`.
 - **`assertStillMatches`:** the same rules run on locked rows at accept.
 - **Traveler view (MATCH-006).** `GET /trips/{id}/open-parcels`: the reverse query (OPEN parcels whose cities match a stop pair of this trip and that pass every filter above). Shown (the same facts a traveler sees on a request, BOOK-002): size, weight, category, contents description, fragile flag, cities, concrete stops on this trip, delivery window, declared-value band, payment method, sender first name + initial + KYC badge + rating, "You earn ₹X". Never: sender full name or phone, recipient data.
@@ -1300,12 +1301,12 @@ All mutations require `Idempotency-Key`. "Own" = the use case checks ownership. 
 | POST /me/beneficiaries | user | KYC-004 (WhatsApp OTP + selfie) | BENEFICIARY_INVALID |
 | POST /vehicles; POST /vehicles/{id}/documents; POST /vehicles/{id}/documents/{docId}/complete (v1.18, network specification OP-4) | traveler | KYC-005; adding a vehicle checks `SWITCH-TRAVELER-ONBOARDING` (§7.7) | VEHICLE_INSURANCE_EXPIRED, SERVICE_PAUSED, TRAVEL_SETUP_REQUIRED, ACCOUNT_RESTRICTED |
 | POST /trips; PATCH /trips/{id}; POST /trips/{id}/publish \| /cancel \| /delay; POST /trips/{id}/ticket; POST /trips/{id}/ticket/{proofId}/complete (v1.17, network specification OP-4) | traveler (own) | TRIP-001..005; publish checks `SWITCH-MODE-<mode>` and, for a first trip, `SWITCH-TRAVELER-ONBOARDING` (§7.7) | TICKET_REQUIRED, TRIP_TOO_SOON, ROUTE_NOT_SUPPORTED, TRIP_LOCKED, TRIP_OVERLAP, VEHICLE_INSURANCE_EXPIRED, KYC_REQUIRED, CANCEL_NOT_ALLOWED, TRAVEL_SETUP_REQUIRED, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
-| GET /trips/{id}/open-parcels; POST /trips/{id}/offers | traveler (own) | MATCH-006, BOOK-008 | OFFER_LIMIT_REACHED, NO_LONGER_MATCHES, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
+| GET /trips/{id}/open-parcels (`?cursor`, `?resultKey`); POST /trips/{id}/offers | traveler (own) | MATCH-006, BOOK-008 | OFFER_LIMIT_REACHED, NO_LONGER_MATCHES, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED; list: SERVICE_PAUSED, RATE_LIMITED |
 | GET /cities; GET /places (v1.23, network specification OP-4) | user | ROUTE-001, ROUTE-002: active pilot cities, and active places by city and type (a meeting point only when public) for the trip and parcel forms | VALIDATION_FAILED |
 | GET /trains/{number}/schedule (v1.23, network specification OP-4) | traveler | TRIP-001, INT-06: the train's stopping stations mapped to places, for the trip wizard; `{ available: false }` when the provider cannot answer | VALIDATION_FAILED, RATE_LIMITED |
 | GET /shipment-categories (v1.19, shipments specification OP-8) | user | SHIP-001, SHIP-002: selectable categories, the prohibited names for the declaration page and the size classes of `CFG-SIZE-DIMENSIONS` for the parcel form | — |
 | POST /shipments; PATCH /shipments/{id}; POST /shipments/{id}/publish \| /withdraw; GET /shipments/{id}/estimate | sender (own) | SHIP-001..004, PD-37; publish checks `SWITCH-NEW-BOOKINGS` and `SWITCH-CITY-PAIR` (§7.7); publish serves SUSPENDED accounts to the use case so that `DUES_BLOCKED` is reported first (v1.19, shipments specification OP-5) | DECLARED_VALUE_ABOVE_CAP, DUES_BLOCKED, KYC_REQUIRED, STATE_CONFLICT, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED; the estimate: RATE_LIMITED (per-user estimate limit, shipments specification §9; v1.20) |
-| GET /shipments/{id}/matches | sender (own) | MATCH-001/002 | SERVICE_PAUSED |
+| GET /shipments/{id}/matches (`?sort=arrival\|rating\|price`, `?cursor`, `?resultKey`) | sender (own) | MATCH-001/002 | SERVICE_PAUSED, RATE_LIMITED |
 | POST /bookings (shipment, trip, stops, short_halt_ack) | sender (own) | BOOK-001 | MAX_REQUESTS_REACHED, SHORT_HALT_NOT_ACKNOWLEDGED, DUES_BLOCKED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
 | POST /bookings/{id}/accept; POST /bookings/{id}/reject | receiving party (own) | BOOK-002, BOOK-008 | §7.3 codes |
 | POST /bookings/{id}/withdraw; POST /bookings/{id}/cancel | party (own) | §8.8 | CANCEL_NOT_ALLOWED; 202 PENDING_SYNC |
@@ -1858,6 +1859,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.22** | 28 Dec 2026 | **APPROVED by the product owner with the P3-10a pull request** (backoffice specification OP-14, OP-6): §9.5 rows for the staff queues of P3 — review items (route distance), tickets, KYC reviews and vehicle documents — with their roles and errors |
 | **1.23** | 28 Dec 2026 | **APPROVED by the product owner with the P3-09 pull request** (network specification OP-4): §9.5 rows for `GET /cities`, `GET /places` (built with P3-09 for the trip and parcel screens) and `GET /trains/{number}/schedule` (built with P3-03), as network specification §10.1 defines them |
 | **1.24** | 28 Dec 2026 | **APPROVED by the product owner with the P4-01 pull request** (marketplace specification OP-5): §11.6 `bkg_booking` key fields add `declared_value_paise` — a snapshot of the parcel's declared value taken at request/offer (an OPEN or LOCKED parcel cannot change it), so the custody-cap view `bkg_v_traveler_exposure` reads only marketplace tables (§6.2 rule 2) |
+| **1.25** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-6, OP-10, OP-16, OP-17, OP-18): §8.3 — ONLINE parcels need departure ≥ now + `CFG-BOOKING-CUTOFF` + `CFG-PAY-WINDOW`; a switch hiding every result → `SERVICE_PAUSED`, a paused mode omits legs and is listed in `pausedModes[]`; read views add `shp_v_open_shipment`, cash dues via `money.dues.cashThrottled`. §9.5 — the two matching lists take `?cursor` and `?resultKey` (`?sort` on the parcel view) and return `RATE_LIMITED`; the trip list adds `SERVICE_PAUSED` |
 
 ---
 

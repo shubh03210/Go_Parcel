@@ -716,6 +716,31 @@ describe('access profile, preferences and consents (P2-06)', () => {
       await setStatus(s.userId, 'DELETED');
       expect(await profiles.getPublicIdentity(s.userId)).toBeNull();
     });
+
+    it('getPublicIdentities (marketplace OP-9): the same fields for many users in one read; unknown and DELETED absent', async () => {
+      const [a, b, gone] = [await signIn(), await signIn(), await signIn()];
+      await patchMe(a.token, { displayFirstName: 'Asha' }).expect(200);
+      await verifyKyc(a.userId, 'Asha', 'R');
+      await setStatus(gone.userId, 'DELETED');
+      const unknown = randomUUID();
+      const found = await profiles.getPublicIdentities([
+        a.userId,
+        b.userId,
+        gone.userId,
+        unknown,
+        a.userId.toUpperCase(),
+      ]);
+      expect([...found.keys()].sort()).toEqual([a.userId, b.userId].sort());
+      expect(found.get(a.userId)).toEqual(await profiles.getPublicIdentity(a.userId));
+      expect(found.get(a.userId)).toEqual({
+        firstName: 'Asha',
+        lastNameInitial: 'R',
+        kycVerified: true,
+      });
+      // No KYC record yet: no badge (the single read returns null for such a user).
+      expect(found.get(b.userId)).toMatchObject({ kycVerified: false });
+      expect(await profiles.getPublicIdentities([])).toEqual(new Map());
+    });
   });
 
   it('logs no email, emergency contact or phone number', async () => {

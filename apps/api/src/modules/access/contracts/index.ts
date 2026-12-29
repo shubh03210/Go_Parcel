@@ -43,6 +43,7 @@ import {
   insertSensitiveAccess,
   notificationContact,
   notificationPreferences,
+  publicIdentities,
   publicIdentity,
 } from '../infrastructure/profile.sql.js';
 
@@ -228,6 +229,29 @@ export class AccessProfiles {
       await this.crypto.decrypt(Buffer.from(row.phone_enc), `idn_user.phone_enc:${userId}`)
     ).toString('utf8');
     return { phoneE164, language: knownLanguage(row.language) };
+  }
+
+  /**
+   * `access.getPublicIdentities(userIds[])` (access spec §14; marketplace OP-9): the public identity of many users in
+   * one read, keyed by user id; unknown and DELETED accounts are absent. A user without a profile or KYC record has
+   * null names and no badge. Read-only, no decryption, nothing logged (no personal data beyond USER-001).
+   */
+  async getPublicIdentities(
+    userIds: readonly string[],
+  ): Promise<ReadonlyMap<string, PublicIdentity>> {
+    const ids = [...new Set(userIds.map((id) => id.toLowerCase()))];
+    if (ids.length === 0) return new Map();
+    const rows = await this.db.query(publicIdentities, ids);
+    return new Map(
+      rows.map((row) => [
+        row.user_id,
+        {
+          firstName: row.display_first_name,
+          lastNameInitial: row.last_name_initial,
+          kycVerified: row.kyc_status === 'VERIFIED',
+        },
+      ]),
+    );
   }
 
   /** `access.getPublicIdentity(userId)`: null for an unknown or DELETED account. */

@@ -1,0 +1,523 @@
+// Match lists (marketplace spec §4; MATCH-001 … MATCH-003, MATCH-006; arch §7.7, §8.3; P4-02):
+//   forShipment() — `GET /shipments/{id}/matches`: legs (trip, A, B) for the sender's OPEN parcel, ranked (MATCH-002);
+//   forTrip()     — `GET /trips/{id}/open-parcels`: the reverse query, OPEN parcels the traveler's PUBLISHED trip can
+//                   carry between two of its stops.
+// Both apply every MATCH-001 rule: the candidate statement (rules 1–4, 6, 7, cash opt-in) and then, on its rows,
+// free capacity (rule 5, `network.capacity.list`), the cash throttle (rule 8, `money` stub until P5-07), the custody
+// cap (rule 9), the price (rule 10, `pricing.priceForMatch`, one snapshot) and the switches (rule 11, cached reads:
+// a switch that hides every result is `SERVICE_PAUSED`, one that hides some omits them, OP-17). Reads only; nothing
+// is locked — request, offer and accept re-check on locked rows (§4.5).
+import {
+  MATCH_PAGE_SIZE,
+  MATCH_RESULTS_MAX,
+  type MatchListQuery,
+  type MatchListResponse,
+  type MatchResultResponse,
+  type MatchSort,
+  type OpenParcelListQuery,
+  type OpenParcelListResponse,
+  type OpenParcelResponse,
+  PAYMENT_METHOD_SWITCH,
+  PAYMENT_METHODS,
+  type PaymentMethod,
+  type SizeClass,
+  type SwitchRef,
+  TRAVEL_MODE_SWITCH,
+  TRAVEL_MODES,
+  type TravelMode,
+  declaredValueBand,
+} from '@goparcel/contracts';
+import { Injectable } from '@nestjs/common';
+import { Clock } from '../../../../platform/clock/index.js';
+import { Config, ConfigNotSetError } from '../../../../platform/config/index.js';
+import { Db } from '../../../../platform/db/index.js';
+import { DomainError } from '../../../../platform/errors/index.js';
+import { Metrics } from '../../../../platform/metrics/index.js';
+import { Switches } from '../../../../platform/switches/index.js';
+import { AccessProfiles, type PublicIdentity } from '../../../access/contracts/index.js';
+import { MoneyDues } from '../../../money/contracts/index.js';
+import {
+  NetworkCapacity,
+  NetworkMatching,
+  NetworkTrips,
+} from '../../../network/contracts/index.js';
+import { ShipmentCommands, ShipmentPricing } from '../../../shipments/contracts/index.js';
+import { type Reputation, Reputations } from '../../reputation/application/reputation.js';
+import {
+  arrivalAt,
+  custodyCap,
+  type CustodyCapTier,
+  decodeCursor,
+  earliestDeparture,
+  encodeCursor,
+  isShortHalt,
+  MATCH_ORDER,
+  OPEN_PARCEL_ORDER,
+  parseResultKey,
+  type RankFacts,
+  resultKeyOf,
+  withinCustodyCap,
+} from '../domain/match-rules.js';
+import {
+  type LegRow,
+  legsForShipment,
+  legsForTrip,
+  type OpenParcelLegRow,
+  type PendingBookingRow,
+  pendingBookingsOfShipment,
+  pendingBookingsOfTrip,
+  type StopColumns,
+  stopOf,
+} from '../infrastructure/matching.sql.js';
+
+/** The parcel facts every rule needs, for one candidate leg. */
+interface Candidate<R extends LegRow> {
+  readonly row: R;
+  readonly sizeClass: SizeClass;
+  readonly weightG: number;
+  readonly declaredValuePaise: number;
+  readonly paymentMethod: PaymentMethod;
+}
+
+/** A leg that passed every rule, with its price. */
+interface Kept<R extends LegRow> extends Candidate<R> {
+  readonly pricePaise: number;
+  readonly earningPaise: number;
+}
+
+const NO_REPUTATION = (userId: string): Reputation => ({
+  userId,
+  ratingAvg: null,
+  ratingCount: 0,
+  ratingSum: 0,
+  marksInWindow: 0,
+});
+const NO_IDENTITY: PublicIdentity = { firstName: null, lastNameInitial: null, kycVerified: false };
+
+const iso = (d: Date | null): string | null => (d === null ? null : d.toISOString());
+
+const stopView = (s: StopColumns) => ({
+  stopId: s.stop_id,
+  placeId: s.place_id,
+  placeName: s.place_name,
+  cityId: s.city_id,
+  schedArrival: iso(s.sched_arrival),
+  schedDeparture: iso(s.sched_departure),
+  estArrival: iso(s.est_arrival),
+  estDeparture: iso(s.est_departure),
+  haltMinutes: s.halt_minutes,
+});
+
+const party = (identity: PublicIdentity | undefined, reputation: Reputation) => ({
+  firstName: identity?.firstName ?? null,
+  lastNameInitial: identity?.lastNameInitial ?? null,
+  kycVerified: identity?.kycVerified ?? false,
+  ratingAvg: reputation.ratingAvg,
+  ratingCount: reputation.ratingCount,
+  reliabilityMarks: reputation.marksInWindow,
+});
+
+const legKey = (b: Pick<PendingBookingRow, 'pickup_stop_id' | 'delivery_stop_id'>, id: string) =>
+  resultKeyOf(id, b.pickup_stop_id, b.delivery_stop_id);
+
+/** Rule 3: the SQL kept only legs with an arrival inside the window, so it is never null here. */
+const etaOf = (row: LegRow): Date => {
+  const eta = arrivalAt({
+    schedArrival: row.b_sched_arrival,
+    schedDeparture: row.b_sched_departure,
+    estArrival: row.b_est_arrival,
+    estDeparture: row.b_est_departure,
+  });
+  if (eta === null) throw new Error(`matching: leg of trip ${row.trip_id} without an arrival`);
+  return eta;
+};
+
+const invalidCursor = (): DomainError =>
+  new DomainError('VALIDATION_FAILED', { errors: [{ path: 'cursor', code: 'invalid' }] });
+
+/** Sorted results → one page (§4.4): at most MATCH_RESULTS_MAX considered, MATCH_PAGE_SIZE per page. */
+function page<T>(
+  sorted: readonly T[],
+  offset: number,
+  view: MatchSort | 'open',
+): { items: T[]; nextCursor: string | null } {
+  const considered = sorted.slice(0, MATCH_RESULTS_MAX);
+  const end = offset + MATCH_PAGE_SIZE;
+  return {
+    items: considered.slice(offset, end),
+    nextCursor: end < considered.length ? encodeCursor(view, end) : null,
+  };
+}
+
+@Injectable()
+export class MatchFinder {
+  constructor(
+    private readonly db: Db,
+    private readonly clock: Clock,
+    private readonly config: Config,
+    private readonly switches: Switches,
+    private readonly metrics: Metrics,
+    private readonly shipments: ShipmentCommands,
+    private readonly pricing: ShipmentPricing,
+    private readonly trips: NetworkTrips,
+    private readonly capacity: NetworkCapacity,
+    private readonly network: NetworkMatching,
+    private readonly profiles: AccessProfiles,
+    private readonly dues: MoneyDues,
+    private readonly reputations: Reputations,
+  ) {}
+
+  /** `GET /shipments/{id}/matches` (§4.4): the caller's parcel; another user's or unknown → `NOT_FOUND`. */
+  async forShipment(
+    userId: string,
+    shipmentId: string,
+    query: MatchListQuery,
+  ): Promise<MatchListResponse> {
+    const started = performance.now();
+    const parcel = await this.shipments.getFacts(shipmentId);
+    if (parcel.senderId !== userId) throw new DomainError('NOT_FOUND');
+    const sort = query.sort ?? 'arrival';
+    const offset = query.cursor === undefined ? 0 : decodeCursor(query.cursor, sort);
+    if (offset === null) throw invalidCursor();
+    const only = query.resultKey === undefined ? null : parseResultKey(query.resultKey);
+
+    const pending = await this.db.query(pendingBookingsOfShipment, parcel.id);
+    const base = {
+      shipmentStatus: parcel.status,
+      items: [] as MatchResultResponse[],
+      pausedModes: [] as TravelMode[],
+      requestsUsed: pending.filter((b) => b.status === 'REQUESTED' && b.initiator === 'SENDER')
+        .length,
+      requestsMax: await this.config.get('CFG-MAX-CONCURRENT-REQUESTS'),
+      offersCount: pending.filter((b) => b.status === 'OFFERED').length,
+      nextCursor: null as string | null,
+    };
+    const {
+      originCityId: origin,
+      destinationCityId: destination,
+      sizeClass,
+      weightG,
+      declaredValuePaise,
+      paymentMethod,
+      windowStart,
+      windowEnd,
+    } = parcel;
+    if (
+      parcel.status !== 'OPEN' ||
+      origin === null ||
+      destination === null ||
+      sizeClass === null ||
+      weightG === null ||
+      declaredValuePaise === null ||
+      paymentMethod === null ||
+      windowStart === null ||
+      windowEnd === null
+    ) {
+      return base;
+    }
+
+    // Rule 11 (§4.3): new bookings, the parcel's payment method and its city pair hide every result.
+    const pair = await this.network.cityPair(origin, destination);
+    await this.requireOn([
+      'SWITCH-NEW-BOOKINGS',
+      PAYMENT_METHOD_SWITCH[paymentMethod],
+      ...(pair === null ? [] : [{ key: 'SWITCH-CITY-PAIR' as const, scopeId: pair.id }]),
+    ]);
+    const pausedModes: TravelMode[] = [];
+    for (const mode of TRAVEL_MODES) {
+      if (!(await this.switches.isOn(TRAVEL_MODE_SWITCH[mode]))) pausedModes.push(mode);
+    }
+
+    const now = this.clock.now();
+    const [sizeClasses, weightCaps, cutoffHours, payWindowMinutes] = await Promise.all([
+      this.config.get('CFG-MODE-SIZE-CLASSES'),
+      this.config.get('CFG-MODE-WEIGHT-CAP'),
+      this.config.get('CFG-BOOKING-CUTOFF'),
+      this.config.get('CFG-PAY-WINDOW'),
+    ]);
+    // Rule 6 and the mode switches.
+    const modes = TRAVEL_MODES.filter(
+      (m) =>
+        !pausedModes.includes(m) && sizeClasses[m].includes(sizeClass) && weightG <= weightCaps[m],
+    );
+    const rows =
+      modes.length === 0
+        ? []
+        : await this.db.query(
+            legsForShipment,
+            origin,
+            destination,
+            userId,
+            modes,
+            windowStart,
+            windowEnd,
+            earliestDeparture(now, paymentMethod === 'ONLINE', cutoffHours, payWindowMinutes),
+            paymentMethod !== 'ONLINE',
+            only?.id ?? null,
+          );
+    const kept = await this.applyRules(
+      rows
+        .filter(
+          (r) =>
+            only === null ||
+            (r.a_stop_id === only.pickupStopId && r.b_stop_id === only.deliveryStopId),
+        )
+        .map((row) => ({ row, sizeClass, weightG, declaredValuePaise, paymentMethod })),
+    );
+
+    const travelerIds = kept.map((k) => k.row.traveler_id);
+    const [identities, reputations, warnMinutes] = await Promise.all([
+      this.profiles.getPublicIdentities(travelerIds),
+      this.reputations.list(travelerIds, now),
+      this.config.get('CFG-SHORT-HALT-WARN-MINUTES'),
+    ]);
+    const live = new Map(pending.map((b) => [legKey(b, b.trip_id), b]));
+    const ranked = kept.map((k) => {
+      const key = resultKeyOf(k.row.trip_id, k.row.a_stop_id, k.row.b_stop_id);
+      const reputation = reputations.get(k.row.traveler_id) ?? NO_REPUTATION(k.row.traveler_id);
+      const eta = etaOf(k.row);
+      const booking = live.get(key);
+      const item: MatchResultResponse = {
+        resultKey: key,
+        tripId: k.row.trip_id,
+        mode: k.row.mode,
+        traveler: {
+          ...party(identities.get(k.row.traveler_id) ?? NO_IDENTITY, reputation),
+          completedCount: k.row.completed_count,
+        },
+        pickupStop: stopView(stopOf(k.row, 'a')),
+        deliveryStop: stopView(stopOf(k.row, 'b')),
+        shortHalt: isShortHalt(k.row.a_halt_minutes, k.row.b_halt_minutes, warnMinutes),
+        pricePaise: k.pricePaise,
+        etaAt: eta.toISOString(),
+        liveBooking: booking === undefined ? null : { id: booking.id, status: booking.status },
+      };
+      const facts: RankFacts = {
+        arrival: eta,
+        marks: reputation.marksInWindow,
+        ratingCount: reputation.ratingCount,
+        ratingSum: reputation.ratingSum,
+        pricePaise: k.pricePaise,
+        publishedAt: k.row.trip_published_at,
+        resultKey: key,
+      };
+      return { item, facts };
+    });
+    ranked.sort((x, y) => MATCH_ORDER[sort](x.facts, y.facts));
+    const result = page(
+      ranked.map((r) => r.item),
+      offset,
+      sort,
+    );
+    this.report('shipment', started, ranked.length);
+    return { ...base, pausedModes, ...result };
+  }
+
+  /** `GET /trips/{id}/open-parcels` (§4.4, MATCH-006): the caller's trip; another user's or unknown → `NOT_FOUND`. */
+  async forTrip(
+    userId: string,
+    tripId: string,
+    query: OpenParcelListQuery,
+  ): Promise<OpenParcelListResponse> {
+    const started = performance.now();
+    const trip = await this.trips.getFacts(tripId);
+    if (trip.travelerId !== userId) throw new DomainError('NOT_FOUND');
+    const offset = query.cursor === undefined ? 0 : decodeCursor(query.cursor, 'open');
+    if (offset === null) throw invalidCursor();
+    const only = query.resultKey === undefined ? null : parseResultKey(query.resultKey);
+    const base = { tripStatus: trip.status, items: [] as OpenParcelResponse[], nextCursor: null };
+    if (trip.status !== 'PUBLISHED') return base;
+
+    // Rule 11 (§4.3): new bookings and the trip's mode hide every result; payment methods and city pairs some.
+    await this.requireOn(['SWITCH-NEW-BOOKINGS', TRAVEL_MODE_SWITCH[trip.mode]]);
+    const pausedMethods = new Set<PaymentMethod>();
+    for (const method of PAYMENT_METHODS) {
+      if (!(await this.switches.isOn(PAYMENT_METHOD_SWITCH[method]))) pausedMethods.add(method);
+    }
+
+    const now = this.clock.now();
+    const [sizeClasses, weightCaps, cutoffHours, payWindowMinutes] = await Promise.all([
+      this.config.get('CFG-MODE-SIZE-CLASSES'),
+      this.config.get('CFG-MODE-WEIGHT-CAP'),
+      this.config.get('CFG-BOOKING-CUTOFF'),
+      this.config.get('CFG-PAY-WINDOW'),
+    ]);
+    const rows = await this.db.query(
+      legsForTrip,
+      trip.id,
+      [...sizeClasses[trip.mode]],
+      weightCaps[trip.mode],
+      earliestDeparture(now, true, cutoffHours, payWindowMinutes),
+      earliestDeparture(now, false, cutoffHours, payWindowMinutes),
+      only?.id ?? null,
+    );
+    const pairOpen = await this.cityPairsOpen(rows);
+    const kept = await this.applyRules(
+      rows
+        .filter(
+          (r) =>
+            !pausedMethods.has(r.payment_method) &&
+            pairOpen.get(`${r.origin_city_id}:${r.destination_city_id}`) === true &&
+            (only === null ||
+              (r.a_stop_id === only.pickupStopId && r.b_stop_id === only.deliveryStopId)),
+        )
+        .map((row) => ({
+          row,
+          sizeClass: row.size_class,
+          weightG: row.weight_g,
+          declaredValuePaise: row.declared_value_paise,
+          paymentMethod: row.payment_method,
+        })),
+    );
+
+    const senderIds = kept.map((k) => k.row.sender_id);
+    const [identities, reputations, warnMinutes, pending] = await Promise.all([
+      this.profiles.getPublicIdentities(senderIds),
+      this.reputations.list(senderIds, now),
+      this.config.get('CFG-SHORT-HALT-WARN-MINUTES'),
+      this.db.query(pendingBookingsOfTrip, trip.id),
+    ]);
+    const live = new Map(pending.map((b) => [legKey(b, b.shipment_id), b]));
+    const ranked = kept.map((k) => {
+      const r = k.row;
+      const key = resultKeyOf(r.shipment_id, r.a_stop_id, r.b_stop_id);
+      const reputation = reputations.get(r.sender_id) ?? NO_REPUTATION(r.sender_id);
+      const eta = etaOf(r);
+      const booking = live.get(key);
+      const item: OpenParcelResponse = {
+        resultKey: key,
+        shipmentId: r.shipment_id,
+        sizeClass: r.size_class,
+        weightG: r.weight_g,
+        categoryName: r.category_name,
+        description: r.description,
+        fragile: r.fragile,
+        originCityId: r.origin_city_id,
+        destinationCityId: r.destination_city_id,
+        pickupStop: stopView(stopOf(r, 'a')),
+        deliveryStop: stopView(stopOf(r, 'b')),
+        windowStart: r.window_start.toISOString(),
+        windowEnd: r.window_end.toISOString(),
+        declaredValueBand: declaredValueBand(r.declared_value_paise),
+        paymentMethod: r.payment_method,
+        shortHalt: isShortHalt(r.a_halt_minutes, r.b_halt_minutes, warnMinutes),
+        sender: party(identities.get(r.sender_id) ?? NO_IDENTITY, reputation),
+        earningPaise: k.earningPaise,
+        etaAt: eta.toISOString(),
+        liveBooking: booking === undefined ? null : { id: booking.id, status: booking.status },
+      };
+      const facts: RankFacts = {
+        arrival: eta,
+        marks: 0,
+        ratingCount: 0,
+        ratingSum: 0,
+        pricePaise: k.pricePaise,
+        publishedAt: r.shipment_published_at,
+        resultKey: key,
+      };
+      return { item, facts };
+    });
+    ranked.sort((x, y) => OPEN_PARCEL_ORDER(x.facts, y.facts));
+    const result = page(
+      ranked.map((x) => x.item),
+      offset,
+      'open',
+    );
+    this.report('trip', started, ranked.length);
+    return { ...base, ...result };
+  }
+
+  /**
+   * Rules 5, 8 (throttle), 9 and 10 on candidate legs: free whole-trip capacity of the size class and enough weight;
+   * cash parcels only for travelers who are not throttled; the custody cap; a price whose traveler earning meets
+   * `CFG-MIN-TRAVELER-EARNING` (`{ available: false }` legs are dropped).
+   */
+  private async applyRules<R extends LegRow>(
+    candidates: readonly Candidate<R>[],
+  ): Promise<Kept<R>[]> {
+    if (candidates.length === 0) return [];
+    const cashTravelers = candidates
+      .filter((c) => c.paymentMethod !== 'ONLINE')
+      .map((c) => c.row.traveler_id);
+    const [capacity, throttled, tiers] = await Promise.all([
+      this.capacity.list(candidates.map((c) => c.row.trip_id)),
+      cashTravelers.length === 0
+        ? Promise.resolve(new Set<string>() as ReadonlySet<string>)
+        : this.dues.cashThrottled([...new Set(cashTravelers)]),
+      this.custodyCapTiers(),
+    ]);
+    const eligible = candidates.filter((c) => {
+      const free = capacity.get(c.row.trip_id);
+      if (free === undefined || free.slots[c.sizeClass].free < 1 || free.weightFreeG < c.weightG) {
+        return false;
+      }
+      if (
+        c.paymentMethod !== 'ONLINE' &&
+        (!c.row.cash_allowed || throttled.has(c.row.traveler_id))
+      ) {
+        return false;
+      }
+      const cap = custodyCap(tiers, c.row.completed_count);
+      return withinCustodyCap(Number(c.row.exposure_paise), c.declaredValuePaise, cap);
+    });
+    const withDistance = eligible.filter((c) => c.row.b_cum_distance_m > c.row.a_cum_distance_m);
+    const prices = await this.pricing.priceForMatch(
+      withDistance.map((c) => ({
+        sizeClass: c.sizeClass,
+        distanceM: c.row.b_cum_distance_m - c.row.a_cum_distance_m,
+        paymentMethod: c.paymentMethod,
+      })),
+    );
+    const kept: Kept<R>[] = [];
+    for (const [i, candidate] of withDistance.entries()) {
+      const price = prices[i];
+      if (price?.available === true) {
+        kept.push({ ...candidate, pricePaise: price.pricePaise, earningPaise: price.earningPaise });
+      }
+    }
+    return kept;
+  }
+
+  /** `CFG-TRAVELER-CUSTODY-VALUE-CAP`; with no value the cap fails closed (OP-1: no legs). */
+  private async custodyCapTiers(): Promise<readonly CustodyCapTier[]> {
+    try {
+      return await this.config.get('CFG-TRAVELER-CUSTODY-VALUE-CAP');
+    } catch (error) {
+      if (error instanceof ConfigNotSetError) return [];
+      throw error;
+    }
+  }
+
+  /** `SWITCH-CITY-PAIR` per distinct city pair of the rows (scope = the pair's id; no pair row = ON). */
+  private async cityPairsOpen(rows: readonly OpenParcelLegRow[]): Promise<Map<string, boolean>> {
+    const open = new Map<string, boolean>();
+    for (const r of rows) {
+      const key = `${r.origin_city_id}:${r.destination_city_id}`;
+      if (open.has(key)) continue;
+      const pair = await this.network.cityPair(r.origin_city_id, r.destination_city_id);
+      open.set(key, pair === null || (await this.switches.isOn('SWITCH-CITY-PAIR', pair.id)));
+    }
+    return open;
+  }
+
+  /** `SERVICE_PAUSED` with every paused switch (`switches`) and the first as `switchKey` (§4.3; cached read). */
+  private async requireOn(refs: readonly SwitchRef[]): Promise<void> {
+    try {
+      await this.switches.requireOn(refs);
+    } catch (error) {
+      if (error instanceof DomainError && error.code === 'SERVICE_PAUSED') {
+        const switches = (error.extra?.['switches'] ?? []) as readonly string[];
+        throw new DomainError('SERVICE_PAUSED', { switches, switchKey: switches[0] ?? null });
+      }
+      throw error;
+    }
+  }
+
+  /** `marketplace.match.latency_ms{view}` and `marketplace.match.results{view}` (§19). */
+  private report(view: 'shipment' | 'trip', started: number, results: number): void {
+    this.metrics.emit('marketplace.match.latency_ms', performance.now() - started, 'Milliseconds', {
+      view,
+    });
+    this.metrics.emit('marketplace.match.results', results, 'Count', { view });
+  }
+}

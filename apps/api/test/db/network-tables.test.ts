@@ -556,7 +556,7 @@ describe('network tables (P3-01)', () => {
       ]);
     });
 
-    it('rte_v_matchable_stop has exactly the specified columns (no capacity, no personal data)', async () => {
+    it('rte_v_matchable_stop has exactly the specified columns (no capacity, no personal data; P4-02 appends published_at and place_name, marketplace OP-7)', async () => {
       const { fields } = await api.query('SELECT * FROM app.rte_v_matchable_stop LIMIT 0');
       expect(fields.map((f) => f.name)).toEqual([
         'trip_id',
@@ -576,6 +576,8 @@ describe('network tables (P3-01)', () => {
         'distance_source',
         'cash_enabled',
         'first_departure_at',
+        'published_at',
+        'place_name',
       ]);
     });
 

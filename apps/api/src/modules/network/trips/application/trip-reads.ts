@@ -12,6 +12,7 @@ import { Db } from '../../../../platform/db/index.js';
 import { DomainError } from '../../../../platform/errors/index.js';
 import { decodeCursor, encodeCursor } from '../domain/trip-rules.js';
 import {
+  capacityOfTrips,
   cashEligibility,
   citiesByIds,
   cityPair,
@@ -109,6 +110,37 @@ export class TripCapacityLedger {
     };
   }
 
+  /**
+   * `capacity.list(tripIds)` (§14, OP-8): free capacity of many trips in one unlocked read, for match lists (a hint;
+   * `reserve` decides under the lock). Trips without capacity are absent.
+   */
+  async list(tripIds: readonly string[]): Promise<ReadonlyMap<string, CapacityView>> {
+    const ids = [...new Set(tripIds)];
+    if (ids.length === 0) return new Map();
+    const rows = await this.db.query(capacityOfTrips, ids);
+    return new Map(
+      rows.map((row) => {
+        const slots = Object.fromEntries(
+          SIZE_CLASSES.map((c) => {
+            const slot = row.slots.find((s) => s.size_class === c);
+            const total = slot?.slots_total ?? 0;
+            const used = slot?.slots_used ?? 0;
+            return [c, { total, used, free: total - used }];
+          }),
+        ) as Record<SizeClass, { total: number; used: number; free: number }>;
+        return [
+          row.trip_id,
+          {
+            slots,
+            weightCapG: row.weight_cap_g,
+            weightUsedG: row.weight_used_g,
+            weightFreeG: row.weight_cap_g - row.weight_used_g,
+          },
+        ];
+      }),
+    );
+  }
+
   /** One slot of `sizeClass` and `weightG`; weight then capacity (rank 7); `CAPACITY_UNAVAILABLE` when full. */
   async reserve(tripId: string, sizeClass: SizeClass, weightG: number): Promise<void> {
     await this.db.tx(async () => {
@@ -158,6 +190,9 @@ export interface MatchableStop {
   readonly distanceSource: MatchableStopRow['distance_source'];
   readonly cashEnabled: boolean;
   readonly firstDepartureAt: Date;
+  /** The trip's publish time (MATCH-002 tie-break, OP-7). */
+  readonly publishedAt: Date | null;
+  readonly placeName: string;
 }
 
 /** Matching, cash and master-data reads for marketplace and shipments (§2.5, §14). */
@@ -195,6 +230,8 @@ export class NetworkLookups {
       distanceSource: r.distance_source,
       cashEnabled: r.cash_enabled,
       firstDepartureAt: r.first_departure_at,
+      publishedAt: r.published_at,
+      placeName: r.place_name,
     }));
   }
 
