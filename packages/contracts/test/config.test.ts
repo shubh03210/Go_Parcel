@@ -65,7 +65,7 @@ describe('configuration registry', () => {
     }
   });
 
-  it('alpha-draft values are only on TBD keys and parse (shipments OP-9, network OP-22)', () => {
+  it('alpha-draft values are only on TBD keys and parse (shipments OP-9, network OP-22, marketplace OP-1)', () => {
     const keys = alphaDraftConfigKeys();
     expect([...keys].sort()).toEqual(
       [
@@ -74,6 +74,7 @@ describe('configuration registry', () => {
         'CFG-MIN-TRAVELER-EARNING',
         'CFG-MODE-WEIGHT-CAP',
         'CFG-SIZE-DIMENSIONS',
+        'CFG-TRAVELER-CUSTODY-VALUE-CAP',
         'PRICE_TABLE',
       ].sort(),
     );
@@ -84,6 +85,19 @@ describe('configuration registry', () => {
       if ('alphaDraft' in def)
         expect(() => parseConfigValue(key, def.alphaDraft), key).not.toThrow();
     }
+  });
+
+  it('P4-01: the alpha-draft custody cap is ₹5,000 / ₹10,000 / ₹20,000 from 0 / 5 / 20 completed deliveries (marketplace OP-1)', () => {
+    expect(
+      parseConfigValue(
+        'CFG-TRAVELER-CUSTODY-VALUE-CAP',
+        CONFIG['CFG-TRAVELER-CUSTODY-VALUE-CAP'].alphaDraft,
+      ),
+    ).toEqual([
+      { minCompletedDeliveries: 0, capPaise: 500_000 },
+      { minCompletedDeliveries: 5, capPaise: 1_000_000 },
+      { minCompletedDeliveries: 20, capPaise: 2_000_000 },
+    ]);
   });
 
   it('the alpha-draft price table covers every size class and band once', () => {

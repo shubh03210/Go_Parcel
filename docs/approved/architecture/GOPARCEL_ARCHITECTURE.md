@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.23 — APPROVED** by the product owner with the P3-09 pull request (network specification OP-4): §9.5 the master-data reads `GET /cities`, `GET /places` and the train prefill `GET /trains/{number}/schedule`. v1.22 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.22.md` |
+| Version | **1.24 — APPROVED** by the product owner with the P4-01 pull request (marketplace specification OP-5): §11.6 `bkg_booking.declared_value_paise`, the parcel's declared value copied at request/offer for `bkg_v_traveler_exposure`. v1.23 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.23.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 10 December 2026 |
 | Product owner | Shubham |
@@ -1499,7 +1499,7 @@ Aligned in v1.2 with the Database Schema's refinements: attempts, lockout and re
 
 | Table | Key fields beyond id / timestamps / version |
 |---|---|
-| `bkg_booking` | shipment_id, trip_id, initiator, pickup_stop_id, delivery_stop_id, quote_id, amounts (P, C, G, E), config_snapshot (jsonb), payment_method, short_halt_ack, status, cancel_reason, request_expires_at, payment_due_at, payment_due_extended, dispute_window_ends_at, open_dispute_count, ops_attention, delivery_id (FK), return_plan, return_plan_status, return_point_id, return_window_starts_at/ends_at, return_trip_id, return_pickup_stop_id, return_delivery_stop_id, return_quote_id, return_plan_response_due_at (PD-53, §8.8). No lease columns (leases in `plt_sweep_lease`, §7.6) |
+| `bkg_booking` | shipment_id, trip_id, initiator, pickup_stop_id, delivery_stop_id, quote_id, amounts (P, C, G, E), declared_value_paise (the parcel's declared value at request/offer, read by `bkg_v_traveler_exposure`; marketplace specification OP-5), config_snapshot (jsonb), payment_method, short_halt_ack, status, cancel_reason, request_expires_at, payment_due_at, payment_due_extended, dispute_window_ends_at, open_dispute_count, ops_attention, delivery_id (FK), return_plan, return_plan_status, return_point_id, return_window_starts_at/ends_at, return_trip_id, return_pickup_stop_id, return_delivery_stop_id, return_quote_id, return_plan_response_due_at (PD-53, §8.8). No lease columns (leases in `plt_sweep_lease`, §7.6) |
 | `bkg_pending_report` | booking_id, stage, type, reporter, reported_at, apply_at, status |
 | `bkg_cancellation_review` | booking_id, raised_by, reason, evidence_ids, status, decision, auto_closed, sla_ends_at, decided_by, decided_at |
 | `pay_payment_attempt` | booking_id, provider_order_ref, provider_payment_id, amount, status, captured_at (provider time), expires_at |
@@ -1857,6 +1857,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.21** | 28 Dec 2026 | **APPROVED by the product owner with the P3-08 pull request** (backoffice specification OP-5): §7.5 catalogue row `backoffice.review_item.sla_breached` `{ reviewItemId, type, overdueSeconds }` — the alert form of `backoffice.sweep-review-item-sla` (§7.6), with the metric `backoffice.review_item.sla_breached_total{type}` |
 | **1.22** | 28 Dec 2026 | **APPROVED by the product owner with the P3-10a pull request** (backoffice specification OP-14, OP-6): §9.5 rows for the staff queues of P3 — review items (route distance), tickets, KYC reviews and vehicle documents — with their roles and errors |
 | **1.23** | 28 Dec 2026 | **APPROVED by the product owner with the P3-09 pull request** (network specification OP-4): §9.5 rows for `GET /cities`, `GET /places` (built with P3-09 for the trip and parcel screens) and `GET /trains/{number}/schedule` (built with P3-03), as network specification §10.1 defines them |
+| **1.24** | 28 Dec 2026 | **APPROVED by the product owner with the P4-01 pull request** (marketplace specification OP-5): §11.6 `bkg_booking` key fields add `declared_value_paise` — a snapshot of the parcel's declared value taken at request/offer (an OPEN or LOCKED parcel cannot change it), so the custody-cap view `bkg_v_traveler_exposure` reads only marketplace tables (§6.2 rule 2) |
 
 ---
 

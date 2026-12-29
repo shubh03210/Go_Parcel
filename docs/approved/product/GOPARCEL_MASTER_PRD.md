@@ -5,7 +5,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Master PRD |
-| Version | **2.12 — APPROVED** by the product owner with the P3-10a pull request (backoffice specification OP-6, OP-10, OP-12; network specification OP-14): §3.5 rows for ticket review, route-distance review and vehicle-document review (ops and senior admin ⚠); KYC-002 note on reject vs request resubmission. v2.11 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.11.md` |
+| Version | **2.13 — APPROVED** by the product owner with the P4-01 pull request (marketplace specification OP-1): Appendix A alpha-draft tiers of `CFG-TRAVELER-CUSTODY-VALUE-CAP`. v2.12 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.12.md` |
 | Status | Approved. In force from `docs/approved/product/` (see `docs/README.md`). |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
@@ -36,6 +36,7 @@
 | **2.10** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification OP-8, OP-9): TRIP-006 states — PUBLISHED → PENDING_VERIFICATION after a ticket-related edit with no live booking (a new ticket upload is required; the trip leaves matching meanwhile); PENDING_VERIFICATION → EXPIRED when the first departure passes before ops reviewed the ticket |
 | **2.11** | 28 Dec 2026 | **Approved with the P3-05 pull request** (network specification OP-13): KYC-005 note — insurance valid on every date of a car trip (expiry ≥ date of the last arrival); `EXPIRED` not set by a job in the pilot; a new insurance upload replaces the old one |
 | **2.12** | 28 Dec 2026 | **Approved with the P3-10a pull request** (backoffice specification OP-6, OP-10, OP-12; network specification OP-14): §3.5 adds the rows "Ticket approve / reject / ask for a new upload", "Route distance: accept fallback / override segment distance" and "Vehicle documents approve / reject (manual)" (ops and senior admin ⚠), the staff commands App Flow §11.2 already gives to O, SA; KYC-002 note — a reject counts one retry (duplicate identity or suspected fraud use every retry), a request for resubmission counts none |
+| **2.13** | 28 Dec 2026 | **APPROVED by the product owner with the P4-01 pull request** (marketplace specification OP-1): Appendix A — alpha-draft tiers of `CFG-TRAVELER-CUSTODY-VALUE-CAP` by completed deliveries as traveler (0–4: ₹5,000; 5–19: ₹10,000; 20 or more: ₹20,000); the key stays TBD for Stage P |
 
 ---
 
@@ -2120,7 +2121,7 @@ See Appendix D (OQ-01 to OQ-21) and Appendix A.
 
 All values are configuration (ADMIN-007). "PROPOSED" values need product-owner approval; every value marked **TBD** must be set before Stage P. Emergency switches (PD-40) are not configuration values; they are listed in ADMIN-007.
 
-**Alpha-draft values** (product owner, 14 Dec 2026; shipments specification OP-9, network specification OP-22): some TBD keys carry a value for Stage A only, noted "alpha-draft" below. They are changeable by a reviewed configuration change and are **not** final: the key stays TBD and the Stage P startup check refuses to start while a stored value still equals its alpha-draft value.
+**Alpha-draft values** (product owner, 14 Dec 2026; shipments specification OP-9, network specification OP-22; custody-value cap 28 Dec 2026, marketplace specification OP-1): some TBD keys carry a value for Stage A only, noted "alpha-draft" below. They are changeable by a reviewed configuration change and are **not** final: the key stays TBD and the Stage P startup check refuses to start while a stored value still equals its alpha-draft value.
 
 | Key | Proposed value | Status |
 |---|---|---|
@@ -2208,7 +2209,7 @@ All values are configuration (ADMIN-007). "PROPOSED" values need product-owner a
 | CFG-RELIABILITY-WINDOW-DAYS | 90 days | PROPOSED |
 | CFG-EVIDENCE-RETENTION-DAYS | 180 | PROPOSED (counsel) |
 | CFG-PRIVACY-REQUEST-SLA-DAYS | — | TBD (counsel) |
-| CFG-TRAVELER-CUSTODY-VALUE-CAP | e.g. ₹5,000 total in custody for new travelers, rising with completed deliveries | Structure CONFIRMED (PD-10); values TBD |
+| CFG-TRAVELER-CUSTODY-VALUE-CAP | e.g. ₹5,000 total in custody for new travelers, rising with completed deliveries. Alpha-draft, by completed deliveries as traveler: 0–4 → ₹5,000; 5–19 → ₹10,000; 20 or more → ₹20,000 | Structure CONFIRMED (PD-10); values TBD (alpha-draft set) |
 | CFG-HANDOVER-SYNC-MINUTES | 30 (pickup, delivery and return) | PROPOSED (PD-11, PD-27) |
 | CFG-PAYOUT-RUN-SCHEDULE | Daily | CONFIRMED (PD-09); time of day TBD |
 

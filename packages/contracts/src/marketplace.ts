@@ -1,0 +1,157 @@
+// Marketplace module value lists (bookings, matching, reputation): Database Schema §8.2; architecture §7.1;
+// docs/approved/modules/marketplace.md §2. Each list named in a comment as a CHECK is exactly a CHECK constraint of the
+// P4-01 migration; the database test compares them. Payment methods are PAYMENT_METHODS in shipments.ts.
+
+/** `bkg_booking.status` (schema §8.2; architecture §7.1 booking state machine). */
+export const BOOKING_STATUSES = [
+  'REQUESTED',
+  'OFFERED',
+  'REJECTED',
+  'EXPIRED',
+  'ACCEPTED_AWAITING_PAYMENT',
+  'PAYMENT_EXPIRED',
+  'CONFIRMED',
+  'IN_FULFILMENT',
+  'COMPLETED',
+  'CANCELLED_BY_SENDER',
+  'CANCELLED_BY_TRAVELER',
+  'CANCELLED_BY_SYSTEM',
+  'CANCELLED_AT_PICKUP',
+  'CLOSED_RETURNED',
+  'CLOSED_LOST',
+  'CLOSED_ABANDONED',
+] as const;
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
+/** A request or offer waiting for the other party (one per leg: partial unique index; swept by `sweep-requests`). */
+export const BOOKING_PENDING_STATUSES = [
+  'REQUESTED',
+  'OFFERED',
+] as const satisfies readonly BookingStatus[];
+
+/**
+ * A booking that holds the parcel (one per shipment: partial unique index, BOOK-007) and counts toward the
+ * traveler's custody cap (`bkg_v_traveler_exposure`, PD-10, PD-25).
+ */
+export const BOOKING_LIVE_STATUSES = [
+  'ACCEPTED_AWAITING_PAYMENT',
+  'CONFIRMED',
+  'IN_FULFILMENT',
+] as const satisfies readonly BookingStatus[];
+
+/** The states that carry a `cancel_reason` (marketplace spec §2.1; every one of them must). */
+export const BOOKING_CANCELLED_STATUSES = [
+  'CANCELLED_BY_SENDER',
+  'CANCELLED_BY_TRAVELER',
+  'CANCELLED_BY_SYSTEM',
+  'CANCELLED_AT_PICKUP',
+] as const satisfies readonly BookingStatus[];
+
+/** `bkg_booking.initiator` (schema §8.2): who created the booking — a request (sender) or an offer (traveler). */
+export const BOOKING_INITIATORS = ['SENDER', 'TRAVELER'] as const;
+export type BookingInitiator = (typeof BOOKING_INITIATORS)[number];
+
+/** `bkg_booking.cancel_reason` (schema §8.2; architecture §7.1). */
+export const BOOKING_CANCEL_REASONS = [
+  'SENDER_WITHDREW',
+  'LATE',
+  'EARLY',
+  'SENDER_NO_SHOW',
+  'INSPECTION_REFUSED',
+  'TRAVELER_CANCELLED',
+  'TRAVELER_NO_SHOW',
+  'OFFER_WITHDRAWN',
+  'TRIP_CANCELLED',
+  'TRIP_CHANGED',
+  'DELAY_OUTSIDE_WINDOW',
+  'ANOTHER_ACCEPTED',
+  'PARCEL_WITHDRAWN',
+  'PARCEL_EXPIRED',
+  'PARCEL_CANCELLED',
+  'ACCOUNT_RESTRICTED',
+  'SUPPORT',
+  'MISMATCH',
+] as const;
+export type BookingCancelReason = (typeof BOOKING_CANCEL_REASONS)[number];
+
+/** `bkg_booking.ops_attention` (schema §8.2; AUTH-005): a CONFIRMED or IN_FULFILMENT booking ops must resolve. */
+export const BOOKING_OPS_ATTENTION = ['CUSTODY_RESOLUTION'] as const;
+export type BookingOpsAttention = (typeof BOOKING_OPS_ATTENTION)[number];
+
+/** `bkg_booking.return_plan` (schema §8.2; PD-53). */
+export const BOOKING_RETURN_PLANS = ['COLLECT_AT_DESTINATION', 'TRAVELER_RETURN_TRIP'] as const;
+export type BookingReturnPlan = (typeof BOOKING_RETURN_PLANS)[number];
+
+/** `bkg_booking.return_plan_status` (schema §8.2; PD-53). */
+export const BOOKING_RETURN_PLAN_STATUSES = [
+  'PROPOSED',
+  'ACTIVE',
+  'DECLINED',
+  'EXPIRED',
+  'DONE',
+] as const;
+export type BookingReturnPlanStatus = (typeof BOOKING_RETURN_PLAN_STATUSES)[number];
+
+/** `bkg_state_event.aggregate_type` of a booking (marketplace spec §2.1). */
+export const BOOKING_AGGREGATE = 'booking';
+
+/**
+ * `bkg_state_event.cause` of a booking (marketplace spec §2.5). `CANCELLED` is written with its reason,
+ * `CANCELLED:<BOOKING_CANCEL_REASONS>`; `OPS_ATTENTION` with the flag, `OPS_ATTENTION:CUSTODY_RESOLUTION`, and with
+ * `from_status = to_status` because setting the flag is not a status change (OP-22).
+ */
+export const BOOKING_STATE_CAUSES = [
+  'REQUESTED',
+  'OFFERED',
+  'REJECTED',
+  'DECLINED',
+  'EXPIRED',
+  'ACCEPTED',
+  'CANCELLED',
+  'OPS_ATTENTION',
+] as const;
+export type BookingStateCause = (typeof BOOKING_STATE_CAUSES)[number];
+
+/**
+ * Alphabet of the booking short code (marketplace spec §2.1): Crockford base32 — digits and capitals without I, L,
+ * O and U. A code is `GP-` and five characters from the kernel CSPRNG; it is not a secret.
+ */
+export const SHORT_CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/** `bkg_booking.short_code` format (the CHECK of the P4-01 migration), e.g. `GP-7K3Q9`. */
+export const SHORT_CODE_PATTERN = /^GP-[0-9A-HJKMNP-TV-Z]{5}$/;
+
+/** `bkg_pending_report.type` (schema §8.2): a report waiting for the other party's sync (P6-04). */
+export const PENDING_REPORT_TYPES = [
+  'SENDER_CANCEL',
+  'TRAVELER_CANCEL',
+  'TRAVELER_NO_SHOW',
+  'SENDER_NO_SHOW',
+  'RECIPIENT_MISSED',
+  'TRIP_CANCEL',
+] as const;
+export type PendingReportType = (typeof PENDING_REPORT_TYPES)[number];
+
+/** `bkg_pending_report.status` (schema §8.2). */
+export const PENDING_REPORT_STATUSES = ['PENDING', 'APPLIED', 'SUPERSEDED'] as const;
+export type PendingReportStatus = (typeof PENDING_REPORT_STATUSES)[number];
+
+/** `bkg_pending_report.stage` (marketplace spec §2.1): the custody stage names (schema §8.1; P6-04 confirms). */
+export const PENDING_REPORT_STAGES = ['PICKUP', 'DELIVERY', 'RETURN'] as const;
+export type PendingReportStage = (typeof PENDING_REPORT_STAGES)[number];
+
+/** `mtc_alert_log.direction` (schema §8.2; MATCH-005): who a match alert went to. */
+export const ALERT_DIRECTIONS = ['TO_SENDER', 'TO_TRAVELER'] as const;
+export type AlertDirection = (typeof ALERT_DIRECTIONS)[number];
+
+/** `rep_reliability_mark.type` (schema §8.2; RATE-002, BOOK-006, PD-17). */
+export const RELIABILITY_MARK_TYPES = [
+  'TRAVELER_CANCELLED',
+  'TRAVELER_NO_SHOW',
+  'TRAVELER_MISSED',
+  'WITHDREW_AWAITING_PAYMENT',
+] as const;
+export type ReliabilityMarkType = (typeof RELIABILITY_MARK_TYPES)[number];
+
+/** `rep_rating.score` bounds (schema §8.2 CHECK 1–5; RATE-001). */
+export const RATING_SCORE = { min: 1, max: 5 } as const;

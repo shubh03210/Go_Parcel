@@ -256,6 +256,12 @@ model IdnUser {
   travelerProfile TrvTravelerProfile?
   vehicles        TrvVehicle[]
   shipments       ShpShipment[]
+  bookingsSent    BkgBooking[]         @relation("BookingSender")
+  bookingsCarried BkgBooking[]         @relation("BookingTraveler")
+  matchAlerts     MtcAlertLog[]
+  ratingsGiven    RepRating[]          @relation("RatingRater")
+  ratingsReceived RepRating[]          @relation("RatingRatee")
+  reliability     RepReliabilityMark[]
 
   @@map("idn_user")
   @@schema("app")
@@ -668,6 +674,7 @@ model RtePlace {
   segmentsFrom RteSegmentDistance[] @relation("SegmentFrom")
   segmentsTo   RteSegmentDistance[] @relation("SegmentTo")
   tripStops    RteTripStop[]
+  returnPoints BkgBooking[]
 
   @@index([cityId, type])
   @@index([location], type: Gist)
@@ -751,6 +758,9 @@ model RteTrip {
   delays          RteTripDelay[]
   quotes          PrcQuote[]
   reviewItems     OpsReviewItem[]
+  bookings        BkgBooking[]         @relation("BookingTrip")
+  returnBookings  BkgBooking[]         @relation("BookingReturnTrip")
+  matchAlerts     MtcAlertLog[]
 
   // Exclusion constraint on (traveler_id, scheduled time range) and partial indexes (migration SQL)
   @@index([travelerId, status])
@@ -775,10 +785,14 @@ model RteTripStop {
   cumDistanceM   Int?      @map("cum_distance_m")
   distanceSource String?   @map("distance_source")
 
-  trip           RteTrip    @relation(fields: [tripId], references: [id])
-  place          RtePlace   @relation(fields: [placeId], references: [id])
-  pickupQuotes   PrcQuote[] @relation("QuotePickup")
-  deliveryQuotes PrcQuote[] @relation("QuoteDelivery")
+  trip           RteTrip      @relation(fields: [tripId], references: [id])
+  place          RtePlace     @relation(fields: [placeId], references: [id])
+  pickupQuotes   PrcQuote[]   @relation("QuotePickup")
+  deliveryQuotes PrcQuote[]   @relation("QuoteDelivery")
+  pickups        BkgBooking[] @relation("BookingPickup")
+  deliveries     BkgBooking[] @relation("BookingDelivery")
+  returnPickups  BkgBooking[] @relation("BookingReturnPickup")
+  returnDrops    BkgBooking[] @relation("BookingReturnDelivery")
 
   @@unique([tripId, seq])
   @@unique([tripId, placeId])
@@ -1033,6 +1047,8 @@ model ShpShipment {
   declarations    ShpDeclaration[]
   sensitiveAccess ShpSensitiveAccess[]
   quotes          PrcQuote[]
+  bookings        BkgBooking[]
+  matchAlerts     MtcAlertLog[]
 
   // Partial indexes: OPEN by city pair, sweep (expires_at), draft retention (updated_at) (migration SQL)
   @@index([senderId, status])
@@ -1159,11 +1175,220 @@ model PrcQuote {
   pickupStop   RteTripStop @relation("QuotePickup", fields: [pickupStopId], references: [id])
   deliveryStop RteTripStop @relation("QuoteDelivery", fields: [deliveryStopId], references: [id])
 
+  bookings       BkgBooking[] @relation("BookingQuote")
+  returnBookings BkgBooking[] @relation("BookingReturnQuote")
+
   @@index([shipmentId, tripId, createdAt])
   @@index([tripId])
   @@index([pickupStopId])
   @@index([deliveryStopId])
   @@map("prc_quote")
+  @@schema("app")
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// marketplace (L6) — schema §8.2, docs/approved/modules/marketplace.md §2 (P4-01). CHECKs, partial unique and due
+// indexes, triggers and the read views `bkg_v_traveler_exposure`, `rep_v_reputation` are in the migration SQL
+// (raw-objects.yaml); value lists are packages/contracts/src/marketplace.ts
+// ---------------------------------------------------------------------------------------------------------
+
+/// The central record (schema §8.2; architecture §11.6). Amounts and `config_snapshot` are copied from the quote at
+/// request/offer; `declared_value_paise` is the parcel's declared value at that time (marketplace spec OP-5), read
+/// by `bkg_v_traveler_exposure`. `delivery_id` gets its FK → `cur_delivery` in P6-01. Partial unique indexes: one
+/// live booking per shipment, one pending request/offer per leg (migration SQL).
+model BkgBooking {
+  id                      String    @id @db.Uuid
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt               DateTime  @map("updated_at") @db.Timestamptz
+  version                 Int       @default(0)
+  shortCode               String    @unique @map("short_code")
+  shipmentId              String    @map("shipment_id") @db.Uuid
+  tripId                  String    @map("trip_id") @db.Uuid
+  senderId                String    @map("sender_id") @db.Uuid
+  travelerId              String    @map("traveler_id") @db.Uuid
+  initiator               String
+  pickupStopId            String    @map("pickup_stop_id") @db.Uuid
+  deliveryStopId          String    @map("delivery_stop_id") @db.Uuid
+  quoteId                 String    @map("quote_id") @db.Uuid
+  pricePaise              Int       @map("price_paise")
+  commissionPaise         Int       @map("commission_paise")
+  gstPaise                Int       @map("gst_paise")
+  earningPaise            Int       @map("earning_paise")
+  declaredValuePaise      Int       @map("declared_value_paise")
+  configSnapshot          Json      @map("config_snapshot")
+  paymentMethod           String    @map("payment_method")
+  shortHaltAck            Boolean   @default(false) @map("short_halt_ack")
+  status                  String
+  cancelReason            String?   @map("cancel_reason")
+  requestExpiresAt        DateTime? @map("request_expires_at") @db.Timestamptz
+  paymentDueAt            DateTime? @map("payment_due_at") @db.Timestamptz
+  paymentDueExtended      Boolean   @default(false) @map("payment_due_extended")
+  acceptedAt              DateTime? @map("accepted_at") @db.Timestamptz
+  confirmedAt             DateTime? @map("confirmed_at") @db.Timestamptz
+  pickedUpAt              DateTime? @map("picked_up_at") @db.Timestamptz
+  deliveredAt             DateTime? @map("delivered_at") @db.Timestamptz
+  completedAt             DateTime? @map("completed_at") @db.Timestamptz
+  closedAt                DateTime? @map("closed_at") @db.Timestamptz
+  disputeWindowEndsAt     DateTime? @map("dispute_window_ends_at") @db.Timestamptz
+  openDisputeCount        Int       @default(0) @map("open_dispute_count") @db.SmallInt
+  opsAttention            String?   @map("ops_attention")
+  // → cur_delivery; the FK is added in P6-01 (Plan §0 forward FKs)
+  deliveryId              String?   @unique @map("delivery_id") @db.Uuid
+  returnPlan              String?   @map("return_plan")
+  returnPlanStatus        String?   @map("return_plan_status")
+  returnPointId           String?   @map("return_point_id") @db.Uuid
+  returnWindowStartsAt    DateTime? @map("return_window_starts_at") @db.Timestamptz
+  returnWindowEndsAt      DateTime? @map("return_window_ends_at") @db.Timestamptz
+  returnPlanResponseDueAt DateTime? @map("return_plan_response_due_at") @db.Timestamptz
+  returnTripId            String?   @map("return_trip_id") @db.Uuid
+  returnPickupStopId      String?   @map("return_pickup_stop_id") @db.Uuid
+  returnDeliveryStopId    String?   @map("return_delivery_stop_id") @db.Uuid
+  returnQuoteId           String?   @map("return_quote_id") @db.Uuid
+
+  shipment           ShpShipment  @relation(fields: [shipmentId], references: [id])
+  trip               RteTrip      @relation("BookingTrip", fields: [tripId], references: [id])
+  sender             IdnUser      @relation("BookingSender", fields: [senderId], references: [id])
+  traveler           IdnUser      @relation("BookingTraveler", fields: [travelerId], references: [id])
+  pickupStop         RteTripStop  @relation("BookingPickup", fields: [pickupStopId], references: [id])
+  deliveryStop       RteTripStop  @relation("BookingDelivery", fields: [deliveryStopId], references: [id])
+  quote              PrcQuote     @relation("BookingQuote", fields: [quoteId], references: [id])
+  returnPoint        RtePlace?    @relation(fields: [returnPointId], references: [id])
+  returnTrip         RteTrip?     @relation("BookingReturnTrip", fields: [returnTripId], references: [id])
+  returnPickupStop   RteTripStop? @relation("BookingReturnPickup", fields: [returnPickupStopId], references: [id])
+  returnDeliveryStop RteTripStop? @relation("BookingReturnDelivery", fields: [returnDeliveryStopId], references: [id])
+  returnQuote        PrcQuote?    @relation("BookingReturnQuote", fields: [returnQuoteId], references: [id])
+
+  pendingReports   BkgPendingReport[]
+  ratings          RepRating[]
+  reliabilityMarks RepReliabilityMark[]
+  reviewItems      OpsReviewItem[]
+
+  // Partial indexes: request/offer expiry sweep, one live booking per shipment, one pending booking per leg
+  @@index([travelerId, status])
+  @@index([senderId, status])
+  @@index([tripId, status])
+  @@index([shipmentId, status])
+  @@index([pickupStopId])
+  @@index([deliveryStopId])
+  @@index([quoteId])
+  @@index([returnPointId])
+  @@index([returnTripId])
+  @@index([returnPickupStopId])
+  @@index([returnDeliveryStopId])
+  @@index([returnQuoteId])
+  @@map("bkg_booking")
+  @@schema("app")
+}
+
+/// A cancellation or no-show report waiting for the other party's sync (schema §8.2; marketplace spec §2.1).
+/// Created empty in P4-01; written from P6-04. Due index `(apply_at) WHERE status = 'PENDING'` (migration SQL).
+model BkgPendingReport {
+  id                String   @id @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime @map("updated_at") @db.Timestamptz
+  version           Int      @default(0)
+  bookingId         String   @map("booking_id") @db.Uuid
+  stage             String
+  type              String
+  reporterActorType String   @map("reporter_actor_type")
+  reporterActorId   String?  @map("reporter_actor_id") @db.Uuid
+  reportedAt        DateTime @map("reported_at") @db.Timestamptz
+  applyAt           DateTime @map("apply_at") @db.Timestamptz
+  status            String   @default("PENDING")
+
+  booking BkgBooking @relation(fields: [bookingId], references: [id])
+
+  @@index([bookingId])
+  @@map("bkg_pending_report")
+  @@schema("app")
+}
+
+/// append-only
+model BkgStateEvent {
+  id            String   @id @db.Uuid
+  createdAt     DateTime @map("created_at") @db.Timestamptz
+  aggregateType String   @map("aggregate_type")
+  aggregateId   String   @map("aggregate_id") @db.Uuid
+  fromStatus    String?  @map("from_status")
+  toStatus      String   @map("to_status")
+  cause         String
+  actorType     String   @map("actor_type")
+  actorId       String?  @map("actor_id") @db.Uuid
+  requestId     String   @map("request_id")
+
+  @@index([aggregateId, createdAt])
+  @@map("bkg_state_event")
+  @@schema("app")
+}
+
+/// One match alert per (shipment, trip, direction) ever; the daily cap counts rows per user and IST day (MATCH-005).
+/// append-only (schema §8.2)
+model MtcAlertLog {
+  id         String   @id @db.Uuid
+  createdAt  DateTime @map("created_at") @db.Timestamptz
+  userId     String   @map("user_id") @db.Uuid
+  shipmentId String   @map("shipment_id") @db.Uuid
+  tripId     String   @map("trip_id") @db.Uuid
+  direction  String
+  // IST calendar day of the alert
+  sentOn     DateTime @map("sent_on") @db.Date
+
+  user     IdnUser     @relation(fields: [userId], references: [id])
+  shipment ShpShipment @relation(fields: [shipmentId], references: [id])
+  trip     RteTrip     @relation(fields: [tripId], references: [id])
+
+  @@unique([shipmentId, tripId, direction])
+  @@index([userId, sentOn])
+  @@index([tripId])
+  @@map("mtc_alert_log")
+  @@schema("app")
+}
+
+/// One rating per booking and rater (schema §8.2; RATE-001). Created empty in P4-01; written from P7-05.
+/// `rep_v_reputation` sums the visible ones (partial index `(ratee_id) WHERE visible_at IS NOT NULL`, migration SQL).
+model RepRating {
+  id        String    @id @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime  @map("updated_at") @db.Timestamptz
+  version   Int       @default(0)
+  bookingId String    @map("booking_id") @db.Uuid
+  raterId   String    @map("rater_id") @db.Uuid
+  rateeId   String    @map("ratee_id") @db.Uuid
+  score     Int       @db.SmallInt
+  tags      String[]  @default([])
+  visibleAt DateTime? @map("visible_at") @db.Timestamptz
+
+  booking BkgBooking @relation(fields: [bookingId], references: [id])
+  rater   IdnUser    @relation("RatingRater", fields: [raterId], references: [id])
+  ratee   IdnUser    @relation("RatingRatee", fields: [rateeId], references: [id])
+
+  @@unique([bookingId, raterId])
+  @@index([raterId])
+  @@index([rateeId])
+  @@map("rep_rating")
+  @@schema("app")
+}
+
+/// A traveler reliability mark (schema §8.2; RATE-002, BOOK-006). One per booking and type (marketplace spec OP-20);
+/// counted in `CFG-RELIABILITY-WINDOW-DAYS` while not voided (partial index on `(traveler_id, created_at)`, migration
+/// SQL).
+model RepReliabilityMark {
+  id         String    @id @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime  @map("updated_at") @db.Timestamptz
+  version    Int       @default(0)
+  travelerId String    @map("traveler_id") @db.Uuid
+  bookingId  String    @map("booking_id") @db.Uuid
+  type       String
+  voidedAt   DateTime? @map("voided_at") @db.Timestamptz
+  voidReason String?   @map("void_reason")
+
+  traveler IdnUser    @relation(fields: [travelerId], references: [id])
+  booking  BkgBooking @relation(fields: [bookingId], references: [id])
+
+  @@unique([bookingId, type])
+  @@index([travelerId])
+  @@map("rep_reliability_mark")
   @@schema("app")
 }
 
@@ -1200,8 +1425,8 @@ model AdmPendingApproval {
 
 /// Ops queue items that have no table of their own (schema §8.4; backoffice spec §2.1, P3-08). Opened by backoffice's
 /// subscribers from the publishing module's event (one item per `source_event_id`); swept for the SLA by
-/// `backoffice.sweep-review-item-sla`. `user_id` (P4-08a), `booking_id` (P4-01) and `delivery_id` (P6-01) are added
-/// by those tasks with their FKs. CHECKs, the due index and the one-open-route-item-per-trip index are in the
+/// `backoffice.sweep-review-item-sla`. `booking_id` came with P4-01; `user_id` (P4-08a) and `delivery_id` (P6-01) are
+/// added by those tasks with their FKs. CHECKs, the due index and the one-open-route-item-per-trip index are in the
 /// migration SQL (raw-objects.yaml); value lists are packages/contracts/src/backoffice.ts.
 model OpsReviewItem {
   id               String    @id @db.Uuid
@@ -1210,6 +1435,7 @@ model OpsReviewItem {
   version          Int       @default(0)
   type             String
   tripId           String?   @map("trip_id") @db.Uuid
+  bookingId        String?   @map("booking_id") @db.Uuid
   // → plt_outbox id, no FK (different lifetime; a dedupe key, not orphan-checked, schema §9.2)
   sourceEventId    String    @unique @map("source_event_id") @db.Uuid
   status           String    @default("OPEN")
@@ -1221,10 +1447,12 @@ model OpsReviewItem {
   slaAlertedAt     DateTime? @map("sla_alerted_at") @db.Timestamptz
 
   trip      RteTrip?      @relation(fields: [tripId], references: [id])
+  booking   BkgBooking?   @relation(fields: [bookingId], references: [id])
   decidedBy IdnStaffUser? @relation(fields: [decidedByStaffId], references: [id])
 
   @@index([type, status, createdAt])
   @@index([tripId])
+  @@index([bookingId])
   @@index([decidedByStaffId])
   @@map("ops_review_item")
   @@schema("app")

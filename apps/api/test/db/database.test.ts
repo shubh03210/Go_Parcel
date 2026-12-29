@@ -155,10 +155,22 @@ function appendRow(table: string): [string, unknown[]] {
     case 'trv_state_event':
     case 'shp_state_event':
     case 'ops_state_event':
+    case 'bkg_state_event':
       return [
         `INSERT INTO app.${table} (id, created_at, aggregate_type, aggregate_id, to_status, cause, actor_type, request_id)
          VALUES ($1, $2, 'user', $3, 'ACTIVE', 'SIGN_UP', 'SYSTEM', 'req-test')`,
         [randomUUID(), now, randomUUID()],
+      ];
+    // Marketplace (P4-01): a user, a draft shipment and a trip are created in the same statement.
+    case 'mtc_alert_log':
+      return [
+        `WITH u AS (INSERT INTO app.idn_user (id, updated_at, status, phone_hmac)
+                    VALUES ($1, $2, 'ACTIVE', gen_random_bytes(32)) RETURNING id),
+              t AS (INSERT INTO app.rte_trip (id, updated_at, traveler_id, mode) SELECT $3, $2, id, 'BUS' FROM u RETURNING id),
+              sh AS (INSERT INTO app.shp_shipment (id, updated_at, sender_id) SELECT $4, $2, id FROM u RETURNING id)
+         INSERT INTO app.mtc_alert_log (id, created_at, user_id, shipment_id, trip_id, direction, sent_on)
+         SELECT $5, $2, u.id, sh.id, t.id, 'TO_SENDER', '2026-12-28' FROM u, sh, t`,
+        [randomUUID(), now, randomUUID(), randomUUID(), randomUUID()],
       ];
     default:
       throw new Error(`no test row for append-only table ${table}`);
@@ -252,10 +264,12 @@ describe('database foundation (P1-05)', () => {
   describe('T-DB-03 grant rule for every table (platform spec §2.2)', () => {
     it('the schema marks the append-only kernel tables', () => {
       expect(APPEND_ONLY.sort()).toEqual([
+        'bkg_state_event',
         'idn_sensitive_access',
         'idn_state_event',
         'kyc_dedup_signal',
         'kyc_state_event',
+        'mtc_alert_log',
         'ops_state_event',
         'plt_audit_log',
         'plt_config_change',
