@@ -1,0 +1,14 @@
+# Module `backoffice` (review items, staff queues and decisions)
+
+- Spec: `docs/approved/modules/backoffice.md`. Tables: `ops_review_item`, `ops_state_event`.
+- Folders: `review-items/` (domain, application, infrastructure), `application/` (queue reads and staff decisions), `http/` (admin host only), `infrastructure/`.
+- Highest business layer: it subscribes to other modules' events (e.g. route-distance fallback opens an item) and calls their contracts for decisions (`AccessKycReview`, `NetworkTickets`, `NetworkRoutes`, `NetworkVehicles`). Nobody imports backoffice.
+- Jobs: `backoffice.sweep-review-item-sla` (alerts once per overdue item via `sla_alerted_at`, again only after `sla_due_at` changes, never for closed items).
+- Tests: `apps/api/test/backoffice/` (`review-items`, `queues`).
+- Gotchas: admin routes only; every sensitive view (PNR, documents) is audited; approve reason codes are UI constants, reject/resubmit use contract enums.
+
+## Rules for every module
+
+- Other modules only through `modules/<other>/contracts/index.ts` or events (lint `goparcel-boundaries`, Architecture §6.3). Never import another module's `application/`, `domain/` or `infrastructure/`, never query its tables.
+- Time from the platform `Clock`; errors from `@goparcel/contracts` `errors.ts`; lock order Architecture §7.2; no personal data in logs or events.
+- Recipes: skills `new-endpoint`, `new-migration`, `approved-doc-bump`. Find spec sections for a task: `pnpm docs:task <task id>`.

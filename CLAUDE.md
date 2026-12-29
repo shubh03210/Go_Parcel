@@ -33,6 +33,13 @@ pnpm --filter @goparcel/api keys:generate                    # local/staging key
 
 Hooks: pre-commit runs prettier, eslint and typecheck on staged files; commit-msg enforces Conventional Commits. Never use `--no-verify`.
 
+## Working efficiently (agents)
+
+- `pnpm docs:task <task id>` prints only the plan row and the spec, Architecture, Schema and App Flow lines that name the task, with line numbers; `pnpm docs:task OP-6 marketplace` finds one open point in one spec. Read those sections with `sed -n`, not whole documents.
+- Skills in `.claude/skills/`: `new-migration`, `new-endpoint`, `approved-doc-bump`, `e2e-screen-test` (recipes; they load when the job comes up).
+- Each module folder `apps/api/src/modules/<module>/CLAUDE.md` says what it owns, offers and where its tests are.
+- Locally, Vitest and Playwright print dots for passing tests and full detail only for failures; for Turborepo add `--output-logs=errors-only`. Run the API tests on their own first (`pnpm --filter @goparcel/api test`): WSL has ~3 GB RAM.
+
 ## Layout
 
 - `apps/api` — NestJS API (`src/main.ts`) and worker (`src/worker.ts`, the only process that loads pg-boss).

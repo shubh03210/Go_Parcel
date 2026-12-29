@@ -7,7 +7,7 @@ export default defineConfig({
   testDir: './e2e',
   timeout: 30_000,
   retries: process.env['CI'] === undefined ? 0 : 1,
-  reporter: process.env['CI'] === undefined ? 'list' : [['list'], ['html', { open: 'never' }]],
+  reporter: process.env['CI'] === undefined ? 'dot' : [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: process.env['WEB_URL'] ?? 'http://127.0.0.1:3001',
     trace: 'retain-on-failure',
