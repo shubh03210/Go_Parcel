@@ -1,7 +1,8 @@
 // Pure booking rules (marketplace spec §3, §5, §13.2; P4-03): the request/offer expiry (arch §7.3), who answers a
 // pending booking, the allowed actions per viewer, the withdraw transitions (BOOK-006: an offer withdrawal is not a
-// traveler cancellation) and the transition table. The HTTP behaviour is in bookings.test.ts.
-import { BOOKING_STATUSES, isBookingTransition } from '@goparcel/contracts';
+// traveler cancellation) and the transition table (T-BKG-14 unit part; its integration part ends concurrency.test.ts).
+// The HTTP behaviour is in bookings.test.ts.
+import { BOOKING_STATUSES, BOOKING_TRANSITIONS, isBookingTransition } from '@goparcel/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   allowedActions,
@@ -59,6 +60,22 @@ describe('booking rules (P4-03)', () => {
     expect(isBookingTransition('REQUESTED', 'CANCELLED_BY_TRAVELER')).toBe(false);
     expect(isBookingTransition('OFFERED', 'CANCELLED_BY_SENDER')).toBe(false);
     expect(isBookingTransition('REJECTED', 'REQUESTED')).toBe(false);
+  });
+
+  it('T-BKG-14 (Unit): isBookingTransition is exactly the BOOKING_TRANSITIONS table over every pair of statuses; only REQUESTED, OFFERED and ACCEPTED_AWAITING_PAYMENT have successors in P4', () => {
+    const table = BOOKING_TRANSITIONS as Partial<Record<string, readonly string[]>>;
+    for (const from of BOOKING_STATUSES) {
+      for (const to of BOOKING_STATUSES) {
+        expect(isBookingTransition(from, to), `${from} → ${to}`).toBe(
+          table[from]?.includes(to) ?? false,
+        );
+      }
+    }
+    expect(Object.keys(table).sort()).toEqual([
+      'ACCEPTED_AWAITING_PAYMENT',
+      'OFFERED',
+      'REQUESTED',
+    ]);
   });
 
   it('cancel while awaiting payment (P4-08, §7): the sender without a mark, the traveler with one; any other status → null', () => {

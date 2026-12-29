@@ -1,6 +1,6 @@
 // Requests and offers through HTTP against a migrated database with the alpha config and price tables (Plan P4-03;
 // marketplace spec §5, §13, §14; BOOK-001, BOOK-002 reject/decline, BOOK-008, PRICE-003; OP-2, OP-4, OP-5, OP-13,
-// OP-16, OP-23): T-BKG-01 … T-BKG-11. The routes run in the HTTP app (api_rw) with a fake `money` dues contract; the
+// OP-16, OP-23): T-BKG-01 … T-BKG-11, and T-BKG-12 (P4-10). The routes run in the HTTP app (api_rw) with a fake `money` dues contract; the
 // users who call a route sign in with a WhatsApp code (fake adapter). Trips, parcels and users are inserted as rows
 // (owner) on a test clock, each test in its own new cities. Prices come from the parcel's match list, as the screen
 // sends them (`expectedPricePaise`).
@@ -920,6 +920,37 @@ describe('requests and offers (P4-03)', () => {
     }
     expect(ok(await post(sender, '/bookings', body)).status).toBe('REQUESTED');
   });
+
+  it('T-BKG-12: a RESTRICTED traveler’s offer → ACCOUNT_RESTRICTED with the open reasons; SUSPENDED → ACCOUNT_SUSPENDED; nothing stored (P4-10)', async () => {
+    const [a, b] = await corridor();
+    const sender = await user({ signedIn: true });
+    const traveler = await signedTraveler();
+    const p = await parcel(sender, a, b);
+    const t = await simpleTrip(a, b, { traveler });
+    await owner.query(
+      `INSERT INTO app.idn_restriction (id, updated_at, user_id, reason, opened_at, opened_by_actor_type)
+       VALUES ($1, $2, $3, 'RELIABILITY', $2, 'SYSTEM'), ($4, $2, $3, 'DUES', $2, 'SYSTEM')`,
+      [randomUUID(), clock.now(), traveler, randomUUID()],
+    );
+    await owner.query(
+      `UPDATE app.idn_user SET status = 'RESTRICTED', status_reason = 'RELIABILITY' WHERE id = $1`,
+      [traveler],
+    );
+    clock.advance(31_000); // the route guard's session cache sees the new status
+    const restricted = await offer(t, p);
+    fails(restricted, 403, { code: 'ACCOUNT_RESTRICTED' });
+    expect(
+      [...(restricted.body as { restrictionReasons: string[] }).restrictionReasons].sort(),
+    ).toEqual(['DUES', 'RELIABILITY']);
+    await owner.query(
+      `UPDATE app.idn_user SET status = 'SUSPENDED', status_reason = 'RISK' WHERE id = $1`,
+      [traveler],
+    );
+    clock.advance(31_000);
+    fails(await offer(t, p), 403, { code: 'ACCOUNT_SUSPENDED' });
+    expect(await bookingsOf(p)).toEqual([]);
+  });
+
   // --- reads (P4-09) -----------------------------------------------------------------------------------------
 
   it('P4-09 booking reads (§13.1, §13.2; no spec test id): GET /bookings/{id} gives each party its view (viewerRole, price or earning, counterpart public identity, timeline, allowedActions); a stranger → NOT_FOUND; GET /bookings filters by role, statuses, parcel and trip with a cursor; no phone or full name in either body', async () => {

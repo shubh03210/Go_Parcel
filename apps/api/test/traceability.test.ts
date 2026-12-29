@@ -30,7 +30,11 @@
 // of §16, OP-31: T-ALR-01 … T-ALR-03, T-NTF-MKT-01). P4-08 adds the cancel-while-awaiting-payment rows (BOOK-005 AAP
 // row, OP-14; BOOK-006, PD-17: T-BKG-13, T-REL-01); P4-08a adds the threshold rows (RATE-002, window and voids:
 // T-REL-02, T-REL-03) and, through the whole backoffice table, its review-item row (T-REV-18, OP-21). P4-09 adds the
-// screen row (T-E2E-MKT-01 … T-E2E-MKT-03) and takes T-E2E-MKT-01 off the later list.
+// screen row (T-E2E-MKT-01 … T-E2E-MKT-03) and takes T-E2E-MKT-01 off the later list. P4-10 closes the phase: every
+// row of marketplace spec §20 is in scope (so also the P4-04 accept, P4-07 cascade, P4-11 change, concurrency and
+// state-machine rows: T-ACC-*, T-CAS-*, T-CHG-*, T-CON-01, T-CON-02, T-BKG-12, T-BKG-14), except the P4 exit demo on
+// staging (T-E2E-MKT-04, staging deploys paused, as the P3 demo) and the privacy scan T-PRV-01, which no P4 task
+// owns (later list; product-owner decision).
 // The root turbo.json lists docs/approved/modules, apps/web/e2e and packages/contracts/test as inputs of this
 // package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -79,10 +83,15 @@ const P4_RELIABILITY_SCOPE = /^(BOOK-005 AAP row|BOOK-006, PD-17; P4-08)/;
 const P4_THRESHOLD_SCOPE = /^(RATE-002; P4-08a|P4-08a window and voids)/;
 /** Marketplace spec §20 row of P4-09 (the marketplace screens). */
 const P4_SCREENS_SCOPE = /^P4-09 screens/;
+/** P4-10: every row of marketplace spec §20. */
+const P4_PHASE_SCOPE = /./;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
-/** Ids in scope rows that a later task owns: the P3 exit demo on staging (network OP-23, staging deploys paused). */
-const LATER = new Set<string>(['T-E2E-TRP-02', 'T-E2E-SHP-03']);
+/**
+ * Ids in scope rows that a later task owns: the P3 and P4 exit demos on staging (network OP-23, staging deploys paused)
+ * and the marketplace privacy scan T-PRV-01 (no P4 task names it).
+ */
+const LATER = new Set<string>(['T-E2E-TRP-02', 'T-E2E-SHP-03', 'T-E2E-MKT-04', 'T-PRV-01']);
 /** Each specification with the requirement pattern of its in-scope rows. */
 const spec = (file: string, scope: RegExp): [string, RegExp] => [
   join(ROOT, 'docs/approved/modules', file),
@@ -114,6 +123,7 @@ const SPECS = [
   spec('marketplace.md', P4_RELIABILITY_SCOPE),
   spec('marketplace.md', P4_THRESHOLD_SCOPE),
   spec('marketplace.md', P4_SCREENS_SCOPE),
+  spec('marketplace.md', P4_PHASE_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -202,10 +212,13 @@ describe('phase 2 traceability (P2-12)', () => {
     for (const id of ['T-BKG-01', 'T-BKG-04', 'T-BKG-08', 'T-BKG-10', 'T-BKG-11']) {
       expect(required.get(id)).toMatch(/marketplace\.md$/);
     }
-    // Later P4 tasks own the other marketplace rows.
-    for (const id of ['T-BKG-12', 'T-ACC-06', 'T-ACC-01', 'T-CAS-01']) {
-      expect(required.has(id)).toBe(false);
+    // P4-10: the whole marketplace table, less the staging exit demo and the unowned privacy scan.
+    for (const id of ['T-BKG-12', 'T-BKG-14', 'T-ACC-01', 'T-ACC-06', 'T-CAS-01', 'T-CHG-03']) {
+      expect(required.get(id)).toMatch(/marketplace\.md$/);
     }
+    for (const id of ['T-CON-01', 'T-CON-02']) expect(required.get(id)).toMatch(/marketplace\.md$/);
+    expect(required.has('T-E2E-MKT-04')).toBe(false);
+    expect(required.has('T-PRV-01')).toBe(false);
     for (const id of ['T-E2E-MKT-01', 'T-E2E-MKT-02', 'T-E2E-MKT-03']) {
       expect(required.get(id)).toMatch(/marketplace\.md$/);
     }
