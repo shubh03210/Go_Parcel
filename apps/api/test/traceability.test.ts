@@ -33,8 +33,8 @@
 // screen row (T-E2E-MKT-01 … T-E2E-MKT-03) and takes T-E2E-MKT-01 off the later list. P4-10 closes the phase: every
 // row of marketplace spec §20 is in scope (so also the P4-04 accept, P4-07 cascade, P4-11 change, concurrency and
 // state-machine rows: T-ACC-*, T-CAS-*, T-CHG-*, T-CON-01, T-CON-02, T-BKG-12, T-BKG-14), except the P4 exit demo on
-// staging (T-E2E-MKT-04, staging deploys paused, as the P3 demo) and the privacy scan T-PRV-01, which no P4 task
-// owns (later list; product-owner decision).
+// staging (T-E2E-MKT-04, staging deploys paused, as the P3 demo). The privacy scan T-PRV-01, which no P4 task owned,
+// came off the later list with its P4 follow-up (test/marketplace/privacy.test.ts; product-owner decision).
 // The root turbo.json lists docs/approved/modules, apps/web/e2e and packages/contracts/test as inputs of this
 // package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -88,10 +88,9 @@ const P4_PHASE_SCOPE = /./;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
 /**
- * Ids in scope rows that a later task owns: the P3 and P4 exit demos on staging (network OP-23, staging deploys paused)
- * and the marketplace privacy scan T-PRV-01 (no P4 task names it).
+ * Ids in scope rows that a later task owns: the P3 and P4 exit demos on staging (network OP-23, staging deploys paused).
  */
-const LATER = new Set<string>(['T-E2E-TRP-02', 'T-E2E-SHP-03', 'T-E2E-MKT-04', 'T-PRV-01']);
+const LATER = new Set<string>(['T-E2E-TRP-02', 'T-E2E-SHP-03', 'T-E2E-MKT-04']);
 /** Each specification with the requirement pattern of its in-scope rows. */
 const spec = (file: string, scope: RegExp): [string, RegExp] => [
   join(ROOT, 'docs/approved/modules', file),
@@ -212,13 +211,13 @@ describe('phase 2 traceability (P2-12)', () => {
     for (const id of ['T-BKG-01', 'T-BKG-04', 'T-BKG-08', 'T-BKG-10', 'T-BKG-11']) {
       expect(required.get(id)).toMatch(/marketplace\.md$/);
     }
-    // P4-10: the whole marketplace table, less the staging exit demo and the unowned privacy scan.
+    // P4-10: the whole marketplace table, less the staging exit demo; the privacy scan from its P4 follow-up.
     for (const id of ['T-BKG-12', 'T-BKG-14', 'T-ACC-01', 'T-ACC-06', 'T-CAS-01', 'T-CHG-03']) {
       expect(required.get(id)).toMatch(/marketplace\.md$/);
     }
     for (const id of ['T-CON-01', 'T-CON-02']) expect(required.get(id)).toMatch(/marketplace\.md$/);
     expect(required.has('T-E2E-MKT-04')).toBe(false);
-    expect(required.has('T-PRV-01')).toBe(false);
+    expect(required.get('T-PRV-01')).toMatch(/marketplace\.md$/);
     for (const id of ['T-E2E-MKT-01', 'T-E2E-MKT-02', 'T-E2E-MKT-03']) {
       expect(required.get(id)).toMatch(/marketplace\.md$/);
     }
