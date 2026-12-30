@@ -37,7 +37,8 @@
 // came off the later list with its P4 follow-up (test/marketplace/privacy.test.ts; product-owner decision).
 // P5-01 adds the schema and view rows of money spec §22 (tables, CHECKs, partial uniques, FKs, grants, triggers:
 // T-DB-MON-01; `ldg_v_party_dues`: T-DB-MON-02); every other money row belongs to a later P5 task, which adds its own
-// pattern.
+// pattern. P5-02 adds the ledger-core rows (balanced journals T-LDG-01, party balance T-LDG-02/03, sub-ledger rules
+// T-LDG-04, rule builders T-LDG-05, `ledger.balance-proof` T-LDG-06); the ledger property row (T-LDG-10) is P5-11's.
 // The root turbo.json lists docs/approved/modules, apps/web/e2e and packages/contracts/test as inputs of this
 // package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -90,6 +91,9 @@ const P4_SCREENS_SCOPE = /^P4-09 screens/;
 const P4_PHASE_SCOPE = /./;
 /** Money spec §22 rows of P5-01 (money and ledger tables, the `ldg_v_party_dues` view). */
 const P5_SCHEMA_SCOPE = /^(P5-01 schema|`ldg_v_party_dues`$)/;
+/** Money spec §22 rows of P5-02 (ledger core: posting API, sub-ledgers, rule builders, balance proof). */
+const P5_LEDGER_SCOPE =
+  /^(P5-02 balanced journals|Party balance in the posting transaction|Sub-ledger rules, chart seed|Rule builders \(P5 set\)|`ledger\.balance-proof`$)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
 /**
@@ -129,6 +133,7 @@ const SPECS = [
   spec('marketplace.md', P4_SCREENS_SCOPE),
   spec('marketplace.md', P4_PHASE_SCOPE),
   spec('money.md', P5_SCHEMA_SCOPE),
+  spec('money.md', P5_LEDGER_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -235,7 +240,12 @@ describe('phase 2 traceability (P2-12)', () => {
       expect(required.get(id)).toMatch(/marketplace\.md$/);
     }
     for (const id of ['T-DB-MON-01', 'T-DB-MON-02']) expect(required.get(id)).toMatch(/money\.md$/);
-    expect(required.has('T-LDG-01')).toBe(false);
+    for (const id of ['T-LDG-01', 'T-LDG-02', 'T-LDG-03', 'T-LDG-04', 'T-LDG-05', 'T-LDG-06']) {
+      expect(required.get(id)).toMatch(/money\.md$/);
+    }
+    // P5-11's property row and the other later P5 rows are not in scope yet.
+    expect(required.has('T-LDG-10')).toBe(false);
+    expect(required.has('T-PAY-01')).toBe(false);
     expect(required.has('T-E2E-TRP-02')).toBe(false);
     expect(required.has('T-E2E-SHP-03')).toBe(false);
   });

@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.32 — APPROVED** by the product owner with the P5-01 pull request (money specification 1.0 OP-5, OP-6): §8.6 one CREATED or PENDING attempt per booking; reconciliation item `RETRIES_EXHAUSTED`; §11.4 invariant row. v1.31 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.31.md` |
+| Version | **1.33 — APPROVED** by the product owner with the P5-02 pull request (money specification 1.0 OP-11, the part P5-02 needs): §7.5 catalogue row `money.dues.item_created`; `money.dues.changed` payload named. v1.32 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.32.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 30 December 2026 |
 | Product owner | Shubham |
@@ -674,7 +674,8 @@ sequenceDiagram
 | `access.recovery.rematch_failed` | access | backoffice (opens an `ops_support_case`, §8.1) |
 | `access.session.reuse_detected` (v1.8; access specification §5.2, §13) | access | trust (FRAUD-001 flag, P8) |
 | `money.refund.succeeded` / `.failed`; `money.payout.leg_paid` / `.leg_failed` | money | comms, backoffice; marketplace (re-checks and posts any E23R / E25R deferred on that leg, §8.5.4) |
-| `money.dues.changed` | money | money (`money.dues-policy`, §8.6) |
+| `money.dues.changed` (v1.33: payload `{ personId }`, money specification §17.1) | money | money (`money.dues-policy`, §8.6) |
+| `money.dues.item_created` (v1.33, money specification §4.4, §17.1, OP-11): `{ personId, duesItemId, role, source, amountPaise }`, emitted with every new dues item by `MoneyLedger.postDuesCharge`. The other OP-11 money events are added by the tasks that emit them | money | comms (dues message) |
 | `money.dues.paid` | money | marketplace (re-enable cash), comms |
 | `marketplace.reliability.threshold_reached` (v1.31, marketplace specification §8.2, §8.3, OP-21, OP-23): `{ travelerId, restrictionId, markCount }`, emitted once when the threshold check opens the `RELIABILITY` restriction | marketplace | backoffice (`backoffice.open-review-item-reliability-review` opens a `RELIABILITY_REVIEW` item, P4-08a). Comms does not subscribe: the `access.user.restricted` message already tells the traveler (OP-21) |
 | `network.trip.published` / `.capacity_increased` / `.delay_reported` (v1.17: `network.trip.capacity_increased` named in full) | network | marketplace (alerts to senders, re-estimates), comms |
@@ -1884,6 +1885,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.30** | 29 Dec 2026 | **APPROVED by the product owner with the P4-08 pull request** (marketplace specification §7, §8.1, §15.1, OP-20): §7.5 — new own event `marketplace.reliability.mark_recorded` `{ markId, travelerId }`, emitted with each reliability mark; its subscriber `marketplace.check-reliability` is P4-08a. No other change |
 | **1.31** | 29 Dec 2026 | **APPROVED by the product owner with the P4-08a pull request** (marketplace specification §8.2, §8.3, OP-21, OP-23): §7.5 — `marketplace.reliability.threshold_reached` gets its payload `{ travelerId, restrictionId, markCount }` and the handler name of its backoffice subscriber; comms removed from its subscribers (access already sends "account restricted"). No other change |
 | **1.32** | 30 Dec 2026 | **APPROVED by the product owner with the P5-01 pull request** (money specification 1.0 OP-5, OP-6): §8.6 — one CREATED or PENDING attempt per booking (was PENDING only); reconciliation table adds `RETRIES_EXHAUSTED` (refund or release instruction failed on its last attempt; created with the last failure); §11.4 invariant row worded the same. Migration `20261230120000_money_tables` |
+| **1.33** | 30 Dec 2026 | **APPROVED by the product owner with the P5-02 pull request** (money specification 1.0 OP-11, part): §7.5 — new catalogue row `money.dues.item_created` (emitted by the dues-charge entry point `MoneyLedger.postDuesCharge`, money specification §4.4); `money.dues.changed` payload `{ personId }` named. The remaining OP-11 events come with the tasks that emit them |
 
 ---
 

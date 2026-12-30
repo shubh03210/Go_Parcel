@@ -22,6 +22,7 @@ import {
   CASCADE_KINDS,
   CASCADE_TRIGGERS,
 } from './marketplace.js';
+import { DUES_ROLES, DUES_SOURCES } from './money.js';
 import { FILE_PURPOSE_NAMES, parseObjectKey, SHA256_HEX } from './files.js';
 import {
   DELIVERY_REPORT_STATUSES,
@@ -405,6 +406,26 @@ export const EVENTS = {
       reviewItemId: z.uuid(),
       type: z.enum(REVIEW_ITEM_TYPES),
       overdueSeconds: z.int().nonnegative(),
+    })
+    .strict(),
+
+  // --- money (money spec §17.1; arch §7.5; OP-11) ---------------------------------------------------------------
+  /**
+   * A person's outstanding dues changed (arch §8.5.4 "Outstanding dues"): emitted in the transaction of every posting
+   * that changes them — from P5-02 a new dues item (`MoneyLedger.postDuesCharge`, money spec §4.4). Subscriber:
+   * money's own `money.dues-policy` (P5-07a).
+   */
+  'money.dues.changed': z.object({ personId: z.uuid() }).strict(),
+  /**
+   * A dues item was created (money spec §4.4, §17.1, OP-11). Subscriber: comms (dues message, money spec §18).
+   */
+  'money.dues.item_created': z
+    .object({
+      personId: z.uuid(),
+      duesItemId: z.uuid(),
+      role: z.enum(DUES_ROLES),
+      source: z.enum(DUES_SOURCES),
+      amountPaise: z.int().positive(),
     })
     .strict(),
 } as const satisfies Record<string, z.ZodType>;
