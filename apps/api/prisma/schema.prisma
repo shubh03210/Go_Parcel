@@ -256,13 +256,21 @@ model IdnUser {
   travelerProfile TrvTravelerProfile?
   vehicles        TrvVehicle[]
   shipments       ShpShipment[]
-  bookingsSent    BkgBooking[]         @relation("BookingSender")
-  bookingsCarried BkgBooking[]         @relation("BookingTraveler")
+  bookingsSent    BkgBooking[]          @relation("BookingSender")
+  bookingsCarried BkgBooking[]          @relation("BookingTraveler")
   matchAlerts     MtcAlertLog[]
-  ratingsGiven    RepRating[]          @relation("RatingRater")
-  ratingsReceived RepRating[]          @relation("RatingRatee")
+  ratingsGiven    RepRating[]           @relation("RatingRater")
+  ratingsReceived RepRating[]           @relation("RatingRatee")
   reliability     RepReliabilityMark[]
   reviewItems     OpsReviewItem[]
+  beneficiaries   PayBeneficiary[]
+  cashConfirmed   PayCashConfirmation[]
+  duesLinks       PayDuesPaymentLink[]
+  payableItems    PayPayableItem[]
+  fyGross         PayPersonFyGross[]
+  ledgerAccounts  LdgAccount[]
+  duesItems       LdgDuesItem[]
+  credits         LdgContingentCredit[]
 
   @@map("idn_user")
   @@schema("app")
@@ -622,6 +630,510 @@ model KycStateEvent {
 
   @@index([aggregateId, createdAt])
   @@map("kyc_state_event")
+  @@schema("app")
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// money (L2) — schema §6.1, §6.2, docs/approved/modules/money.md §2 (P5-01). CHECKs, partial unique and due
+// indexes, the NULLS NOT DISTINCT account key, the append-only and balanced-journal triggers, the chart-of-accounts
+// seed and the read view `ldg_v_party_dues` are in the migration SQL (raw-objects.yaml); value lists are
+// packages/contracts/src/money.ts. Payout tables (`pay_payout*`) come in P8-01.
+// ---------------------------------------------------------------------------------------------------------
+
+/// One online payment try for a booking (schema §6.1; money spec §2.1). `booking_id` has no FK (schema §9.2,
+/// orphan check money.attempt-booking). Partial indexes: one CREATED/PENDING attempt per booking (OP-5 a), poll due.
+model PayPaymentAttempt {
+  id                String    @id @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @map("updated_at") @db.Timestamptz
+  version           Int       @default(0)
+  bookingId         String    @map("booking_id") @db.Uuid
+  amountPaise       Int       @map("amount_paise")
+  provider          String
+  providerOrderRef  String    @unique @map("provider_order_ref")
+  providerOrderId   String?   @map("provider_order_id")
+  providerPaymentId String?   @map("provider_payment_id")
+  status            String
+  capturedAt        DateTime? @map("captured_at") @db.Timestamptz
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz
+  failureCode       String?   @map("failure_code")
+
+  refunds PayRefund[]
+
+  @@index([bookingId])
+  @@map("pay_payment_attempt")
+  @@schema("app")
+}
+
+/// A provider webhook as received (schema §6.1). The payload is encrypted (AAD `pay_provider_event.payload_enc:<id>`);
+/// `refs` are the GoParcel references it names (OP-5 b; no personal data).
+/// append-only
+model PayProviderEvent {
+  id             String    @id @db.Uuid
+  createdAt      DateTime  @map("created_at") @db.Timestamptz
+  provider       String
+  eventId        String    @map("event_id")
+  eventType      String    @map("event_type")
+  payloadEnc     Bytes     @map("payload_enc")
+  refs           String[]  @default([])
+  signatureValid Boolean   @map("signature_valid")
+  processedAt    DateTime? @map("processed_at") @db.Timestamptz
+
+  @@unique([provider, eventId])
+  @@map("pay_provider_event")
+  @@schema("app")
+}
+
+/// One row per provider call, so every reference ever sent is kept (schema §6.1). `target_id` has no FK.
+/// append-only
+model PayProviderCall {
+  id          String   @id @db.Uuid
+  createdAt   DateTime @map("created_at") @db.Timestamptz
+  kind        String
+  targetType  String   @map("target_type")
+  targetId    String   @map("target_id") @db.Uuid
+  ref         String
+  attemptNo   Int      @map("attempt_no") @db.SmallInt
+  outcome     String
+  providerRef String?  @map("provider_ref")
+  httpStatus  Int?     @map("http_status") @db.SmallInt
+  durationMs  Int      @map("duration_ms")
+
+  @@index([ref])
+  @@index([targetId])
+  @@map("pay_provider_call")
+  @@schema("app")
+}
+
+/// A refund of a payment attempt or a dues link payment (schema §6.1; one of the two is set). `ref` =
+/// `refund:<id>:<attempt_no>` (OP-22). Partial indexes: one AUTOMATIC refund per attempt, resolve/poll due.
+model PayRefund {
+  id                   String    @id @db.Uuid
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime  @map("updated_at") @db.Timestamptz
+  version              Int       @default(0)
+  paymentAttemptId     String?   @map("payment_attempt_id") @db.Uuid
+  duesPaymentLinkId    String?   @map("dues_payment_link_id") @db.Uuid
+  // References without FK (schema §9.2): orphan checks money.refund-booking, money.refund-approval
+  bookingId            String?   @map("booking_id") @db.Uuid
+  kind                 String
+  amountPaise          Int       @map("amount_paise")
+  reason               String?
+  ref                  String    @unique
+  attemptNo            Int       @default(1) @map("attempt_no") @db.SmallInt
+  status               String
+  submittedAt          DateTime? @map("submitted_at") @db.Timestamptz
+  providerRefundId     String?   @map("provider_refund_id")
+  failureReason        String?   @map("failure_reason")
+  requestedByActorType String    @map("requested_by_actor_type")
+  requestedByActorId   String?   @map("requested_by_actor_id") @db.Uuid
+  approvalId           String?   @map("approval_id") @db.Uuid
+
+  paymentAttempt  PayPaymentAttempt?  @relation(fields: [paymentAttemptId], references: [id])
+  duesPaymentLink PayDuesPaymentLink? @relation(fields: [duesPaymentLinkId], references: [id])
+
+  @@index([paymentAttemptId])
+  @@index([duesPaymentLinkId])
+  @@index([bookingId])
+  @@map("pay_refund")
+  @@schema("app")
+}
+
+/// A person's payout destination (schema §6.1). `details_enc` / `name_at_bank_enc` encrypted (AAD
+/// `pay_beneficiary.<column>:<id>`); `masked` is safe to show. One VERIFIED per person (partial unique index).
+model PayBeneficiary {
+  id            String    @id @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime  @map("updated_at") @db.Timestamptz
+  version       Int       @default(0)
+  personId      String    @map("person_id") @db.Uuid
+  kind          String
+  detailsEnc    Bytes     @map("details_enc")
+  masked        String
+  nameAtBankEnc Bytes?    @map("name_at_bank_enc")
+  nameMatchBp   Int?      @map("name_match_bp")
+  providerRef   String?   @map("provider_ref")
+  payeeRef      String?   @map("payee_ref")
+  status        String
+  verifiedAt    DateTime? @map("verified_at") @db.Timestamptz
+  replacedAt    DateTime? @map("replaced_at") @db.Timestamptz
+
+  person IdnUser @relation(fields: [personId], references: [id])
+
+  @@index([personId])
+  @@map("pay_beneficiary")
+  @@schema("app")
+}
+
+/// A cash amount confirmed at pickup or delivery (schema §6.1; written from P6-03). `delivery_id` has no FK.
+model PayCashConfirmation {
+  id                String    @id @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @map("updated_at") @db.Timestamptz
+  version           Int       @default(0)
+  deliveryId        String    @map("delivery_id") @db.Uuid
+  stage             String
+  amountPaise       Int       @map("amount_paise")
+  confirmedByUserId String    @map("confirmed_by_user_id") @db.Uuid
+  disputedAt        DateTime? @map("disputed_at") @db.Timestamptz
+
+  confirmedBy IdnUser @relation(fields: [confirmedByUserId], references: [id])
+
+  @@unique([deliveryId, stage])
+  @@index([confirmedByUserId])
+  @@map("pay_cash_confirmation")
+  @@schema("app")
+}
+
+/// A payment link for a person's dues (schema §6.1). `ref` = `link:<id>`; `checkout_url` re-shows an open link
+/// (OP-5 c). One OPEN link per person (partial unique index).
+model PayDuesPaymentLink {
+  id                String    @id @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @map("updated_at") @db.Timestamptz
+  version           Int       @default(0)
+  personId          String    @map("person_id") @db.Uuid
+  amountPaise       Int       @map("amount_paise")
+  ref               String
+  providerLinkId    String?   @map("provider_link_id")
+  providerPaymentId String?   @map("provider_payment_id")
+  checkoutUrl       String?   @map("checkout_url")
+  status            String
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz
+  paidAmountPaise   Int?      @map("paid_amount_paise")
+  paidAt            DateTime? @map("paid_at") @db.Timestamptz
+
+  person  IdnUser     @relation(fields: [personId], references: [id])
+  refunds PayRefund[]
+
+  @@index([personId])
+  @@map("pay_dues_payment_link")
+  @@schema("app")
+}
+
+/// An amount GoParcel owes a person (schema §6.1). `booking_id` has no FK (orphan check money.payable-booking).
+/// DUES_FUNDED items name their contingent credit.
+model PayPayableItem {
+  id                 String    @id @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime  @map("updated_at") @db.Timestamptz
+  version            Int       @default(0)
+  personId           String    @map("person_id") @db.Uuid
+  personRole         String    @map("person_role")
+  source             String
+  funding            String
+  bookingId          String?   @map("booking_id") @db.Uuid
+  amountPaise        Int       @map("amount_paise")
+  eligibleAt         DateTime? @map("eligible_at") @db.Timestamptz
+  status             String
+  contingentCreditId String?   @map("contingent_credit_id") @db.Uuid
+  journalEntryId     String    @map("journal_entry_id") @db.Uuid
+
+  person           IdnUser              @relation(fields: [personId], references: [id])
+  contingentCredit LdgContingentCredit? @relation(fields: [contingentCreditId], references: [id])
+  journalEntry     LdgJournalEntry      @relation(fields: [journalEntryId], references: [id])
+
+  @@index([personId, status])
+  @@index([bookingId])
+  @@index([contingentCreditId])
+  @@index([journalEntryId])
+  @@map("pay_payable_item")
+  @@schema("app")
+}
+
+/// A payout hold on a booking, person or payable item (schema §6.1). `target_id` has no FK. Partial indexes: active
+/// holds per target; one active hold per owner `source_ref` (OP-5 d).
+model PayHold {
+  id                  String    @id @db.Uuid
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime  @map("updated_at") @db.Timestamptz
+  version             Int       @default(0)
+  type                String
+  targetType          String    @map("target_type")
+  targetId            String    @map("target_id") @db.Uuid
+  reason              String
+  sourceRef           String?   @map("source_ref")
+  placedByActorType   String    @map("placed_by_actor_type")
+  placedByActorId     String?   @map("placed_by_actor_id") @db.Uuid
+  releasedAt          DateTime? @map("released_at") @db.Timestamptz
+  releasedByActorType String?   @map("released_by_actor_type")
+  releasedByActorId   String?   @map("released_by_actor_id") @db.Uuid
+
+  @@map("pay_hold")
+  @@schema("app")
+}
+
+/// A transfer of held funds (schema §6.1). `payout_id` gets its FK → `pay_payout` in P8-01; `booking_id` has no FK
+/// (orphan check money.release-booking). Partial indexes: one PLATFORM_SHARE / RETAINED per booking (OP-5 e), due.
+model PayReleaseInstruction {
+  id          String    @id @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @map("updated_at") @db.Timestamptz
+  version     Int       @default(0)
+  ref         String    @unique
+  kind        String
+  bookingId   String?   @map("booking_id") @db.Uuid
+  // → pay_payout; the FK is added in P8-01 (Plan §0 forward FKs)
+  payoutId    String?   @map("payout_id") @db.Uuid
+  amountPaise Int       @map("amount_paise")
+  attemptNo   Int       @default(1) @map("attempt_no") @db.SmallInt
+  status      String
+  submittedAt DateTime? @map("submitted_at") @db.Timestamptz
+  providerRef String?   @map("provider_ref")
+  resolvedAt  DateTime? @map("resolved_at") @db.Timestamptz
+
+  @@index([bookingId])
+  @@index([payoutId])
+  @@map("pay_release_instruction")
+  @@schema("app")
+}
+
+/// A difference found by reconciliation, or a retry-exhausted money call (schema §6.1; OP-5 f, OP-6). One OPEN item
+/// per type and provider reference (partial unique index).
+model PayReconciliationItem {
+  id            String    @id @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime  @map("updated_at") @db.Timestamptz
+  version       Int       @default(0)
+  runDate       DateTime  @map("run_date") @db.Date
+  type          String
+  providerRef   String?   @map("provider_ref")
+  expectedPaise BigInt?   @map("expected_paise")
+  actualPaise   BigInt?   @map("actual_paise")
+  // References without FK (schema §9.2): orphan check money.recon-booking
+  bookingId     String?   @map("booking_id") @db.Uuid
+  targetType    String?   @map("target_type")
+  targetId      String?   @map("target_id") @db.Uuid
+  status        String
+  resolution    String?
+  resolvedBy    String?   @map("resolved_by") @db.Uuid
+  resolvedAt    DateTime? @map("resolved_at") @db.Timestamptz
+
+  @@index([status, runDate])
+  @@map("pay_reconciliation_item")
+  @@schema("app")
+}
+
+/// Gross earnings per person and financial year for the withholding hook (architecture §8.15). Created empty in
+/// P5-01; written from P6-03 and P7, read by the payout run (P8).
+model PayPersonFyGross {
+  personId   String   @map("person_id") @db.Uuid
+  fy         String
+  grossPaise BigInt   @default(0) @map("gross_paise")
+  updatedAt  DateTime @map("updated_at") @db.Timestamptz
+
+  person IdnUser @relation(fields: [personId], references: [id])
+
+  @@id([personId, fy])
+  @@map("pay_person_fy_gross")
+  @@schema("app")
+}
+
+/// State history of attempts, refunds, payable items, release instructions, links, beneficiaries and reconciliation
+/// items (schema §1.3; money spec §2.1).
+/// append-only
+model PayStateEvent {
+  id            String   @id @db.Uuid
+  createdAt     DateTime @map("created_at") @db.Timestamptz
+  aggregateType String   @map("aggregate_type")
+  aggregateId   String   @map("aggregate_id") @db.Uuid
+  fromStatus    String?  @map("from_status")
+  toStatus      String   @map("to_status")
+  cause         String
+  actorType     String   @map("actor_type")
+  actorId       String?  @map("actor_id") @db.Uuid
+  requestId     String   @map("request_id")
+
+  @@index([aggregateId, createdAt])
+  @@map("pay_state_event")
+  @@schema("app")
+}
+
+/// A ledger account (schema §6.2; architecture §8.5.3). One global row per chart account is seeded; per-party and
+/// per-booking rows are created on first use. Key `(code, party_id, booking_id)` is NULLS NOT DISTINCT (migration
+/// SQL). `booking_id` has no FK.
+model LdgAccount {
+  id        String   @id @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @map("updated_at") @db.Timestamptz
+  version   Int      @default(0)
+  code      String
+  type      String
+  partyId   String?  @map("party_id") @db.Uuid
+  bookingId String?  @map("booking_id") @db.Uuid
+
+  party    IdnUser?         @relation(fields: [partyId], references: [id])
+  postings LdgPosting[]
+  balance  LdgPartyBalance?
+
+  // Created NULLS NOT DISTINCT in the migration (raw-objects.yaml); Prisma cannot express that option.
+  @@unique([code, partyId, bookingId])
+  @@index([partyId])
+  @@map("ldg_account")
+  @@schema("app")
+}
+
+/// A journal (schema §6.2). Its postings sum to zero at commit (deferred constraint trigger `ldg_journal_balanced`).
+/// append-only
+model LdgJournalEntry {
+  id              String   @id @db.Uuid
+  createdAt       DateTime @map("created_at") @db.Timestamptz
+  rule            String
+  causeType       String   @map("cause_type")
+  causeId         String?  @map("cause_id") @db.Uuid
+  actorType       String   @map("actor_type")
+  actorId         String?  @map("actor_id") @db.Uuid
+  providerRef     String?  @map("provider_ref")
+  reversesEntryId String?  @map("reverses_entry_id") @db.Uuid
+  occurredAt      DateTime @map("occurred_at") @db.Timestamptz
+
+  reverses           LdgJournalEntry?    @relation("JournalReversal", fields: [reversesEntryId], references: [id])
+  reversedBy         LdgJournalEntry[]   @relation("JournalReversal")
+  postings           LdgPosting[]
+  payableItems       PayPayableItem[]
+  duesItems          LdgDuesItem[]       @relation("DuesItemJournal")
+  duesReversals      LdgDuesItem[]       @relation("DuesItemReversal")
+  allocations        LdgDuesAllocation[] @relation("AllocationJournal")
+  allocationReversal LdgDuesAllocation[] @relation("AllocationReversal")
+
+  @@index([reversesEntryId])
+  @@index([causeId])
+  @@map("ldg_journal_entry")
+  @@schema("app")
+}
+
+/// One signed line of a journal (schema §6.2): debit +, credit −.
+/// append-only
+model LdgPosting {
+  id             String   @id @db.Uuid
+  createdAt      DateTime @map("created_at") @db.Timestamptz
+  journalEntryId String   @map("journal_entry_id") @db.Uuid
+  accountId      String   @map("account_id") @db.Uuid
+  amountPaise    BigInt   @map("amount_paise")
+
+  journalEntry LdgJournalEntry @relation(fields: [journalEntryId], references: [id])
+  account      LdgAccount      @relation(fields: [accountId], references: [id])
+
+  @@index([journalEntryId])
+  @@index([accountId])
+  @@map("ldg_posting")
+  @@schema("app")
+}
+
+/// The running balance of a sub-ledger account (schema §6.2), updated only by the posting API in the posting
+/// transaction (lock rank 18, last) and proved nightly against Σ postings. Global accounts have no row.
+model LdgPartyBalance {
+  accountId    String   @id @map("account_id") @db.Uuid
+  balancePaise BigInt   @default(0) @map("balance_paise")
+  version      Int      @default(0)
+  updatedAt    DateTime @map("updated_at") @db.Timestamptz
+
+  account LdgAccount @relation(fields: [accountId], references: [id])
+
+  @@map("ldg_party_balance")
+  @@schema("app")
+}
+
+/// One amount a person owes (schema §6.2). Outstanding = amount − paid − reversed. `booking_id` has no FK. Partial
+/// indexes: outstanding items oldest first (`ldg_v_party_dues`); one COD_OUTBOUND item per booking (E25).
+model LdgDuesItem {
+  id                     String    @id @db.Uuid
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt              DateTime  @map("updated_at") @db.Timestamptz
+  version                Int       @default(0)
+  personId               String    @map("person_id") @db.Uuid
+  role                   String
+  source                 String
+  bookingId              String?   @map("booking_id") @db.Uuid
+  amountPaise            Int       @map("amount_paise")
+  paidAmountPaise        Int       @default(0) @map("paid_amount_paise")
+  reversedAmountPaise    Int       @default(0) @map("reversed_amount_paise")
+  reversedAt             DateTime? @map("reversed_at") @db.Timestamptz
+  reversalJournalEntryId String?   @map("reversal_journal_entry_id") @db.Uuid
+  reversalDecidedAt      DateTime? @map("reversal_decided_at") @db.Timestamptz
+  writtenOffAt           DateTime? @map("written_off_at") @db.Timestamptz
+  journalEntryId         String    @map("journal_entry_id") @db.Uuid
+
+  person          IdnUser               @relation(fields: [personId], references: [id])
+  journalEntry    LdgJournalEntry       @relation("DuesItemJournal", fields: [journalEntryId], references: [id])
+  reversalJournal LdgJournalEntry?      @relation("DuesItemReversal", fields: [reversalJournalEntryId], references: [id])
+  allocations     LdgDuesAllocation[]
+  credits         LdgContingentCredit[]
+
+  @@index([personId])
+  @@index([journalEntryId])
+  @@index([reversalJournalEntryId])
+  @@map("ldg_dues_item")
+  @@schema("app")
+}
+
+/// One payment applied to a dues item (schema §6.2). `source_id` has no FK (link, payout leg or decision).
+model LdgDuesAllocation {
+  id                     String    @id @db.Uuid
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt              DateTime  @map("updated_at") @db.Timestamptz
+  version                Int       @default(0)
+  duesItemId             String    @map("dues_item_id") @db.Uuid
+  sourceType             String    @map("source_type")
+  sourceId               String    @map("source_id") @db.Uuid
+  amountPaise            Int       @map("amount_paise")
+  journalEntryId         String    @map("journal_entry_id") @db.Uuid
+  reversedAt             DateTime? @map("reversed_at") @db.Timestamptz
+  reversalJournalEntryId String?   @map("reversal_journal_entry_id") @db.Uuid
+
+  duesItem        LdgDuesItem      @relation(fields: [duesItemId], references: [id])
+  journalEntry    LdgJournalEntry  @relation("AllocationJournal", fields: [journalEntryId], references: [id])
+  reversalJournal LdgJournalEntry? @relation("AllocationReversal", fields: [reversalJournalEntryId], references: [id])
+
+  @@index([duesItemId])
+  @@index([sourceId])
+  @@index([journalEntryId])
+  @@index([reversalJournalEntryId])
+  @@map("ldg_dues_allocation")
+  @@schema("app")
+}
+
+/// A traveler's share funded only as the linked dues item is paid (schema §6.2; BR-38). `booking_id` has no FK.
+model LdgContingentCredit {
+  id                String    @id @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @map("updated_at") @db.Timestamptz
+  version           Int       @default(0)
+  travelerId        String    @map("traveler_id") @db.Uuid
+  duesItemId        String    @map("dues_item_id") @db.Uuid
+  bookingId         String?   @map("booking_id") @db.Uuid
+  amountPaise       Int       @map("amount_paise")
+  fundedAmountPaise Int       @default(0) @map("funded_amount_paise")
+  status            String
+  lapsedAt          DateTime? @map("lapsed_at") @db.Timestamptz
+  reversedAt        DateTime? @map("reversed_at") @db.Timestamptz
+
+  traveler     IdnUser          @relation(fields: [travelerId], references: [id])
+  duesItem     LdgDuesItem      @relation(fields: [duesItemId], references: [id])
+  payableItems PayPayableItem[]
+
+  @@index([travelerId])
+  @@index([duesItemId])
+  @@map("ldg_contingent_credit")
+  @@schema("app")
+}
+
+/// State history of contingent credits and dues items (write-off, reversal decided) (schema §1.3; money spec §2.1).
+/// append-only
+model LdgStateEvent {
+  id            String   @id @db.Uuid
+  createdAt     DateTime @map("created_at") @db.Timestamptz
+  aggregateType String   @map("aggregate_type")
+  aggregateId   String   @map("aggregate_id") @db.Uuid
+  fromStatus    String?  @map("from_status")
+  toStatus      String   @map("to_status")
+  cause         String
+  actorType     String   @map("actor_type")
+  actorId       String?  @map("actor_id") @db.Uuid
+  requestId     String   @map("request_id")
+
+  @@index([aggregateId, createdAt])
+  @@map("ldg_state_event")
   @@schema("app")
 }
 

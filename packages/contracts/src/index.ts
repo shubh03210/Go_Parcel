@@ -16,6 +16,7 @@ export * from './http.js';
 export * from './http-admin.js';
 export * from './marketplace.js';
 export * from './messaging.js';
+export * from './money.js';
 export * from './network.js';
 export * from './notifications.js';
 export * from './permissions.js';

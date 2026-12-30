@@ -3,9 +3,9 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.31 — APPROVED** by the product owner with the P4-08a pull request (marketplace specification §8.2, §8.3, OP-21, OP-23): §7.5 `marketplace.reliability.threshold_reached` payload and subscribers (backoffice only; comms does not subscribe). v1.30 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.30.md` |
+| Version | **1.32 — APPROVED** by the product owner with the P5-01 pull request (money specification 1.0 OP-5, OP-6): §8.6 one CREATED or PENDING attempt per booking; reconciliation item `RETRIES_EXHAUSTED`; §11.4 invariant row. v1.31 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.31.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
-| Date | 29 December 2026 |
+| Date | 30 December 2026 |
 | Product owner | Shubham |
 | Inputs | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 (decisions PD-01..PD-58 in Appendix C); round-1 audit (AUD-001..049) and round-2 audit (AUD2-001..025) in `docs/archive/reviews/architecture-audits/`; App Flow reviews recorded in `docs/approved/ux/GOPARCEL_APP_FLOW.md` §14; cross-document audit of 30 Nov 2026 (audit-1 F1–F11, audit-2 M1–M4 and L1–L6, audit-3 F3, audit-5 item 10), the round-2 re-audit (r2-audit-1 to r2-audit-5) and its fix specification in `docs/archive/reviews/cross-document/` |
 | Previous versions | v0.1, v0.2, v1.0, v1.1, v1.2, v1.3, v1.4, v1.5, v1.6, v1.7, v1.8 archived unchanged in `docs/archive/architecture/` |
@@ -959,7 +959,7 @@ GST on fees and on gateway fees, revenue-recognition timing, TDS and the full ta
 
 **Provider is the source of truth.** A webhook or poll only says which order to look at. Payments fetches the current status by reference and applies it with a conditional transition. Before marking SUCCEEDED, the **amount and order reference must match** the attempt. A mismatch creates an `AMOUNT_MISMATCH` reconciliation item, posts E24, and never confirms anything.
 
-- One PENDING attempt per booking (partial unique index). Provider order expiry = `payment_due_at`.
+- One CREATED or PENDING attempt per booking (partial unique index; CREATED is included because the order is created after the attempt row commits, money specification OP-5). Provider order expiry = `payment_due_at`.
 - `createOrder` is called with the reference `order:<attemptId>`. On a timeout the adapter calls `fetchOrderByRef` before any retry, so one attempt never has two live orders.
 
 **On SUCCEEDED** (the transaction that wins the conditional update): post E1, emit `money.attempt.captured` with the provider's `captured_at`. Marketplace handles it:
@@ -1009,6 +1009,7 @@ GST on fees and on gateway fees, revenue-recognition timing, TDS and the full ta
 | FEE_VARIANCE | Fee differs from expected | E4f; flag above threshold |
 | STATUS_MISMATCH | Refund, transfer or payout status differs | Apply provider truth; reverse if needed |
 | ESCROW_RESIDUAL | A terminal booking's escrow sub-ledger is not zero | Finance |
+| RETRIES_EXHAUSTED | A refund or release instruction failed on its last attempt (`CFG-REFUND-RETRIES`); created in the transaction that records the last failure, not by the daily run (money specification OP-6) | Hold the booking's payable items; finance |
 
 Each item places a `RECONCILIATION` hold on the affected payable items.
 
@@ -1489,7 +1490,7 @@ These reference a higher module, so they have no FK. Integrity is guaranteed by 
 | One lease per sweeper and row | `PRIMARY KEY (plt_sweep_lease.sweeper, entity_id)` |
 | At most one open messaging incident | Partial unique index on `plt_messaging_incident` where `closed_at IS NULL` |
 | No overlapping trips per traveler | Exclusion constraint (`btree_gist`) on `(traveler_id, tstzrange(first_departure_at, last_arrival_at))` (scheduled times) for PENDING_VERIFICATION, PUBLISHED, WITHDRAWN, IN_PROGRESS |
-| One PENDING payment attempt per booking | Partial unique index |
+| One CREATED or PENDING payment attempt per booking (money specification OP-5) | Partial unique index |
 | One automatic refund per attempt | Partial unique index `WHERE kind='AUTOMATIC'` |
 | One cash confirmation per delivery and stage | `UNIQUE (delivery_id, stage)` |
 | One non-failed payout leg per payable item | Partial unique index `pay_payout_item(payable_item_id) WHERE active` (`active` = false once the leg FAILED) |
@@ -1882,6 +1883,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.29** | 29 Dec 2026 | **APPROVED by the product owner with the P4-07 pull request** (marketplace specification §12, §15.1, OP-29, OP-30): §7.5 — `marketplace.booking.custody_resolution_required` payload (booking payload plus `userId`, `trigger`) and comms as subscriber (the other party's `BOOKING_OPS_ATTENTION` message); new own event `marketplace.cascade.item_due` (OP-29). §8.1 — cascade order AAP bookings → trips → parcels → flag CONFIRMED (OP-30); a restricted sender's AAP parcel goes to DRAFT after it is unlocked |
 | **1.30** | 29 Dec 2026 | **APPROVED by the product owner with the P4-08 pull request** (marketplace specification §7, §8.1, §15.1, OP-20): §7.5 — new own event `marketplace.reliability.mark_recorded` `{ markId, travelerId }`, emitted with each reliability mark; its subscriber `marketplace.check-reliability` is P4-08a. No other change |
 | **1.31** | 29 Dec 2026 | **APPROVED by the product owner with the P4-08a pull request** (marketplace specification §8.2, §8.3, OP-21, OP-23): §7.5 — `marketplace.reliability.threshold_reached` gets its payload `{ travelerId, restrictionId, markCount }` and the handler name of its backoffice subscriber; comms removed from its subscribers (access already sends "account restricted"). No other change |
+| **1.32** | 30 Dec 2026 | **APPROVED by the product owner with the P5-01 pull request** (money specification 1.0 OP-5, OP-6): §8.6 — one CREATED or PENDING attempt per booking (was PENDING only); reconciliation table adds `RETRIES_EXHAUSTED` (refund or release instruction failed on its last attempt; created with the last failure); §11.4 invariant row worded the same. Migration `20261230120000_money_tables` |
 
 ---
 

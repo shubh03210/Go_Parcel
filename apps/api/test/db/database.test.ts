@@ -156,6 +156,8 @@ function appendRow(table: string): [string, unknown[]] {
     case 'shp_state_event':
     case 'ops_state_event':
     case 'bkg_state_event':
+    case 'pay_state_event':
+    case 'ldg_state_event':
       return [
         `INSERT INTO app.${table} (id, created_at, aggregate_type, aggregate_id, to_status, cause, actor_type, request_id)
          VALUES ($1, $2, 'user', $3, 'ACTIVE', 'SIGN_UP', 'SYSTEM', 'req-test')`,
@@ -171,6 +173,31 @@ function appendRow(table: string): [string, unknown[]] {
          INSERT INTO app.mtc_alert_log (id, created_at, user_id, shipment_id, trip_id, direction, sent_on)
          SELECT $5, $2, u.id, sh.id, t.id, 'TO_SENDER', '2026-12-28' FROM u, sh, t`,
         [randomUUID(), now, randomUUID(), randomUUID(), randomUUID()],
+      ];
+    // Money (P5-01). A journal is balanced at commit (deferred trigger), so the journal and its two postings on the
+    // seeded global accounts are inserted in one statement, whichever of the two tables is under test.
+    case 'pay_provider_event':
+      return [
+        `INSERT INTO app.pay_provider_event (id, created_at, provider, event_id, event_type, payload_enc, signature_valid)
+         VALUES ($1, $2, 'fake', $3, 'payment.captured', gen_random_bytes(32), true)`,
+        [randomUUID(), now, randomUUID()],
+      ];
+    case 'pay_provider_call':
+      return [
+        `INSERT INTO app.pay_provider_call (id, created_at, kind, target_type, target_id, ref, attempt_no, outcome, duration_ms)
+         VALUES ($1, $2, 'ORDER', 'PAYMENT_ATTEMPT', $3::uuid, 'order:' || $3::text, 1, 'OK', 42)`,
+        [randomUUID(), now, randomUUID()],
+      ];
+    case 'ldg_journal_entry':
+    case 'ldg_posting':
+      return [
+        `WITH j AS (INSERT INTO app.ldg_journal_entry (id, created_at, rule, cause_type, actor_type, occurred_at)
+                    VALUES ($1, $2, 'E21', 'test', 'SYSTEM', $2) RETURNING id)
+         INSERT INTO app.ldg_posting (id, created_at, journal_entry_id, account_id, amount_paise)
+         SELECT gen_random_uuid(), $2, j.id, a.id, x.amount
+           FROM j CROSS JOIN (VALUES ('bank_operating', 100::bigint), ('owner_funding', -100::bigint)) AS x(code, amount)
+           JOIN app.ldg_account a ON a.code = x.code AND a.party_id IS NULL AND a.booking_id IS NULL`,
+        [randomUUID(), now],
       ];
     default:
       throw new Error(`no test row for append-only table ${table}`);
@@ -269,8 +296,14 @@ describe('database foundation (P1-05)', () => {
         'idn_state_event',
         'kyc_dedup_signal',
         'kyc_state_event',
+        'ldg_journal_entry',
+        'ldg_posting',
+        'ldg_state_event',
         'mtc_alert_log',
         'ops_state_event',
+        'pay_provider_call',
+        'pay_provider_event',
+        'pay_state_event',
         'plt_audit_log',
         'plt_config_change',
         'plt_switch_change',
