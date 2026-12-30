@@ -35,6 +35,9 @@
 // state-machine rows: T-ACC-*, T-CAS-*, T-CHG-*, T-CON-01, T-CON-02, T-BKG-12, T-BKG-14), except the P4 exit demo on
 // staging (T-E2E-MKT-04, staging deploys paused, as the P3 demo). The privacy scan T-PRV-01, which no P4 task owned,
 // came off the later list with its P4 follow-up (test/marketplace/privacy.test.ts; product-owner decision).
+// P5-01 adds the schema and view rows of money spec §22 (tables, CHECKs, partial uniques, FKs, grants, triggers:
+// T-DB-MON-01; `ldg_v_party_dues`: T-DB-MON-02); every other money row belongs to a later P5 task, which adds its own
+// pattern.
 // The root turbo.json lists docs/approved/modules, apps/web/e2e and packages/contracts/test as inputs of this
 // package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -85,6 +88,8 @@ const P4_THRESHOLD_SCOPE = /^(RATE-002; P4-08a|P4-08a window and voids)/;
 const P4_SCREENS_SCOPE = /^P4-09 screens/;
 /** P4-10: every row of marketplace spec §20. */
 const P4_PHASE_SCOPE = /./;
+/** Money spec §22 rows of P5-01 (money and ledger tables, the `ldg_v_party_dues` view). */
+const P5_SCHEMA_SCOPE = /^(P5-01 schema|`ldg_v_party_dues`$)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
 /**
@@ -123,6 +128,7 @@ const SPECS = [
   spec('marketplace.md', P4_THRESHOLD_SCOPE),
   spec('marketplace.md', P4_SCREENS_SCOPE),
   spec('marketplace.md', P4_PHASE_SCOPE),
+  spec('money.md', P5_SCHEMA_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -228,6 +234,8 @@ describe('phase 2 traceability (P2-12)', () => {
     for (const id of ['T-ALR-01', 'T-ALR-02', 'T-ALR-03', 'T-NTF-MKT-01']) {
       expect(required.get(id)).toMatch(/marketplace\.md$/);
     }
+    for (const id of ['T-DB-MON-01', 'T-DB-MON-02']) expect(required.get(id)).toMatch(/money\.md$/);
+    expect(required.has('T-LDG-01')).toBe(false);
     expect(required.has('T-E2E-TRP-02')).toBe(false);
     expect(required.has('T-E2E-SHP-03')).toBe(false);
   });
