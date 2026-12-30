@@ -4,7 +4,9 @@ Documents being written or revised live here, in the area sub-folders listed in 
 
 Nothing here is used for implementation. When a draft is approved, it moves to `../approved/` following the lifecycle in [../README.md](../README.md).
 
-Currently (28 Dec 2026): nothing in draft.
+Currently (30 Dec 2026): nothing in draft.
+
+Earlier: the P5 module specification (`money` 1.0) was approved on 30 Dec 2026 and moved to `../approved/modules/`.
 
 Earlier: the P4 module specification (`marketplace` 1.0) was approved on 28 Dec 2026 and moved to `../approved/modules/`.
 
