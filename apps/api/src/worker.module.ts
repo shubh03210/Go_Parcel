@@ -7,6 +7,9 @@ import { CustodyModule } from './modules/custody/custody.module.js';
 import { MarketplaceModule } from './modules/marketplace/marketplace.module.js';
 import { NetworkModule } from './modules/network/network.module.js';
 import { MoneyModule } from './modules/money/money.module.js';
+import { PaymentsModule } from './modules/money/payments/payments.module.js';
+import type { PaymentProvider } from './modules/money/payments/infrastructure/provider/port.js';
+import { UnconfiguredPaymentProvider } from './modules/money/payments/infrastructure/provider/unconfigured-adapter.js';
 import { ShipmentsModule } from './modules/shipments/shipments.module.js';
 import type { NetworkAdapterFactories } from './modules/network/routes/infrastructure/adapters-from-env.js';
 import { ApprovalsModule } from './platform/approvals/index.js';
@@ -45,6 +48,8 @@ export interface WorkerModuleConfig {
   readonly pgBossPoolMax: number;
   /** Train-data, routing and OCR adapters (network spec §6.2, `networkAdaptersFromEnv`); default the fakes. */
   readonly network?: NetworkAdapterFactories;
+  /** The payment port (money spec §5, `paymentProviderFromSettings`); default none configured. */
+  readonly payments?: PaymentProvider;
 }
 
 /**
@@ -111,6 +116,8 @@ export class WorkerModule {
         BackofficeModule.forRoot({ network, worker: true }),
         // The notification consumer (comms spec, P2-09): event handlers, retry sweeper.
         CommsModule.forRoot({ access }),
+        // The payment port, provider truth and `money.apply-provider-event` (money spec §5.4, §5.5).
+        PaymentsModule.forRoot({ provider: config.payments ?? new UnconfiguredPaymentProvider() }),
         JobsModule.forRoot({ url: config.databaseUrl, poolMax: config.pgBossPoolMax }),
       ],
     };

@@ -15,6 +15,9 @@ import { CommsModule } from '../../src/modules/comms/comms.module.js';
 import { CustodyModule } from '../../src/modules/custody/custody.module.js';
 import { MarketplaceModule } from '../../src/modules/marketplace/marketplace.module.js';
 import { MoneyModule } from '../../src/modules/money/money.module.js';
+import type { PaymentProvider } from '../../src/modules/money/payments/infrastructure/provider/port.js';
+import { UnconfiguredPaymentProvider } from '../../src/modules/money/payments/infrastructure/provider/unconfigured-adapter.js';
+import { PaymentsModule } from '../../src/modules/money/payments/payments.module.js';
 import {
   NetworkModule,
   type NetworkModuleOptions,
@@ -60,6 +63,8 @@ export interface TestWorkerOptions {
   readonly storage?: ObjectStorage;
   /** Providers replaced by test doubles (e.g. the `money` dues stub, shipments spec §16). */
   readonly overrides?: readonly ProviderOverride[];
+  /** The payment port (money spec §5); default none configured. */
+  readonly payments?: PaymentProvider;
 }
 
 export interface ProviderOverride {
@@ -133,6 +138,7 @@ export async function startTestWorker(options: TestWorkerOptions): Promise<TestW
         custody: CustodyModule,
         worker: true,
       }),
+      PaymentsModule.forRoot({ provider: options.payments ?? new UnconfiguredPaymentProvider() }),
     ],
   });
   for (const { provide, useValue } of options.overrides ?? []) {

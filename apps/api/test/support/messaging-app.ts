@@ -10,6 +10,7 @@ import {
 } from '@goparcel/contracts';
 import { AppModule } from '../../src/app.module.js';
 import type { KycProvider } from '../../src/modules/access/application/kyc-provider.js';
+import type { PaymentProvider } from '../../src/modules/money/payments/infrastructure/provider/port.js';
 import type { NetworkAdapterFactories } from '../../src/modules/network/routes/infrastructure/adapters-from-env.js';
 import { StubKycAdapter } from '../../src/modules/access/infrastructure/stub-kyc-adapter.js';
 import { Clock, type TestClock } from '../../src/platform/clock/index.js';
@@ -56,6 +57,8 @@ export interface MessagingAppOptions {
   readonly storage?: ObjectStorage;
   /** Providers replaced by test doubles (e.g. the `money` dues stub, shipments spec §16). */
   readonly overrides?: readonly ProviderOverride[];
+  /** The payment port (money spec §5); default none configured. */
+  readonly payments?: PaymentProvider;
 }
 
 export async function startMessagingApp(options: MessagingAppOptions): Promise<INestApplication> {
@@ -85,6 +88,7 @@ export async function startMessagingApp(options: MessagingAppOptions): Promise<I
         jwt: TEST_JWT_KEYS,
         kyc: options.kyc ?? new StubKycAdapter(options.clock),
         ...(options.network === undefined ? {} : { network: options.network }),
+        ...(options.payments === undefined ? {} : { payments: options.payments }),
       }),
     ],
   });

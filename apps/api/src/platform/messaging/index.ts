@@ -24,6 +24,7 @@ export { GLOBAL_OTP_BUCKET, OtpBudget, phonePrefix } from './otp-budget.js';
 export {
   captureWebhookRawBody,
   rawBodyMiddleware,
+  type RequestWithRawBody,
   WEBHOOK_BODY_LIMIT_BYTES,
   WEBHOOKS_PATH,
 } from './raw-body.js';

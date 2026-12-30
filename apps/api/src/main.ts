@@ -4,7 +4,7 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { cryptoKeysFromEnv } from './platform/crypto/index.js';
-import { jwtSigningKeysOf } from '@goparcel/contracts';
+import { jwtSigningKeysOf, paymentSettingsOf } from '@goparcel/contracts';
 import { applyTrustProxy, buildOpenApiDocument, OpenApiDocument } from './platform/http/index.js';
 import { filesConfigFromEnv } from './platform/files/index.js';
 import { captureWebhookRawBody, messagingConfigFromEnv } from './platform/messaging/index.js';
@@ -18,6 +18,7 @@ import {
 import { AppModule } from './app.module.js';
 import { kycProviderFromEnv } from './modules/access/infrastructure/kyc-from-env.js';
 import { networkAdaptersFromEnv } from './modules/network/routes/infrastructure/adapters-from-env.js';
+import { paymentProviderFromSettings } from './modules/money/payments/infrastructure/provider/provider-from-env.js';
 import { SystemClock } from './platform/clock/index.js';
 import { loadApiEnv } from './env.js';
 
@@ -52,6 +53,7 @@ async function bootstrap(): Promise<void> {
       jwt: jwtSigningKeysOf(env),
       kyc: kycProviderFromEnv(env, new SystemClock()),
       network: networkAdaptersFromEnv(env),
+      payments: paymentProviderFromSettings(paymentSettingsOf(env)),
     }),
     { logger },
   );

@@ -9,6 +9,9 @@ import { NetworkModule } from './modules/network/network.module.js';
 import { MarketplaceModule } from './modules/marketplace/marketplace.module.js';
 import { CustodyModule } from './modules/custody/custody.module.js';
 import { MoneyModule } from './modules/money/money.module.js';
+import { PaymentsModule } from './modules/money/payments/payments.module.js';
+import type { PaymentProvider } from './modules/money/payments/infrastructure/provider/port.js';
+import { UnconfiguredPaymentProvider } from './modules/money/payments/infrastructure/provider/unconfigured-adapter.js';
 import { ShipmentsModule } from './modules/shipments/shipments.module.js';
 import type { NetworkAdapterFactories } from './modules/network/routes/infrastructure/adapters-from-env.js';
 import { ApprovalsModule } from './platform/approvals/index.js';
@@ -51,6 +54,8 @@ export interface AppModuleConfig {
   readonly kyc: KycProvider;
   /** Train-data, routing and OCR adapters (network spec §6.2, `networkAdaptersFromEnv`); default the fakes. */
   readonly network?: NetworkAdapterFactories;
+  /** The payment port (money spec §5, `paymentProviderFromSettings`); default none configured. */
+  readonly payments?: PaymentProvider;
 }
 
 /**
@@ -119,6 +124,11 @@ export class AppModule {
           serveHttp: true,
         }),
         BackofficeModule.forRoot({ network, access, serveHttp: true }),
+        // After MessagingModule: `/webhooks/whatsapp` must match before `/webhooks/:provider` (money spec §5.5).
+        PaymentsModule.forRoot({
+          provider: config.payments ?? new UnconfiguredPaymentProvider(),
+          serveWebhook: true,
+        }),
       ],
     };
   }

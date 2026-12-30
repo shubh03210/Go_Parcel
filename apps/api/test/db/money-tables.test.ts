@@ -463,6 +463,45 @@ describe('money tables (P5-01)', () => {
       expect(found[0]?.refs).toEqual([]);
     });
 
+    it('pay_provider_event: processed_at may be set once, from NULL, by the worker only (P5-03, money spec §5.5)', async () => {
+      const id = randomUUID();
+      await worker.query(
+        `INSERT INTO app.pay_provider_event (id, created_at, provider, event_id, event_type, payload_enc,
+           signature_valid) VALUES ($1, $2, 'fake', $3, 'payment.captured', $4, true)`,
+        [id, NOW, randomUUID(), randomBytes()],
+      );
+      const mark = (client: pg.Client) =>
+        client.query(`UPDATE app.pay_provider_event SET processed_at = $2 WHERE id = $1`, [
+          id,
+          NOW,
+        ]);
+      // Any other column, even together with processed_at: no privilege (worker) or the trigger (owner).
+      expect(
+        await sqlState(
+          worker.query(
+            `UPDATE app.pay_provider_event SET processed_at = $2, event_type = 'x' WHERE id = $1`,
+            [id, NOW],
+          ),
+        ),
+      ).toBe(NO_PRIVILEGE);
+      expect(
+        await sqlState(
+          owner.query(
+            `UPDATE app.pay_provider_event SET processed_at = $2, refs = ARRAY['order:y'] WHERE id = $1`,
+            [id, NOW],
+          ),
+        ),
+      ).toBe(APPEND_REJECTED);
+      expect(await sqlState(mark(worker))).toBe('ok');
+      // Once set, never changed again, by anyone.
+      expect(await sqlState(mark(worker))).toBe(APPEND_REJECTED);
+      expect(
+        await sqlState(
+          owner.query(`UPDATE app.pay_provider_event SET processed_at = NULL WHERE id = $1`, [id]),
+        ),
+      ).toBe(APPEND_REJECTED);
+    });
+
     it('pay_provider_call: kind, outcome, attempt number ≥ 1', async () => {
       const call = (over: Record<string, unknown>) =>
         insertRow(worker, 'pay_provider_call', {

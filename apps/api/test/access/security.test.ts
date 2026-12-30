@@ -33,7 +33,8 @@ const CONSENT = {
   privacy: LEGAL_DOCUMENTS.PRIVACY.current,
 };
 
-/** The public mutations of access spec §11 (OP-1) plus the WhatsApp webhook (platform spec §14.8). */
+/** The public mutations of access spec §11 (OP-1) plus the WhatsApp webhook (platform spec §14.8) and the payment
+ * webhook (money spec §5.5, P5-03). */
 const PUBLIC_MUTATIONS = [
   'POST /api/v1/admin/auth/otp',
   'POST /api/v1/admin/auth/refresh',
@@ -45,6 +46,7 @@ const PUBLIC_MUTATIONS = [
   'POST /api/v1/auth/recovery/selfie',
   'POST /api/v1/auth/recovery/selfie/stub-result',
   'POST /api/v1/auth/refresh',
+  'POST /api/v1/webhooks/:provider',
   'POST /api/v1/webhooks/whatsapp',
 ];
 

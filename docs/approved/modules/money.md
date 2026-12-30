@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.0 — APPROVED** by the product owner on 30 Dec 2026 (P5 spec gate, pull request #70) |
+| Version | **1.1 — APPROVED** by the product owner with the P5-03 pull request (payment port details found while building §5; v1.0 approved 30 Dec 2026 at the P5 spec gate, pull request #70, archived unchanged at `docs/archive/modules/money_v1.0.md`) |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-30 (§24) accepted as recommended (OP-1: payment vendor still open — P5 is built on the fake adapter; a Razorpay test-mode account is available for trials). [PROPOSED] values in §23 apply until the product owner changes them. Changes the open points make to other approved documents are written in the pull request of the task that needs them |
 | Date | 30 Dec 2026 |
 | Covers | Implementation Plan v1.16 tasks **P5-01** (money and ledger tables, `ldg_v_party_dues`), **P5-02** (ledger core, `ledger.balance-proof`), **P5-03** (payment port, fake adapter, provider truth, webhooks), **P5-04** (checkout, capture E1, automatic refund, `money.poll-pending`; the marketplace capture handler and `marketplace.sweep-payment-due`, §6.3–§6.4, a change proposal to the marketplace specification, **OP-3**), **P5-05** (refunds E10/E11, `money.resolve-unknown`), **P5-06** (payable items, holds, platform-share release instructions), **P5-06a** (release-instruction state machine, `money.sweep-release-instructions`), **P5-07** (dues, links, E14/E15/E21/E26/E27, `money.dues-age`, `money.writeoff-candidates`; completes the P3/P4 dues stubs), **P5-07a** (dues policy, `money.dues-policy`), **P5-08** (beneficiaries), **P5-09** (reconciliation `money.reconcile`, E24, E4f, E22), **P5-10** (backend of `/bookings/:id/pay*`, `/money/dues`, `/money/payout-account`), **P5-11** (ledger property tests and failure paths) |
@@ -196,7 +196,7 @@ Operations exactly as arch §8.6 ✓, plus one pure helper (**OP-1** doc change)
 | `transferHeld(ref, destination, amount)`, `fetchTransferByRef(ref)` | release instructions (P5), payout ESCROW legs (P8) | `release:<bookingId>:<kind>[:<n>]` |
 | `payout(ref, beneficiary, amount)`, `fetchPayoutByRef(ref)` | P8 only (implemented in the fake adapter in P5 for the contract test) | `payout:<id>:<funding>` |
 | `createPaymentLink(ref, amount, expiresAt)`, `cancelPaymentLink(ref)`, `fetchPaymentLink(ref)` | dues | `link:<linkId>` |
-| `validateBeneficiary(details)`, `registerPayee(person, beneficiary)` + `capabilities.payeeRegistrationRequired` | beneficiaries | — / `payee:<beneficiaryId>` |
+| `validateBeneficiary(details)`, `registerPayee(person, beneficiary)` + `capabilities()` → `{ payeeRegistrationRequired }` (v1.1: a call, so the fake's toggle reaches the API, OP-25) | beneficiaries | — / `payee:<beneficiaryId>` |
 | `fetchSettlementReport(date)`, `fetchPayoutReport(date)` | reconciliation | — |
 | `verifyWebhook(raw, headers)` → `{ valid, eventId, eventType, refs[] }` | webhook | — |
 
@@ -204,7 +204,7 @@ Operations exactly as arch §8.6 ✓, plus one pure helper (**OP-1** doc change)
 
 ### 5.2 Configuration (env schema, `packages/contracts/src/env.ts`)
 
-`PAYMENT_ADAPTER` (enum `fake`; the vendor's name is added by its adapter task, **OP-1**), `PAYMENT_BASE_URL`, `PAYMENT_API_KEY_ID`, `PAYMENT_API_KEY_SECRET`, `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_RETURN_BASE_URL` (web origin for checkout return). Like `MESSAGING_ADAPTER`: required outside `local`/`ci`; `fake` refused outside `local`/`ci` (fake-providers never runs in dev, staging or production). `.env.example` gets the keys with fake values.
+`PAYMENT_ADAPTER` (enum `fake`; the vendor's name is added by its adapter task, **OP-1**), `PAYMENT_BASE_URL`, `PAYMENT_API_KEY_ID`, `PAYMENT_API_KEY_SECRET`, `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_RETURN_BASE_URL` (web origin for checkout return). `fake` refused outside `local`/`ci` (fake-providers never runs in dev, staging or production), and so are the fixed fake values; in `local`/`ci` empty values mean `fake` with those values. With an adapter set outside `local`/`ci` every other key is required (`PAYMENT_WEBHOOK_SECRET`: API only). **v1.1 (P5-03, for product-owner review):** until the vendor adapter exists (**OP-1**) `PAYMENT_ADAPTER` cannot be "required" outside `local`/`ci` without stopping dev and staging, so there an empty value means *no payment provider configured*: every port call answers `TIMEOUT` (checkout → `PAYMENT_UNAVAILABLE`), every webhook 404. The vendor adapter task makes it required. `.env.example` gets the keys with fake values.
 
 ### 5.3 Fake adapter (`apps/fake-providers`, provider path `/payments/…`)
 
@@ -223,6 +223,7 @@ Behaves like a vendor that meets every §8.5.2 hard criterion, in memory:
 | Control: `POST /__payments/simulate` | `{ orderRef, outcome: CAPTURE\|FAIL\|EXPIRE, capturedAt?, amountPaise? }` — late captures, amount mismatch, captures with no GoParcel order (orphans) |
 | Control: `POST /__payments/webhooks/replay`, `POST /__payments/settlement-rows` | duplicate or out-of-order webhooks; extra / missing / altered report rows for reconciliation tests |
 | Control: `POST /__payments/capabilities` | toggle `payeeRegistrationRequired` |
+| Control (v1.1, test support): `POST /__payments/config`, `POST /__payments/reset`, `GET /__payments/webhooks` | webhook URL and secret, settle delay, fake clock, the `…0001` name; clear all state; the log of signed webhooks sent |
 
 Webhooks are signed `X-Fake-Signature: sha256=<HMAC-SHA256(raw body, PAYMENT_WEBHOOK_SECRET)>`. One shared test helper builds signed bodies.
 
@@ -236,7 +237,7 @@ A webhook or poll only names an object. `applyAttemptStatus(attemptId)`, `applyR
 1. `{provider}` ≠ the configured adapter → 404. `verifyWebhook` invalid → **401**, nothing stored, `money.webhook_total{outcome=INVALID}`.
 2. One transaction: `INSERT pay_provider_event … ON CONFLICT (provider, event_id) DO NOTHING`; when inserted, outbox `money.provider_event.received { providerEventId }` (own event). Commit → **200** (duplicates → 200, no second outbox row).
 3. Database unavailable or busy → **503** (`SERVICE_UNAVAILABLE`) so the provider retries (arch §8.6).
-4. Handler `money.apply-provider-event`: for each ref in `refs`, dispatch by prefix (`order:` → §6.2, `refund:` → §7.3, `release:` → §9, `link:` → §10.5; `payout:` ignored until P8) and set `processed_at`. An unknown ref is logged (no personal data) and left to reconciliation (`ORPHAN_CAPTURE`).
+4. Handler `money.apply-provider-event`: for each ref in `refs`, dispatch by prefix (`order:` → §6.2, `refund:` → §7.3, `release:` → §9, `link:` → §10.5; `payout:` ignored until P8) and set `processed_at` (v1.1: the one change the append-only table allows, set once from NULL; schema v1.13). An unknown ref is logged (no personal data) and left to reconciliation (`ORPHAN_CAPTURE`).
 
 ---
 
@@ -819,3 +820,4 @@ Values P5 reads or shows that are PROPOSED or TBD in PRD Appendix A (or new here
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 30 Dec 2026 | First draft for product-owner review (P5 spec gate), against PRD v2.15, Architecture v1.31, Database Schema v1.11, App Flow v1.11, Implementation Plan v1.16, TRD v1.6, platform v1.12, access v1.11, marketplace v1.1, shipments v1.6, backoffice v1.3, comms v1.1 |
+| 1.1 | 30 Dec 2026 | **APPROVED by the product owner with the P5-03 pull request**: §5.1 `capabilities()` is a port call; §5.2 empty `PAYMENT_ADAPTER` outside local/CI = no provider configured until the vendor adapter (OP-1; for review); §5.3 test-support control routes; §5.5 `processed_at` set once from NULL (schema v1.13). Architecture v1.34 carries OP-1 (§8.6 port and adapters, §18 X-1) and OP-11 (`money.provider_event.received`) |

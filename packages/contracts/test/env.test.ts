@@ -18,6 +18,7 @@ import {
   messagingAdapterOf,
   networkAdaptersOf,
   parseEnv,
+  paymentSettingsOf,
   webEnvSchema,
   workerEnvSchema,
 } from '../src/env.js';
@@ -772,5 +773,75 @@ describe('.env.example', () => {
     expect(() => parseEnv(webEnvSchema, env, 'web')).not.toThrow();
     expect(() => parseEnv(apiEnvSchema, env, 'api')).not.toThrow();
     expect(() => parseEnv(workerEnvSchema, env, 'worker')).not.toThrow();
+  });
+});
+
+describe('payments (money spec §5.2; P5-03)', () => {
+  const dev = {
+    APP_ENV: 'dev',
+    APP_STAGE: 'alpha',
+    DATABASE_URL: `${REMOTE_DB}?sslmode=verify-full`,
+    ...REAL_KEYS,
+    ...STORAGE,
+    ...WHATSAPP,
+  };
+
+  it('defaults to the fake adapter and the fixed fake settings in local and ci, in both processes', () => {
+    expect(paymentSettingsOf(parseEnv(apiEnvSchema, local, 'api'))).toEqual({
+      adapter: 'fake',
+      baseUrl: 'http://127.0.0.1:4010/payments',
+      apiKeyId: 'local-fake-payment-key-id',
+      apiKeySecret: 'local-fake-payment-key-secret',
+      returnBaseUrl: 'http://127.0.0.1:3001',
+      webhookSecret: 'local-fake-payment-webhook-secret',
+    });
+    const worker = parseEnv(
+      workerEnvSchema,
+      { ...local, APP_ENV: 'ci', PAYMENT_ADAPTER: 'fake' },
+      'worker',
+    );
+    expect(paymentSettingsOf(worker)).toMatchObject({ adapter: 'fake' });
+    for (const name of [
+      'PAYMENT_ADAPTER',
+      'PAYMENT_BASE_URL',
+      'PAYMENT_API_KEY_ID',
+      'PAYMENT_API_KEY_SECRET',
+      'PAYMENT_RETURN_BASE_URL',
+    ]) {
+      expect(ENV_KEYS.api).toContain(name);
+      expect(ENV_KEYS.worker).toContain(name);
+    }
+    // The webhook secret is the HTTP process's only.
+    expect(ENV_KEYS.api).toContain('PAYMENT_WEBHOOK_SECRET');
+    expect(ENV_KEYS.worker).not.toContain('PAYMENT_WEBHOOK_SECRET');
+  });
+
+  it('refuses the fake adapter and the fake settings outside local and ci', () => {
+    for (const schema of [apiEnvSchema, workerEnvSchema]) {
+      expect(problems(() => parseEnv(schema, { ...dev, PAYMENT_ADAPTER: 'fake' }, 'x'))).toContain(
+        'PAYMENT_ADAPTER: APP_ENV=dev must not use fake (the payment fake runs in local and ci only)',
+      );
+      expect(
+        problems(() =>
+          parseEnv(
+            schema,
+            { ...dev, PAYMENT_API_KEY_SECRET: 'local-fake-payment-key-secret' },
+            'x',
+          ),
+        ),
+      ).toEqual([
+        'PAYMENT_API_KEY_SECRET: APP_ENV=dev must not use the local fake payment settings',
+      ]);
+    }
+    expect(
+      problems(() => parseEnv(apiEnvSchema, { ...local, PAYMENT_ADAPTER: 'razorpay' }, 'api')),
+    ).toEqual([expect.stringMatching(/^PAYMENT_ADAPTER: /)]);
+    expect(
+      problems(() => parseEnv(apiEnvSchema, { ...local, PAYMENT_BASE_URL: 'ftp://x' }, 'api')),
+    ).toEqual(['PAYMENT_BASE_URL: must be an http(s) URL without a query']);
+  });
+
+  it('empty outside local and ci = no payment provider configured (P5-03 decision for review)', () => {
+    expect(paymentSettingsOf(parseEnv(apiEnvSchema, dev, 'api'))).toEqual({ adapter: 'none' });
   });
 });

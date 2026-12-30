@@ -1,0 +1,137 @@
+// Provider truth (money spec §5.4; architecture §8.6): a webhook or a poll only names an object. Each `apply…Status`
+// fetches the object by its GoParcel reference, outside any transaction, and applies the provider's current status
+// with a conditional transition. A fetch answering TIMEOUT changes nothing (the next poll or sweep retries).
+//
+// P5-03 builds the fetch-by-reference half and the dispatcher; the conditional transitions belong to the tasks that
+// build each state machine and replace the marked TODOs: attempts §6.2 (P5-04), refunds §7.3 (P5-05), release
+// instructions §9 (P5-06a), dues links §10.4–§10.5 (P5-07). Until then a fetched status is returned, not applied.
+import { Inject, Injectable } from '@nestjs/common';
+import { Db } from '../../../../platform/db/index.js';
+import { Metrics } from '../../../../platform/metrics/index.js';
+import { type CaptureVerdict, checkCapture } from '../domain/capture-check.js';
+import {
+  PAYMENT_PROVIDER,
+  type PaymentProvider,
+  type ProviderResult,
+} from '../infrastructure/provider/port.js';
+import {
+  attemptRef,
+  linkRef,
+  refundRef,
+  releaseInstructionByRef,
+  releaseInstructionRef,
+} from '../infrastructure/provider-event.sql.js';
+
+export type ApplyOutcome =
+  /** No GoParcel object has this reference: left to reconciliation (`ORPHAN_CAPTURE`, money spec §13). */
+  | { readonly kind: 'UNKNOWN_REF' }
+  /** `payout:` references wait for P8. */
+  | { readonly kind: 'IGNORED' }
+  /** The fetch answered TIMEOUT: nothing changes. */
+  | { readonly kind: 'PROVIDER_UNAVAILABLE' }
+  /** The provider has no object with this reference (yet). */
+  | { readonly kind: 'NOT_AT_PROVIDER' }
+  /** The provider's status was read; applying it arrives with the task named in the header. */
+  | { readonly kind: 'FETCHED'; readonly verdict?: CaptureVerdict };
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const ORDER_REF = new RegExp(`^order:(${UUID})$`, 'i');
+const REFUND_REF = new RegExp(`^refund:(${UUID}):\\d{1,4}$`, 'i');
+const LINK_REF = new RegExp(`^link:(${UUID})$`, 'i');
+
+@Injectable()
+export class ProviderTruth {
+  constructor(
+    private readonly db: Db,
+    private readonly metrics: Metrics,
+    @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
+  ) {}
+
+  /** The dispatcher of `money.apply-provider-event` (money spec §5.5 step 4): by reference prefix. */
+  async applyRef(ref: string): Promise<ApplyOutcome> {
+    if (ref.startsWith('payout:')) return { kind: 'IGNORED' };
+    const order = ORDER_REF.exec(ref)?.[1];
+    if (order !== undefined) return this.applyAttemptStatus(order.toLowerCase());
+    const refund = REFUND_REF.exec(ref)?.[1];
+    if (refund !== undefined) return this.applyRefundStatus(refund.toLowerCase());
+    const link = LINK_REF.exec(ref)?.[1];
+    if (link !== undefined) return this.applyLinkStatus(link.toLowerCase());
+    if (ref.startsWith('release:')) {
+      const [row] = await this.db.query(releaseInstructionByRef, ref);
+      return row === undefined ? { kind: 'UNKNOWN_REF' } : this.applyReleaseStatus(row.id);
+    }
+    return { kind: 'UNKNOWN_REF' };
+  }
+
+  /** Money spec §6.2: fetch the order by `order:<attemptId>` and run the amount/order check. */
+  async applyAttemptStatus(attemptId: string): Promise<ApplyOutcome> {
+    const [row] = await this.db.query(attemptRef, attemptId);
+    if (row === undefined) return { kind: 'UNKNOWN_REF' };
+    const fetched = this.observe(
+      'fetchOrderByRef',
+      await this.outsideTx(() => this.provider.fetchOrderByRef(row.ref)),
+    );
+    if (fetched.outcome === 'TIMEOUT' || fetched.outcome === 'FAILED')
+      return { kind: 'PROVIDER_UNAVAILABLE' };
+    if (fetched.outcome === 'NOT_FOUND' || fetched.data === undefined)
+      return { kind: 'NOT_AT_PROVIDER' };
+    const verdict = checkCapture({ attemptId, amountPaise: row.amount_paise }, fetched.data);
+    // TODO(P5-04): apply the verdict with the conditional transition of money spec §6.2 (CAPTURED → SUCCEEDED, E1,
+    // `money.attempt.captured`; MISMATCH → FAILED `AMOUNT_MISMATCH`, reconciliation item, E24; FAILED; EXPIRED).
+    return { kind: 'FETCHED', verdict };
+  }
+
+  /** Money spec §7.3: fetch the refund by its current reference `refund:<id>:<n>`. */
+  async applyRefundStatus(refundId: string): Promise<ApplyOutcome> {
+    const [row] = await this.db.query(refundRef, refundId);
+    if (row === undefined) return { kind: 'UNKNOWN_REF' };
+    const fetched = this.observe(
+      'fetchRefundByRef',
+      await this.outsideTx(() => this.provider.fetchRefundByRef(row.ref)),
+    );
+    // TODO(P5-05): apply SUBMITTED/UNKNOWN → SUCCEEDED | FAILED (money spec §7.3, §7.4).
+    return this.fetchedOutcome(fetched);
+  }
+
+  /** Money spec §9: fetch the transfer by the instruction's current reference. */
+  async applyReleaseStatus(instructionId: string): Promise<ApplyOutcome> {
+    const [row] = await this.db.query(releaseInstructionRef, instructionId);
+    if (row === undefined) return { kind: 'UNKNOWN_REF' };
+    const fetched = this.observe(
+      'fetchTransferByRef',
+      await this.outsideTx(() => this.provider.fetchTransferByRef(row.ref)),
+    );
+    // TODO(P5-06a): apply SUBMITTED/UNKNOWN → SUCCEEDED | FAILED (money spec §9).
+    return this.fetchedOutcome(fetched);
+  }
+
+  /** Money spec §10.4: fetch the link by `link:<linkId>`. */
+  async applyLinkStatus(linkId: string): Promise<ApplyOutcome> {
+    const [row] = await this.db.query(linkRef, linkId);
+    if (row === undefined) return { kind: 'UNKNOWN_REF' };
+    const fetched = this.observe(
+      'fetchPaymentLink',
+      await this.outsideTx(() => this.provider.fetchPaymentLink(row.ref)),
+    );
+    // TODO(P5-07): apply the link status and any link payment (money spec §10.4, §10.5; E14, E15, E27).
+    return this.fetchedOutcome(fetched);
+  }
+
+  private fetchedOutcome(fetched: ProviderResult<unknown>): ApplyOutcome {
+    if (fetched.outcome === 'TIMEOUT' || fetched.outcome === 'FAILED')
+      return { kind: 'PROVIDER_UNAVAILABLE' };
+    if (fetched.outcome === 'NOT_FOUND') return { kind: 'NOT_AT_PROVIDER' };
+    return { kind: 'FETCHED' };
+  }
+
+  /** Provider calls never run inside a transaction (money spec §5.4). */
+  private outsideTx<T>(call: () => Promise<T>): Promise<T> {
+    return this.db.inTransaction() ? this.db.detached(call) : call();
+  }
+
+  private observe<T>(op: string, result: ProviderResult<T>): ProviderResult<T> {
+    this.metrics.emit('money.provider.call_total', 1, 'Count', { op, outcome: result.outcome });
+    this.metrics.emit('money.provider.latency_ms', result.durationMs, 'Milliseconds', { op });
+    return result;
+  }
+}

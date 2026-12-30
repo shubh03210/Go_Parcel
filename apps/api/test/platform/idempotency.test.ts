@@ -414,6 +414,11 @@ describe('kernel idempotency (P1-08)', () => {
         route: 'StaffAuthController.refresh',
         reason: 'the refresh-token rotation is the guard (access spec §11.2)',
       },
+      // Money spec §5.5 (P5-03).
+      {
+        route: 'PaymentWebhookController.receive',
+        reason: 'provider webhook, deduplicated by (provider, event_id)',
+      },
       {
         route: 'TestController.webhook',
         reason: 'test: provider webhook, deduplicated by provider event id',

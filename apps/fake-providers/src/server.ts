@@ -10,7 +10,11 @@
 // Graph API (`messages[0].id` = `wamid.fake_<seq>.<boot>`). `POST /__whatsapp/next-responses` queues the next answers
 // (`[{ status, body, delayMs? }]`, e.g. a Graph error) for classification and breaker tests; `DELETE` clears
 // the queue.
+//
+// payments (P5-03, money spec §5.3): `/payments/…` is an in-memory payment vendor with signed webhooks, controlled
+// through `/__payments/…` (see payments.ts).
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { PaymentsFake, type PaymentsFakeOptions } from './payments.ts';
 
 export interface RecordedRequest {
   seq: number;
@@ -65,7 +69,12 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
   return text;
 }
 
-export function createFakeProviderServer(): Server {
+export interface FakeProviderOptions {
+  readonly payments?: PaymentsFakeOptions;
+}
+
+export function createFakeProviderServer(options: FakeProviderOptions = {}): Server {
+  const payments = new PaymentsFake(options.payments);
   const recorded: RecordedRequest[] = [];
   let seq = 0;
   const whatsappQueue: QueuedResponse[] = [];
@@ -120,6 +129,18 @@ export function createFakeProviderServer(): Server {
         return;
       }
 
+      if (url.pathname.startsWith('/__payments/')) {
+        let controlBody: unknown;
+        try {
+          controlBody = await readBody(req);
+        } catch {
+          send(res, 400, { error: 'BAD_BODY' });
+          return;
+        }
+        await payments.control(method, url.pathname.slice('/__payments'.length), controlBody, res);
+        return;
+      }
+
       const [, provider = '', ...rest] = url.pathname.split('/');
       if (!PROVIDER.test(provider)) {
         send(res, 404, { error: 'UNKNOWN_ROUTE', hint: 'use /<provider>/<path>' });
@@ -146,6 +167,11 @@ export function createFakeProviderServer(): Server {
         receivedAt: new Date().toISOString(),
       });
       if (recorded.length > MAX_RECORDED) recorded.shift();
+
+      if (provider === 'payments') {
+        await payments.handle(req, method, url, `/${rest.join('/')}`, body, res);
+        return;
+      }
 
       if (
         provider === 'whatsapp' &&

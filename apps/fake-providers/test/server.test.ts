@@ -35,7 +35,7 @@ describe('fake-provider stub server', () => {
   });
 
   it('records a provider call and answers with a canned success', async () => {
-    const res = await fetch(`${base}/payments/orders?mode=test`, {
+    const res = await fetch(`${base}/kyc/orders?mode=test`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ref: 'order:123', amount: 49900 }),
@@ -43,9 +43,9 @@ describe('fake-provider stub server', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ status: 'OK', fake: true });
 
-    const [call] = await recorded('payments');
+    const [call] = await recorded('kyc');
     expect(call).toMatchObject({
-      provider: 'payments',
+      provider: 'kyc',
       method: 'POST',
       path: '/orders',
       query: { mode: 'test' },
