@@ -658,7 +658,8 @@ model PayPaymentAttempt {
   expiresAt         DateTime  @map("expires_at") @db.Timestamptz
   failureCode       String?   @map("failure_code")
 
-  refunds PayRefund[]
+  refunds           PayRefund[]
+  confirmedBookings BkgBooking[]
 
   @@index([bookingId])
   @@map("pay_payment_attempt")
@@ -1758,26 +1759,30 @@ model BkgBooking {
   returnPickupStopId      String?   @map("return_pickup_stop_id") @db.Uuid
   returnDeliveryStopId    String?   @map("return_delivery_stop_id") @db.Uuid
   returnQuoteId           String?   @map("return_quote_id") @db.Uuid
+  // The attempt whose capture confirmed an online booking (money spec §6.3, OP-4; P5-04)
+  confirmedAttemptId      String?   @map("confirmed_attempt_id") @db.Uuid
 
-  shipment           ShpShipment  @relation(fields: [shipmentId], references: [id])
-  trip               RteTrip      @relation("BookingTrip", fields: [tripId], references: [id])
-  sender             IdnUser      @relation("BookingSender", fields: [senderId], references: [id])
-  traveler           IdnUser      @relation("BookingTraveler", fields: [travelerId], references: [id])
-  pickupStop         RteTripStop  @relation("BookingPickup", fields: [pickupStopId], references: [id])
-  deliveryStop       RteTripStop  @relation("BookingDelivery", fields: [deliveryStopId], references: [id])
-  quote              PrcQuote     @relation("BookingQuote", fields: [quoteId], references: [id])
-  returnPoint        RtePlace?    @relation(fields: [returnPointId], references: [id])
-  returnTrip         RteTrip?     @relation("BookingReturnTrip", fields: [returnTripId], references: [id])
-  returnPickupStop   RteTripStop? @relation("BookingReturnPickup", fields: [returnPickupStopId], references: [id])
-  returnDeliveryStop RteTripStop? @relation("BookingReturnDelivery", fields: [returnDeliveryStopId], references: [id])
-  returnQuote        PrcQuote?    @relation("BookingReturnQuote", fields: [returnQuoteId], references: [id])
+  shipment           ShpShipment        @relation(fields: [shipmentId], references: [id])
+  trip               RteTrip            @relation("BookingTrip", fields: [tripId], references: [id])
+  sender             IdnUser            @relation("BookingSender", fields: [senderId], references: [id])
+  traveler           IdnUser            @relation("BookingTraveler", fields: [travelerId], references: [id])
+  pickupStop         RteTripStop        @relation("BookingPickup", fields: [pickupStopId], references: [id])
+  deliveryStop       RteTripStop        @relation("BookingDelivery", fields: [deliveryStopId], references: [id])
+  quote              PrcQuote           @relation("BookingQuote", fields: [quoteId], references: [id])
+  returnPoint        RtePlace?          @relation(fields: [returnPointId], references: [id])
+  returnTrip         RteTrip?           @relation("BookingReturnTrip", fields: [returnTripId], references: [id])
+  returnPickupStop   RteTripStop?       @relation("BookingReturnPickup", fields: [returnPickupStopId], references: [id])
+  returnDeliveryStop RteTripStop?       @relation("BookingReturnDelivery", fields: [returnDeliveryStopId], references: [id])
+  returnQuote        PrcQuote?          @relation("BookingReturnQuote", fields: [returnQuoteId], references: [id])
+  confirmedAttempt   PayPaymentAttempt? @relation(fields: [confirmedAttemptId], references: [id])
 
   pendingReports   BkgPendingReport[]
   ratings          RepRating[]
   reliabilityMarks RepReliabilityMark[]
   reviewItems      OpsReviewItem[]
 
-  // Partial indexes: request/offer expiry sweep, one live booking per shipment, one pending booking per leg
+  // Partial indexes: request/offer expiry sweep, payment-due sweep (P5-04), one live booking per shipment, one
+  // pending booking per leg
   @@index([travelerId, status])
   @@index([senderId, status])
   @@index([tripId, status])
@@ -1790,6 +1795,7 @@ model BkgBooking {
   @@index([returnPickupStopId])
   @@index([returnDeliveryStopId])
   @@index([returnQuoteId])
+  @@index([confirmedAttemptId])
   @@map("bkg_booking")
   @@schema("app")
 }

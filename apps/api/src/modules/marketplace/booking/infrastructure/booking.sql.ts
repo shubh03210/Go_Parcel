@@ -32,13 +32,14 @@ export interface BookingRow {
   accepted_at: Date | null;
   confirmed_at: Date | null;
   ops_attention: BookingOpsAttention | null;
+  confirmed_attempt_id: string | null;
 }
 
 const BOOKING_COLUMNS = `
   id::text, short_code, shipment_id::text, trip_id::text, sender_id::text, traveler_id::text, initiator,
   pickup_stop_id::text, delivery_stop_id::text, quote_id::text, price_paise, earning_paise, declared_value_paise,
   payment_method, short_halt_ack, status, cancel_reason, request_expires_at, payment_due_at, accepted_at,
-  confirmed_at, ops_attention`;
+  confirmed_at, ops_attention, confirmed_attempt_id::text`;
 
 export const bookingById = defineSql<[string], BookingRow>(`
   SELECT ${BOOKING_COLUMNS} FROM app.bkg_booking WHERE id = $1::uuid`);
@@ -113,6 +114,24 @@ export const dueRequestIds = defineSql<[Date, number], { id: string }>(`
    WHERE status IN ('REQUESTED', 'OFFERED') AND request_expires_at <= $1::timestamptz
    ORDER BY request_expires_at, id
    LIMIT $2`);
+
+/** `sweep-payment-due` (money spec §6.4; index `bkg_booking_payment_due_idx`): AAP past `payment_due_at`. */
+export const duePaymentIds = defineSql<[Date, number], { id: string }>(`
+  SELECT id::text FROM app.bkg_booking
+   WHERE status = 'ACCEPTED_AWAITING_PAYMENT' AND payment_due_at <= $1::timestamptz
+   ORDER BY payment_due_at, id
+   LIMIT $2`);
+
+/**
+ * Online confirmation (money spec §6.3 row 1, §6.4 step 3, OP-4): ACCEPTED_AWAITING_PAYMENT → CONFIRMED with
+ * `confirmed_at` and the confirming attempt. $1 id, $2 now, $3 attempt id. Zero rows = no longer AAP.
+ */
+export const confirmOnlineBooking = defineSql<[string, Date, string], { id: string }>(`
+  UPDATE app.bkg_booking
+     SET status = 'CONFIRMED', confirmed_at = $2::timestamptz, confirmed_attempt_id = $3::uuid,
+         version = version + 1, updated_at = $2::timestamptz
+   WHERE id = $1::uuid AND status = 'ACCEPTED_AWAITING_PAYMENT'
+  RETURNING id::text`);
 
 /** `sweep-trip-progress` (§10.3, OP-25): the trip's live bookings — AAP, CONFIRMED, IN_FULFILMENT — read unlocked. */
 export const liveIdsOfTrip = defineSql<[string], { id: string }>(`

@@ -179,7 +179,16 @@ export const CATALOGUE = {
     event: 'marketplace.booking.expired',
     handler: 'comms.notify-booking-expired',
     template: 'BOOKING_EXPIRED',
-    recipients: initiatorOf,
+    // An unanswered request or offer; a payment expiry has its own message (below).
+    recipients: (payload) => (payload.status === 'PAYMENT_EXPIRED' ? [] : initiatorOf(payload)),
+    params: booking,
+  }),
+  // P5-04 (money spec §6.4, §18, OP-13): the booking was released at the payment deadline — both parties.
+  'comms.notify-booking-payment-expired': entry({
+    event: 'marketplace.booking.expired',
+    handler: 'comms.notify-booking-payment-expired',
+    template: 'BOOKING_PAYMENT_EXPIRED',
+    recipients: (payload) => (payload.status === 'PAYMENT_EXPIRED' ? bothOf(payload) : []),
     params: booking,
   }),
   'comms.notify-booking-confirmed': entry({
@@ -211,6 +220,19 @@ export const CATALOGUE = {
     template: 'BOOKING_OPS_ATTENTION',
     recipients: otherPartyOf,
     params: booking,
+  }),
+  // P5-04 (money spec §6.3, §7.1, §18; PD-31): a capture that cannot be used is refunded in full — the payer.
+  'comms.notify-refund-automatic': entry({
+    event: 'money.refund.requested',
+    handler: 'comms.notify-refund-automatic',
+    template: 'REFUND_AUTOMATIC',
+    recipients: (payload) =>
+      payload.kind === 'AUTOMATIC' &&
+      payload.personId !== undefined &&
+      payload.bookingId !== undefined
+        ? [user(payload.personId)]
+        : [],
+    params: (payload) => ({ bookingId: payload.bookingId ?? '' }),
   }),
 } as const;
 

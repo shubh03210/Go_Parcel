@@ -142,6 +142,23 @@ export class NotificationConsumer {
     return this.notify(CATALOGUE['comms.notify-booking-expired'], payload, meta);
   }
 
+  @OnEvent('marketplace.booking.expired', { handler: 'comms.notify-booking-payment-expired' })
+  onBookingPaymentExpired(
+    payload: EventPayload<'marketplace.booking.expired'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-booking-payment-expired'], payload, meta);
+  }
+
+  // P5-04 (money spec §18; PD-31).
+  @OnEvent('money.refund.requested', { handler: 'comms.notify-refund-automatic' })
+  onRefundAutomatic(
+    payload: EventPayload<'money.refund.requested'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-refund-automatic'], payload, meta);
+  }
+
   @OnEvent('marketplace.booking.confirmed', { handler: 'comms.notify-booking-confirmed' })
   onBookingConfirmed(
     payload: EventPayload<'marketplace.booking.confirmed'>,
@@ -184,11 +201,11 @@ export class NotificationConsumer {
     meta: EventMeta,
   ): Promise<void> {
     const spec = NOTIFICATION_TEMPLATES[entry.template] as NotificationTemplateSpec;
+    const recipients = entry.recipients(payload);
+    if (recipients.length === 0) return; // e.g. the other direction's match-alert handler
     // The registry's params schema is the gate: no personal data, nothing outside the schema (§3.2).
     const params = spec.params.parse(entry.params(payload));
     const deepLink = spec.deepLink(params);
-    const recipients = entry.recipients(payload);
-    if (recipients.length === 0) return; // e.g. the other direction's match-alert handler
     const prefs = await this.access.getNotificationPreferences(recipients.map((r) => r.userId));
     const now = this.clock.now();
     for (const recipient of recipients) {

@@ -128,6 +128,9 @@ export const BOOKING_STATE_CAUSES = [
   'ACCEPTED',
   'CANCELLED',
   'OPS_ATTENTION',
+  // P5-04 (money spec §6.3, §6.4): AAP → CONFIRMED on a capture; AAP → PAYMENT_EXPIRED by the payment-due sweep.
+  'PAYMENT_CAPTURED',
+  'PAYMENT_DUE_PASSED',
 ] as const;
 export type BookingStateCause = (typeof BOOKING_STATE_CAUSES)[number];
 

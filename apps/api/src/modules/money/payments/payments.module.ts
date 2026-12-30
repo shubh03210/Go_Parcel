@@ -1,5 +1,13 @@
-import { type DynamicModule, Module } from '@nestjs/common';
+import { LOCAL_TEST_PAYMENT_RETURN_BASE_URL } from '@goparcel/contracts';
+import { type DynamicModule, Module, type OnModuleInit } from '@nestjs/common';
+import { SweeperRegistry } from '../../../platform/sweep/index.js';
+import { Ledger } from '../ledger/application/ledger.js';
 import { ApplyProviderEvent } from './application/apply-provider-event.js';
+import { AttemptRecords } from './application/attempts.js';
+import { AutomaticRefunds } from './application/automatic-refunds.js';
+import { Checkout, PAYMENT_RETURN_BASE_URL } from './application/checkout.js';
+import { PollPendingSweeper } from './application/poll-pending.js';
+import { ProviderCalls } from './application/provider-calls.js';
 import { ProviderTruth } from './application/provider-truth.js';
 import { PaymentWebhookController } from './http/payment-webhook.controller.js';
 import { PAYMENT_PROVIDER, type PaymentProvider } from './infrastructure/provider/port.js';
@@ -9,6 +17,8 @@ export interface PaymentsModuleOptions {
   readonly provider: PaymentProvider;
   /** HTTP process: serve `POST /api/v1/webhooks/{provider}` (money spec §5.5). */
   readonly serveWebhook?: boolean;
+  /** PAYMENT_RETURN_BASE_URL: the web origin of the checkout return page (§6.1); default the local web. */
+  readonly returnBaseUrl?: string;
 }
 
 /**
@@ -17,21 +27,43 @@ export interface PaymentsModuleOptions {
  * `money.apply-provider-event` and, in the HTTP process, the webhook. A dynamic module beside the static
  * `MoneyModule`, which other modules import as a class. Import it after `MessagingModule`, so the static WhatsApp
  * webhook path is matched before `/webhooks/:provider`. Needs the global kernel providers Db, Clock, Crypto, Outbox
- * and Metrics.
+ * and Metrics. P5-04 adds checkout (§6.1), the attempt transitions (§6.2), the automatic refund request (§7.1) and
+ * the sweeper `money.poll-pending` (§6.5; registered in both processes, scheduled by the worker only); the
+ * `MoneyCheckout` and `MoneyRefunds` contracts of the static `MoneyModule` delegate to `Checkout` and
+ * `AutomaticRefunds` exported from here. `Ledger` is stateless, so this module has its own instance.
  */
 @Module({})
-export class PaymentsModule {
+export class PaymentsModule implements OnModuleInit {
+  constructor(
+    private readonly sweepers: SweeperRegistry,
+    private readonly pollPending: PollPendingSweeper,
+  ) {}
+
+  onModuleInit(): void {
+    this.sweepers.register(this.pollPending);
+  }
+
   static forRoot(options: PaymentsModuleOptions): DynamicModule {
     return {
       module: PaymentsModule,
       global: true,
       providers: [
         { provide: PAYMENT_PROVIDER, useValue: options.provider },
+        {
+          provide: PAYMENT_RETURN_BASE_URL,
+          useValue: options.returnBaseUrl ?? LOCAL_TEST_PAYMENT_RETURN_BASE_URL,
+        },
+        Ledger,
+        ProviderCalls,
+        AttemptRecords,
         ProviderTruth,
+        Checkout,
+        AutomaticRefunds,
+        PollPendingSweeper,
         ApplyProviderEvent,
       ],
       controllers: options.serveWebhook === true ? [PaymentWebhookController] : [],
-      exports: [PAYMENT_PROVIDER, ProviderTruth],
+      exports: [PAYMENT_PROVIDER, ProviderTruth, Checkout, AutomaticRefunds],
     };
   }
 }

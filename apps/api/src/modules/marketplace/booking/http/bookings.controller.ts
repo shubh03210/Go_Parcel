@@ -9,6 +9,9 @@
 //   POST /api/v1/bookings/{id}/reject       the receiving party rejects a request / declines an offer
 //   POST /api/v1/bookings/{id}/withdraw     the initiator withdraws a request / an offer
 //   POST /api/v1/bookings/{id}/cancel       either party cancels while ACCEPTED_AWAITING_PAYMENT (P4-08, spec §7)
+//   POST /api/v1/bookings/{id}/payments     the sender starts or resumes the online checkout of an AAP booking (P5-04,
+//                                           money spec §6.1, OP-3): 201 new attempt, 200 the open one; serves
+//                                           SUSPENDED (no account check, BR-44)
 //   GET  /api/v1/bookings                   the viewer's bookings, filters role/status/shipmentId/tripId (P4-09)
 //   GET  /api/v1/bookings/{id}              one booking as the viewer sees it, §13.2 (P4-09)
 // The reads serve SUSPENDED users (App Flow §3.3) and carry no Idempotency-Key.
@@ -21,6 +24,8 @@ import {
   bookingRequestSchema,
   bookingSchema,
   cancelBookingSchema,
+  type CheckoutResponse,
+  checkoutResponseSchema,
   offerRequestSchema,
 } from '@goparcel/contracts';
 import {
@@ -38,11 +43,13 @@ import { ApiBody, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } fro
 import { createZodDto } from 'nestjs-zod';
 import { User } from '../../../../platform/authz/index.js';
 import { DomainError } from '../../../../platform/errors/index.js';
+import { Idempotency } from '../../../../platform/idempotency/index.js';
 import { RequestContext } from '../../../../platform/request/index.js';
 import { AccountStatusGuard, ServesAccountStatus } from '../../../access/contracts/index.js';
 import { BookingAcceptance } from '../application/accept.js';
 import { BookingReads } from '../application/booking-reads.js';
 import { BookingCancellation } from '../application/cancel.js';
+import { BookingPayments } from '../application/payments.js';
 import { BookingRequests } from '../application/requests.js';
 import { BookingResponses } from '../application/responses.js';
 
@@ -53,6 +60,7 @@ class CancelBookingDto extends createZodDto(cancelBookingSchema) {}
 class BookingDto extends createZodDto(bookingSchema) {}
 class BookingListQueryDto extends createZodDto(bookingListQuerySchema) {}
 class BookingListDto extends createZodDto(bookingListSchema) {}
+class CheckoutDto extends createZodDto(checkoutResponseSchema) {}
 
 function userId(): string {
   const actor = RequestContext.actor();
@@ -70,6 +78,7 @@ export class BookingsController {
     private readonly acceptance: BookingAcceptance,
     private readonly cancellation: BookingCancellation,
     private readonly reads: BookingReads,
+    private readonly payments: BookingPayments,
   ) {}
 
   @Get()
@@ -166,6 +175,23 @@ export class BookingsController {
   @ApiOkResponse({ type: BookingDto })
   cancel(@Param('id') id: string): Promise<BookingResponse> {
     return this.cancellation.cancel(userId(), id);
+  }
+
+  @Post(':id/payments')
+  @User()
+  @ServesAccountStatus('SUSPENDED')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    operationId: 'startBookingPayment',
+    summary:
+      'The sender starts (201) or resumes (200) the online checkout of a booking awaiting payment; redirect to checkout.url. PAYMENT_WINDOW_CLOSED after the deadline, PAYMENT_UNAVAILABLE (503) when the provider cannot be reached',
+  })
+  @ApiCreatedResponse({ type: CheckoutDto, description: 'A new payment attempt.' })
+  @ApiOkResponse({ type: CheckoutDto, description: 'The open payment attempt.' })
+  async startPayment(@Param('id') id: string): Promise<CheckoutResponse> {
+    const { created, view } = await this.payments.start(userId(), id);
+    if (!created) Idempotency.respondWith(200);
+    return view;
   }
 }
 

@@ -189,6 +189,10 @@ export const NOTIFICATION_TEMPLATES = {
   }),
   // Seeded in P4-06; its event and comms handler come with the restriction cascade (P4-07, marketplace spec §12.2).
   BOOKING_OPS_ATTENTION: bookingTemplate('BOOKING_OPS_ATTENTION'),
+  // P5-04 (money spec §18, OP-13; PD-31): the booking was released at the payment deadline (both parties); a capture
+  // that cannot be used is refunded in full (the sender). Both open the booking.
+  BOOKING_PAYMENT_EXPIRED: bookingTemplate('BOOKING_PAYMENT_EXPIRED'),
+  REFUND_AUTOMATIC: bookingTemplate('REFUND_AUTOMATIC'),
 } as const;
 
 export type NotificationTemplateCode = keyof typeof NOTIFICATION_TEMPLATES;

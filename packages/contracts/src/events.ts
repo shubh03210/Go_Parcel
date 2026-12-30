@@ -22,7 +22,7 @@ import {
   CASCADE_KINDS,
   CASCADE_TRIGGERS,
 } from './marketplace.js';
-import { DUES_ROLES, DUES_SOURCES } from './money.js';
+import { DUES_ROLES, DUES_SOURCES, REFUND_KINDS } from './money.js';
 import { FILE_PURPOSE_NAMES, parseObjectKey, SHA256_HEX } from './files.js';
 import {
   DELIVERY_REPORT_STATUSES,
@@ -298,9 +298,13 @@ export const EVENTS = {
   'marketplace.booking.rejected': z.object(bookingFacts).strict(),
   /**
    * A request or offer reached `request_expires_at` unanswered (marketplace spec §10.1 `sweep-requests`; BOOK-004):
-   * EXPIRED. comms notifies the initiator (P4-06).
+   * EXPIRED. comms notifies the initiator (P4-06). From P5-04 also an awaiting-payment booking past `payment_due_at`
+   * (`marketplace.sweep-payment-due`, money spec §6.4): `status: PAYMENT_EXPIRED` with `fromStatus` (money OP-11);
+   * comms notifies both parties.
    */
-  'marketplace.booking.expired': z.object(bookingFacts).strict(),
+  'marketplace.booking.expired': z
+    .object({ ...bookingFacts, fromStatus: z.enum(BOOKING_STATUSES).optional() })
+    .strict(),
   /**
    * An OPEN parcel passed its window and was expired by `sweep-shipment-expiry` (marketplace spec §10.2; SHIP-005).
    * comms sends the sender's "parcel expired" message (P4-06).
@@ -433,6 +437,32 @@ export const EVENTS = {
    * `(provider, event_id)`. Subscriber: money's own `money.apply-provider-event`.
    */
   'money.provider_event.received': z.object({ providerEventId: z.uuid() }).strict(),
+  /**
+   * An attempt became SUCCEEDED (money spec §6.2; emitted only by the winning transition, so at most once per attempt).
+   * `capturedAt` is the provider's capture time (PD-31). Subscriber: marketplace `marketplace.confirm-on-capture`.
+   */
+  'money.attempt.captured': z
+    .object({
+      attemptId: z.uuid(),
+      bookingId: z.uuid(),
+      amountPaise: z.int().positive(),
+      capturedAt: z.iso.datetime(),
+    })
+    .strict(),
+  /**
+   * A refund was requested (money spec §7.1, §17.1, OP-11). `personId` is the payer (P5-04: the sender of an attempt
+   * refund). Subscribers: comms (AUTOMATIC only, PD-31); money's own `money.submit-refund` (P5-05).
+   */
+  'money.refund.requested': z
+    .object({
+      refundId: z.uuid(),
+      bookingId: z.uuid().optional(),
+      personId: z.uuid().optional(),
+      kind: z.enum(REFUND_KINDS),
+      reason: z.string().max(60),
+      amountPaise: z.int().positive(),
+    })
+    .strict(),
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventName = keyof typeof EVENTS;

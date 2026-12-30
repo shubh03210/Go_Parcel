@@ -52,6 +52,11 @@ export const SWEEP_WORKER_ID = Symbol('SWEEP_WORKER_ID');
 
 const SWEEPER_NAME = /^[a-z]+\.[a-z][a-z0-9-]*$/;
 
+/** Ends a claim early, so the next run may claim the id at once ($3 = now − 1 ms; only the holder's own claim). */
+const releaseLease = defineSql<[string, string, Date, string]>(`
+  UPDATE app.plt_sweep_lease SET claimed_until = $3::timestamptz
+   WHERE sweeper = $1 AND entity_id = $2::uuid AND claimed_by = $4`);
+
 @Injectable()
 export class Sweep {
   private readonly logger = new Logger('Sweep');
@@ -94,6 +99,17 @@ export class Sweep {
       }
     }
     return { due: ids.length, claimed, worked, failed };
+  }
+
+  /**
+   * Releases this worker's claim on `id` before its lease ends (money spec §6.4 step 2: a deferred id is retried by
+   * the next run, not after the lease). Commits on its own, outside any transaction of the caller.
+   */
+  async release(sweeper: string, id: string): Promise<void> {
+    const past = new Date(this.clock.now().getTime() - 1);
+    await this.db.detached(() =>
+      this.db.tx(() => this.db.execute(releaseLease, sweeper, id, past, this.workerId)),
+    );
   }
 
   /** Claims one id for `leaseMs` in its own committed transaction; false if another worker holds it. */

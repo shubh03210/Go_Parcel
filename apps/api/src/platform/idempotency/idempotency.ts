@@ -73,6 +73,8 @@ type Outcome<T> =
     };
 
 const scope = new AsyncLocalStorage<AfterRollbackHook[]>();
+/** The success status a use case chose with `respondWith` (e.g. 200 instead of 201 for an existing resource). */
+const statusScope = new AsyncLocalStorage<{ status?: number }>();
 
 @Injectable()
 export class Idempotency {
@@ -95,6 +97,17 @@ export class Idempotency {
     if (hooks === undefined)
       throw new Error('Idempotency.afterRollback outside an idempotent request');
     hooks.push(hook);
+  }
+
+  /**
+   * Sends `status` instead of the route's success status (a POST that finds the resource already there answers 200,
+   * not 201; money spec §6.1). The status is stored with the response, so a replay sends it too. Only valid inside
+   * an idempotent request.
+   */
+  static respondWith(status: number): void {
+    const box = statusScope.getStore();
+    if (box === undefined) throw new Error('Idempotency.respondWith outside an idempotent request');
+    box.status = status;
   }
 
   /** True inside an idempotent request (or `runExempt`), where `afterRollback` may be used. */
@@ -148,9 +161,15 @@ export class Idempotency {
       await this.db.savepoint(SAVEPOINT);
       const hooks: AfterRollbackHook[] = [];
       try {
-        const result = await scope.run(hooks, work);
+        const box: { status?: number } = {};
+        const result = await statusScope.run(box, () => scope.run(hooks, work));
         const body = result === undefined ? '' : JSON.stringify(result);
-        await this.store(request, context, request.successStatus, body);
+        const status = box.status ?? request.successStatus;
+        await this.store(request, context, status, body);
+        if (status !== request.successStatus) {
+          // Nest would send the route's status: the filter writes this one byte for byte instead.
+          return { kind: 'stored', status, body, replayed: false };
+        }
         return { kind: 'ran', result };
       } catch (error) {
         if (error instanceof StoredResponse) throw error;

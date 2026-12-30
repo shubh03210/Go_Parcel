@@ -56,6 +56,8 @@ export interface AppModuleConfig {
   readonly network?: NetworkAdapterFactories;
   /** The payment port (money spec §5, `paymentProviderFromSettings`); default none configured. */
   readonly payments?: PaymentProvider;
+  /** PAYMENT_RETURN_BASE_URL: the web origin the hosted checkout returns to (money spec §6.1); default the local web. */
+  readonly paymentReturnBaseUrl?: string;
 }
 
 /**
@@ -127,6 +129,9 @@ export class AppModule {
         // After MessagingModule: `/webhooks/whatsapp` must match before `/webhooks/:provider` (money spec §5.5).
         PaymentsModule.forRoot({
           provider: config.payments ?? new UnconfiguredPaymentProvider(),
+          ...(config.paymentReturnBaseUrl === undefined
+            ? {}
+            : { returnBaseUrl: config.paymentReturnBaseUrl }),
           serveWebhook: true,
         }),
       ],
