@@ -428,6 +428,11 @@ export const EVENTS = {
       amountPaise: z.int().positive(),
     })
     .strict(),
+  /**
+   * A signed provider webhook was stored (money spec §5.5 step 2, §17.1; own event, OP-11): emitted once per
+   * `(provider, event_id)`. Subscriber: money's own `money.apply-provider-event`.
+   */
+  'money.provider_event.received': z.object({ providerEventId: z.uuid() }).strict(),
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventName = keyof typeof EVENTS;

@@ -24,6 +24,15 @@ import {
   WHATSAPP_GRAPH_URL_DEFAULT,
   parseAlphaAllowList,
 } from './messaging.js';
+import {
+  LOCAL_TEST_PAYMENT_API_KEY_ID,
+  LOCAL_TEST_PAYMENT_API_KEY_SECRET,
+  LOCAL_TEST_PAYMENT_BASE_URL,
+  LOCAL_TEST_PAYMENT_RETURN_BASE_URL,
+  LOCAL_TEST_PAYMENT_WEBHOOK_SECRET,
+  PAYMENT_ADAPTERS,
+  type PaymentAdapter,
+} from './money.js';
 
 /** Where the process runs (architecture §14.2). */
 export const APP_ENVS = ['local', 'dev', 'ci', 'staging', 'production'] as const;
@@ -422,6 +431,151 @@ function checkMessaging(
 }
 
 /**
+ * Payments (money spec §5.2; OP-1): the payment adapter and its settings, in both processes (the API starts
+ * checkouts and receives webhooks; the worker applies provider status). `fake` is the only adapter until the payment
+ * vendor is chosen; it talks to apps/fake-providers and is refused outside local and ci. In local and ci empty values
+ * mean the fake and the fixed fake settings. Outside local and ci an empty PAYMENT_ADAPTER means "no payment provider
+ * configured": every provider call answers TIMEOUT (unknown) and the webhook route answers 404, so no money can move
+ * (P5-03 decision for review: the spec asks for "required", which no environment but local and ci could meet before
+ * the vendor adapter exists). The vendor adapter task adds its name to PAYMENT_ADAPTERS and makes it required.
+ */
+const HTTP_URL = z.string().refine((value) => {
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.search && !url.hash;
+  } catch {
+    return false;
+  }
+}, 'must be an http(s) URL without a query');
+
+/** An http(s) origin without a path. */
+const WEB_ORIGIN = z.string().refine((value) => {
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === 'https:' || url.protocol === 'http:') && url.pathname === '/' && !url.search
+    );
+  } catch {
+    return false;
+  }
+}, 'must be an http(s) origin without a path');
+
+const payments = {
+  /** `fake` (local and ci only; their default) or, once chosen, the vendor's adapter. */
+  PAYMENT_ADAPTER: z.enum(PAYMENT_ADAPTERS).optional(),
+  /** The provider API base URL; local and ci point it at the fake-provider server. */
+  PAYMENT_BASE_URL: HTTP_URL.optional(),
+  PAYMENT_API_KEY_ID: z.string().min(8, 'must be a payment API key id').optional(),
+  PAYMENT_API_KEY_SECRET: z.string().min(16, 'must be a payment API key secret').optional(),
+  /** Web origin the hosted checkout returns the browser to (money spec §6.1 step 7). */
+  PAYMENT_RETURN_BASE_URL: WEB_ORIGIN.optional(),
+};
+
+/** The payment webhook's HMAC secret (money spec §5.3, §5.5): HTTP process only. */
+const paymentsWebhook = {
+  PAYMENT_WEBHOOK_SECRET: z.string().min(16, 'must be the payment webhook secret').optional(),
+};
+
+const LOCAL_TEST_PAYMENT: Readonly<Record<string, string>> = {
+  PAYMENT_BASE_URL: LOCAL_TEST_PAYMENT_BASE_URL,
+  PAYMENT_API_KEY_ID: LOCAL_TEST_PAYMENT_API_KEY_ID,
+  PAYMENT_API_KEY_SECRET: LOCAL_TEST_PAYMENT_API_KEY_SECRET,
+  PAYMENT_WEBHOOK_SECRET: LOCAL_TEST_PAYMENT_WEBHOOK_SECRET,
+};
+
+type PaymentFields = StageFields & {
+  PAYMENT_ADAPTER?: PaymentAdapter | undefined;
+  PAYMENT_BASE_URL?: string | undefined;
+  PAYMENT_API_KEY_ID?: string | undefined;
+  PAYMENT_API_KEY_SECRET?: string | undefined;
+  PAYMENT_RETURN_BASE_URL?: string | undefined;
+  PAYMENT_WEBHOOK_SECRET?: string | undefined;
+};
+
+/** The settings a process's payment port is built from (`paymentSettingsOf`). */
+export type PaymentSettings =
+  | { readonly adapter: 'none' }
+  | {
+      readonly adapter: PaymentAdapter;
+      readonly baseUrl: string;
+      readonly apiKeyId: string;
+      readonly apiKeySecret: string;
+      readonly returnBaseUrl: string;
+      /** HTTP process only. */
+      readonly webhookSecret?: string;
+    };
+
+/**
+ * The payment adapter a process runs and its settings: PAYMENT_ADAPTER, or `fake` with the fixed fake settings in
+ * local and ci when it is empty; `none` (no provider configured) elsewhere when it is empty. Call after the env check.
+ */
+export function paymentSettingsOf(env: Readonly<PaymentFields>): PaymentSettings {
+  const local = LOCAL_DB_ENVS.includes(env.APP_ENV);
+  const adapter = env.PAYMENT_ADAPTER ?? (local ? 'fake' : undefined);
+  if (adapter === undefined) return { adapter: 'none' };
+  const pick = (value: string | undefined, fake: string, key: string): string => {
+    if (value !== undefined) return value;
+    if (local) return fake;
+    throw new Error(`${key} is required with PAYMENT_ADAPTER=${adapter}`);
+  };
+  const webhookSecret =
+    env.PAYMENT_WEBHOOK_SECRET ?? (local ? LOCAL_TEST_PAYMENT_WEBHOOK_SECRET : undefined);
+  return {
+    adapter,
+    baseUrl: pick(env.PAYMENT_BASE_URL, LOCAL_TEST_PAYMENT_BASE_URL, 'PAYMENT_BASE_URL'),
+    apiKeyId: pick(env.PAYMENT_API_KEY_ID, LOCAL_TEST_PAYMENT_API_KEY_ID, 'PAYMENT_API_KEY_ID'),
+    apiKeySecret: pick(
+      env.PAYMENT_API_KEY_SECRET,
+      LOCAL_TEST_PAYMENT_API_KEY_SECRET,
+      'PAYMENT_API_KEY_SECRET',
+    ),
+    returnBaseUrl: pick(
+      env.PAYMENT_RETURN_BASE_URL,
+      LOCAL_TEST_PAYMENT_RETURN_BASE_URL,
+      'PAYMENT_RETURN_BASE_URL',
+    ),
+    ...(webhookSecret === undefined ? {} : { webhookSecret }),
+  };
+}
+
+function checkPayments(
+  env: PaymentFields,
+  ctx: z.core.$RefinementCtx,
+  webhookKeys: readonly 'PAYMENT_WEBHOOK_SECRET'[],
+): void {
+  if (LOCAL_DB_ENVS.includes(env.APP_ENV)) return;
+  if (env.PAYMENT_ADAPTER === 'fake') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['PAYMENT_ADAPTER'],
+      message: `APP_ENV=${env.APP_ENV} must not use fake (the payment fake runs in local and ci only)`,
+    });
+  }
+  if (env.PAYMENT_ADAPTER !== undefined) {
+    for (const key of [
+      'PAYMENT_BASE_URL',
+      'PAYMENT_API_KEY_ID',
+      'PAYMENT_API_KEY_SECRET',
+      'PAYMENT_RETURN_BASE_URL',
+      ...webhookKeys,
+    ] as const) {
+      if (env[key] === undefined) {
+        ctx.addIssue({ code: 'custom', path: [key], message: 'required with PAYMENT_ADAPTER' });
+      }
+    }
+  }
+  for (const [key, fake] of Object.entries(LOCAL_TEST_PAYMENT)) {
+    if ((env as unknown as Record<string, unknown>)[key] === fake) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key],
+        message: `APP_ENV=${env.APP_ENV} must not use the local fake payment settings`,
+      });
+    }
+  }
+}
+
+/**
  * KYC provider adapters (access spec §8.1; arch §8.12). Only the Stage A stub exists; the real adapter is built
  * before Stage P (access spec OP-17) and joins this list then.
  */
@@ -655,6 +809,8 @@ export const apiEnvSchema = z
     ...observability,
     ...messaging,
     ...messagingWebhook,
+    ...payments,
+    ...paymentsWebhook,
     ...kyc,
     ...networkProviders,
   })
@@ -665,6 +821,7 @@ export const apiEnvSchema = z
     checkJwt(env, ctx);
     checkStorage(env, ctx);
     checkMessaging(env, ctx, ['WHATSAPP_APP_SECRET', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN']);
+    checkPayments(env, ctx, ['PAYMENT_WEBHOOK_SECRET']);
     checkKyc(env, ctx);
     checkNetworkProviders(env, ctx);
     // The pool plus the one LISTEN connection of the live-location relay (AD-30, TRD §3.2).
@@ -692,6 +849,7 @@ export const workerEnvSchema = z
     ...storage,
     ...observability,
     ...messaging,
+    ...payments,
     ...networkProviders,
   })
   .superRefine((env, ctx) => {
@@ -700,6 +858,7 @@ export const workerEnvSchema = z
     checkCryptoKeys(env, ctx);
     checkStorage(env, ctx);
     checkMessaging(env, ctx, []);
+    checkPayments(env, ctx, []);
     checkNetworkProviders(env, ctx);
     // Spike report §4b rule 3: the worker refuses to start over its per-role budget.
     if (env.DB_POOL_MAX + env.PGBOSS_POOL_MAX > env.DB_ROLE_CONNECTION_BUDGET) {

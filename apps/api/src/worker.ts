@@ -2,6 +2,7 @@
 // Runs without an HTTP server. pg-boss starts here only.
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
+import { paymentSettingsOf } from '@goparcel/contracts';
 import { NestFactory } from '@nestjs/core';
 import { cryptoKeysFromEnv } from './platform/crypto/index.js';
 import { filesConfigFromEnv } from './platform/files/index.js';
@@ -15,6 +16,7 @@ import {
 } from './platform/logging/index.js';
 import { loadWorkerEnv } from './env.js';
 import { networkAdaptersFromEnv } from './modules/network/routes/infrastructure/adapters-from-env.js';
+import { paymentProviderFromSettings } from './modules/money/payments/infrastructure/provider/provider-from-env.js';
 import { WorkerModule } from './worker.module.js';
 
 // JSON logs from the first line (platform spec §9.1); the level follows LOG_LEVEL once the env is read.
@@ -47,6 +49,7 @@ async function bootstrap(): Promise<void> {
       files: filesConfigFromEnv(env),
       messaging: messagingConfigFromEnv(env),
       network: networkAdaptersFromEnv(env),
+      payments: paymentProviderFromSettings(paymentSettingsOf(env)),
     }),
     { logger },
   );

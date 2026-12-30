@@ -1371,10 +1371,6 @@
   name: ldg_check_journal_balanced
   migration: 20261230120000_money_tables
 - kind: trigger
-  name: pay_provider_event_append_only
-  table: pay_provider_event
-  migration: 20261230120000_money_tables
-- kind: trigger
   name: pay_provider_call_append_only
   table: pay_provider_call
   migration: 20261230120000_money_tables
@@ -1405,3 +1401,12 @@
 - kind: view
   name: ldg_v_party_dues
   migration: 20261230120000_money_tables
+
+# 20261230130000_provider_event_processed (P5-03: the trigger is re-created on the new guard function)
+- kind: function
+  name: pay_provider_event_guard
+  migration: 20261230130000_provider_event_processed
+- kind: trigger
+  name: pay_provider_event_append_only
+  table: pay_provider_event
+  migration: 20261230130000_provider_event_processed

@@ -28,6 +28,11 @@ services:
     command: ['node', '--watch', 'src/main.ts']
     environment:
       PORT: '4010'
+      # The payment fake posts signed webhooks to the API on the host (money spec §5.3).
+      PAYMENT_WEBHOOK_URL: 'http://host.docker.internal:3000/api/v1/webhooks/fake'
+      PAYMENT_WEBHOOK_SECRET: 'local-fake-payment-webhook-secret'
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     volumes:
       - ./apps/fake-providers/src:/app/src:ro
     ports:

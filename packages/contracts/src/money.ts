@@ -13,6 +13,23 @@
 export const PAYMENT_ADAPTERS = ['fake'] as const;
 export type PaymentAdapter = (typeof PAYMENT_ADAPTERS)[number];
 
+/**
+ * Payment port (money spec §5.1, §21 constants): a provider call that has not answered after this long is
+ * classified `TIMEOUT` (the caller treats the outcome as unknown). [PROPOSED] 10 s.
+ */
+export const PAYMENT_PROVIDER_TIMEOUT_MS = 10_000;
+
+/**
+ * Fixed fake payment settings for local and ci (money spec §5.2): they point at the payment fake of
+ * apps/fake-providers and are refused in any other environment. Also the defaults when the variables are empty in
+ * local and ci.
+ */
+export const LOCAL_TEST_PAYMENT_BASE_URL = 'http://127.0.0.1:4010/payments';
+export const LOCAL_TEST_PAYMENT_API_KEY_ID = 'local-fake-payment-key-id';
+export const LOCAL_TEST_PAYMENT_API_KEY_SECRET = 'local-fake-payment-key-secret';
+export const LOCAL_TEST_PAYMENT_WEBHOOK_SECRET = 'local-fake-payment-webhook-secret';
+export const LOCAL_TEST_PAYMENT_RETURN_BASE_URL = 'http://127.0.0.1:3001';
+
 /** `pay_payment_attempt.status` (schema §6.1; architecture §7.1 payment attempt). */
 export const PAYMENT_ATTEMPT_STATUSES = [
   'CREATED',

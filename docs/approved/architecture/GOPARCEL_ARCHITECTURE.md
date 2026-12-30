@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.33 — APPROVED** by the product owner with the P5-02 pull request (money specification 1.0 OP-11, the part P5-02 needs): §7.5 catalogue row `money.dues.item_created`; `money.dues.changed` payload named. v1.32 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.32.md` |
+| Version | **1.34 — APPROVED** by the product owner with the P5-03 pull request (money specification 1.0 OP-1 and OP-11, the parts P5-03 needs): §7.5 catalogue row `money.provider_event.received`; §8.6 port `checkoutDescriptor` and `capabilities`, adapters `fake` (local and CI) and the vendor's; §18 X-1 note. v1.33 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.33.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 30 December 2026 |
 | Product owner | Shubham |
@@ -677,6 +677,7 @@ sequenceDiagram
 | `money.dues.changed` (v1.33: payload `{ personId }`, money specification §17.1) | money | money (`money.dues-policy`, §8.6) |
 | `money.dues.item_created` (v1.33, money specification §4.4, §17.1, OP-11): `{ personId, duesItemId, role, source, amountPaise }`, emitted with every new dues item by `MoneyLedger.postDuesCharge`. The other OP-11 money events are added by the tasks that emit them | money | comms (dues message) |
 | `money.dues.paid` | money | marketplace (re-enable cash), comms |
+| `money.provider_event.received` (v1.34, money specification §5.5, §17.1, OP-11): `{ providerEventId }`, emitted once per stored `(provider, event_id)` by the payment webhook | money | money (`money.apply-provider-event`; its own event) |
 | `marketplace.reliability.threshold_reached` (v1.31, marketplace specification §8.2, §8.3, OP-21, OP-23): `{ travelerId, restrictionId, markCount }`, emitted once when the threshold check opens the `RELIABILITY` restriction | marketplace | backoffice (`backoffice.open-review-item-reliability-review` opens a `RELIABILITY_REVIEW` item, P4-08a). Comms does not subscribe: the `access.user.restricted` message already tells the traveler (OP-21) |
 | `network.trip.published` / `.capacity_increased` / `.delay_reported` (v1.17: `network.trip.capacity_increased` named in full) | network | marketplace (alerts to senders, re-estimates), comms |
 | `network.trip.verified`, `network.trip.ticket_rejected` (v1.17; network specification §13, OP-15) | network | comms ("trip is live", "ticket rejected") |
@@ -956,7 +957,7 @@ GST on fees and on gateway fees, revenue-recognition timing, TDS and the full ta
 
 ### 8.6 money/payments (PAY-001..005, PAY-008..010, PD-08, PD-31)
 
-**Port `PaymentProvider`:** `createOrder(ref, amount, expiresAt)`, `fetchOrderByRef(ref)`, `fetchPayment(id)`, `refund(ref, paymentId, amount)`, `fetchRefundByRef(ref)`, `transferHeld(ref, destination, amount)`, `fetchTransferByRef(ref)`, `payout(ref, beneficiary, amount)`, `fetchPayoutByRef(ref)`, `createPaymentLink(ref, amount, expiresAt)`, `cancelPaymentLink(ref)`, `fetchPaymentLink(ref)`, `validateBeneficiary(details)`, `registerPayee(person, beneficiary)`, `fetchSettlementReport(date)`, `fetchPayoutReport(date)`, `verifyWebhook(raw, headers)`. Adapters: `sandbox` (Stage A, tests) and the chosen vendor [EXTERNAL OQ-19].
+**Port `PaymentProvider`:** `createOrder(ref, amount, expiresAt)`, `fetchOrderByRef(ref)`, `fetchPayment(id)`, `refund(ref, paymentId, amount)`, `fetchRefundByRef(ref)`, `transferHeld(ref, destination, amount)`, `fetchTransferByRef(ref)`, `payout(ref, beneficiary, amount)`, `fetchPayoutByRef(ref)`, `createPaymentLink(ref, amount, expiresAt)`, `cancelPaymentLink(ref)`, `fetchPaymentLink(ref)`, `validateBeneficiary(details)`, `registerPayee(person, beneficiary)`, `fetchSettlementReport(date)`, `fetchPayoutReport(date)`, `verifyWebhook(raw, headers)`; plus `capabilities()` (`payeeRegistrationRequired`) and the pure `checkoutDescriptor(order, returnUrl)` → `{ kind: 'REDIRECT', url }` (hosted redirect checkout, no third-party script on our pages; v1.34, money specification §5.1, OP-1, OP-16). Adapters (v1.34, money specification OP-1): `fake` (local and CI only, served by `apps/fake-providers`) and the chosen vendor's adapter for sandbox and live [EXTERNAL OQ-19], added by its own task; until then `PAYMENT_ADAPTER` is empty outside local and CI and no payment provider is configured (every call answers unknown, the webhook route 404).
 
 **Provider is the source of truth.** A webhook or poll only says which order to look at. Payments fetches the current status by reference and applies it with a conditional transition. Before marking SUCCEEDED, the **amount and order reference must match** the attempt. A mismatch creates an `AMOUNT_MISMATCH` reconciliation item, posts E24, and never confirms anything.
 
@@ -1817,7 +1818,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 
 | # | Item | Affects | Owner / when |
 |---|---|---|---|
-| X-1 | Payment vendor meeting the §8.5.2 hard criteria | money adapter | Product owner, OQ-19, before step 5 goes live in staging |
+| X-1 | Payment vendor meeting the §8.5.2 hard criteria | money adapter | Product owner, OQ-19, before step 5 goes live in staging. v1.34 (money specification OP-1): P5 is built and merged on the `fake` adapter; the vendor's adapter, its recorded-response contract tests and the sandbox exit demo are a follow-up task once the vendor is chosen (a Razorpay test-mode account is available for trials only) |
 | X-2 | WhatsApp (decided: Meta Cloud API direct, PD-59), masked calling, KYC (incl. re-match by reference), train data (schedule km + running status), routing, OCR vendors | adapters | OQ-19, before Stage A for sandboxes; before Stage P for live |
 | X-3 | Counsel: funds-flow model (PD-36), car carriage (PD-22), railway/bus luggage rules, Aadhaar handling and hashing, face-reference retention, recipient data retention, abandoned-parcel process, call recording | gates, retention values | OQ-20, before Stage P |
 | X-4 | CA: GST on fees, revenue timing, TDS/194-O applicability, PAN requirement, review of E1–E29 | tax lines, `CFG-TDS-ENABLED`, rates | OQ-20, before Stage P |
@@ -1886,6 +1887,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.31** | 29 Dec 2026 | **APPROVED by the product owner with the P4-08a pull request** (marketplace specification §8.2, §8.3, OP-21, OP-23): §7.5 — `marketplace.reliability.threshold_reached` gets its payload `{ travelerId, restrictionId, markCount }` and the handler name of its backoffice subscriber; comms removed from its subscribers (access already sends "account restricted"). No other change |
 | **1.32** | 30 Dec 2026 | **APPROVED by the product owner with the P5-01 pull request** (money specification 1.0 OP-5, OP-6): §8.6 — one CREATED or PENDING attempt per booking (was PENDING only); reconciliation table adds `RETRIES_EXHAUSTED` (refund or release instruction failed on its last attempt; created with the last failure); §11.4 invariant row worded the same. Migration `20261230120000_money_tables` |
 | **1.33** | 30 Dec 2026 | **APPROVED by the product owner with the P5-02 pull request** (money specification 1.0 OP-11, part): §7.5 — new catalogue row `money.dues.item_created` (emitted by the dues-charge entry point `MoneyLedger.postDuesCharge`, money specification §4.4); `money.dues.changed` payload `{ personId }` named. The remaining OP-11 events come with the tasks that emit them |
+| **1.34** | 30 Dec 2026 | **APPROVED by the product owner with the P5-03 pull request** (money specification 1.0 OP-1, OP-11, part): §7.5 — new catalogue row `money.provider_event.received` (money's own event from the payment webhook); §8.6 — port gains `capabilities()` and `checkoutDescriptor` (OP-1, OP-16), adapters `fake` (local and CI) and the vendor's (sandbox and live); empty `PAYMENT_ADAPTER` outside local and CI = no provider configured until the vendor adapter exists; §18 X-1 — P5 on the fake adapter, vendor adapter as a follow-up task |
 
 ---
 

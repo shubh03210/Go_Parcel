@@ -666,7 +666,8 @@ model PayPaymentAttempt {
 }
 
 /// A provider webhook as received (schema §6.1). The payload is encrypted (AAD `pay_provider_event.payload_enc:<id>`);
-/// `refs` are the GoParcel references it names (OP-5 b; no personal data).
+/// `refs` are the GoParcel references it names (OP-5 b; no personal data). The one allowed change is setting
+/// `processed_at` once, from NULL (trigger `pay_provider_event_guard`, P5-03).
 /// append-only
 model PayProviderEvent {
   id             String    @id @db.Uuid
