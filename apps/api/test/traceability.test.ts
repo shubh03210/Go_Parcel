@@ -52,7 +52,10 @@
 // rows (T-BEN-01 … T-BEN-07) and, through the whole backoffice table, its name-review row (T-REV-19, OP-14).
 // P5-09 adds the reconciliation and reserve rows (T-RCN-01 … T-RCN-08). P5-10 adds the screen row
 // (T-E2E-MON-01 … T-E2E-MON-04, apps/web/e2e/money.spec.ts); the notification row (T-NTF-MON-01) stays with a later
-// task, and the vendor-sandbox exit row (T-E2E-MON-05) needs staging.
+// task, and the vendor-sandbox exit row (T-E2E-MON-05) needs staging. P5-11 closes the phase: every row of money spec
+// §22 is in scope (so also the ledger property row T-LDG-10, the capture-vs-expiry concurrency row T-PAY-22, the
+// integration exit row T-PAY-40 and the notification row T-NTF-MON-01, which no other P5 task owned), except the
+// vendor-sandbox exit on staging (T-E2E-MON-05: the vendor, money OP-1, and staging deploys), on the later list.
 // The root turbo.json lists docs/approved/modules, apps/web/e2e and packages/contracts/test as inputs of this
 // package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -131,14 +134,17 @@ const P5_BENEFICIARY_SCOPE = /^(P5-08 first account|Replacement$|Failures$)/;
 const P5_RECONCILIATION_SCOPE = /^(P5-09 reconciliation|E22 reserve)$/;
 /** Money spec §22 row of P5-10 (the pay, dues and payout-account screens). */
 const P5_SCREENS_SCOPE = /^P5-10 screens$/;
+/** P5-11: every row of money spec §22. */
+const P5_PHASE_SCOPE = /./;
 const P5_LEDGER_SCOPE =
   /^(P5-02 balanced journals|Party balance in the posting transaction|Sub-ledger rules, chart seed|Rule builders \(P5 set\)|`ledger\.balance-proof`$)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
 /**
- * Ids in scope rows that a later task owns: the P3 and P4 exit demos on staging (network OP-23, staging deploys paused).
+ * Ids in scope rows that a later task owns: the P3 and P4 exit demos on staging (network OP-23, staging deploys paused)
+ * and the P5 vendor-sandbox exit (money OP-1, staging deploys paused).
  */
-const LATER = new Set<string>(['T-E2E-TRP-02', 'T-E2E-SHP-03', 'T-E2E-MKT-04']);
+const LATER = new Set<string>(['T-E2E-TRP-02', 'T-E2E-SHP-03', 'T-E2E-MKT-04', 'T-E2E-MON-05']);
 /** Each specification with the requirement pattern of its in-scope rows. */
 const spec = (file: string, scope: RegExp): [string, RegExp] => [
   join(ROOT, 'docs/approved/modules', file),
@@ -183,6 +189,7 @@ const SPECS = [
   spec('money.md', P5_BENEFICIARY_SCOPE),
   spec('money.md', P5_RECONCILIATION_SCOPE),
   spec('money.md', P5_SCREENS_SCOPE),
+  spec('money.md', P5_PHASE_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -323,11 +330,12 @@ describe('phase 2 traceability (P2-12)', () => {
     for (let n = 1; n <= 4; n++) {
       expect(required.get(`T-E2E-MON-${String(n).padStart(2, '0')}`)).toMatch(/money\.md$/);
     }
+    // P5-11 closes the phase: the property, concurrency, integration-exit and notification rows; the vendor-sandbox
+    // exit stays on the later list.
+    for (const id of ['T-LDG-10', 'T-PAY-22', 'T-PAY-40', 'T-NTF-MON-01']) {
+      expect(required.get(id)).toMatch(/money\.md$/);
+    }
     expect(required.has('T-E2E-MON-05')).toBe(false);
-    expect(required.has('T-NTF-MON-01')).toBe(false);
-    // P5-11's property and concurrency rows and the other later P5 rows are not in scope yet.
-    expect(required.has('T-LDG-10')).toBe(false);
-    expect(required.has('T-PAY-22')).toBe(false);
     expect(required.has('T-E2E-TRP-02')).toBe(false);
     expect(required.has('T-E2E-SHP-03')).toBe(false);
   });
