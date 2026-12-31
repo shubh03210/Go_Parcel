@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.39 — APPROVED** by the product owner with the P5-08 pull request (money specification OP-2, OP-11, OP-14, part): §9.1 `BENEFICIARY_INVALID` row; §9.5 `GET /me/beneficiaries` and `POST /me/beneficiaries/{id}/verify`; §7.5 rows `money.beneficiary.verified`, `money.beneficiary.name_review_needed`; §8.1 the beneficiary name review. v1.38 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.38.md` |
+| Version | **1.40 — APPROVED** by the product owner with the P6-01 pull request (custody specification OP-1, OP-11): §11.6 rows `cur_delivery` (shipment, trip and parties copied from the booking) and `cur_handover_stage` (`report_pending_at`). v1.39 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.39.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 31 December 2026 |
 | Product owner | Shubham |
@@ -1553,8 +1553,8 @@ Aligned in v1.2 with the Database Schema's refinements: attempts, lockout and re
 | `ldg_dues_allocation` | dues_item_id, source_type (LINK / PAYOUT_LEG / COMPENSATION_NETTING), source_id, amount, journal_entry_id, reversed_at |
 | `ldg_contingent_credit` | traveler_id, dues_item_id, amount, funded_amount, status, lapsed_at, reversed_at |
 | `idn_restriction` | user_id, reason (DUES / RELIABILITY / RISK / STAFF), opened_at, opened_by_actor_type, opened_by_actor_id, note, lifted_at, lifted_by_actor_type, lifted_by_actor_id |
-| `cur_delivery` | booking_id, status, exception_cause, pickup_stop_id, delivery_stop_id, expected_arrival_at, collection_deadline_at, missed-choice fields (PD-51), terminal_at, recipient_token_hash, recipient_token_enc, recipient_link_expires_at |
-| `cur_handover_stage` | delivery_id, stage, round, seat_reveal_at, seat_revealed_at, window_starts_at, sync_due_at, verified_at, claimed_at, verified_by_side, attempts, locked_at, regenerated_count |
+| `cur_delivery` | booking_id, shipment_id, trip_id, sender_id, traveler_id (copied once from the booking at creation; custody specification OP-1, v1.40), status, exception_cause, pickup_stop_id, delivery_stop_id, expected_arrival_at, collection_deadline_at, missed-choice fields (PD-51), terminal_at, recipient_token_hash, recipient_token_enc, recipient_link_expires_at |
+| `cur_handover_stage` | delivery_id, stage, round, seat_reveal_at, seat_revealed_at, window_starts_at, sync_due_at, verified_at, claimed_at, verified_by_side, attempts, locked_at, regenerated_count, sync_alerted_at, report_pending_at (custody specification OP-11, v1.40) |
 | `cur_handover_code` | handover_stage_id, side, code_enc, code_hmac, ops_issued, ops_expires_at |
 | `cur_custody_event` | delivery_id, type, actor, verified_at (server), claimed_at (device, nullable), flags |
 
@@ -1909,6 +1909,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.37** | 31 Dec 2026 | **APPROVED by the product owner with the P5-06 pull request** (money specification OP-11, part): §7.5 — new catalogue row `money.release.planned` `{ instructionId }` (money's own event, emitted by `MoneyReleases.plan`; subscriber `money.submit-release`, P5-06a) |
 | **1.38** | 31 Dec 2026 | **APPROVED by the product owner with the P5-07 pull request** (money specification OP-2, OP-10, OP-11, OP-12, part): §9.1 — `NO_DUES_OWED` 409 row; §7.2 "Dues payment captured" — refund insert (`DUES_OVERPAYMENT`, rank 11) before the payable-item inserts (OP-10); §7.5 — `money.dues.paid` payload, subscribers comms only (OP-12, also §8.5 dues rule); new rows `money.link.cancel_due` (subscriber `money.cancel-link`) and `money.credit.lapsed` (comms) (OP-11) |
 | **1.39** | 31 Dec 2026 | **APPROVED by the product owner with the P5-08 pull request** (money specification OP-2, OP-11, OP-14, part): §9.1 — `BENEFICIARY_INVALID` 409 row (safe extra `reason`); §9.5 — the beneficiary row lists `GET /me/beneficiaries` and `POST /me/beneficiaries/{id}/verify` (OTP + selfie need a second step, OP-14); §7.5 — rows `money.beneficiary.verified` (comms `PAYOUT_ACCOUNT_CHANGED` when replaced) and `money.beneficiary.name_review_needed` (backoffice `BENEFICIARY_NAME_REVIEW`); §8.1 — a name mismatch goes to ops review |
+| **1.40** | 31 Dec 2026 | **APPROVED by the product owner with the P6-01 pull request** (custody specification OP-1, OP-11): §11.6 — `cur_delivery` adds shipment_id, trip_id, sender_id, traveler_id (copied once from the booking; custody needs the parties, the shipment and the trip without reading `bkg_booking`); `cur_handover_stage` lists sync_alerted_at and report_pending_at. Database Schema v1.19 |
 ---
 
 **End of GoParcel Architecture and Technical Design v1.4 (Approved, 9 December 2026).**

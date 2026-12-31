@@ -42,7 +42,7 @@ export type ReviewItemDecision = (typeof REVIEW_ITEM_DECISIONS)[number];
 /** `ops_state_event.aggregate_type` of a review item (backoffice spec §2.1). */
 export const REVIEW_ITEM_AGGREGATE = 'review_item';
 
-// Support cases (schema §8.4; custody spec §2.1, §3.5, §11, OP-17; backoffice spec §16, P6-01). Each list is exactly a
+// Support cases (schema §8.4; custody spec §2.1, §3.5, §11, OP-17; backoffice spec §2.4, P6-01). Each list is exactly a
 // CHECK constraint of the P6-01 migration; the database test compares them.
 
 /** `ops_support_case.raised_by_type` (schema §8.4). */

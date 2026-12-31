@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.4 — APPROVED** by the product owner with the P5-08 pull request (money specification §12.1, OP-14: the `BENEFICIARY_NAME_REVIEW` type, its subscriber, SLA and duplicate rule; test T-REV-19). 1.3 archived unchanged at `docs/archive/modules/backoffice_v1.3.md` (1.3 with P4-08a; 1.2 with P3-10a; 1.1 with P3-08; 1.0 approved 13 Dec 2026, draft 0.1, P3 spec gate) |
+| Version | **1.5 — APPROVED** by the product owner with the P6-01 pull request (custody specification §2.1, §11, **OP-17**, part: the `ops_review_item.delivery_id` FK and the one-open-item-per-delivery rule; the support-case tables `ops_support_case`, `ops_support_message` and their value lists, §2.4). 1.4 archived unchanged at `docs/archive/modules/backoffice_v1.4.md` (1.4 with P5-08; 1.3 with P4-08a; 1.2 with P3-10a; 1.1 with P3-08; 1.0 approved 13 Dec 2026, draft 0.1, P3 spec gate) |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-15 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 31 Dec 2026 |
 | Covers | Implementation Plan v1.6 tasks **P3-08** (review-item core: `ops_review_item`, `ops_state_event`, event subscriber for `network.trip.distance_fallback`, SLA sweeper `backoffice.sweep-review-item-sla`) and **P3-10a** (backend of the `/admin/kyc`, `/admin/tickets`, `/admin/routes` queues: KYC-002 approve / reject / ask to resubmit; TRIP-002 ticket decision; route-distance accept fallback / override segment distance), the backoffice part of **P3-11** (SLA sweeper tests), and the endpoints the **P3-10** screens call |
@@ -37,6 +37,7 @@
 | Backoffice part of P3-11 (§17) | P3-11 | Full |
 | `RELIABILITY_REVIEW` type, `user_id` column and the subscriber on `marketplace.reliability.threshold_reached` (§2.1, §4.1, §4.2, §5.1) | P4-08a | Full (marketplace specification §8.3, **OP-21**); its decision is P9-02 |
 | `BENEFICIARY_NAME_REVIEW` type and the subscriber on `money.beneficiary.name_review_needed` (§2.1, §4.1, §4.2, §5.1) | P5-08 | Full (money specification §12.1, **OP-14**); its approve/reject decision (→ VERIFIED / FAILED) is P9-07 |
+| `ops_review_item.delivery_id` FK and one open item per `(type, delivery_id)` (§2.1); support-case tables `ops_support_case`, `ops_support_message` (§2.4) | P6-01 | Tables only (custody specification §2.1, §11, **OP-17**); the five P6 review types and their subscribers are P6-05, the support-case subscribers P6-07, staff reads P6-07/P6-09a, user endpoints P8-05, staff commands P9-07 |
 
 ### 1.2 Out of scope here
 
@@ -47,7 +48,7 @@
 | Decision commands for the later types | P9-02 and their phases |
 | Console screens (`/admin/kyc`, `/admin/tickets`, `/admin/routes`) | P3-10 (frontend) |
 | Dashboard counts and ageing across all queues (`/admin`) | P9-07 (this spec provides per-queue counts, §11) |
-| Support cases (`ops_support_case`) | P6 |
+| Support-case subscribers, reads and commands | P6-07, P8-05, P9-07 (custody specification §11) |
 | Trip search/monitor (`/admin/trips`, ADMIN-005), ops trip cancel (PD-48) | P9 |
 | Duplicate-identity risk flag on `access.kyc.in_review` | trust P8 |
 
@@ -70,7 +71,7 @@ Columns exactly as schema §8.4 and §1.3; this section adds types, NULL rules, 
 | Table | Columns in P3, with types | Indexes and constraints |
 |---|---|---|
 | `ops_review_item` (std, sweep) | `type text NOT NULL`, `trip_id uuid NULL` FK → `rte_trip`, `source_event_id uuid NOT NULL`, `status text NOT NULL DEFAULT 'OPEN'`, `decision text NULL`, `decided_by_staff_id uuid NULL` FK → `idn_staff_user`, `decided_at timestamptz NULL`, `sla_due_at timestamptz NOT NULL`, `sla_alerted_at timestamptz NULL` | CHECK `type IN ('ROUTE_DISTANCE_FALLBACK')` in P3 — each later task widens it with its type (schema lists the final set); UNIQUE `(source_event_id)` (schema); CHECK `status IN ('OPEN','IN_PROGRESS','DECIDED','CLOSED')` (schema); due index `(sla_due_at) WHERE sla_alerted_at IS NULL AND status IN ('OPEN','IN_PROGRESS')` (schema); **added:** CHECK `(decision IS NULL) = (decided_at IS NULL)`; CHECK `status NOT IN ('DECIDED') OR decision IS NOT NULL`; CHECK `type <> 'ROUTE_DISTANCE_FALLBACK' OR trip_id IS NOT NULL`; index `(type, status, created_at)` for the queues; index `(trip_id)` (FK); partial UNIQUE `(type, trip_id) WHERE status IN ('OPEN','IN_PROGRESS') AND type = 'ROUTE_DISTANCE_FALLBACK'` (one open route item per trip, §4.2) |
-| `ops_state_event` (append) | as schema §1.3; `aggregate_type` `review_item` (support cases join in P6) | index `(aggregate_id, created_at)` |
+| `ops_state_event` (append) | as schema §1.3; `aggregate_type` `review_item`, and `support_case` from P6 (custody specification §3.5) | index `(aggregate_id, created_at)` |
 
 `user_id` (P4-08a), `booking_id` (P4-01) and `delivery_id` (P6-01) are added by those tasks with their FKs (schema §8.4, arch §11.3 "backoffice → lower").
 
@@ -78,13 +79,26 @@ Columns exactly as schema §8.4 and §1.3; this section adds types, NULL rules, 
 
 **P5-08** (migration `20261231140000_beneficiaries`; money specification §12.1, **OP-14**): type CHECK widened with `BENEFICIARY_NAME_REVIEW`; the subject CHECK becomes `type NOT IN ('RELIABILITY_REVIEW','BENEFICIARY_NAME_REVIEW') OR user_id IS NOT NULL` (`user_id` = the account holder); partial UNIQUE `(type, user_id) WHERE status IN ('OPEN','IN_PROGRESS') AND type = 'BENEFICIARY_NAME_REVIEW'` (one open name review per person, §4.2).
 
+**P6-01** (migration `20261231170000_custody_tables`; custody specification §2.1, §8.6, **OP-17**): `delivery_id uuid NULL` FK → `cur_delivery` with index `(delivery_id)`; partial UNIQUE `(type, delivery_id) WHERE status IN ('OPEN','IN_PROGRESS') AND delivery_id IS NOT NULL` (one open item per type and delivery). The type CHECK is widened with the P6 types by P6-05.
+
 ### 2.2 Grants and orphan checks
 
-Platform spec §2.2 defaults; no DELETE. `source_event_id` references `plt_outbox` ids without an FK (different lifetime); it is a dedupe key, not checked by the nightly orphan job (schema §9.2 lists FK-less references; **OP-11** adds it to that list as "not checked").
+Platform spec §2.2 defaults; no DELETE. `source_event_id` references `plt_outbox` ids without an FK (different lifetime); it is a dedupe key, not checked by the nightly orphan job (schema §9.2 lists FK-less references; **OP-11** adds it to that list as "not checked"). The same holds for `ops_support_case.source_event_id` (P6-01, schema v1.19 §9.2). Support-case tables: platform defaults (`SELECT, INSERT, UPDATE` on `ops_support_case`); `ops_support_message` is append-only (`SELECT, INSERT`, trigger rejects UPDATE/DELETE).
 
 ### 2.3 Lock order
 
 `ops_review_item` FOR UPDATE at **rank 0** (arch §7.2 "case rows"), then the owning module's command runs its own ranks (e.g. `rte_trip` rank 6). Staff rows (rank 0.5) are not locked by these commands.
+
+### 2.4 Support-case core (P6-01; custody specification §2.1, §3.5, §11, **OP-17**)
+
+The support-case model is specified in custody specification §11 (P6 builds it because the recipient report is its first user); this section records the tables backoffice owns.
+
+| Table | Columns, types and constraints |
+|---|---|
+| `ops_support_case` (std) | `raised_by_type text NOT NULL` CHECK `SUPPORT_CASE_RAISED_BY_TYPES` (`USER`, `RECIPIENT`, `STAFF`); `user_id`, `delivery_id`, `booking_id`, `trip_id` `uuid NULL` FKs (backoffice → lower); `category text NOT NULL` CHECK `SUPPORT_CASE_CATEGORIES` (`RECIPIENT_REPORT`, `ACCOUNT_RECOVERY`, `CUSTODY`, `BOOKING`, `PAYMENT`, `PRIVACY_CORRECTION`, `OTHER`); `status text NOT NULL DEFAULT 'OPEN'` CHECK `SUPPORT_CASE_STATUSES` (`OPEN`, `IN_PROGRESS`, `WAITING_ON_USER`, `RESOLVED`, `CLOSED`); `assigned_staff_id uuid NULL` FK → `idn_staff_user`; `resolved_at timestamptz NULL`; `source_event_id uuid NULL` UNIQUE (replay key of subscriber-opened cases). CHECKs: `user_id IS NOT NULL OR delivery_id IS NOT NULL`; `raised_by_type <> 'RECIPIENT' OR delivery_id IS NOT NULL`; `status NOT IN ('RESOLVED','CLOSED') OR resolved_at IS NOT NULL`. Indexes `(status, created_at)`, and one per FK column |
+| `ops_support_message` (append) | `case_id uuid NOT NULL` FK → `ops_support_case`; `author_type text NOT NULL` CHECK `SUPPORT_AUTHOR_TYPES` (`USER`, `RECIPIENT`, `STAFF`, `SYSTEM`); `author_id uuid NULL` (user, staff or delivery id) with CHECK `author_type = 'SYSTEM' OR author_id IS NOT NULL`; `body_enc bytea NOT NULL` (AAD `ops_support_message.body_enc:<id>`; personal data only here). Index `(case_id, created_at)` |
+
+Lock order: `ops_support_case` FOR UPDATE at rank 0 (arch §7.2 "case rows", `lock-order.ts` ✓). State changes write `ops_state_event` with `aggregate_type = 'support_case'` (`SUPPORT_CASE_AGGREGATE`). Tests: T-DB-CUS-01 (custody specification §21).
 
 ---
 
@@ -363,3 +377,4 @@ Deferred to their owners: the other review-item types and their tests (P6-05, P7
 | 1.2 | 28 Dec 2026 | P3-10a as built (§11.1; no rule changed): the vehicle-document queue is built (OP-6 accepted); list counts and pagination; audit actions per queue, vehicle decisions audited once by network; `decisions_total` dimensions; KYC approve refuses an under-age birth date and keys a staff-entered identity; the OP-3 terminal-trip filter is not built (lists show the trip status). OP-1, OP-9, OP-10 doc changes made in access specification v1.9; OP-6 in App Flow v1.9, PRD v2.12 §3.5 and Implementation Plan v1.12; OP-10 in PRD v2.12 KYC-002; OP-12 in PRD v2.12 §3.5; OP-13 in platform specification v1.12 §7.4; OP-14 in Architecture v1.22 §9.5. **APPROVED by the product owner with the P3-10a pull request** |
 | 1.3 | 29 Dec 2026 | P4-08a (marketplace specification §8.3, **OP-21** accepted): §1.1/§1.2 the `RELIABILITY_REVIEW` type is delivered; §2.1 `user_id` FK → `idn_user` with index, type CHECK widened, CHECK `type <> 'RELIABILITY_REVIEW' OR user_id IS NOT NULL`, partial unique open review per traveler; §4.1 mapping `marketplace.reliability.threshold_reached` → `RELIABILITY_REVIEW` (handler `backoffice.open-review-item-reliability-review`); §4.2 duplicates per traveler; §5.1 SLA 24 h [PROPOSED]; §13, §14, §15 names; §17 test **T-REV-18**. Architecture v1.31 §7.5: comms is not a subscriber of `threshold_reached`. **APPROVED by the product owner with the P4-08a pull request** |
 | 1.4 | 31 Dec 2026 | P5-08 (money specification §12.1, **OP-14** accepted): §1.1 the `BENEFICIARY_NAME_REVIEW` type is delivered (decision P9-07); §2.1 type CHECK widened, subject CHECK covers both user-keyed types, partial unique open name review per person; §4.1 mapping `money.beneficiary.name_review_needed` → `BENEFICIARY_NAME_REVIEW` (handler `backoffice.open-review-item-beneficiary-name-review`); §4.2 duplicates per person; §5.1 SLA 24 h [PROPOSED]; §13, §14, §15 names; §17 test **T-REV-19**. **APPROVED by the product owner with the P5-08 pull request** |
+| 1.5 | 31 Dec 2026 | P6-01 (custody specification §2.1, §11, **OP-17**, part): §1.1/§1.2 the `delivery_id` FK and the support-case tables are delivered; §2.1 `delivery_id` FK → `cur_delivery`, index, partial unique open item per type and delivery; `ops_state_event` aggregate `support_case`; §2.2 `ops_support_case.source_event_id` not orphan-checked, support-case grants; new §2.4 support-case tables, value lists and lock rank. The P6 review types, SLAs and mappings (§4.1, §5.1) follow with P6-05, the support-case subscribers with P6-07 |
