@@ -5,11 +5,13 @@
 // the current reference; not found ≥ 10 min after `submitted_at` → resubmitted with the same reference, §7.2). Ids of
 // all tables share the lease set (UUIDv7, unique); `work` tells them apart. P5-06a adds release instructions
 // SUBMITTED more than one interval ago (money spec §9.1: a missed transfer webhook, or a crash after the SUBMITTED
-// commit; `ReleaseInstructions.resolve`). Dues links (P5-07, OP-19) join later.
+// commit; `ReleaseInstructions.resolve`). P5-07 adds dues links OPEN for more than one interval (OP-19: a missed
+// `payment_link.paid` or expiry; `ProviderTruth.applyLinkStatus`).
 import { Injectable } from '@nestjs/common';
 import { Config } from '../../../../platform/config/index.js';
 import { Db } from '../../../../platform/db/index.js';
 import type { SweeperSpec } from '../../../../platform/sweep/index.js';
+import { dueOpenLinkIds, linkById } from '../../dues/infrastructure/dues.sql.js';
 import { dueAttemptIds } from '../infrastructure/attempt.sql.js';
 import { dueSubmittedRefundIds, refundById } from '../infrastructure/refund.sql.js';
 import {
@@ -43,8 +45,9 @@ export class PollPendingSweeper implements SweeperSpec {
     const releases = (await this.db.query(dueSubmittedReleaseIds, olderThan, limit)).map(
       (r) => r.id,
     );
+    const links = (await this.db.query(dueOpenLinkIds, olderThan, limit)).map((r) => r.id);
     // Interleave the lists so none starves the others.
-    const lists = [attempts, refunds, releases];
+    const lists = [attempts, refunds, releases, links];
     const ids: string[] = [];
     const longest = Math.max(...lists.map((l) => l.length));
     for (let i = 0; ids.length < limit && i < longest; i += 1) {
@@ -65,6 +68,11 @@ export class PollPendingSweeper implements SweeperSpec {
     const [release] = await this.db.query(releaseInstructionById, id);
     if (release !== undefined) {
       await this.releases.resolve(id, ['SUBMITTED']);
+      return;
+    }
+    const [link] = await this.db.query(linkById, id);
+    if (link !== undefined) {
+      await this.truth.applyLinkStatus(id);
       return;
     }
     await this.truth.applyAttemptStatus(id);

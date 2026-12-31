@@ -158,6 +158,11 @@ CFG-WRITEOFF-AFTER-DAYS:
   changedBy: engineering
   approvedBy: product-owner
   reason: PRD v2.4 Appendix A proposed value (P1-11 seed)
+CFG-DUES-LINK-TTL:
+  value: 24
+  changedBy: engineering
+  approvedBy: product-owner
+  reason: money spec OP-7 proposed value (P5-07 seed)
 CFG-TDS-ENABLED:
   value: false
   changedBy: engineering

@@ -37,3 +37,35 @@ export function seedSenderDues(
     }),
   );
 }
+
+export interface SeedTravelerDues {
+  readonly travelerId: string;
+  readonly amountPaise: number;
+  /** Default CASH_COMMISSION; `COMPENSATION_RECOVERY` for the traveler write-off rule (money spec §10.7). */
+  readonly source?: 'CASH_COMMISSION' | 'COMPENSATION_RECOVERY';
+  readonly bookingId?: string;
+}
+
+/**
+ * Test-only traveler dues (money spec §4.4) through the real contract, E8-shaped (arch §8.5.4: Dr
+ * traveler_dues_receivable C; Cr commission_revenue C). The source only labels the item.
+ */
+export function seedTravelerDues(
+  db: Db,
+  ledger: MoneyLedger,
+  seed: SeedTravelerDues,
+): Promise<DuesChargeResult> {
+  return db.tx(() =>
+    ledger.postDuesCharge({
+      rule: 'E8',
+      personId: seed.travelerId,
+      role: 'TRAVELER',
+      source: seed.source ?? 'CASH_COMMISSION',
+      ...(seed.bookingId === undefined ? {} : { bookingId: seed.bookingId }),
+      amountPaise: seed.amountPaise,
+      creditLines: [{ account: 'commission_revenue', amountPaise: -seed.amountPaise }],
+      cause: { type: 'test', id: null },
+      actor: { type: 'SYSTEM', id: '00000000-0000-0000-0000-000000000000' },
+    }),
+  );
+}

@@ -32,12 +32,12 @@ const theUser = (payload: { userId: string }): readonly UserRecipient[] => [
 
 const user = (userId: string): UserRecipient => ({ type: 'USER', userId });
 
-/** The payer of a refund that names a booking (money spec §18); none for link refunds (P5-07) or unknown payers. */
-const refundPayer = (payload: {
-  personId?: string | undefined;
-  bookingId?: string | undefined;
-}): readonly UserRecipient[] =>
-  payload.personId !== undefined && payload.bookingId !== undefined ? [user(payload.personId)] : [];
+/** The payer of a refund (money spec §18): the booking's sender, or the person of a dues link (P5-07); none if unknown. */
+const refundPayer = (payload: { personId?: string | undefined }): readonly UserRecipient[] =>
+  payload.personId !== undefined ? [user(payload.personId)] : [];
+/** A refund message's params: the booking when there is one (link refunds open `/money/dues`). */
+const refundParams = (payload: { bookingId?: string | undefined }) =>
+  payload.bookingId === undefined ? {} : { bookingId: payload.bookingId };
 
 /** The booking parties of a marketplace booking event (marketplace spec §15.1 payload `B`). */
 interface BookingParties {
@@ -242,20 +242,42 @@ export const CATALOGUE = {
     params: (payload) => ({ bookingId: payload.bookingId ?? '' }),
   }),
   // P5-05 (money spec §7.3, §7.4, §18): the refund reached the payer, or failed on its last attempt (with finance).
-  // Attempt refunds only (they name a booking); link refunds get their /money/dues message with P5-07.
+  // Attempt refunds open the booking; dues-link overpayment refunds (P5-07) open /money/dues.
   'comms.notify-refund-succeeded': entry({
     event: 'money.refund.succeeded',
     handler: 'comms.notify-refund-succeeded',
     template: 'REFUND_SUCCEEDED',
     recipients: refundPayer,
-    params: (payload) => ({ bookingId: payload.bookingId ?? '' }),
+    params: refundParams,
   }),
   'comms.notify-refund-delayed': entry({
     event: 'money.refund.failed',
     handler: 'comms.notify-refund-delayed',
     template: 'REFUND_DELAYED',
     recipients: refundPayer,
-    params: (payload) => ({ bookingId: payload.bookingId ?? '' }),
+    params: refundParams,
+  }),
+  // P5-07 (money spec §10, §18): dues added and dues paid (the person), a lapsed contingent credit (the traveler).
+  'comms.notify-dues-added': entry({
+    event: 'money.dues.item_created',
+    handler: 'comms.notify-dues-added',
+    template: 'DUES_ADDED',
+    recipients: (payload) => [user(payload.personId)],
+    params: () => ({}),
+  }),
+  'comms.notify-dues-paid': entry({
+    event: 'money.dues.paid',
+    handler: 'comms.notify-dues-paid',
+    template: 'DUES_PAID',
+    recipients: (payload) => [user(payload.personId)],
+    params: () => ({}),
+  }),
+  'comms.notify-credit-lapsed': entry({
+    event: 'money.credit.lapsed',
+    handler: 'comms.notify-credit-lapsed',
+    template: 'CREDIT_LAPSED',
+    recipients: (payload) => [user(payload.travelerId)],
+    params: () => ({}),
   }),
 } as const;
 

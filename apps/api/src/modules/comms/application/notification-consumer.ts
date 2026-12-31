@@ -173,6 +173,22 @@ export class NotificationConsumer {
     return this.notify(CATALOGUE['comms.notify-refund-delayed'], payload, meta);
   }
 
+  // P5-07 (money spec §10, §18).
+  @OnEvent('money.dues.item_created', { handler: 'comms.notify-dues-added' })
+  onDuesAdded(payload: EventPayload<'money.dues.item_created'>, meta: EventMeta): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-dues-added'], payload, meta);
+  }
+
+  @OnEvent('money.dues.paid', { handler: 'comms.notify-dues-paid' })
+  onDuesPaid(payload: EventPayload<'money.dues.paid'>, meta: EventMeta): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-dues-paid'], payload, meta);
+  }
+
+  @OnEvent('money.credit.lapsed', { handler: 'comms.notify-credit-lapsed' })
+  onCreditLapsed(payload: EventPayload<'money.credit.lapsed'>, meta: EventMeta): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-credit-lapsed'], payload, meta);
+  }
+
   @OnEvent('marketplace.booking.confirmed', { handler: 'comms.notify-booking-confirmed' })
   onBookingConfirmed(
     payload: EventPayload<'marketplace.booking.confirmed'>,

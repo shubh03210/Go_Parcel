@@ -47,7 +47,8 @@
 // row (T-RIN-01) needs the submission and E4 on DONE of P5-06a, which adds it (P5-06 tests the plan step). The P5-05
 // refund rows (T-RFD-01 … T-RFD-04) are added with P5-06 (P5-05 left them out of scope). P5-06a adds the
 // release-instruction rows (T-RIN-01 with the submission and E4 on DONE, T-RIN-02 … T-RIN-04; the row is shared with
-// P5-11, whose failure-path suite extends them).
+// P5-11, whose failure-path suite extends them). P5-07 adds the dues rows (T-DUE-01 … T-DUE-13; the E27 revival row
+// T-DUE-12 is shared with P5-11); the dues-policy rows (T-DPO-*) are P5-07a's.
 // The root turbo.json lists docs/approved/modules, apps/web/e2e and packages/contracts/test as inputs of this
 // package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -114,6 +115,9 @@ const P5_REFUNDS_SCOPE =
 const P5_PAYABLES_SCOPE = /^(P5-06 payable items|Holds$)/;
 /** Money spec §22 rows of P5-06a (release-instruction state machine: submit, DONE → E4, UNKNOWN, retries). */
 const P5_RELEASES_SCOPE = /^(Platform-share release|P5-06a, P5-11 release instruction failures)/;
+/** Money spec §22 rows of P5-07 (dues: charges and reads, link, allocation, overpayment, ageing, write-off, revival). */
+const P5_DUES_SCOPE =
+  /^(P5-07 dues charge and reads|Payment link$|Allocation, E14, E15|Overpayment|Re-verify on change|`dues-age`, `writeoff-candidates`|Write-off E26\/E21|E27 revival|`GET \/me\/dues`)/;
 const P5_LEDGER_SCOPE =
   /^(P5-02 balanced journals|Party balance in the posting transaction|Sub-ledger rules, chart seed|Rule builders \(P5 set\)|`ledger\.balance-proof`$)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
@@ -161,6 +165,7 @@ const SPECS = [
   spec('money.md', P5_REFUNDS_SCOPE),
   spec('money.md', P5_PAYABLES_SCOPE),
   spec('money.md', P5_RELEASES_SCOPE),
+  spec('money.md', P5_DUES_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -285,9 +290,13 @@ describe('phase 2 traceability (P2-12)', () => {
       expect(required.get(id)).toMatch(/money\.md$/);
     for (const id of ['T-RIN-01', 'T-RIN-02', 'T-RIN-03', 'T-RIN-04'])
       expect(required.get(id)).toMatch(/money\.md$/);
+    for (let n = 1; n <= 13; n++) {
+      expect(required.get(`T-DUE-${String(n).padStart(2, '0')}`)).toMatch(/money\.md$/);
+    }
     // P5-11's property and concurrency rows and the other later P5 rows are not in scope yet.
     expect(required.has('T-LDG-10')).toBe(false);
     expect(required.has('T-PAY-22')).toBe(false);
+    expect(required.has('T-DPO-01')).toBe(false);
     expect(required.has('T-E2E-TRP-02')).toBe(false);
     expect(required.has('T-E2E-SHP-03')).toBe(false);
   });

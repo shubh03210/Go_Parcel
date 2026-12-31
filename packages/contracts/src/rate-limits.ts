@@ -90,3 +90,9 @@ export const MATCH_RATE_LIMIT = per(60, 60);
  * `POST /bookings/{id}/payments`.
  */
 export const CHECKOUT_RATE_LIMIT = per(10, HOUR_SECONDS);
+
+/**
+ * `dues-link:user:<user_id>` (money spec §10.3, §15; P5-07): 10 dues payment-link requests per user per hour [PROPOSED]
+ * on `POST /me/dues/payment-link`.
+ */
+export const DUES_LINK_RATE_LIMIT = per(10, HOUR_SECONDS);

@@ -1,7 +1,6 @@
-// Contracts `money` offers to other modules (architecture §6.2; shipments spec §5.4, OP-16). In P3 the money module
-// is only this skeleton: the dues read that parcel publish needs; P4-02 adds the traveler cash throttle (marketplace
-// OP-10). P5-07 replaces the implementation with the real
-// sender dues (PAY-010, PD-58); the contract does not change. No `money` tables exist before P5.
+// Contracts `money` offers to other modules (architecture §6.2; shipments spec §5.4, OP-16). P3 created the dues read
+// that parcel publish needs and P4-02 the traveler cash throttle (marketplace OP-10), both stubs; P5-07 replaces them
+// with the real reads of `ldg_v_party_dues` (money spec §10.2; PAY-009, PAY-010, PD-58) — the signatures are unchanged.
 import type { AutomaticRefundReason, BookingPayment } from '@goparcel/contracts';
 import { Injectable } from '@nestjs/common';
 import {
@@ -40,6 +39,8 @@ import {
   Releases,
 } from '../payables/application/releases.js';
 import type { Actor, PayableItemStatus } from '@goparcel/contracts';
+import { type DuesSummary, DuesReads } from '../dues/application/dues-reads.js';
+import { type WriteOffProposal, WriteOffs } from '../dues/application/write-off.js';
 
 export type { DuesChargeInput, DuesChargeResult } from '../ledger/application/dues-charges.js';
 export type {
@@ -59,23 +60,45 @@ export type {
 export type { PlannedRelease, ReleasePlan } from '../payables/application/releases.js';
 export type { DuesChargeRule } from '../ledger/application/dues-charges.js';
 export type { LedgerLine } from '../ledger/domain/lines.js';
+export type { DuesSummary, DuesSummaryItem } from '../dues/application/dues-reads.js';
+export type { WriteOffProposal } from '../dues/application/write-off.js';
 
-/** `money.dues.*` (shipments spec §5.4). */
+/** `money.dues.*` (shipments spec §5.4; money spec §10.2, §10.8, §20.1). */
 @Injectable()
 export class MoneyDues {
-  /**
-   * `money.dues.hasUnpaidSenderDues(userId)`: true when the user has any unpaid sender dues, of any amount
-   * (PAY-010, PD-58; arch §7.3 "checked first"). Stub until P5-07: no dues exist, so always false.
-   */
-  readonly hasUnpaidSenderDues: (userId: string) => Promise<boolean> = () => Promise.resolve(false);
+  constructor(
+    private readonly reads: DuesReads,
+    private readonly writeOffs: WriteOffs,
+  ) {}
 
   /**
-   * `money.dues.cashThrottled(travelerIds)` (marketplace spec §18.3, OP-10): the travelers whose unpaid dues reach
-   * `CFG-DUES-THROTTLE`, who may not take cash parcels (BR-33, PD-19; MATCH-001 rule 8). Stub until P5-07 (which reads
-   * `ldg_v_party_dues`): no dues exist, so always the empty set.
+   * `money.dues.hasUnpaidSenderDues(userId)`: true when the user has any unpaid sender dues, of any amount, written-off
+   * included and items whose reversal is decided excluded (PAY-010, PD-58; arch §7.3 "checked first") → the caller
+   * raises `DUES_BLOCKED` at publish, request and accept. Real from P5-07 (the P3 stub answered false).
    */
-  readonly cashThrottled: (travelerIds: readonly string[]) => Promise<ReadonlySet<string>> = () =>
-    Promise.resolve(new Set<string>());
+  readonly hasUnpaidSenderDues = (userId: string): Promise<boolean> =>
+    this.reads.hasUnpaidSenderDues(userId);
+
+  /**
+   * `money.dues.cashThrottled(travelerIds)` (marketplace spec §18.3, OP-10): the travelers whose traveler dues reach
+   * `CFG-DUES-THROTTLE` (traveler role only, PAY-009), who may not take cash parcels (BR-33, PD-19; MATCH-001 rule 8).
+   * One query over `ldg_v_party_dues`; real from P5-07 (the P4 stub answered the empty set).
+   */
+  readonly cashThrottled = (travelerIds: readonly string[]): Promise<ReadonlySet<string>> =>
+    this.reads.cashThrottled(travelerIds);
+
+  /** §10.2: the body of `GET /me/dues`. */
+  getSummary(userId: string): Promise<DuesSummary> {
+    return this.reads.getSummary(userId);
+  }
+
+  /**
+   * §10.8 (✋ `DUES_WRITE_OFF`, OP-8): stores the write-off proposal of current candidates (§10.7); proposer FINANCE,
+   * approver FINANCE or SA (a different person). The approval handler posts E26 / E21. First caller: backoffice P9-05.
+   */
+  proposeWriteOff(input: WriteOffProposal): Promise<{ readonly approvalId: string }> {
+    return this.writeOffs.propose(input);
+  }
 }
 
 /** `money.ledger.*` (money spec §4.4, §20.1): commands join the caller's transaction. */

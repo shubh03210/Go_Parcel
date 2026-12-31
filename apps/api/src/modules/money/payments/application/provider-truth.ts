@@ -3,15 +3,15 @@
 // with a conditional transition. A fetch answering TIMEOUT changes nothing (the next poll or sweep retries).
 //
 // P5-03 built the fetch-by-reference half and the dispatcher; the conditional transitions belong to the tasks that
-// build each state machine and replace the marked TODOs: attempts §6.2 (P5-04, `AttemptRecords.apply`), refunds §7.3
-// (P5-05, `Refunds.applyMovement`), release instructions §9 (P5-06a, `ReleaseInstructions.applyMovement`; a reference
-// of any attempt names its instruction, §9.1), dues links §10.4–§10.5 (P5-07). Until then those fetched statuses are
-// returned, not applied.
+// build each state machine: attempts §6.2 (P5-04, `AttemptRecords.apply`), refunds §7.3 (P5-05,
+// `Refunds.applyMovement`), release instructions §9 (P5-06a, `ReleaseInstructions.applyMovement`; a reference of any
+// attempt names its instruction, §9.1), dues links §10.4–§10.5 (P5-07, `DuesLinkPayments.applyProviderLink`).
 import { Inject, Injectable } from '@nestjs/common';
 import { Db } from '../../../../platform/db/index.js';
 import { Metrics } from '../../../../platform/metrics/index.js';
 import { type CaptureVerdict, checkCapture } from '../domain/capture-check.js';
 import { type AttemptApplyResult, AttemptRecords } from './attempts.js';
+import { DuesLinkPayments, type LinkApplyResult } from '../../dues/application/link-payments.js';
 import { Refunds, type RefundStepResult } from './refunds.js';
 import { ReleaseInstructions, type ReleaseStepResult } from './release-instructions.js';
 import {
@@ -46,7 +46,9 @@ export type ApplyOutcome =
   /** Money spec §7.3, §7.4: the refund's provider status and what applying it did. */
   | { readonly kind: 'REFUND_APPLIED'; readonly result: RefundStepResult }
   /** Money spec §9: the release instruction's transfer status and what applying it did. */
-  | { readonly kind: 'RELEASE_APPLIED'; readonly result: ReleaseStepResult };
+  | { readonly kind: 'RELEASE_APPLIED'; readonly result: ReleaseStepResult }
+  /** Money spec §10.4, §10.5: the dues link's provider status and what applying it did. */
+  | { readonly kind: 'LINK_APPLIED'; readonly result: LinkApplyResult };
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const ORDER_REF = new RegExp(`^order:(${UUID})$`, 'i');
@@ -62,6 +64,7 @@ export class ProviderTruth {
     private readonly attempts: AttemptRecords,
     private readonly refunds: Refunds,
     private readonly releases: ReleaseInstructions,
+    private readonly links: DuesLinkPayments,
   ) {}
 
   /** The dispatcher of `money.apply-provider-event` (money spec §5.5 step 4): by reference prefix. */
@@ -144,7 +147,7 @@ export class ProviderTruth {
     return { kind: 'RELEASE_APPLIED', result };
   }
 
-  /** Money spec §10.4: fetch the link by `link:<linkId>`. */
+  /** Money spec §10.4: fetch the link by `link:<linkId>` and apply its status and any captured payment (§10.5). */
   async applyLinkStatus(linkId: string): Promise<ApplyOutcome> {
     const [row] = await this.db.query(linkRef, linkId);
     if (row === undefined) return { kind: 'UNKNOWN_REF' };
@@ -152,8 +155,10 @@ export class ProviderTruth {
       'fetchPaymentLink',
       await this.outsideTx(() => this.provider.fetchPaymentLink(row.ref)),
     );
-    // TODO(P5-07): apply the link status and any link payment (money spec §10.4, §10.5; E14, E15, E27).
-    return this.fetchedOutcome(fetched);
+    if (fetched.outcome !== 'OK' || fetched.data === undefined) return this.fetchedOutcome(fetched);
+    const link = fetched.data;
+    const result = await this.outsideTx(() => this.links.applyProviderLink(linkId, link));
+    return { kind: 'LINK_APPLIED', result };
   }
 
   private fetchedOutcome(fetched: ProviderResult<unknown>): ApplyOutcome {

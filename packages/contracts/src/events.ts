@@ -427,7 +427,7 @@ export const EVENTS = {
   /**
    * A person's outstanding dues changed (arch §8.5.4 "Outstanding dues"): emitted in the transaction of every posting
    * that changes them — from P5-02 a new dues item (`MoneyLedger.postDuesCharge`, money spec §4.4). Subscriber:
-   * money's own `money.dues-policy` (P5-07a).
+   * money's own `money.dues-policy` (P5-07a). From P5-07 also by a link payment (§10.5) and by `money.dues-age` (§10.6).
    */
   'money.dues.changed': z.object({ personId: z.uuid() }).strict(),
   /**
@@ -486,6 +486,36 @@ export const EVENTS = {
   'money.release.planned': z.object({ instructionId: z.uuid() }).strict(),
   'money.refund.succeeded': refundResult,
   'money.refund.failed': refundResult,
+  /**
+   * A dues link payment was applied (money spec §10.5, §17.1; P5-07): what was paid and what is still owed after it.
+   * Subscriber: comms (`DUES_PAID`); marketplace none (OP-12: the cash throttle is read live).
+   */
+  'money.dues.paid': z
+    .object({
+      personId: z.uuid(),
+      linkId: z.uuid(),
+      amountPaise: z.int().positive(),
+      outstandingAfterPaise: z.int().nonnegative(),
+    })
+    .strict(),
+  /**
+   * An OPEN dues link was replaced and must be cancelled at the provider (money spec §10.3, §17.1, OP-11; own event,
+   * P5-07). Subscriber: money's own `money.cancel-link`.
+   */
+  'money.link.cancel_due': z.object({ linkId: z.uuid() }).strict(),
+  /**
+   * A traveler's contingent credit lapsed because the sender dues it depended on were written off (money spec §10.8,
+   * §17.1, OP-11; PD-35 "the traveler is told"; P5-07). `amountPaise` is the unfunded part that lapsed.
+   * Subscriber: comms (`CREDIT_LAPSED`).
+   */
+  'money.credit.lapsed': z
+    .object({
+      travelerId: z.uuid(),
+      contingentCreditId: z.uuid(),
+      bookingId: z.uuid().optional(),
+      amountPaise: z.int().positive(),
+    })
+    .strict(),
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventName = keyof typeof EVENTS;

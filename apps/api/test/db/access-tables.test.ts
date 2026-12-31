@@ -342,6 +342,15 @@ describe('access tables (P2-01)', () => {
         [u],
       );
       expect(rows).toEqual([{ user_id: u, status: 'RESTRICTED', open_reasons: ['DUES', 'RISK'] }]);
+      // P5-07 (money OP-18): when the open DUES restriction began; NULL without one.
+      const since = await api.query<{ dues_restricted_since: Date | null }>(
+        'SELECT dues_restricted_since FROM app.idn_v_user_status WHERE user_id = ANY($1::uuid[]) ORDER BY user_id = $2',
+        [[u, await user()], u],
+      );
+      expect(since.rows.map((r) => r.dues_restricted_since?.toISOString() ?? null)).toEqual([
+        null,
+        '2026-12-01T00:00:00.000Z',
+      ]);
     });
 
     it('kyc_v_kyc_status exposes the status and dates only', async () => {

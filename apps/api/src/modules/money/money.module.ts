@@ -10,6 +10,9 @@ import {
   MoneyRefunds,
   MoneyReleases,
 } from './contracts/index.js';
+import { DuesAgeJob, WriteOffCandidates } from './dues/application/dues-jobs.js';
+import { DuesReads } from './dues/application/dues-reads.js';
+import { WriteOffs } from './dues/application/write-off.js';
 import { MONEY_ORPHAN_CHECKS } from './infrastructure/orphan-checks.js';
 import { BalanceProof } from './ledger/application/balance-proof.js';
 import { DuesCharges } from './ledger/application/dues-charges.js';
@@ -27,6 +30,9 @@ import { Releases } from './payables/application/releases.js';
  * providers Db, Clock, Outbox, Metrics, OrphanChecks and ScheduledJobRegistry. P5-04 adds the `MoneyCheckout` and
  * `MoneyRefunds` contracts, which delegate to the global `PaymentsModule` (the process must import it). P5-06 adds
  * `MoneyPayables`, `MoneyHolds` and `MoneyReleases` (§8; staff hold commands audit, so the kernel Audit is needed).
+ * P5-07 makes `MoneyDues` real (§10.2 reads, §10.8 write-off: the `DUES_WRITE_OFF` approval handler, registered when
+ * the kernel Approvals is present) and registers the jobs `money.dues-age` and `money.writeoff-candidates` (§10.6,
+ * §10.7). Dues links, their payment and the `/me/dues` routes need the payment port and live in `PaymentsModule`.
  */
 @Module({
   providers: [
@@ -44,6 +50,10 @@ import { Releases } from './payables/application/releases.js';
     Ledger,
     DuesCharges,
     BalanceProof,
+    DuesReads,
+    WriteOffs,
+    DuesAgeJob,
+    WriteOffCandidates,
   ],
   exports: [
     MoneyDues,
@@ -60,10 +70,14 @@ export class MoneyModule implements OnModuleInit {
     private readonly orphanChecks: OrphanChecks,
     private readonly scheduledJobs: ScheduledJobRegistry,
     private readonly balanceProof: BalanceProof,
+    private readonly duesAge: DuesAgeJob,
+    private readonly writeOffCandidates: WriteOffCandidates,
   ) {}
 
   onModuleInit(): void {
     for (const check of MONEY_ORPHAN_CHECKS) this.orphanChecks.register(check);
     this.scheduledJobs.register(this.balanceProof);
+    this.scheduledJobs.register(this.duesAge);
+    this.scheduledJobs.register(this.writeOffCandidates);
   }
 }

@@ -12,7 +12,10 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LEGAL_DOCUMENTS } from '@goparcel/contracts';
 import { applyConfig } from '../../scripts/config-apply.mts';
-import { MoneyDues } from '../../src/modules/money/contracts/index.js';
+import { MoneyDues, MoneyLedger } from '../../src/modules/money/contracts/index.js';
+import { DuesReads } from '../../src/modules/money/dues/application/dues-reads.js';
+import { seedSenderDues } from '../support/money';
+import { Db } from '../../src/platform/db/index.js';
 import { TestClock } from '../../src/platform/clock/index.js';
 import { Switches } from '../../src/platform/switches/index.js';
 import { captureLogs } from '../support/capture-logs';
@@ -26,13 +29,18 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** The `money` dues test double (marketplace spec §18.3): `throttled` travelers may not take cash parcels. */
+/**
+ * The `money` dues test double (marketplace spec §18.3): `throttled` travelers may not take cash parcels. With `real`
+ * set it answers through the real reads (P5-07, T-DUE-02).
+ */
 class FakeMoneyDues {
   readonly owing = new Set<string>();
   readonly throttled = new Set<string>();
+  real: DuesReads | null = null;
   readonly hasUnpaidSenderDues = (userId: string): Promise<boolean> =>
-    Promise.resolve(this.owing.has(userId));
+    this.real?.hasUnpaidSenderDues(userId) ?? Promise.resolve(this.owing.has(userId));
   readonly cashThrottled = (ids: readonly string[]): Promise<ReadonlySet<string>> =>
+    this.real?.cashThrottled(ids) ??
     Promise.resolve(new Set(ids.filter((id) => this.throttled.has(id))));
 }
 
@@ -517,6 +525,34 @@ describe('requests and offers (P4-03)', () => {
       trip: { shortHalt: true },
     });
     expect(await bookingRow(booked.id)).toMatchObject({ short_halt_ack: true });
+  });
+
+  it('T-DUE-02 (request): unpaid sender dues of any amount, written off too, → DUES_BLOCKED through the real read; reversal decided → not blocked', async () => {
+    const [a, b] = await corridor();
+    const sender = await user({ signedIn: true });
+    const p = await parcel(sender, a, b);
+    const t = await simpleTrip(a, b);
+    const body = await requestBody(sender, p, t);
+    const { duesItemId } = await seedSenderDues(app.get(Db), app.get(MoneyLedger), {
+      senderId: sender,
+      feePaise: 1,
+    });
+    dues.real = app.get(DuesReads);
+    try {
+      fails(await post(sender, '/bookings', body), 403, { code: 'DUES_BLOCKED' });
+      await owner.query(`UPDATE app.ldg_dues_item SET written_off_at = $2 WHERE id = $1`, [
+        duesItemId,
+        clock.now(),
+      ]);
+      fails(await post(sender, '/bookings', body), 403, { code: 'DUES_BLOCKED' });
+      await owner.query(`UPDATE app.ldg_dues_item SET reversal_decided_at = $2 WHERE id = $1`, [
+        duesItemId,
+        clock.now(),
+      ]);
+      expect(ok(await post(sender, '/bookings', body)).status).toBe('REQUESTED');
+    } finally {
+      dues.real = null;
+    }
   });
 
   it('T-BKG-04: dues (fake true) + RESTRICTED + KYC pending → DUES_BLOCKED; same SUSPENDED → DUES_BLOCKED (OP-4); no dues: RESTRICTED → ACCOUNT_RESTRICTED with reasons, SUSPENDED → ACCOUNT_SUSPENDED, KYC → KYC_REQUIRED', async () => {

@@ -88,6 +88,19 @@ const bookingTemplate = (code: string) =>
   });
 
 /**
+ * A refund result message (money spec §18): an attempt refund names its booking and opens `/bookings/:id`; a dues-link
+ * refund has no booking and opens `/money/dues` (P5-07).
+ */
+const refundTemplate = (code: string) =>
+  template({
+    code,
+    category: 'TRANSACTIONAL',
+    params: z.object({ bookingId: z.uuid().optional() }).strict(),
+    whatsappParams: [],
+    deepLink: (p) => (p.bookingId === undefined ? '/money/dues' : `/bookings/${p.bookingId}`),
+  });
+
+/**
  * The template registry (comms spec §3.2, §7.1). P2-09: the access notifications (KYC result, account status);
  * P3-10a: the ticket review result (`TRIP_VERIFIED`, `TICKET_REJECTED`); P4-06: match alerts and the booking messages
  * of marketplace spec §16 (OP-31). Later phases add their codes here (§3.4).
@@ -194,9 +207,32 @@ export const NOTIFICATION_TEMPLATES = {
   BOOKING_PAYMENT_EXPIRED: bookingTemplate('BOOKING_PAYMENT_EXPIRED'),
   REFUND_AUTOMATIC: bookingTemplate('REFUND_AUTOMATIC'),
   // P5-05 (money spec §7.3, §7.4, §18): the refund reached the payer, or failed on its last attempt and is with finance.
-  // Attempt refunds open the booking; link refunds (P5-07) will need a /money/dues variant.
-  REFUND_SUCCEEDED: bookingTemplate('REFUND_SUCCEEDED'),
-  REFUND_DELAYED: bookingTemplate('REFUND_DELAYED'),
+  // Attempt refunds open the booking; dues-link overpayment refunds (P5-07, no booking) open `/money/dues`.
+  REFUND_SUCCEEDED: refundTemplate('REFUND_SUCCEEDED'),
+  REFUND_DELAYED: refundTemplate('REFUND_DELAYED'),
+  // P5-07 (money spec §10, §18, OP-13): dues added, dues paid by link (both open `/money/dues`), and a traveler's
+  // contingent credit lapsed after the sender's dues were written off (PD-35; opens `/money`).
+  DUES_ADDED: template({
+    code: 'DUES_ADDED',
+    category: 'TRANSACTIONAL',
+    params: none,
+    whatsappParams: [],
+    deepLink: () => '/money/dues',
+  }),
+  DUES_PAID: template({
+    code: 'DUES_PAID',
+    category: 'TRANSACTIONAL',
+    params: none,
+    whatsappParams: [],
+    deepLink: () => '/money/dues',
+  }),
+  CREDIT_LAPSED: template({
+    code: 'CREDIT_LAPSED',
+    category: 'TRANSACTIONAL',
+    params: none,
+    whatsappParams: [],
+    deepLink: () => '/money',
+  }),
 } as const;
 
 export type NotificationTemplateCode = keyof typeof NOTIFICATION_TEMPLATES;

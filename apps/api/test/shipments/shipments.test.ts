@@ -11,7 +11,9 @@ import type pg from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { applyConfig } from '../../scripts/config-apply.mts';
-import { MoneyDues } from '../../src/modules/money/contracts/index.js';
+import { MoneyDues, MoneyLedger } from '../../src/modules/money/contracts/index.js';
+import { DuesReads } from '../../src/modules/money/dues/application/dues-reads.js';
+import { seedSenderDues } from '../support/money';
 import { ShipmentCommands } from '../../src/modules/shipments/contracts/index.js';
 import {
   DraftRetentionSweeper,
@@ -62,11 +64,15 @@ const claimsOf = (jwt: string): Record<string, unknown> =>
     unknown
   >;
 
-/** The `money` dues test double (shipments spec §16): users in `owing` have unpaid sender dues. */
+/**
+ * The `money` dues test double (shipments spec §16): users in `owing` have unpaid sender dues. With `real` set it
+ * answers through the real read (P5-07, T-DUE-02).
+ */
 class FakeMoneyDues {
   readonly owing = new Set<string>();
+  real: DuesReads | null = null;
   readonly hasUnpaidSenderDues = (userId: string): Promise<boolean> =>
-    Promise.resolve(this.owing.has(userId));
+    this.real?.hasUnpaidSenderDues(userId) ?? Promise.resolve(this.owing.has(userId));
 }
 
 describe('shipments (P3-06)', () => {
@@ -608,6 +614,31 @@ describe('shipments (P3-06)', () => {
     await post(s, `/shipments/${id}/withdraw`).expect(200);
     await publish(s, id).expect(200);
     expect(await declarations(id)).toHaveLength(2);
+  });
+
+  it('T-DUE-02 (publish): unpaid sender dues of any amount, written off too, → DUES_BLOCKED through the real read; reversal decided → published', async () => {
+    const s = await sender();
+    const id = await draft(s);
+    const { duesItemId } = await seedSenderDues(app.get(Db), app.get(MoneyLedger), {
+      senderId: s.userId,
+      feePaise: 1,
+    });
+    dues.real = app.get(DuesReads);
+    try {
+      expect((await publish(s, id).expect(403)).body).toMatchObject({ code: 'DUES_BLOCKED' });
+      await owner.query(`UPDATE app.ldg_dues_item SET written_off_at = $2 WHERE id = $1`, [
+        duesItemId,
+        clock.now(),
+      ]);
+      expect((await publish(s, id).expect(403)).body).toMatchObject({ code: 'DUES_BLOCKED' });
+      await owner.query(`UPDATE app.ldg_dues_item SET reversal_decided_at = $2 WHERE id = $1`, [
+        duesItemId,
+        clock.now(),
+      ]);
+      await publish(s, id).expect(200);
+    } finally {
+      dues.real = null;
+    }
   });
 
   it('T-SHP-17: dues (fake true) + RESTRICTED + KYC not verified → DUES_BLOCKED; same with SUSPENDED → DUES_BLOCKED (OP-5)', async () => {

@@ -566,6 +566,25 @@ describe('comms notification core (P2-09)', () => {
           amountPaise: 12_000,
         });
       }
+      // P5-07: dues added, dues paid, a lapsed contingent credit (money spec §10, §18).
+      await emit('money.dues.item_created', {
+        personId: user.userId,
+        duesItemId: randomUUID(),
+        role: 'SENDER',
+        source: 'MISSED_HANDOVER_FEE',
+        amountPaise: 5_000,
+      });
+      await emit('money.dues.paid', {
+        personId: user.userId,
+        linkId: randomUUID(),
+        amountPaise: 5_000,
+        outstandingAfterPaise: 0,
+      });
+      await emit('money.credit.lapsed', {
+        travelerId: user.userId,
+        contingentCreditId: randomUUID(),
+        amountPaise: 1_000,
+      });
       await worker.drain();
       const rows = await rowsOf(user.userId);
       expect(rows.every((r) => r.channel === 'IN_APP' && r.status === 'DELIVERED')).toBe(true);
@@ -604,7 +623,8 @@ describe('comms notification core (P2-09)', () => {
         reuploadAllowed: false,
       });
       await worker.drain();
-      expect(Object.keys(CATALOGUE)).toHaveLength(23); // P2 (6), P3-10a (2), P4-06 (10), P4-07 (1), P5-04 (2), P5-05 (2)
+      // P2 (6), P3-10a (2), P4-06 (10), P4-07 (1), P5-04 (2), P5-05 (2), P5-07 (3)
+      expect(Object.keys(CATALOGUE)).toHaveLength(26);
       const links = Object.fromEntries(
         (await rowsOf(user.userId)).map((r) => [r.template_code, r.deep_link_path]),
       );
