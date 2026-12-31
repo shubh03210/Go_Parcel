@@ -7,7 +7,7 @@
 //               Travel Partner: Accept ▣ ⟳ · Reject ▣ → /trips/:id
 //   OFFERED     sender: Accept offer ▣ (short-halt checkbox) ⟳ · Decline ▣ → /parcels/:id/offers
 //               Travel Partner: "Waiting for sender" · Withdraw offer ▣ → /trips/:id/open-parcels
-//   AWAITING PAYMENT  sender: Pay (P5) · Cancel ▣ → /parcels/:id; Travel Partner: Withdraw ▣ (mark) → /trips/:id
+//   AWAITING PAYMENT  sender: Pay ₹X now → /bookings/:id/pay (P5-10) · Cancel ▣ → /parcels/:id; Travel Partner: Withdraw ▣ (mark) → /trips/:id
 //   ended       reason · Find another trip → /parcels/:id/matches (sender) / Back to trip → /trips/:id
 // Ops attention: "GoParcel support is handling this booking" · Help. Failures show the §9 text and next step.
 import { BackLink, Button, StatusBadge, buttonClasses } from '@goparcel/ui';
@@ -38,7 +38,7 @@ import {
 
 type Command = 'accept' | 'reject' | 'withdraw' | 'cancel';
 
-export function BookingDetail({ bookingId }: { bookingId: string }) {
+export function BookingDetail({ bookingId, paid = false }: { bookingId: string; paid?: boolean }) {
   const t = useTranslations('market');
   const tl = useTranslations('loading');
   const master = useMasterData();
@@ -64,7 +64,15 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
       </PageFrame>
     );
   }
-  return <BookingView booking={state.data} master={master.state.data} back={back} onChange={set} />;
+  return (
+    <BookingView
+      booking={state.data}
+      master={master.state.data}
+      back={back}
+      paid={paid}
+      onChange={set}
+    />
+  );
 }
 
 /** "now" for the countdowns, refreshed every 15 s. */
@@ -85,11 +93,13 @@ function BookingView({
   booking: b,
   master,
   back,
+  paid,
   onChange,
 }: {
   booking: Booking;
   master: MasterData;
   back: ReactNode;
+  paid: boolean;
   onChange: (b: Booking) => void;
 }) {
   const t = useTranslations('market');
@@ -121,6 +131,7 @@ function BookingView({
   const receiving = pending && (b.initiator === 'SENDER') !== sender;
   const expired = b.requestExpiresAt !== null && pending && Date.parse(b.requestExpiresAt) <= now;
   const halt = shortestHalt(b.trip.pickupStop, b.trip.deliveryStop);
+  const expiredPay = b.paymentDueAt !== null && Date.parse(b.paymentDueAt) <= now;
   const needsAck = sender && b.status === 'OFFERED' && b.trip.shortHalt && !b.shortHaltAck;
   const ended =
     !pending && !['ACCEPTED_AWAITING_PAYMENT', 'CONFIRMED', 'IN_FULFILMENT'].includes(b.status);
@@ -268,7 +279,7 @@ function BookingView({
         ? t('detail.payWithin', { left: timeLeft(b.paymentDueAt, now) })
         : t('detail.waitingPayment');
     }
-    if (b.status === 'CONFIRMED') return t('detail.confirmed');
+    if (b.status === 'CONFIRMED') return paid ? t('detail.paid') : t('detail.confirmed');
     return undefined;
   })();
 
@@ -345,12 +356,14 @@ function BookingView({
             {sender ? t('actions.decline') : t('actions.reject')}
           </Button>
         )}
-        {b.status === 'ACCEPTED_AWAITING_PAYMENT' && sender && (
+        {b.status === 'ACCEPTED_AWAITING_PAYMENT' && sender && !expiredPay && (
           <>
-            <Button size="lg" fullWidth disabled>
+            <Link
+              href={`/bookings/${b.id}/pay`}
+              className={buttonClasses({ size: 'lg', fullWidth: true })}
+            >
               {t('detail.payNow', { price: amount === undefined ? '' : f.money(amount) })}
-            </Button>
-            <p className="text-small text-muted">{t('detail.payLater')}</p>
+            </Link>
           </>
         )}
         {can('WITHDRAW') && (
@@ -415,6 +428,14 @@ function BookingView({
               f.money(amount),
             ],
             [t('facts.payment'), tp(`payment.${b.paymentMethod}`)],
+            // OP-15: the sender's refunds (amount and status); the traveler's body has none.
+            ...b.payment.refunds.map(
+              (r, i) =>
+                [
+                  `${t('detail.refund', { amount: f.money(r.amountPaise) })}${i > 0 ? ` (${String(i + 1)})` : ''}`,
+                  t(`detail.refundStatus.${r.status}`),
+                ] as const,
+            ),
           ]}
         />
       </Section>

@@ -68,7 +68,7 @@ describe('notification registry (comms spec §3.2)', () => {
     expect(NOTIFICATION_TEMPLATE_CODES).toEqual(Object.keys(NOTIFICATION_TEMPLATES));
   });
 
-  it('P2-09 codes (comms spec §12), the P3-10a ticket-review codes (network spec §13.3) the P4-06 codes (marketplace spec §16), the P5-04, P5-05 and P5-07 codes (money spec §18)', () => {
+  it('P2-09 codes (comms spec §12), the P3-10a ticket-review codes (network spec §13.3) the P4-06 codes (marketplace spec §16), the P5-04, P5-05, P5-07, P5-08 and P5-10 codes (money spec §18)', () => {
     expect([...NOTIFICATION_TEMPLATE_CODES].sort()).toEqual(
       [
         'ACCOUNT_REINSTATED',
@@ -98,6 +98,7 @@ describe('notification registry (comms spec §3.2)', () => {
         'DUES_PAID',
         'CREDIT_LAPSED',
         'PAYOUT_ACCOUNT_CHANGED',
+        'PAYMENT_DUE',
       ].sort(),
     );
   });
@@ -201,6 +202,8 @@ describe('notification registry (comms spec §3.2)', () => {
         NOTIFICATION_TEMPLATES[code].params.safeParse({ bookingId, status: 'X' }).success,
       ).toBe(false);
     }
+    // P5-10: the payment-due message opens the pay screen (App Flow §10 "Payment due").
+    expect(link('PAYMENT_DUE', { bookingId })).toBe(`/bookings/${bookingId}/pay`);
   });
 
   it('the deep-link shape refuses tokens and foreign forms', () => {

@@ -188,6 +188,7 @@ describe('catalogue (§3.4, §7.1)', () => {
         'comms.notify-dues-paid',
         'comms.notify-credit-lapsed',
         'comms.notify-payout-account-changed',
+        'comms.notify-payment-due',
         'comms.send-whatsapp',
         'comms.record-delivery-report',
       ].sort(),

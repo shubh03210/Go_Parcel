@@ -412,6 +412,51 @@ describe('beneficiaries: start, OTP + selfie, validation, name review, payee, re
     await postVerify(other, 'not-a-uuid', verifyBody(s)).expect(404);
   });
 
+  it('T-BEN-03 (P5-10 stub panel): the in-page selfie stub route gives the session to verify with; NO_MATCH → SELFIE_MISMATCH; own open re-match only', async () => {
+    const p = await verifiedPerson();
+    await fake.configure({ matchName: p.legalName });
+    const started = (await postStart(p, bank(MATCH_ACCOUNT)).expect(201)).body as {
+      beneficiaryId: string;
+      otp: { challengeId: string };
+      rematch: { attemptId: string; provider: { url: string } };
+    };
+    const code = messaging.last()?.code ?? '';
+    const stub = (r: request.Test) => r.set('Idempotency-Key', randomUUID());
+    const choose = (who: Person, attemptId: string, outcome: string) =>
+      stub(auth(request(server).post(`/api/v1/kyc/rematch/${attemptId}/stub-result`), who)).send({
+        outcome,
+      });
+    // Another person, an unknown or malformed id, an unknown outcome → refused; a KYC attempt is not a re-match.
+    const other = await verifiedPerson();
+    await choose(other, started.rematch.attemptId, 'MATCH').expect(404);
+    await choose(p, randomUUID(), 'MATCH').expect(404);
+    await choose(p, 'not-a-uuid', 'MATCH').expect(404);
+    await choose(p, started.rematch.attemptId, 'MAYBE').expect(400);
+    const picked = await choose(p, started.rematch.attemptId, 'NO_MATCH').expect(200);
+    const ref = (picked.body as { providerSessionRef: string }).providerSessionRef;
+    expect(ref).toBe(kyc.rematchSessions.get(started.rematch.attemptId));
+    const mismatch = await postVerify(p, started.beneficiaryId, {
+      challengeId: started.otp.challengeId,
+      code,
+      rematchProviderRef: ref,
+    }).expect(403);
+    expect(mismatch.body).toMatchObject({ code: 'SELFIE_MISMATCH' });
+    expect((await beneficiary(started.beneficiaryId))?.status).toBe('PENDING');
+    // The re-match was used: the stub refuses a finished attempt.
+    await choose(p, started.rematch.attemptId, 'MATCH').expect(404);
+
+    // A new start, MATCH on the stub panel → VERIFIED.
+    const again = (await postStart(p, bank(MATCH_ACCOUNT)).expect(201)).body as typeof started;
+    const code2 = messaging.last()?.code ?? '';
+    const ok = await choose(p, again.rematch.attemptId, 'MATCH').expect(200);
+    await postVerify(p, again.beneficiaryId, {
+      challengeId: again.otp.challengeId,
+      code: code2,
+      rematchProviderRef: (ok.body as { providerSessionRef: string }).providerSessionRef,
+    }).expect(200);
+    expect((await beneficiary(again.beneficiaryId))?.status).toBe('VERIFIED');
+  });
+
   it('T-BEN-04: provider rejects the account → FAILED, BENEFICIARY_INVALID with the reason; TIMEOUT → PAYMENT_UNAVAILABLE, stays PENDING', async () => {
     const p = await verifiedPerson();
     const s = await start(p, bank(INVALID_ACCOUNT));

@@ -118,6 +118,15 @@ export class NotificationConsumer {
     return this.notify(CATALOGUE['comms.notify-booking-offered'], payload, meta);
   }
 
+  // P5-10 (money spec §18): the sender of an online booking is asked to pay.
+  @OnEvent('marketplace.booking.accepted', { handler: 'comms.notify-payment-due' })
+  onPaymentDue(
+    payload: EventPayload<'marketplace.booking.accepted'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-payment-due'], payload, meta);
+  }
+
   @OnEvent('marketplace.booking.accepted', { handler: 'comms.notify-booking-accepted' })
   onBookingAccepted(
     payload: EventPayload<'marketplace.booking.accepted'>,

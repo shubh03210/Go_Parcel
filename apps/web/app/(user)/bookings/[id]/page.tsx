@@ -12,10 +12,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 interface Props {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ paid?: string | string[] }>;
 }
 
-export default async function BookingPage({ params }: Props) {
+export default async function BookingPage({ params, searchParams }: Props) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  return <BookingDetail bookingId={id} />;
+  // `paid=1`: back from the pay status page after the booking was CONFIRMED (P5-10, App Flow §5.2).
+  const { paid } = await searchParams;
+  return <BookingDetail bookingId={id} paid={paid === '1'} />;
 }

@@ -596,6 +596,12 @@ describe('comms notification core (P2-09)', () => {
         beneficiaryId: randomUUID(),
         replaced: true,
       });
+      // P5-10: an online accept asks the sender to pay (money spec §18).
+      await emit('marketplace.booking.accepted', {
+        ...facts,
+        status: 'ACCEPTED_AWAITING_PAYMENT',
+        paymentMethod: 'ONLINE',
+      });
       await worker.drain();
       const rows = await rowsOf(user.userId);
       expect(rows.every((r) => r.channel === 'IN_APP' && r.status === 'DELIVERED')).toBe(true);
@@ -634,8 +640,8 @@ describe('comms notification core (P2-09)', () => {
         reuploadAllowed: false,
       });
       await worker.drain();
-      // P2 (6), P3-10a (2), P4-06 (10), P4-07 (1), P5-04 (2), P5-05 (2), P5-07 (3), P5-08 (1)
-      expect(Object.keys(CATALOGUE)).toHaveLength(27);
+      // P2 (6), P3-10a (2), P4-06 (10), P4-07 (1), P5-04 (2), P5-05 (2), P5-07 (3), P5-08 (1), P5-10 (1)
+      expect(Object.keys(CATALOGUE)).toHaveLength(28);
       const links = Object.fromEntries(
         (await rowsOf(user.userId)).map((r) => [r.template_code, r.deep_link_path]),
       );

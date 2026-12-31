@@ -242,6 +242,15 @@ export const NOTIFICATION_TEMPLATES = {
     whatsappParams: [],
     deepLink: () => '/money/payout-account',
   }),
+  // P5-10 (money spec §18, App Flow §10 "Payment due"): an online booking was accepted and waits for the sender's
+  // payment. Opens the pay screen `/bookings/:id/pay`.
+  PAYMENT_DUE: template({
+    code: 'PAYMENT_DUE',
+    category: 'TRANSACTIONAL',
+    params: bookingOnly,
+    whatsappParams: [],
+    deepLink: (p) => `/bookings/${p.bookingId}/pay`,
+  }),
 } as const;
 
 export type NotificationTemplateCode = keyof typeof NOTIFICATION_TEMPLATES;

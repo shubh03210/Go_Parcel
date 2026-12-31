@@ -145,6 +145,32 @@ describe('createSessionClient', () => {
     expect(patches[1]?.body).toBe('{"language":"hi"}');
   });
 
+  it('returns a 401 that names another code (OTP_INVALID on a signed-in route) without refreshing or signing out', async () => {
+    let refreshed = 0;
+    const { fetch, seen } = fakeApi((path) => {
+      if (path === '/api/v1/auth/refresh') {
+        refreshed += 1;
+        return json(200, { accessToken: 'access-2', expiresAt: later });
+      }
+      return json(401, { ...problem(401, 'OTP_INVALID'), attemptsLeft: 4 });
+    });
+    const client = createSessionClient({ baseUrl: 'https://app.example', fetch });
+    client.signIn('user', { accessToken: 'access-1', expiresAt: later });
+    const { error, response } = await client.api.POST('/api/v1/me/beneficiaries/{id}/verify', {
+      params: { path: { id: '00000000-0000-4000-8000-000000000001' } },
+      body: {
+        challengeId: '00000000-0000-4000-8000-000000000002',
+        code: '123456',
+        rematchProviderRef: 'stub',
+      },
+    });
+    expect(response.status).toBe(401);
+    expect(error?.code).toBe('OTP_INVALID');
+    expect(refreshed).toBe(0);
+    expect(seen.filter((s) => s.method === 'POST')).toHaveLength(1);
+    expect(client.state('user')).toBe('signed-in');
+  });
+
   it('signs out and tells listeners when the refresh is refused', async () => {
     const { fetch } = fakeApi(() => json(401, problem(401, 'UNAUTHENTICATED')));
     const client = createSessionClient({ baseUrl: 'https://app.example', fetch });

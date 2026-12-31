@@ -1,5 +1,5 @@
 {
-  "$comment": "First-load JavaScript per route, KB gzip (TRD TD-13: 170 KB on handover and recipient pages). Add each handover and recipient route when it is built; other pages may be listed with their own budget. Log-in pages are kept to the same 170 KB (the first page a new user loads after the landing page). The trip and parcel screens (P3-09) have their own budgets: the signed-in user shell alone measures about 173 KB (/home), so they cannot meet 170 KB until the shell is trimmed; each budget is its measured size plus a few KB. The marketplace screens (P4-09) likewise: measured size plus about 4 KB.",
+  "$comment": "First-load JavaScript per route, KB gzip (TRD TD-13: 170 KB on handover and recipient pages). Add each handover and recipient route when it is built; other pages may be listed with their own budget. Log-in pages are kept to the same 170 KB (the first page a new user loads after the landing page). The trip and parcel screens (P3-09) have their own budgets: the signed-in user shell alone measures about 173 KB (/home), so they cannot meet 170 KB until the shell is trimmed; each budget is its measured size plus a few KB. The marketplace screens (P4-09) and the money screens (P5-10) likewise: measured size plus about 4 KB.",
   "routes": {
     "/": 170,
     "/login": 170,
@@ -24,6 +24,10 @@
     "/trips/00000000-0000-4000-8000-0000000d0001/open-parcels": 189,
     "/trips/00000000-0000-4000-8000-0000000d0001/open-parcels/00000000-0000-4000-8000-0000000e0001.00000000-0000-4000-8000-000000510001.00000000-0000-4000-8000-000000510002": 189,
     "/bookings": 185,
-    "/bookings/00000000-0000-4000-8000-000000520001": 187
+    "/bookings/00000000-0000-4000-8000-000000520001": 187,
+    "/bookings/00000000-0000-4000-8000-000000520001/pay": 184,
+    "/bookings/00000000-0000-4000-8000-000000520001/pay/status": 184,
+    "/money/dues": 180,
+    "/money/payout-account": 184
   }
 }

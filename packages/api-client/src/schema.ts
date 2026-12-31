@@ -821,6 +821,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/kyc/rematch/{id}/stub-result': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Stage A only: the selfie outcome a tester picked on the in-page stub panel of the payout-account re-match */
+    post: operations['postRematchStubResult'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/kyc/sessions': {
     parameters: {
       query?: never;
@@ -2390,6 +2407,15 @@ export interface components {
       /** @description SUBMIT only (required): the provider session of the selfie, as the provider returned it. */
       providerSessionRef?: string;
       stepToken: string;
+    };
+    /** @description The provider session to send as `rematchProviderRef` with POST /api/v1/me/beneficiaries/{id}/verify. */
+    RematchStubResult: {
+      providerSessionRef: string;
+    };
+    /** @description The selfie outcome a tester picked on the Stage A in-page stub panel. */
+    RematchStubResultRequest: {
+      /** @enum {string} */
+      outcome: 'MATCH' | 'NO_MATCH';
     };
     ReviewDecisionRequest: {
       /** @description Optional staff note, stored in the audit row. Never personal data. */
@@ -4859,6 +4885,41 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CityList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  postRematchStubResult: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The re-match attempt id from POST /me/beneficiaries */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RematchStubResultRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RematchStubResult'];
         };
       };
       /** @description Error (problem+json) */
