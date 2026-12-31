@@ -68,7 +68,7 @@ describe('notification registry (comms spec §3.2)', () => {
     expect(NOTIFICATION_TEMPLATE_CODES).toEqual(Object.keys(NOTIFICATION_TEMPLATES));
   });
 
-  it('P2-09 codes (comms spec §12), the P3-10a ticket-review codes (network spec §13.3) the P4-06 codes (marketplace spec §16), the P5-04 and P5-05 codes (money spec §18)', () => {
+  it('P2-09 codes (comms spec §12), the P3-10a ticket-review codes (network spec §13.3) the P4-06 codes (marketplace spec §16), the P5-04, P5-05 and P5-07 codes (money spec §18)', () => {
     expect([...NOTIFICATION_TEMPLATE_CODES].sort()).toEqual(
       [
         'ACCOUNT_REINSTATED',
@@ -94,6 +94,9 @@ describe('notification registry (comms spec §3.2)', () => {
         'REFUND_AUTOMATIC',
         'REFUND_SUCCEEDED',
         'REFUND_DELAYED',
+        'DUES_ADDED',
+        'DUES_PAID',
+        'CREDIT_LAPSED',
       ].sort(),
     );
   });
