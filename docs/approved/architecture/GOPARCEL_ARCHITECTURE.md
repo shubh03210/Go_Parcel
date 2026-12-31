@@ -3,9 +3,9 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.35 — APPROVED** by the product owner with the P5-04 pull request (money specification OP-2, OP-11, OP-19, the parts P5-04 needs): §9.1 money codes `PAYMENT_WINDOW_CLOSED` 409 and `PAYMENT_UNAVAILABLE` 503; §7.5 catalogue row `money.refund.requested`, `money.attempt.captured` payload, `marketplace.booking.expired` with `PAYMENT_EXPIRED` and `fromStatus`; §7.6 `money.poll-pending` scope. v1.34 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.34.md` |
+| Version | **1.36 — APPROVED** by the product owner with the P5-05 pull request (money specification OP-6 and 1.3 §7.6): §7.6 `money.resolve-unknown` also takes FAILED refunds with attempts left; §7.5 payload of `money.refund.succeeded` / `.failed`; §8.6 a success reported later on an earlier refund reference is applied once. v1.35 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.35.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
-| Date | 30 December 2026 |
+| Date | 31 December 2026 |
 | Product owner | Shubham |
 | Inputs | `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 (decisions PD-01..PD-58 in Appendix C); round-1 audit (AUD-001..049) and round-2 audit (AUD2-001..025) in `docs/archive/reviews/architecture-audits/`; App Flow reviews recorded in `docs/approved/ux/GOPARCEL_APP_FLOW.md` §14; cross-document audit of 30 Nov 2026 (audit-1 F1–F11, audit-2 M1–M4 and L1–L6, audit-3 F3, audit-5 item 10), the round-2 re-audit (r2-audit-1 to r2-audit-5) and its fix specification in `docs/archive/reviews/cross-document/` |
 | Previous versions | v0.1, v0.2, v1.0, v1.1, v1.2, v1.3, v1.4, v1.5, v1.6, v1.7, v1.8 archived unchanged in `docs/archive/architecture/` |
@@ -674,7 +674,7 @@ sequenceDiagram
 | `money.refund.requested` (v1.35, money specification §7.1, §17.1, OP-11): `{ refundId, bookingId?, personId?, kind, reason, amountPaise }` (`personId` = the payer); from P5-04 for AUTOMATIC refunds | money | comms (AUTOMATIC: `REFUND_AUTOMATIC`, PD-31); money (`money.submit-refund`, P5-05) |
 | `access.recovery.rematch_failed` | access | backoffice (opens an `ops_support_case`, §8.1) |
 | `access.session.reuse_detected` (v1.8; access specification §5.2, §13) | access | trust (FRAUD-001 flag, P8) |
-| `money.refund.succeeded` / `.failed`; `money.payout.leg_paid` / `.leg_failed` | money | comms, backoffice; marketplace (re-checks and posts any E23R / E25R deferred on that leg, §8.5.4) |
+| `money.refund.succeeded` / `.failed` (v1.36, money specification §7.3, §7.4: `{ refundId, bookingId?, personId?, kind, amountPaise }`, `personId` = the payer; `.failed` only after the last attempt); `money.payout.leg_paid` / `.leg_failed` | money | comms, backoffice; marketplace (re-checks and posts any E23R / E25R deferred on that leg, §8.5.4) |
 | `money.dues.changed` (v1.33: payload `{ personId }`, money specification §17.1) | money | money (`money.dues-policy`, §8.6) |
 | `money.dues.item_created` (v1.33, money specification §4.4, §17.1, OP-11): `{ personId, duesItemId, role, source, amountPaise }`, emitted with every new dues item by `MoneyLedger.postDuesCharge`. The other OP-11 money events are added by the tasks that emit them | money | comms (dues message) |
 | `money.dues.paid` | money | marketplace (re-enable cash), comms |
@@ -719,7 +719,7 @@ sequenceDiagram
 | `dsp_dispute.sla_due_at` (disputes OPEN, IN_REVIEW or APPEALED, `sla_alerted_at` NULL) | trust | `trust.sweep-dispute-sla` (15 min; alert and escalation in the ops queue only, no state change; sets `sla_alerted_at`, so each SLA period alerts once) |
 | `dsp_dispute.appeal_window_ends_at` (disputes DECIDED with no appeal pending) | trust | `trust.sweep-dispute-final` (15 min; DECIDED → FINAL, compensation-netting items → ELIGIBLE, emits `trust.dispute.final`; §8.11) |
 | `ops_review_item.sla_due_at` (items OPEN or IN_PROGRESS, `sla_alerted_at` NULL) | backoffice | `backoffice.sweep-review-item-sla` (15 min; alert and escalation only, no state change; sets `sla_alerted_at`, so each SLA period alerts once) |
-| `pay_refund`, `pay_payout_leg` in UNKNOWN | money | `money.resolve-unknown` (2 min) |
+| `pay_refund` in UNKNOWN, and FAILED with `attempt_no < CFG-REFUND-RETRIES` (v1.36, money specification OP-6); `pay_payout_leg` in UNKNOWN (P8) | money | `money.resolve-unknown` (2 min) |
 | `pay_release_instruction` in UNKNOWN, or FAILED with retries left (`attempt_no` below `CFG-REFUND-RETRIES`); due index `status IN ('UNKNOWN','FAILED')` | money | `money.sweep-release-instructions` (2 min; §8.7) |
 | `ntf_notification.updated_at` (FAILED rows after their backoff, QUEUED rows untouched for 10 min); due index `status IN ('QUEUED','FAILED')` | comms | `comms.sweep-retry` (1 min; v1.14, comms specification §5.5, OP-1: retries are driven by the row, then dead letter) |
 
@@ -982,6 +982,7 @@ GST on fees and on gateway fees, revenue-recognition timing, TDS and the full ta
 **Refunds.** `REQUESTED → SUBMITTED → SUCCEEDED | FAILED | UNKNOWN`. The provider call happens after the refund row commits (outbox).
 - **UNKNOWN** (timeout or 5xx): resolved only by `fetchRefundByRef`. Found → apply its status. Not found ≥ 10 min after submission → resubmit with the **same** reference (safe under vendor criterion 4).
 - **FAILED** (the provider confirms nothing moved): retry with a **new** reference `refund:<id>:<n>` up to `CFG-REFUND-RETRIES`, then finance.
+- A success the provider reports later on an earlier reference of the same refund is applied (FAILED → SUCCEEDED), once; a failure counts only for the current reference (v1.36, money specification §7.6).
 - Any refund, payout leg or release instruction (§8.7) in UNKNOWN longer than `CFG-UNKNOWN-MONEY-ALERT-MINUTES` raises an alert.
 
 **Webhooks.** Verify the signature → insert `pay_provider_event` and an outbox row in one transaction → 200. Database unavailable → 503 so the provider retries. `/api/v1/webhooks/*` is served on `api.<domain>`.
@@ -1896,6 +1897,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.33** | 30 Dec 2026 | **APPROVED by the product owner with the P5-02 pull request** (money specification 1.0 OP-11, part): §7.5 — new catalogue row `money.dues.item_created` (emitted by the dues-charge entry point `MoneyLedger.postDuesCharge`, money specification §4.4); `money.dues.changed` payload `{ personId }` named. The remaining OP-11 events come with the tasks that emit them |
 | **1.34** | 30 Dec 2026 | **APPROVED by the product owner with the P5-03 pull request** (money specification 1.0 OP-1, OP-11, part): §7.5 — new catalogue row `money.provider_event.received` (money's own event from the payment webhook); §8.6 — port gains `capabilities()` and `checkoutDescriptor` (OP-1, OP-16), adapters `fake` (local and CI) and the vendor's (sandbox and live); empty `PAYMENT_ADAPTER` outside local and CI = no provider configured until the vendor adapter exists; §18 X-1 — P5 on the fake adapter, vendor adapter as a follow-up task |
 | **1.35** | 30 Dec 2026 | **APPROVED by the product owner with the P5-04 pull request** (money specification OP-2, OP-11, OP-19, part): §9.1 — "Money codes" table with `PAYMENT_WINDOW_CLOSED` 409 and `PAYMENT_UNAVAILABLE` 503 (`retryAfterSeconds`); §7.5 — `money.attempt.captured` payload and subscriber handler, new row `money.refund.requested`, `marketplace.booking.expired` also for PAYMENT_EXPIRED with `fromStatus`; §7.6 — `money.poll-pending` covers attempts, refunds SUBMITTED and dues links (OP-19). No other change |
+| **1.36** | 31 Dec 2026 | **APPROVED by the product owner with the P5-05 pull request** (money specification OP-6, 1.3 §7.6): §7.6 `money.resolve-unknown` row — refunds UNKNOWN and FAILED with `attempt_no < CFG-REFUND-RETRIES`; §7.5 `money.refund.succeeded` / `.failed` payload; §8.6 Refunds — a later success on an earlier reference is applied once, a failure counts only for the current reference |
 
 ---
 
