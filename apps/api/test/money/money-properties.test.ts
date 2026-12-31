@@ -367,7 +367,7 @@ describe('money properties, the P5 exit and the money notifications (P5-11)', ()
       await fake.configure({
         now: clock.now().toISOString(),
         webhookUrl: null,
-        settleDelayMs: 30_000,
+        settleDelayMs: 600_000, // never on its own within a run; only settleMovement settles (no timing-dependent paths)
       });
       const senders = [await rows.user(owner), await rows.user(owner)];
       // Dues persons are not booking parties: a DUES restriction would start the P4 cascade, which is not under test.
