@@ -237,6 +237,9 @@
             ],
             "type": "object"
           },
+          "payment": {
+            "$ref": "#/components/schemas/BookingPayment"
+          },
           "paymentDueAt": {
             "format": "date-time",
             "nullable": true,
@@ -296,7 +299,7 @@
                   "type": "string"
                 },
                 "cause": {
-                  "description": "BOOKING_STATE_CAUSES (REQUESTED, OFFERED, REJECTED, DECLINED, EXPIRED, ACCEPTED, CANCELLED, OPS_ATTENTION), CANCELLED with its reason.",
+                  "description": "BOOKING_STATE_CAUSES (REQUESTED, OFFERED, REJECTED, DECLINED, EXPIRED, ACCEPTED, CANCELLED, OPS_ATTENTION, PAYMENT_CAPTURED, PAYMENT_DUE_PASSED), CANCELLED with its reason.",
                   "type": "string"
                 },
                 "status": {
@@ -373,7 +376,8 @@
           "trip",
           "counterpart",
           "timeline",
-          "allowedActions"
+          "allowedActions",
+          "payment"
         ],
         "type": "object"
       },
@@ -391,6 +395,58 @@
           }
         },
         "required": ["items", "nextCursor"],
+        "type": "object"
+      },
+      "BookingPayment": {
+        "properties": {
+          "latestAttempt": {
+            "nullable": true,
+            "properties": {
+              "expiresAt": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                "type": "string"
+              },
+              "status": {
+                "enum": ["CREATED", "PENDING", "SUCCEEDED", "FAILED", "EXPIRED"],
+                "type": "string"
+              }
+            },
+            "required": ["status", "expiresAt"],
+            "type": "object"
+          },
+          "refunds": {
+            "items": {
+              "properties": {
+                "amountPaise": {
+                  "exclusiveMinimum": true,
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "kind": {
+                  "enum": [
+                    "AUTOMATIC",
+                    "CANCELLATION",
+                    "OUTCOME",
+                    "MANUAL",
+                    "DUES_OVERPAYMENT",
+                    "FEE_REVERSAL"
+                  ],
+                  "type": "string"
+                },
+                "status": {
+                  "enum": ["REQUESTED", "SUBMITTED", "SUCCEEDED", "FAILED", "UNKNOWN"],
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "amountPaise", "status"],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["latestAttempt", "refunds"],
         "type": "object"
       },
       "BookingRequest": {
@@ -511,6 +567,46 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Checkout": {
+        "properties": {
+          "amountPaise": {
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "attemptId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "checkout": {
+            "properties": {
+              "kind": {
+                "enum": ["REDIRECT"],
+                "type": "string"
+              },
+              "url": {
+                "description": "The provider's hosted checkout; open it in the browser.",
+                "type": "string"
+              }
+            },
+            "required": ["kind", "url"],
+            "type": "object"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "status": {
+            "enum": ["CREATED", "PENDING", "SUCCEEDED", "FAILED", "EXPIRED"],
+            "type": "string"
+          }
+        },
+        "required": ["attemptId", "status", "amountPaise", "expiresAt", "checkout"],
         "type": "object"
       },
       "City": {
@@ -2281,7 +2377,9 @@
               "ALREADY_BOOKED",
               "JOURNEY_TOO_SOON",
               "CUSTODY_CAP_REACHED",
-              "REQUEST_EXPIRED"
+              "REQUEST_EXPIRED",
+              "PAYMENT_WINDOW_CLOSED",
+              "PAYMENT_UNAVAILABLE"
             ],
             "type": "string"
           },
@@ -6939,6 +7037,55 @@
           }
         },
         "summary": "Either party cancels a booking awaiting payment: the sender (no money effect before P5) or the traveler (one reliability mark); capacity released, parcel open again. CONFIRMED → CANCEL_NOT_ALLOWED until P7-02",
+        "tags": ["marketplace"]
+      }
+    },
+    "/api/v1/bookings/{id}/payments": {
+      "post": {
+        "operationId": "startBookingPayment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checkout"
+                }
+              }
+            },
+            "description": "The open payment attempt."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checkout"
+                }
+              }
+            },
+            "description": "A new payment attempt."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The sender starts (201) or resumes (200) the online checkout of a booking awaiting payment; redirect to checkout.url. PAYMENT_WINDOW_CLOSED after the deadline, PAYMENT_UNAVAILABLE (503) when the provider cannot be reached",
         "tags": ["marketplace"]
       }
     },

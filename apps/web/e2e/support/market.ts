@@ -335,6 +335,7 @@ export function booking(over: Partial<Booking> = {}): Booking {
     confirmedAt: null,
     opsAttention: null,
     shortHaltAck: false,
+    payment: { latestAttempt: null, refunds: [] },
     parcel: {
       id: IDS.shipment,
       sizeClass: 'S',

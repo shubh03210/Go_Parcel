@@ -753,6 +753,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/bookings/{id}/payments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The sender starts (201) or resumes (200) the online checkout of a booking awaiting payment; redirect to checkout.url. PAYMENT_WINDOW_CLOSED after the deadline, PAYMENT_UNAVAILABLE (503) when the provider cannot be reached */
+    post: operations['startBookingPayment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/bookings/{id}/reject': {
     parameters: {
       query?: never;
@@ -1397,6 +1414,7 @@ export interface components {
         /** Format: date-time */
         windowStart: string;
       };
+      payment: components['schemas']['BookingPayment'];
       /** Format: date-time */
       paymentDueAt: string | null;
       /** @enum {string} */
@@ -1428,7 +1446,7 @@ export interface components {
       timeline: {
         /** Format: date-time */
         at: string;
-        /** @description BOOKING_STATE_CAUSES (REQUESTED, OFFERED, REJECTED, DECLINED, EXPIRED, ACCEPTED, CANCELLED, OPS_ATTENTION), CANCELLED with its reason. */
+        /** @description BOOKING_STATE_CAUSES (REQUESTED, OFFERED, REJECTED, DECLINED, EXPIRED, ACCEPTED, CANCELLED, OPS_ATTENTION, PAYMENT_CAPTURED, PAYMENT_DUE_PASSED), CANCELLED with its reason. */
         cause: string;
         /** @enum {string} */
         status:
@@ -1465,6 +1483,22 @@ export interface components {
       items: components['schemas']['Booking'][];
       nextCursor: string | null;
     };
+    BookingPayment: {
+      latestAttempt: {
+        /** Format: date-time */
+        expiresAt: string;
+        /** @enum {string} */
+        status: 'CREATED' | 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED';
+      } | null;
+      refunds: {
+        amountPaise: number;
+        /** @enum {string} */
+        kind:
+          'AUTOMATIC' | 'CANCELLATION' | 'OUTCOME' | 'MANUAL' | 'DUES_OVERPAYMENT' | 'FEE_REVERSAL';
+        /** @enum {string} */
+        status: 'REQUESTED' | 'SUBMITTED' | 'SUCCEEDED' | 'FAILED' | 'UNKNOWN';
+      }[];
+    };
     BookingRequest: {
       /** Format: uuid */
       deliveryStopId: string;
@@ -1500,6 +1534,21 @@ export interface components {
     CancelBookingRequest: {
       /** @description Optional note; not read or stored before P7-02. */
       reason?: string;
+    };
+    Checkout: {
+      amountPaise: number;
+      /** Format: uuid */
+      attemptId: string;
+      checkout: {
+        /** @enum {string} */
+        kind: 'REDIRECT';
+        /** @description The provider's hosted checkout; open it in the browser. */
+        url: string;
+      };
+      /** Format: date-time */
+      expiresAt: string;
+      /** @enum {string} */
+      status: 'CREATED' | 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED';
     };
     City: {
       /** Format: uuid */
@@ -2120,7 +2169,9 @@ export interface components {
         | 'ALREADY_BOOKED'
         | 'JOURNEY_TOO_SOON'
         | 'CUSTODY_CAP_REACHED'
-        | 'REQUEST_EXPIRED';
+        | 'REQUEST_EXPIRED'
+        | 'PAYMENT_WINDOW_CLOSED'
+        | 'PAYMENT_UNAVAILABLE';
       errors?: {
         code: string;
         path: string;
@@ -4478,6 +4529,46 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Booking'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  startBookingPayment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The open payment attempt. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Checkout'];
+        };
+      };
+      /** @description A new payment attempt. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Checkout'];
         };
       };
       /** @description Error (problem+json) */
