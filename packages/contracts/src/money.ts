@@ -187,6 +187,36 @@ export const PAYABLE_ITEM_STATUSES = [
 ] as const;
 export type PayableItemStatus = (typeof PAYABLE_ITEM_STATUSES)[number];
 
+/** `pay_state_event.aggregate_type` of a payable item (money spec §3). */
+export const PAYABLE_ITEM_AGGREGATE = 'pay_payable_item';
+
+/**
+ * Payable-item transitions (money spec §3; architecture §7.1, §8.7; PRD v2.4 §6.3). `[*] → PENDING_WINDOW | ELIGIBLE
+ * | ON_HOLD` is the insert. ON_HOLD returns to ELIGIBLE when `eligible_at` is set, else to PENDING_WINDOW. The payout
+ * rows (`ELIGIBLE → IN_PAYOUT → PAID`, `IN_PAYOUT → ELIGIBLE`) are written by P8.
+ */
+export const PAYABLE_ITEM_TRANSITIONS = {
+  PENDING_WINDOW: ['ELIGIBLE', 'ON_HOLD', 'VOID'],
+  ELIGIBLE: ['ON_HOLD', 'VOID', 'IN_PAYOUT'],
+  ON_HOLD: ['PENDING_WINDOW', 'ELIGIBLE', 'VOID'],
+  IN_PAYOUT: ['PAID', 'ELIGIBLE'],
+} as const satisfies Partial<Record<PayableItemStatus, readonly PayableItemStatus[]>>;
+
+/** True when money spec §3 allows `from → to` for a payable item. */
+export function isPayableItemTransition(from: PayableItemStatus, to: PayableItemStatus): boolean {
+  const allowed = (
+    PAYABLE_ITEM_TRANSITIONS as Partial<Record<PayableItemStatus, readonly PayableItemStatus[]>>
+  )[from];
+  return allowed?.includes(to) ?? false;
+}
+
+/** The states a payable item may be created in (money spec §8.1 `start`; ON_HOLD follows from an active hold). */
+export const PAYABLE_ITEM_START_STATUSES = [
+  'PENDING_WINDOW',
+  'ELIGIBLE',
+] as const satisfies readonly PayableItemStatus[];
+export type PayableItemStart = (typeof PAYABLE_ITEM_START_STATUSES)[number];
+
 /** `pay_hold.type` (schema §6.1). */
 export const HOLD_TYPES = [
   'DISPUTE',
@@ -207,6 +237,16 @@ export type HoldTargetType = (typeof HOLD_TARGET_TYPES)[number];
  */
 export const RELEASE_INSTRUCTION_KINDS = ['PLATFORM_SHARE', 'RETAINED', 'DEDUCTIONS'] as const;
 export type ReleaseInstructionKind = (typeof RELEASE_INSTRUCTION_KINDS)[number];
+
+/** `pay_state_event.aggregate_type` of a release instruction (money spec §3). */
+export const RELEASE_INSTRUCTION_AGGREGATE = 'pay_release_instruction';
+
+/** The booking release instructions callers plan (money spec §8.3); DEDUCTIONS is planned by the P8 payout run. */
+export const BOOKING_RELEASE_KINDS = [
+  'PLATFORM_SHARE',
+  'RETAINED',
+] as const satisfies readonly ReleaseInstructionKind[];
+export type BookingReleaseKind = (typeof BOOKING_RELEASE_KINDS)[number];
 
 /** `pay_release_instruction.status` (schema §6.1; architecture §7.1 release instruction). */
 export const RELEASE_INSTRUCTION_STATUSES = [

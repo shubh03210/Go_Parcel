@@ -13,6 +13,7 @@ import { MoneyLedger } from '../../src/modules/money/contracts/index.js';
 import { MoneyModule } from '../../src/modules/money/money.module.js';
 import { UnconfiguredPaymentProvider } from '../../src/modules/money/payments/infrastructure/provider/unconfigured-adapter.js';
 import { PaymentsModule } from '../../src/modules/money/payments/payments.module.js';
+import { AuditModule } from '../../src/platform/audit/index.js';
 import { ConfigModule } from '../../src/platform/config/index.js';
 import {
   BALANCE_PROOF_CRON,
@@ -113,6 +114,7 @@ describe('ledger core (P5-02)', () => {
         MaintenanceModule,
         SweepModule,
         ConfigModule.forRoot({ stage: 'alpha' }),
+        AuditModule,
         MoneyModule,
         // P5-04: the MoneyCheckout / MoneyRefunds contracts of MoneyModule delegate to the payments module.
         PaymentsModule.forRoot({ provider: new UnconfiguredPaymentProvider() }),

@@ -89,6 +89,18 @@ export const STAFF_COMMANDS = {
     mode: 'AUDITED',
     prd: 'Vehicle documents approve / reject (manual)',
   },
+  // Payout holds of money (money spec §8.2, OP-8; P5-06): the contract checks the role and audits; the finance
+  // console endpoints are P9-05.
+  PAYOUT_HOLD_PLACE: {
+    roles: ['OPS', 'FINANCE', 'SENIOR_ADMIN'],
+    mode: 'AUDITED',
+    prd: 'Place / release payout hold',
+  },
+  PAYOUT_HOLD_RELEASE: {
+    roles: ['OPS', 'FINANCE', 'SENIOR_ADMIN'],
+    mode: 'AUDITED',
+    prd: 'Place / release payout hold',
+  },
 } as const satisfies Record<string, StaffCommand>;
 
 export type StaffCommandName = keyof typeof STAFF_COMMANDS;

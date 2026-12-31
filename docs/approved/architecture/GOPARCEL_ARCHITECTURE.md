@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.36 — APPROVED** by the product owner with the P5-05 pull request (money specification OP-6 and 1.3 §7.6): §7.6 `money.resolve-unknown` also takes FAILED refunds with attempts left; §7.5 payload of `money.refund.succeeded` / `.failed`; §8.6 a success reported later on an earlier refund reference is applied once. v1.35 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.35.md` |
+| Version | **1.37 — APPROVED** by the product owner with the P5-06 pull request (money specification OP-11, part): §7.5 new catalogue row `money.release.planned` (money's own event from `MoneyReleases.plan`). v1.36 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.36.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 31 December 2026 |
 | Product owner | Shubham |
@@ -675,6 +675,7 @@ sequenceDiagram
 | `access.recovery.rematch_failed` | access | backoffice (opens an `ops_support_case`, §8.1) |
 | `access.session.reuse_detected` (v1.8; access specification §5.2, §13) | access | trust (FRAUD-001 flag, P8) |
 | `money.refund.succeeded` / `money.refund.failed` (v1.36, money specification §7.3, §7.4: `{ refundId, bookingId?, personId?, kind, amountPaise }`, `personId` = the payer; `.failed` only after the last attempt); `money.payout.leg_paid` / `.leg_failed` | money | comms, backoffice; marketplace (re-checks and posts any E23R / E25R deferred on that leg, §8.5.4) |
+| `money.release.planned` (v1.37, money specification §8.3, §17.1, OP-11): `{ instructionId }`, emitted once per platform-share or retained-fee release instruction, in the transaction that plans it (P5-06) | money | money (`money.submit-release`, its own event; P5-06a) |
 | `money.dues.changed` (v1.33: payload `{ personId }`, money specification §17.1) | money | money (`money.dues-policy`, §8.6) |
 | `money.dues.item_created` (v1.33, money specification §4.4, §17.1, OP-11): `{ personId, duesItemId, role, source, amountPaise }`, emitted with every new dues item by `MoneyLedger.postDuesCharge`. The other OP-11 money events are added by the tasks that emit them | money | comms (dues message) |
 | `money.dues.paid` | money | marketplace (re-enable cash), comms |
@@ -1899,6 +1900,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.35** | 30 Dec 2026 | **APPROVED by the product owner with the P5-04 pull request** (money specification OP-2, OP-11, OP-19, part): §9.1 — "Money codes" table with `PAYMENT_WINDOW_CLOSED` 409 and `PAYMENT_UNAVAILABLE` 503 (`retryAfterSeconds`); §7.5 — `money.attempt.captured` payload and subscriber handler, new row `money.refund.requested`, `marketplace.booking.expired` also for PAYMENT_EXPIRED with `fromStatus`; §7.6 — `money.poll-pending` covers attempts, refunds SUBMITTED and dues links (OP-19). No other change |
 | **1.36** | 31 Dec 2026 | **APPROVED by the product owner with the P5-05 pull request** (money specification OP-6, 1.3 §7.6): §7.6 `money.resolve-unknown` row — refunds UNKNOWN and FAILED with `attempt_no < CFG-REFUND-RETRIES`; §7.5 `money.refund.succeeded` / `.failed` payload; §8.6 Refunds — a later success on an earlier reference is applied once, a failure counts only for the current reference |
 
+| **1.37** | 31 Dec 2026 | **APPROVED by the product owner with the P5-06 pull request** (money specification OP-11, part): §7.5 — new catalogue row `money.release.planned` `{ instructionId }` (money's own event, emitted by `MoneyReleases.plan`; subscriber `money.submit-release`, P5-06a) |
 ---
 
 **End of GoParcel Architecture and Technical Design v1.4 (Approved, 9 December 2026).**

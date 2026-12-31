@@ -23,6 +23,7 @@ import {
 import type { FakePaymentAdapter } from '../../src/modules/money/payments/infrastructure/provider/fake-adapter.js';
 import { PaymentsModule } from '../../src/modules/money/payments/payments.module.js';
 import { Clock, ClockModule, TestClock } from '../../src/platform/clock/index.js';
+import { AuditModule } from '../../src/platform/audit/index.js';
 import { ConfigModule } from '../../src/platform/config/index.js';
 import { Db, DbModule } from '../../src/platform/db/index.js';
 import { createLogger, PinoNestLogger } from '../../src/platform/logging/index.js';
@@ -182,6 +183,7 @@ describe('refunds with UNKNOWN resolution and retry references (P5-05)', () => {
         MaintenanceModule,
         SweepModule,
         ConfigModule.forRoot({ stage: 'alpha' }),
+        AuditModule,
         MoneyModule,
         PaymentsModule.forRoot({ provider: port }),
       ],
