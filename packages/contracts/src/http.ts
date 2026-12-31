@@ -560,6 +560,28 @@ export const kycStubResultSchema = z
 
 export type KycStubResult = z.infer<typeof kycStubResultSchema>;
 
+/**
+ * `POST /api/v1/kyc/rematch/{id}/stub-result` (Stage A only; access spec §8.1, OP-16; P5-10): the outcome a tester
+ * picked on the in-page selfie stub panel of a signed-in re-match (the payout-account flow, money spec §12.1).
+ */
+export const rematchStubResultRequestSchema = z
+  .object({ outcome: z.enum(SELFIE_STUB_OUTCOMES) })
+  .strict()
+  .meta({
+    id: 'RematchStubResultRequest',
+    description: 'The selfie outcome a tester picked on the Stage A in-page stub panel.',
+  });
+
+export type RematchStubResultRequest = z.infer<typeof rematchStubResultRequestSchema>;
+
+export const rematchStubResultSchema = z.object({ providerSessionRef: z.string() }).meta({
+  id: 'RematchStubResult',
+  description:
+    'The provider session to send as `rematchProviderRef` with POST /api/v1/me/beneficiaries/{id}/verify.',
+});
+
+export type RematchStubResult = z.infer<typeof rematchStubResultSchema>;
+
 // ---------------------------------------------------------------------------------------------------------
 // Staff surface (`admin.<domain>/api/v1/admin`; access spec §6, §11.2; ADMIN-001)
 // ---------------------------------------------------------------------------------------------------------

@@ -410,7 +410,7 @@ describe('match alerts and marketplace notifications (P4-06)', () => {
     }
   });
 
-  it('T-NTF-MKT-01: each §16 event creates the in-app row (and the WhatsApp row when opted in) for the right recipient with the App Flow §10 deep link; params are ids only', async () => {
+  it('T-NTF-MKT-01: each §16 event creates the in-app row (and the WhatsApp row when opted in) for the right recipient with the App Flow §10 deep link; params are ids only; an online accept also asks the sender to pay (PAYMENT_DUE, money spec §18, P5-10)', async () => {
     const sender = await user(true);
     const traveler = await user(false);
     const facts = (initiator: 'SENDER' | 'TRAVELER', status: string) => ({
@@ -518,6 +518,12 @@ describe('match alerts and marketplace notifications (P4-06)', () => {
     );
     const expiredParcel = randomUUID();
     await emit('marketplace.shipment.expired', { shipmentId: expiredParcel, senderId: sender });
+    // P5-10: an online accept by the traveler → BOOKING_ACCEPTED and PAYMENT_DUE to the sender (opens the pay screen).
+    const online = facts('SENDER', 'ACCEPTED_AWAITING_PAYMENT');
+    await emit('marketplace.booking.accepted', {
+      ...online,
+      paymentMethod: 'ONLINE',
+    } as EventPayload<'marketplace.booking.accepted'>);
     await run();
 
     const all = await notifications([sender, traveler]);
@@ -534,6 +540,19 @@ describe('match alerts and marketplace notifications (P4-06)', () => {
         expect(r.deep_link_path).toBe(`/bookings/${e.bookingId}`);
       }
     }
+    const onlineRows = all.filter((r) => r.params['bookingId'] === online.bookingId);
+    expect(
+      onlineRows
+        .map((r) => `${r.template_code}:${r.user_id}:${r.channel}:${r.deep_link_path}`)
+        .sort(),
+    ).toEqual(
+      [
+        `BOOKING_ACCEPTED:${sender}:IN_APP:/bookings/${online.bookingId}`,
+        `BOOKING_ACCEPTED:${sender}:WHATSAPP:/bookings/${online.bookingId}`,
+        `PAYMENT_DUE:${sender}:IN_APP:/bookings/${online.bookingId}/pay`,
+        `PAYMENT_DUE:${sender}:WHATSAPP:/bookings/${online.bookingId}/pay`,
+      ].sort(),
+    );
     const expiredRows = all.filter((r) => r.template_code === 'PARCEL_EXPIRED');
     expect(expiredRows.map((r) => `${r.user_id}:${r.channel}`).sort()).toEqual(
       [`${sender}:IN_APP`, `${sender}:WHATSAPP`].sort(),

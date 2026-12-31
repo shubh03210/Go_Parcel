@@ -175,6 +175,14 @@ export const CATALOGUE = {
     recipients: initiatorOf,
     params: booking,
   }),
+  // P5-10 (money spec §18, App Flow §10 "Payment due"): an online booking was accepted; the sender is asked to pay.
+  'comms.notify-payment-due': entry({
+    event: 'marketplace.booking.accepted',
+    handler: 'comms.notify-payment-due',
+    template: 'PAYMENT_DUE',
+    recipients: (payload) => (payload.paymentMethod === 'ONLINE' ? [user(payload.senderId)] : []),
+    params: booking,
+  }),
   'comms.notify-booking-rejected': entry({
     event: 'marketplace.booking.rejected',
     handler: 'comms.notify-booking-rejected',

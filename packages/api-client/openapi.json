@@ -2808,6 +2808,28 @@
         "required": ["action", "stepToken"],
         "type": "object"
       },
+      "RematchStubResult": {
+        "description": "The provider session to send as `rematchProviderRef` with POST /api/v1/me/beneficiaries/{id}/verify.",
+        "properties": {
+          "providerSessionRef": {
+            "type": "string"
+          }
+        },
+        "required": ["providerSessionRef"],
+        "type": "object"
+      },
+      "RematchStubResultRequest": {
+        "additionalProperties": false,
+        "description": "The selfie outcome a tester picked on the Stage A in-page stub panel.",
+        "properties": {
+          "outcome": {
+            "enum": ["MATCH", "NO_MATCH"],
+            "type": "string"
+          }
+        },
+        "required": ["outcome"],
+        "type": "object"
+      },
       "ReviewDecisionRequest": {
         "additionalProperties": false,
         "properties": {
@@ -7572,6 +7594,57 @@
         },
         "summary": "Active cities of the master list",
         "tags": ["network"]
+      }
+    },
+    "/api/v1/kyc/rematch/{id}/stub-result": {
+      "post": {
+        "operationId": "postRematchStubResult",
+        "parameters": [
+          {
+            "description": "The re-match attempt id from POST /me/beneficiaries",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RematchStubResultRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RematchStubResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Stage A only: the selfie outcome a tester picked on the in-page stub panel of the payout-account re-match",
+        "tags": ["kyc"]
       }
     },
     "/api/v1/kyc/sessions": {

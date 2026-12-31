@@ -370,6 +370,11 @@ describe('kernel idempotency (P1-08)', () => {
         route: 'WhatsAppWebhookController.receive',
         reason: 'provider webhook (deduplicated by the forward-only status update)',
       },
+      // P5-10: the payout-account selfie stub panel (money spec §14); the KYC stub controller is imported first.
+      {
+        route: 'KycStubController.rematch',
+        reason: 'Stage A stub: choosing the same outcome again changes nothing (access spec §8.1)',
+      },
       // Access spec §11.1 (P2-03, OP-1); registered when AppModule is imported.
       {
         route: 'OtpController.request',

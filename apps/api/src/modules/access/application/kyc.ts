@@ -19,6 +19,7 @@ import {
   type KycStatus,
   type KycStatusResponse,
   type KycStubOutcome,
+  type SelfieStubOutcome,
 } from '@goparcel/contracts';
 import { Inject, Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
@@ -306,6 +307,32 @@ export class Kyc {
         throw new DomainError('STATE_CONFLICT', { currentStatus: attempt.status });
       return { status: await this.applyResult(attempt.id, result) };
     });
+  }
+
+  /**
+   * Stage A stub (OP-16; P5-10): the outcome a tester picked on the in-page selfie panel of the user's own open
+   * payout-account re-match (`BENEFICIARY_REMATCH`, money spec §12.1). Returns the provider session the verify call
+   * sends as `rematchProviderRef`. Anything else (another user's attempt, another purpose, a finished attempt, the
+   * real adapter) is `NOT_FOUND`.
+   */
+  async chooseStubRematch(
+    userId: string,
+    attemptId: string,
+    outcome: SelfieStubOutcome,
+  ): Promise<{ providerSessionRef: string }> {
+    const stub = this.provider;
+    if (!(stub instanceof StubKycAdapter)) throw new DomainError('NOT_FOUND');
+    const [attempt] = await this.db.query(kycAttemptById, attemptId);
+    if (
+      attempt?.user_id !== userId.toLowerCase() ||
+      attempt.purpose !== 'BENEFICIARY_REMATCH' ||
+      attempt.provider_session_ref === null ||
+      (attempt.status !== 'STARTED' && attempt.status !== 'SUBMITTED')
+    ) {
+      throw new DomainError('NOT_FOUND');
+    }
+    stub.chooseRematch(attempt.provider_session_ref, outcome === 'MATCH');
+    return { providerSessionRef: attempt.provider_session_ref };
   }
 
   /**
