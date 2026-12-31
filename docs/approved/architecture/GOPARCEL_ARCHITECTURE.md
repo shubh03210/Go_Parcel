@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.37 — APPROVED** by the product owner with the P5-06 pull request (money specification OP-11, part): §7.5 new catalogue row `money.release.planned` (money's own event from `MoneyReleases.plan`). v1.36 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.36.md` |
+| Version | **1.38 — APPROVED** by the product owner with the P5-07 pull request (money specification OP-2, OP-10, OP-11, OP-12, part): §9.1 `NO_DUES_OWED` row; §7.2 "Dues payment captured" adds the overpayment refund insert; §7.5 rows `money.dues.paid`, `money.link.cancel_due`, `money.credit.lapsed`. v1.37 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.37.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 31 December 2026 |
 | Product owner | Shubham |
@@ -599,7 +599,7 @@ Inserts of new rows are not locks, but a unique-index wait follows the same orde
 | Payout run, per person (money) | payable_items → DUES_FUNDED payable_item inserts (E15 from this run's netting, and credits revived by E27 in its netting form, all PENDING_WINDOW; amounts from an unlocked read of dues items and credits, re-verified after locking) → holds(read) → payout insert → payout_leg inserts → payout_item inserts → release_instruction insert (DEDUCTIONS) → dues_payment_link (cancel open link) → [ledger: dues_items → dues_allocation inserts → contingent_credits → party_balances] |
 | Payout leg status (webhook, poll) (money) | read leg → payable_items(of leg, and DUES_FUNDED items funded or revived by its netting) → payout → payout_leg → payout_items (`active = false` on FAILED) → [ledger: dues_items → dues_allocations (reversed on FAILED) → contingent_credits → party_balances; E6 or E7 (incl. the leg's E15 and netting-form E27 lines)]. Any E23R / E25R deferred on this leg is re-checked afterwards and, if no deferral condition remains, runs as the traveler-missed flow in its own transaction (§8.5.4) |
 | Release instruction status (money) | release_instruction → [ledger: E4 or E6d] |
-| Dues payment captured (money) | read link, dues items and credits unlocked → payable_item inserts (E15, rank 12) → dues_payment_link → dues_items → dues_allocation inserts → contingent_credits → party_balances; re-verify after locking and retry on change (as for flows that start from a lower-ranked row) |
+| Dues payment captured (money) | read link, dues items and credits unlocked → refund insert (`DUES_OVERPAYMENT`, rank 11; v1.38, money specification OP-10) → payable_item inserts (E15, rank 12) → dues_payment_link → dues_items → dues_allocation inserts → contingent_credits → party_balances; re-verify after locking and retry on change (as for flows that start from a lower-ranked row) |
 | Write-off (traveler or sender) (money) | approval(0) → dues_items → contingent_credits → party_balances |
 | Restrict / lift / suspend / reverify / reinstate (access) | user(update) → idn_restriction (insert or update) only; the cascade runs afterwards (§8.1) |
 | Dues policy (money handler, §8.6) | read dues (no lock) → `access.restrict` / `access.liftRestriction`: user(update) → idn_restriction. Runs in its own transaction, never inside a posting transaction (`idn_user` ranks before every money row) |
@@ -678,7 +678,9 @@ sequenceDiagram
 | `money.release.planned` (v1.37, money specification §8.3, §17.1, OP-11): `{ instructionId }`, emitted once per platform-share or retained-fee release instruction, in the transaction that plans it (P5-06) | money | money (`money.submit-release`, its own event; P5-06a) |
 | `money.dues.changed` (v1.33: payload `{ personId }`, money specification §17.1) | money | money (`money.dues-policy`, §8.6) |
 | `money.dues.item_created` (v1.33, money specification §4.4, §17.1, OP-11): `{ personId, duesItemId, role, source, amountPaise }`, emitted with every new dues item by `MoneyLedger.postDuesCharge`. The other OP-11 money events are added by the tasks that emit them | money | comms (dues message) |
-| `money.dues.paid` | money | marketplace (re-enable cash), comms |
+| `money.dues.paid` (v1.38, money specification §10.5, §17.1, OP-11, OP-12): `{ personId, linkId, amountPaise, outstandingAfterPaise }`, emitted when a link payment is applied to dues (not when the whole payment is refunded as excess) | money | comms (`DUES_PAID`). No marketplace subscriber: the cash throttle is read live by matching (`MoneyDues.cashThrottled`, OP-12) |
+| `money.link.cancel_due` (v1.38, money specification §10.3, OP-11): `{ linkId }`, emitted in the transaction that marks an expired or stale dues link CANCELLED | money | money (`money.cancel-link`: `cancelPaymentLink` at the provider; its own event) |
+| `money.credit.lapsed` (v1.38, money specification §10.8, OP-11): `{ travelerId, contingentCreditId, bookingId?, amountPaise }` (`amountPaise` = the unfunded part), emitted when a sender write-off lapses a contingent credit | money | comms (`CREDIT_LAPSED`) |
 | `money.provider_event.received` (v1.34, money specification §5.5, §17.1, OP-11): `{ providerEventId }`, emitted once per stored `(provider, event_id)` by the payment webhook | money | money (`money.apply-provider-event`; its own event) |
 | `marketplace.reliability.threshold_reached` (v1.31, marketplace specification §8.2, §8.3, OP-21, OP-23): `{ travelerId, restrictionId, markCount }`, emitted once when the threshold check opens the `RELIABILITY` restriction | marketplace | backoffice (`backoffice.open-review-item-reliability-review` opens a `RELIABILITY_REVIEW` item, P4-08a). Comms does not subscribe: the `access.user.restricted` message already tells the traveler (OP-21) |
 | `network.trip.published` / `.capacity_increased` / `.delay_reported` (v1.17: `network.trip.capacity_increased` named in full) | network | marketplace (alerts to senders, re-estimates), comms |
@@ -997,7 +999,7 @@ GST on fees and on gateway fees, revenue-recognition timing, TDS and the full ta
   - `money.dues-policy` runs on money's own event `money.dues.changed`, emitted by every posting that changes a person's outstanding dues (new dues item, allocation, reversal, E7 restore; §8.5.4), and by the daily job `money.dues-age` for the age trigger.
   - Rule met → `access.restrict(userId, 'DUES', SYSTEM)` (downward call; idempotent). Rule not met → `access.liftRestriction(userId, 'DUES', SYSTEM)` (no-op when no `DUES` row is open). The `DUES` restriction therefore lifts automatically as soon as both conditions are false again, by payment, netting or reversal. Staff cannot lift it.
   - It runs in its own transaction after the posting commits (§7.2), reading `ldg_v_party_dues`.
-  - `money.dues.paid` keeps its consumers (re-enable cash, comms).
+  - `money.dues.paid` is consumed by comms only (v1.38, money specification OP-12: matching reads the cash throttle live).
   - A traveler's suspension after failed recovery (PD-10, §8.11) is a separate staff decision in the dispute, not produced by the `DUES` restriction.
 - **One open payment link per person.** Creating a new link, or netting dues in a payout run, first cancels the open link at the provider (`cancelPaymentLink`) under the link lock. A link amount equals the dues owed at creation. If a cancelled or stale link is paid anyway, E14 posts the excess to `refunds_in_transit` and M8 refunds it.
 - Sender dues older than `CFG-SENDER-DUES-WRITEOFF-DAYS` are listed daily for finance; write-off is a two-person command (E26). Written-off dues still block the sender and count for the account restriction until paid (E27 on payment).
@@ -1275,12 +1277,13 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
   | `JOURNEY_TOO_SOON` | 409 | accept (and request and offer of an ONLINE parcel, marketplace specification OP-16): departure from the pickup stop is closer than the time guard of §7.3 (BR-26, PD-01) (v1.26) |
   | `CUSTODY_CAP_REACHED` | 409 | offer or accept: the traveler's custody cap has no headroom for the parcel's declared value (PD-10, PD-25) (v1.26) |
   | `REQUEST_EXPIRED` | 409 | accept or reject after `request_expires_at`, before the sweeper has run (BOOK-004) (v1.26) |
-  Money codes (money specification §16, OP-2; v1.35). `BENEFICIARY_INVALID` (409) and `NO_DUES_OWED` (409) join with the tasks that raise them (P5-08, P5-07):
+  Money codes (money specification §16, OP-2; v1.35). `BENEFICIARY_INVALID` (409) and `NO_DUES_OWED` (409) join with the tasks that raise them (P5-08, P5-07; `NO_DUES_OWED` joined in v1.38):
 
   | Code | Status | When |
   |---|---|---|
   | `PAYMENT_WINDOW_CLOSED` | 409 | checkout (`POST /bookings/{id}/payments`) of a booking past `payment_due_at` or PAYMENT_EXPIRED (PAY-001, BOOK-004) (v1.35) |
   | `PAYMENT_UNAVAILABLE` | 503 | checkout (later dues link, beneficiary verify): the payment provider could not be reached and nothing is known to have been created; safe extra `retryAfterSeconds`; the window does not extend (v1.35) |
+  | `NO_DUES_OWED` | 409 | dues link (`POST /me/dues/payment-link`): the person's outstanding dues are 0 (PAY-009) (v1.38) |
 - Cursor pagination on lists.
 - No personal data in URLs. The recipient token is the only path secret; URLs carrying it are redacted in logs.
 - Every mutation requires `Idempotency-Key` (§7.4). `202 PENDING_SYNC` is returned for reports held under PD-27.
@@ -1901,6 +1904,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.36** | 31 Dec 2026 | **APPROVED by the product owner with the P5-05 pull request** (money specification OP-6, 1.3 §7.6): §7.6 `money.resolve-unknown` row — refunds UNKNOWN and FAILED with `attempt_no < CFG-REFUND-RETRIES`; §7.5 `money.refund.succeeded` / `.failed` payload; §8.6 Refunds — a later success on an earlier reference is applied once, a failure counts only for the current reference |
 
 | **1.37** | 31 Dec 2026 | **APPROVED by the product owner with the P5-06 pull request** (money specification OP-11, part): §7.5 — new catalogue row `money.release.planned` `{ instructionId }` (money's own event, emitted by `MoneyReleases.plan`; subscriber `money.submit-release`, P5-06a) |
+| **1.38** | 31 Dec 2026 | **APPROVED by the product owner with the P5-07 pull request** (money specification OP-2, OP-10, OP-11, OP-12, part): §9.1 — `NO_DUES_OWED` 409 row; §7.2 "Dues payment captured" — refund insert (`DUES_OVERPAYMENT`, rank 11) before the payable-item inserts (OP-10); §7.5 — `money.dues.paid` payload, subscribers comms only (OP-12, also §8.5 dues rule); new rows `money.link.cancel_due` (subscriber `money.cancel-link`) and `money.credit.lapsed` (comms) (OP-11) |
 ---
 
 **End of GoParcel Architecture and Technical Design v1.4 (Approved, 9 December 2026).**

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.11 — APPROVED** by the product owner with the P4-03 pull request (marketplace specification OP-4): §11.3 the booking request and accept routes serve SUSPENDED accounts. v1.10 archived unchanged at `docs/archive/modules/access_v1.10.md` |
+| Version | **1.12 — APPROVED** by the product owner with the P5-07 pull request (money specification OP-18): §2.2 `idn_v_user_status` adds `dues_restricted_since`; §14 money reads it. v1.11 archived unchanged at `docs/archive/modules/access_v1.11.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-24 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 29 Dec 2026 |
 | Covers | Implementation Plan v1.4 tasks **P2-01, P2-03, P2-04, P2-05, P2-06, P2-07, P2-08, P2-08a**, and the backend side of **P2-10** (endpoints the screens call) and **P2-12** (tests) |
@@ -105,7 +105,7 @@ Every user-facing timestamp column above is written with the injected `now` (pla
 
 | View | Columns | Used by |
 |---|---|---|
-| `idn_v_user_status` | `user_id`, `status`, `status_reason`, `open_reasons text[]` (open `idn_restriction` reasons), `phone_changed_at`, `beneficiary_changed_at` | matching and guards (P3+), money payout run (arch §8.1) |
+| `idn_v_user_status` | `user_id`, `status`, `status_reason`, `open_reasons text[]` (open `idn_restriction` reasons), `phone_changed_at`, `beneficiary_changed_at`, `dues_restricted_since` (`opened_at` of the open `DUES` restriction, else NULL; v1.12, money specification OP-18) | matching and guards (P3+), money payout run (arch §8.1), money traveler write-off candidates (`CFG-WRITEOFF-AFTER-DAYS` after the hard block, P5-07) |
 | `kyc_v_kyc_status` | `user_id`, `kyc_status`, `verified_at`, `reverify_requested_at` | accept transaction, pickup block, publish (P3+) |
 
 Ids and non-personal facts only (schema §11).
@@ -710,7 +710,7 @@ No scheduled jobs or sweepers in access in P2 (Plan §5).
 | Contract | Kind | First caller |
 |---|---|---|
 | `restrict`, `liftRestriction`, `suspend`, `reinstate`, `requireReverify` | command | money P5, marketplace P4, trust P8, backoffice P9 |
-| `requireActive`, `getUserStatus` (`idn_v_user_status`), `getKycStatus` (`kyc_v_kyc_status`) | read | shipments, network, marketplace, custody |
+| `requireActive`, `getUserStatus` (`idn_v_user_status`), `getKycStatus` (`kyc_v_kyc_status`) | read | shipments, network, marketplace, custody; money reads the view's `dues_restricted_since` (v1.12, money specification OP-18) |
 | `compareLegalName(userId, candidate)` → `MATCH \| MISMATCH \| NOT_PRESENT \| NO_KYC_NAME` (v1.7, network specification OP-11): `NOT_PRESENT` for an empty candidate, `NO_KYC_NAME` without a verified legal name; normalised token comparison (case, punctuation, initials, order); the legal name never leaves access | read | network (ticket and licence name checks) |
 | `otp.issue(userId, purpose, contextRef)`, `otp.consume(challengeId, code, purpose, userId, contextRef)` | command | money P5, custody P6, backoffice P9 |
 | `rematch.start`, `rematch.submit` | command | money P5 (`BENEFICIARY_REMATCH`) |
@@ -874,3 +874,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **1.9** | 28 Dec 2026 | **APPROVED by the product owner with the P3-10a pull request** (backoffice specification OP-1, OP-9, OP-10): §3.5 manual decisions (reject counts one retry, duplicate identity and suspected fraud use all; resubmission request counts none); §8.1 port `getReviewMaterial(providerRef)` with the face template reference a manual approval stores; §8.7 contract `AccessKycReview` (`listInReview`, `getForReview` with logged reveal, `decideReview`, incl. the under-age refusal and the staff-entered identity's dedup key); §14 and §15 names |
 | **1.10** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-9): §14 adds `getPublicIdentities(userIds[])`, the batch form of `getPublicIdentity` for match lists. No other change |
 | **1.11** | 29 Dec 2026 | **APPROVED by the product owner with the P4-03 pull request** (marketplace specification OP-4): §11.3 — `POST /bookings` and `POST /bookings/{id}/accept` serve SUSPENDED accounts so that their use cases report `DUES_BLOCKED` before the account status. No other change |
+| **1.12** | 31 Dec 2026 | **APPROVED by the product owner with the P5-07 pull request** (money specification OP-18): §2.2 — `idn_v_user_status` adds `dues_restricted_since` (migration `20261231130000_user_status_dues_since`); §14 — money reads it for traveler write-off candidates |
