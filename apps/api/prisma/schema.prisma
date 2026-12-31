@@ -755,7 +755,7 @@ model PayBeneficiary {
   version       Int       @default(0)
   personId      String    @map("person_id") @db.Uuid
   kind          String
-  detailsEnc    Bytes     @map("details_enc")
+  detailsEnc    Bytes?    @map("details_enc")
   masked        String
   nameAtBankEnc Bytes?    @map("name_at_bank_enc")
   nameMatchBp   Int?      @map("name_match_bp")

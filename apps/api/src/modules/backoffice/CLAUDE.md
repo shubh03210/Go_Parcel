@@ -2,7 +2,7 @@
 
 - Spec: `docs/approved/modules/backoffice.md`. Tables: `ops_review_item`, `ops_state_event`.
 - Folders: `review-items/` (domain, application, infrastructure), `application/` (queue reads and staff decisions), `http/` (admin host only), `infrastructure/`.
-- Highest business layer: it subscribes to other modules' events (route-distance fallback → `ROUTE_DISTANCE_FALLBACK` per trip; P4-08a `marketplace.reliability.threshold_reached` → `RELIABILITY_REVIEW` per traveler, `user_id`; mappings in `review-items/domain/review-item-sources.ts`) and calls their contracts for decisions (`AccessKycReview`, `NetworkTickets`, `NetworkRoutes`, `NetworkVehicles`). Nobody imports backoffice.
+- Highest business layer: it subscribes to other modules' events (route-distance fallback → `ROUTE_DISTANCE_FALLBACK` per trip; P4-08a `marketplace.reliability.threshold_reached` → `RELIABILITY_REVIEW` per traveler, `user_id`; P5-08 `money.beneficiary.name_review_needed` → `BENEFICIARY_NAME_REVIEW` per person, `user_id`, decision P9-02; mappings in `review-items/domain/review-item-sources.ts`) and calls their contracts for decisions (`AccessKycReview`, `NetworkTickets`, `NetworkRoutes`, `NetworkVehicles`). Nobody imports backoffice.
 - Jobs: `backoffice.sweep-review-item-sla` (alerts once per overdue item via `sla_alerted_at`, again only after `sla_due_at` changes, never for closed items).
 - Tests: `apps/api/test/backoffice/` (`review-items`, `queues`).
 - Gotchas: admin routes only; every sensitive view (PNR, documents) is audited; approve reason codes are UI constants, reject/resubmit use contract enums.

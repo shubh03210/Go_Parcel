@@ -48,7 +48,8 @@ export interface PaymentsModuleOptions {
  * P5-06a adds the release-instruction state machine (§9: `ReleaseInstructions`, handler `money.submit-release`,
  * sweeper `money.sweep-release-instructions`; the money UNKNOWN alert shared as `UnknownMoneyAlert`). P5-07 adds dues
  * links (§10.3–§10.5: `DuesLinks`, handler `money.cancel-link`, `DuesLinkPayments` behind `ProviderTruth`) and the
- * `/me/dues` routes; `Payables` and `DuesReads` are stateless, so this module has its own instances too.
+ * `/me/dues` routes; `Payables` and `DuesReads` are stateless, so this module has its own instances too. P5-08 exports
+ * `ProviderCalls` for `BeneficiariesModule` (validation and payee registration calls).
  */
 @Module({})
 export class PaymentsModule implements OnModuleInit {
@@ -100,7 +101,14 @@ export class PaymentsModule implements OnModuleInit {
         ...(options.serveWebhook === true ? [DuesLinkRateLimit] : []),
       ],
       controllers: options.serveWebhook === true ? [PaymentWebhookController, DuesController] : [],
-      exports: [PAYMENT_PROVIDER, ProviderTruth, Checkout, AutomaticRefunds, Refunds],
+      exports: [
+        PAYMENT_PROVIDER,
+        ProviderCalls,
+        ProviderTruth,
+        Checkout,
+        AutomaticRefunds,
+        Refunds,
+      ],
     };
   }
 }

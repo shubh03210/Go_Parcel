@@ -516,6 +516,21 @@ export const EVENTS = {
       amountPaise: z.int().positive(),
     })
     .strict(),
+  /**
+   * A payout account was verified (money spec §12.1 step 3, §17.1, OP-11; P5-08). `replaced` is true when it replaced
+   * an earlier verified account (the cooling period started, PD-56). Subscriber: comms (`PAYOUT_ACCOUNT_CHANGED`, only
+   * when `replaced`).
+   */
+  'money.beneficiary.verified': z
+    .object({ personId: z.uuid(), beneficiaryId: z.uuid(), replaced: z.boolean() })
+    .strict(),
+  /**
+   * The name at the bank does not match the KYC legal name (money spec §12.1 step 2, §17.1, OP-11, OP-14; P5-08): the
+   * account stays PENDING. Subscriber: backoffice (`BENEFICIARY_NAME_REVIEW` item).
+   */
+  'money.beneficiary.name_review_needed': z
+    .object({ personId: z.uuid(), beneficiaryId: z.uuid() })
+    .strict(),
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventName = keyof typeof EVENTS;

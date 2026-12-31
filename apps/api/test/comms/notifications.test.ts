@@ -585,6 +585,17 @@ describe('comms notification core (P2-09)', () => {
         contingentCreditId: randomUUID(),
         amountPaise: 1_000,
       });
+      // P5-08: only a replacement sends the notice (a first account sends nothing).
+      await emit('money.beneficiary.verified', {
+        personId: user.userId,
+        beneficiaryId: randomUUID(),
+        replaced: false,
+      });
+      await emit('money.beneficiary.verified', {
+        personId: user.userId,
+        beneficiaryId: randomUUID(),
+        replaced: true,
+      });
       await worker.drain();
       const rows = await rowsOf(user.userId);
       expect(rows.every((r) => r.channel === 'IN_APP' && r.status === 'DELIVERED')).toBe(true);
@@ -623,8 +634,8 @@ describe('comms notification core (P2-09)', () => {
         reuploadAllowed: false,
       });
       await worker.drain();
-      // P2 (6), P3-10a (2), P4-06 (10), P4-07 (1), P5-04 (2), P5-05 (2), P5-07 (3)
-      expect(Object.keys(CATALOGUE)).toHaveLength(26);
+      // P2 (6), P3-10a (2), P4-06 (10), P4-07 (1), P5-04 (2), P5-05 (2), P5-07 (3), P5-08 (1)
+      expect(Object.keys(CATALOGUE)).toHaveLength(27);
       const links = Object.fromEntries(
         (await rowsOf(user.userId)).map((r) => [r.template_code, r.deep_link_path]),
       );

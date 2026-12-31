@@ -148,8 +148,8 @@ export const MARKETPLACE_ERRORS = {
 
 /**
  * Codes raised by `money` and by the marketplace checkout that calls it (money spec §16, OP-2; architecture §9.1; P5-04).
- * `PAYMENT_UNAVAILABLE` carries `retryAfterSeconds`. `NO_DUES_OWED` from P5-07 (dues link); `BENEFICIARY_INVALID` (P5-08)
- * is added by the task that raises it.
+ * `PAYMENT_UNAVAILABLE` carries `retryAfterSeconds`. `NO_DUES_OWED` from P5-07 (dues link); `BENEFICIARY_INVALID` from
+ * P5-08 (beneficiary verify, safe extra `reason`).
  */
 export const MONEY_ERRORS = {
   /** Checkout of a booking whose payment deadline passed, or that is PAYMENT_EXPIRED (PAY-001, BOOK-004). */
@@ -161,6 +161,11 @@ export const MONEY_ERRORS = {
   },
   /** `POST /me/dues/payment-link` when nothing is owed (money spec §10.3, §16, OP-2; P5-07). */
   NO_DUES_OWED: { status: 409, title: 'There are no dues to pay' },
+  /**
+   * `POST /me/beneficiaries/{id}/verify` when the provider rejects the payout account (money spec §12.1, §16, OP-2;
+   * P5-08); safe extra `reason` (`BENEFICIARY_INVALID_REASONS`). The beneficiary is FAILED.
+   */
+  BENEFICIARY_INVALID: { status: 409, title: 'We could not verify this payout account' },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export const ERROR_CODES = {

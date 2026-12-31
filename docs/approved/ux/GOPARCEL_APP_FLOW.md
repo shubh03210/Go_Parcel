@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel App Flow (navigation, screens, button destinations, journeys, phase mapping) |
-| Version | **1.13 — APPROVED** by the product owner with the P5-07 pull request (money specification OP-2, OP-13): §9 copy row `NO_DUES_OWED`; §10 rows "Dues paid" → `/money/dues` and "Credit lapsed" → `/money`. v1.12 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.12.md` |
+| Version | **1.14 — APPROVED** by the product owner with the P5-08 pull request (money specification OP-13): §10 row "Payout account changed" → `/money/payout-account`. v1.13 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.13.md` |
 | Date | 31 December 2026 |
 | Product owner | Shubham |
 | Builds on | `GOPARCEL_MASTER_PRD.md` v2.4 · `GOPARCEL_ARCHITECTURE.md` v1.2 · `GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 (approved together with this one, in `docs/approved/`) |
@@ -678,6 +678,7 @@ Messages never contain handover codes (BR-42). Login and gates apply.
 | Dues threshold | Sender / Travel Partner | `/money/dues` |
 | Dues paid (v1.13, money specification §18, OP-13) | The payer | `/money/dues` |
 | Credit lapsed (v1.13, money specification §18, OP-13: the sender's dues were written off; revives if the sender pays) | Travel Partner | `/money` |
+| Payout account changed (v1.14, money specification §12.1, §18, OP-13: a verified account was replaced; security notice, payouts wait the cooling period, PD-56; not sent for a first account) | The account holder | `/money/payout-account` |
 | Dispute opened / decided | Sender, Travel Partner / recipient | `/disputes/:id` / `/r/:token` |
 | Missed-delivery choice made | Sender, recipient, Travel Partner | `/deliveries/:id` / `/r/:token` / `/trips/:id/handovers` |
 | Ticket verified, trip live | Travel Partner | `/trips/:id` |
@@ -861,3 +862,4 @@ For v1.1, the cross-document audit fixes are made in parallel drafts of all seve
 | **1.11** | 29 Dec 2026 | **APPROVED by the product owner with the P4-06 pull request** (marketplace specification OP-32): §10 rows "Parcel expired" (sender → `/parcels/:id`) and "Booking needs ops attention" (the other party → `/bookings/:id`) |
 | **1.12** | 30 Dec 2026 | **APPROVED by the product owner with the P5-04 pull request** (money specification OP-2, OP-13, part): §9 — copy row `PAYMENT_UNAVAILABLE` (stay and retry; nothing charged; the window does not extend); §10 — row "Payment expired" (sender and Travel Partner → `/bookings/:id`). The "Credit lapsed" and "Payout account changed" rows come with P5-07 and P5-08 |
 | **1.13** | 31 Dec 2026 | **APPROVED by the product owner with the P5-07 pull request** (money specification OP-2, OP-13, part): §9 — copy row `NO_DUES_OWED` (back to `/money/dues`); §10 — rows "Dues paid" (payer → `/money/dues`) and "Credit lapsed" (Travel Partner → `/money`). The "Payout account changed" row comes with P5-08 |
+| **1.14** | 31 Dec 2026 | **APPROVED by the product owner with the P5-08 pull request** (money specification OP-13): §10 — row "Payout account changed" (the account holder → `/money/payout-account`; only when a verified account was replaced). The `BENEFICIARY_INVALID` copy row of §9 already exists |

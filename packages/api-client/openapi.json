@@ -74,6 +74,195 @@
         "required": ["type", "title", "status", "code", "requestId", "approvalId"],
         "type": "object"
       },
+      "Beneficiaries": {
+        "properties": {
+          "current": {
+            "nullable": true,
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "kind": {
+                "enum": ["UPI", "BANK"],
+                "type": "string"
+              },
+              "masked": {
+                "type": "string"
+              },
+              "verifiedAt": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                "type": "string"
+              }
+            },
+            "required": ["id", "kind", "masked", "verifiedAt"],
+            "type": "object"
+          },
+          "holdUntil": {
+            "description": "Payouts wait until then after the account was replaced (PD-56).",
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "pending": {
+            "nullable": true,
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "kind": {
+                "enum": ["UPI", "BANK"],
+                "type": "string"
+              },
+              "masked": {
+                "type": "string"
+              },
+              "status": {
+                "enum": ["PENDING", "IN_REVIEW"],
+                "type": "string"
+              }
+            },
+            "required": ["id", "kind", "masked", "status"],
+            "type": "object"
+          }
+        },
+        "required": ["current", "pending", "holdUntil"],
+        "type": "object"
+      },
+      "BeneficiaryStartRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "accountNumber": {
+            "description": "BANK only.",
+            "pattern": "^[0-9]{9,18}$",
+            "type": "string"
+          },
+          "ifsc": {
+            "description": "BANK only.",
+            "pattern": "^[A-Z]{4}0[A-Z0-9]{6}$",
+            "type": "string"
+          },
+          "kind": {
+            "enum": ["UPI", "BANK"],
+            "type": "string"
+          },
+          "upiId": {
+            "description": "UPI only.",
+            "maxLength": 320,
+            "pattern": "^[a-zA-Z0-9.\\-_]{2,256}@[a-zA-Z][a-zA-Z0-9]{1,63}$",
+            "type": "string"
+          }
+        },
+        "required": ["kind"],
+        "type": "object"
+      },
+      "BeneficiaryStarted": {
+        "properties": {
+          "beneficiaryId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "masked": {
+            "type": "string"
+          },
+          "otp": {
+            "properties": {
+              "challengeId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "resendAfterSeconds": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": ["challengeId", "resendAfterSeconds"],
+            "type": "object"
+          },
+          "rematch": {
+            "properties": {
+              "attemptId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "provider": {
+                "properties": {
+                  "url": {
+                    "description": "Where the selfie step continues.",
+                    "type": "string"
+                  }
+                },
+                "required": ["url"],
+                "type": "object"
+              }
+            },
+            "required": ["attemptId", "provider"],
+            "type": "object"
+          }
+        },
+        "required": ["beneficiaryId", "masked", "otp", "rematch"],
+        "type": "object"
+      },
+      "BeneficiaryVerified": {
+        "properties": {
+          "beneficiaryId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "holdUntil": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "masked": {
+            "type": "string"
+          },
+          "status": {
+            "enum": ["VERIFIED", "IN_REVIEW"],
+            "type": "string"
+          },
+          "verifiedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          }
+        },
+        "required": ["status", "beneficiaryId", "masked", "verifiedAt", "holdUntil"],
+        "type": "object"
+      },
+      "BeneficiaryVerifyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "challengeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "code": {
+            "pattern": "^\\d{6}$",
+            "type": "string"
+          },
+          "rematchProviderRef": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": ["challengeId", "code", "rematchProviderRef"],
+        "type": "object"
+      },
       "Booking": {
         "properties": {
           "acceptedAt": {
@@ -2549,7 +2738,8 @@
               "REQUEST_EXPIRED",
               "PAYMENT_WINDOW_CLOSED",
               "PAYMENT_UNAVAILABLE",
-              "NO_DUES_OWED"
+              "NO_DUES_OWED",
+              "BENEFICIARY_INVALID"
             ],
             "type": "string"
           },
@@ -2693,7 +2883,11 @@
                 "type": "string"
               },
               "type": {
-                "enum": ["ROUTE_DISTANCE_FALLBACK", "RELIABILITY_REVIEW"],
+                "enum": [
+                  "ROUTE_DISTANCE_FALLBACK",
+                  "RELIABILITY_REVIEW",
+                  "BENEFICIARY_NAME_REVIEW"
+                ],
                 "type": "string"
               }
             },
@@ -2868,7 +3062,7 @@
             "type": "string"
           },
           "type": {
-            "enum": ["ROUTE_DISTANCE_FALLBACK", "RELIABILITY_REVIEW"],
+            "enum": ["ROUTE_DISTANCE_FALLBACK", "RELIABILITY_REVIEW", "BENEFICIARY_NAME_REVIEW"],
             "type": "string"
           }
         },
@@ -5780,7 +5974,7 @@
             "name": "type",
             "required": false,
             "schema": {
-              "enum": ["ROUTE_DISTANCE_FALLBACK", "RELIABILITY_REVIEW"],
+              "enum": ["ROUTE_DISTANCE_FALLBACK", "RELIABILITY_REVIEW", "BENEFICIARY_NAME_REVIEW"],
               "type": "string"
             }
           },
@@ -7565,6 +7759,133 @@
         },
         "summary": "Change the profile, or accept changed legal texts (a suspended account may only accept texts)",
         "tags": ["me"]
+      }
+    },
+    "/api/v1/me/beneficiaries": {
+      "get": {
+        "operationId": "getMyBeneficiaries",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Beneficiaries"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The viewer’s payout account: the verified one, a pending one (or in review) and the payout hold after a change — masked values only",
+        "tags": ["money"]
+      },
+      "post": {
+        "operationId": "startBeneficiary",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeneficiaryStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeneficiaryStarted"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Starts adding a UPI ID or bank account: sends a WhatsApp code and starts the selfie re-match. KYC_REQUIRED without verified KYC",
+        "tags": ["money"]
+      }
+    },
+    "/api/v1/me/beneficiaries/{id}/verify": {
+      "post": {
+        "operationId": "verifyBeneficiary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeneficiaryVerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeneficiaryVerified"
+                }
+              }
+            },
+            "description": "The account is verified."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeneficiaryVerified"
+                }
+              }
+            },
+            "description": "The name at the bank does not match; ops review it."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The WhatsApp code and the selfie: the account is validated with the provider and becomes the payout account (200), or waits for an ops name review (202 IN_REVIEW)",
+        "tags": ["money"]
       }
     },
     "/api/v1/me/dues": {

@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Version | **1.12 — APPROVED** by the product owner with the P5-07 pull request (money specification OP-18): §2.2 `idn_v_user_status` adds `dues_restricted_since`; §14 money reads it. v1.11 archived unchanged at `docs/archive/modules/access_v1.11.md` |
+| Version | **1.13 — APPROVED** by the product owner with the P5-08 pull request (money specification §12.1): §14 `otp.takeVerifyLimit(ip)`, `rematch.submitForOwner(owner, providerRef)`, and `markBeneficiaryChanged` as built. v1.12 archived unchanged at `docs/archive/modules/access_v1.12.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-24 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
-| Date | 29 Dec 2026 |
+| Date | 31 Dec 2026 |
 | Covers | Implementation Plan v1.4 tasks **P2-01, P2-03, P2-04, P2-05, P2-06, P2-07, P2-08, P2-08a**, and the backend side of **P2-10** (endpoints the screens call) and **P2-12** (tests) |
 | Sources | PRD v2.5 §3.1, §3.2, §3.4, §3.5, AUTH-001 … AUTH-006, USER-001 … USER-003, KYC-001 … KYC-004, PRIV-001, PRIV-003, ADMIN-001, ADMIN-003, admin common acceptance criteria (§4.18), BR-01, BR-16, BR-18 … BR-21, BR-33, BR-41, NFR-PERF-04, NFR-SEC-02/05, NFR-PRIV-02, Appendix A (`CFG-OTP-*`, `CFG-SESSION-*`, `CFG-STAFF-SESSION-IDLE`, `CFG-MIN-AGE`, `CFG-KYC-*`, `CFG-RECYCLED-NUMBER-DAYS`, `CFG-DELETION-GRACE-DAYS`, `CFG-PAYOUT-HOLD-AFTER-PHONE-CHANGE`), PD-02, PD-13, PD-26, PD-42, PD-45, PD-56, PD-58, PD-59, R-08; Architecture v1.6 §4 (AD-06), §6.1, §6.3, §6.4, §7.1, §7.2, §7.4, §7.5, §8.1, §8.12, §8.13, §9.1, §9.2, §9.4, §9.5, §10.1–§10.4, §10.7, §11.3, §11.4, §11.7, §13.4, §16 step 2, AD-31, AD-38; Database Schema v1.3 §1.2, §1.3, §1.3a, §2, §3.1–§3.3, §3.5, §5.1–§5.9, §8.4, §9, §10, §11, §12; App Flow v1.2 §0.1, §2.2, §2.4, §3.1–§3.3, §8, §9, §10, §11; Implementation Plan v1.4 §2, P2, §5, §10; TRD §3.5; Decision record `GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0; platform specification v1.4; code read for exact names: `packages/contracts/src/{errors,events,config,permissions,actors,rate-limits,phone,crypto,switches}.ts`, `apps/api/src/platform/{authz,approvals}/` |
 
@@ -712,9 +712,9 @@ No scheduled jobs or sweepers in access in P2 (Plan §5).
 | `restrict`, `liftRestriction`, `suspend`, `reinstate`, `requireReverify` | command | money P5, marketplace P4, trust P8, backoffice P9 |
 | `requireActive`, `getUserStatus` (`idn_v_user_status`), `getKycStatus` (`kyc_v_kyc_status`) | read | shipments, network, marketplace, custody; money reads the view's `dues_restricted_since` (v1.12, money specification OP-18) |
 | `compareLegalName(userId, candidate)` → `MATCH \| MISMATCH \| NOT_PRESENT \| NO_KYC_NAME` (v1.7, network specification OP-11): `NOT_PRESENT` for an empty candidate, `NO_KYC_NAME` without a verified legal name; normalised token comparison (case, punctuation, initials, order); the legal name never leaves access | read | network (ticket and licence name checks) |
-| `otp.issue(userId, purpose, contextRef)`, `otp.consume(challengeId, code, purpose, userId, contextRef)` | command | money P5, custody P6, backoffice P9 |
-| `rematch.start`, `rematch.submit` | command | money P5 (`BENEFICIARY_REMATCH`) |
-| `markBeneficiaryChanged(userId)` (sets `beneficiary_changed_at`, PD-56) | command | money P5 |
+| `otp.issue(userId, purpose, contextRef)`, `otp.consume(challengeId, code, purpose, userId, contextRef)`; `otp.takeVerifyLimit(ip)` (the §4.6 `otp-verify` limit for another module's verify route; v1.13) | command | money P5, custody P6, backoffice P9 |
+| `rematch.start`, `rematch.submit`; `rematch.submitForOwner({ userId, purpose, contextRef }, providerRef)` (finds the attempt by the provider session the client returns and checks its owner, purpose and context before reading the result, else `NOT_FOUND`; v1.13) | command | money P5 (`BENEFICIARY_REMATCH`) |
+| `markBeneficiaryChanged(userId)` (sets `beneficiary_changed_at` = now on the caller's transaction and returns it; `NOT_FOUND` for an unknown or DELETED account; PD-56) | command | money P5 (P5-08, only on replacement) |
 | `getNotificationPreferences(userIds[])` | read | comms P2-09 |
 | `getContactForNotification(userId, notificationId)` | read (logged) | comms P2-09 |
 | `getPublicIdentity(userId)` (first name, last-name initial, KYC badge) → `{ firstName, lastNameInitial, kycVerified } \| null` (`kycVerified` = KYC status VERIFIED now; `null` for an unknown or DELETED account; v1.3) | read | marketplace, network |
@@ -875,3 +875,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **1.10** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-9): §14 adds `getPublicIdentities(userIds[])`, the batch form of `getPublicIdentity` for match lists. No other change |
 | **1.11** | 29 Dec 2026 | **APPROVED by the product owner with the P4-03 pull request** (marketplace specification OP-4): §11.3 — `POST /bookings` and `POST /bookings/{id}/accept` serve SUSPENDED accounts so that their use cases report `DUES_BLOCKED` before the account status. No other change |
 | **1.12** | 31 Dec 2026 | **APPROVED by the product owner with the P5-07 pull request** (money specification OP-18): §2.2 — `idn_v_user_status` adds `dues_restricted_since` (migration `20261231130000_user_status_dues_since`); §14 — money reads it for traveler write-off candidates |
+| **1.13** | 31 Dec 2026 | **APPROVED by the product owner with the P5-08 pull request** (money specification §12.1): §14 — `otp.takeVerifyLimit(ip)` for the beneficiary verify route; `rematch.submitForOwner` (the selfie session the client returns, owner-checked); `markBeneficiaryChanged` as built (returns the time set) |

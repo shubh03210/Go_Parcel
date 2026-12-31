@@ -233,6 +233,15 @@ export const NOTIFICATION_TEMPLATES = {
     whatsappParams: [],
     deepLink: () => '/money',
   }),
+  // P5-08 (money spec §12.1 step 3, §18): security notice when a verified payout account was replaced (the payout
+  // cooling period started, PD-56). Opens `/money/payout-account`.
+  PAYOUT_ACCOUNT_CHANGED: template({
+    code: 'PAYOUT_ACCOUNT_CHANGED',
+    category: 'TRANSACTIONAL',
+    params: none,
+    whatsappParams: [],
+    deepLink: () => '/money/payout-account',
+  }),
 } as const;
 
 export type NotificationTemplateCode = keyof typeof NOTIFICATION_TEMPLATES;

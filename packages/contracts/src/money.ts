@@ -149,6 +149,36 @@ export type BeneficiaryKind = (typeof BENEFICIARY_KINDS)[number];
 export const BENEFICIARY_STATUSES = ['PENDING', 'VERIFIED', 'FAILED', 'REPLACED'] as const;
 export type BeneficiaryStatus = (typeof BENEFICIARY_STATUSES)[number];
 
+/**
+ * Beneficiary transitions (money spec §3, §12; P5-08): PENDING → VERIFIED (validation, name match, payee) or FAILED
+ * (the provider rejected the account, or a newer start superseded it); VERIFIED → REPLACED when a newer one is verified.
+ */
+export const BENEFICIARY_TRANSITIONS = {
+  PENDING: ['VERIFIED', 'FAILED'],
+  VERIFIED: ['REPLACED'],
+} as const satisfies Partial<Record<BeneficiaryStatus, readonly BeneficiaryStatus[]>>;
+
+/** True when money spec §3 allows `from → to` for a beneficiary. */
+export function isBeneficiaryTransition(from: BeneficiaryStatus, to: BeneficiaryStatus): boolean {
+  const allowed = (
+    BENEFICIARY_TRANSITIONS as Partial<Record<BeneficiaryStatus, readonly BeneficiaryStatus[]>>
+  )[from];
+  return allowed?.includes(to) ?? false;
+}
+
+/** The safe extra `reason` of `BENEFICIARY_INVALID` (money spec §12.1 step 2, §16). */
+export const BENEFICIARY_INVALID_REASONS = [
+  'ACCOUNT_INVALID',
+  'ACCOUNT_CLOSED',
+  'UNSUPPORTED',
+] as const;
+export type BeneficiaryInvalidReason = (typeof BENEFICIARY_INVALID_REASONS)[number];
+
+/** Format checks of `POST /me/beneficiaries` (money spec §12.1 step 1): UPI `handle@psp`, IFSC, 9–18 digit account. */
+export const UPI_ID_PATTERN = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z][a-zA-Z0-9]{1,63}$/;
+export const IFSC_PATTERN = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+export const BANK_ACCOUNT_NUMBER_PATTERN = /^[0-9]{9,18}$/;
+
 /** `pay_cash_confirmation.stage` (schema §6.1). */
 export const CASH_CONFIRMATION_STAGES = ['PICKUP', 'DELIVERY'] as const;
 export type CashConfirmationStage = (typeof CASH_CONFIRMATION_STAGES)[number];

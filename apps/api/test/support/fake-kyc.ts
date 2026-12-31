@@ -6,6 +6,7 @@ import {
   type KycSessionInput,
   type ProviderSession,
 } from '../../src/modules/access/application/kyc-provider.js';
+import type { FaceReference } from '../../src/modules/access/application/kyc-provider.js';
 import {
   StubKycAdapter,
   type StubRawPayload,
@@ -18,6 +19,10 @@ export class FakeKycProvider extends StubKycAdapter {
   readonly documentNumbers: string[] = [];
   /** Every provider session started, oldest first. */
   readonly sessions: string[] = [];
+  /** Every legal name a stub result carried, oldest first (P5-08: the bank-name fixture is set to it). */
+  readonly legalNames: string[] = [];
+  /** Re-match sessions by attempt id (`attemptRef`), for tests that pick the selfie outcome (P5-08). */
+  readonly rematchSessions = new Map<string, string>();
 
   override async startSession(input: KycSessionInput): Promise<ProviderSession> {
     if (this.down) throw new KycProviderUnavailableError(this.name);
@@ -33,6 +38,16 @@ export class FakeKycProvider extends StubKycAdapter {
   ): StubRawPayload {
     const raw = super.rawPayload(sessionRef, outcome, method);
     this.documentNumbers.push(raw.document.number);
+    this.legalNames.push(raw.document.name);
     return raw;
+  }
+
+  override async startRematch(input: {
+    readonly faceReference: FaceReference;
+    readonly attemptRef: string;
+  }): Promise<ProviderSession> {
+    const session = await super.startRematch(input);
+    this.rematchSessions.set(input.attemptRef, session.sessionRef);
+    return session;
   }
 }

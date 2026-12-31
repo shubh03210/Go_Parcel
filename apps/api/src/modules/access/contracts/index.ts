@@ -37,8 +37,10 @@ import { compareNames } from '../application/kyc-rules.js';
 import { type IssuedOtp, OtpIssuer } from '../application/otp-issuer.js';
 import { OtpVerifier } from '../application/otp-verifier.js';
 import { type SessionSubject, Sessions } from '../application/sessions.js';
+import { markBeneficiaryChanged } from '../infrastructure/account.sql.js';
 import { kycStatusOfUser, verifiedLegalName } from '../infrastructure/kyc.sql.js';
 import { userContact } from '../infrastructure/otp-challenge.sql.js';
+import { rematchAttemptBySessionRef } from '../infrastructure/recovery.sql.js';
 import {
   insertSensitiveAccess,
   notificationContact,
@@ -97,6 +99,15 @@ export class AccessOtp {
         ? (user.language as Language)
         : 'en';
     return this.issuer.issue({ phone, purpose, language, userId, contextRef });
+  }
+
+  /**
+   * The `otp-verify` limit (§4.6: `otp-verify:ip:<ip_hmac>`, `OTP_VERIFY_IP_RATE_LIMIT`) for another module's route
+   * that consumes a contract OTP (money `POST /me/beneficiaries/{id}/verify`, P5-08), in its own short transaction
+   * before the verify. Errors: `RATE_LIMITED`.
+   */
+  takeVerifyLimit(ip: string): Promise<void> {
+    return this.verifier.takeVerifyLimit(ip);
   }
 
   /**
@@ -328,7 +339,24 @@ export class AccessKyc {
  */
 @Injectable()
 export class AccessAccounts {
-  constructor(private readonly status: AccountStatus) {}
+  constructor(
+    private readonly status: AccountStatus,
+    private readonly db: Db,
+    private readonly clock: Clock,
+  ) {}
+
+  /**
+   * `access.markBeneficiaryChanged(userId)` (§14; PD-56): sets `beneficiary_changed_at = now` on the caller's
+   * transaction, starting the `CFG-PAYOUT-HOLD-AFTER-BENEFICIARY-CHANGE` cooling period the payout run reads (arch §8.1).
+   * Money calls it only when a verified payout account is replaced, never for a first account. Returns the time set.
+   * Errors: `NOT_FOUND` (unknown or DELETED account).
+   */
+  async markBeneficiaryChanged(userId: string): Promise<Date> {
+    const now = this.clock.now();
+    const [row] = await this.db.query(markBeneficiaryChanged, userId, now);
+    if (row === undefined) throw new DomainError('NOT_FOUND');
+    return now;
+  }
 
   /**
    * Opens a restriction for `reason` on the caller's transaction (`db.tx` joins); a no-op returning the open row
@@ -449,7 +477,10 @@ export type { RematchOutcome } from '../application/kyc.js';
  */
 @Injectable()
 export class AccessRematch {
-  constructor(private readonly kyc: Kyc) {}
+  constructor(
+    private readonly kyc: Kyc,
+    private readonly db: Db,
+  ) {}
 
   /**
    * Starts a provider re-match session for `purpose` and records a `kyc_attempt` with `contextRef`; returns the
@@ -471,6 +502,31 @@ export class AccessRematch {
    */
   submit(attemptId: string, providerRef: string): Promise<RematchOutcome> {
     return this.kyc.submitRematch(attemptId, providerRef);
+  }
+
+  /**
+   * `access.rematch.submit` by the provider session the client returns (money `POST /me/beneficiaries/{id}/verify`,
+   * P5-08): the attempt of that session must belong to `owner` (user, purpose and context), else `NOT_FOUND` before
+   * anything is read from the provider; then as `submit`. On the caller's transaction.
+   */
+  async submitForOwner(
+    owner: {
+      readonly userId: string;
+      readonly purpose: KycRematchPurpose;
+      readonly contextRef: string | null;
+    },
+    providerRef: string,
+  ): Promise<RematchOutcome> {
+    const [attempt] = await this.db.query(rematchAttemptBySessionRef, providerRef);
+    if (
+      attempt === undefined ||
+      attempt.user_id !== owner.userId ||
+      attempt.purpose !== owner.purpose ||
+      attempt.context_ref !== owner.contextRef
+    ) {
+      throw new DomainError('NOT_FOUND');
+    }
+    return this.kyc.submitRematch(attempt.id, providerRef);
   }
 }
 

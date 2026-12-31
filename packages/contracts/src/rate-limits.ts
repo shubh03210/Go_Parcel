@@ -96,3 +96,9 @@ export const CHECKOUT_RATE_LIMIT = per(10, HOUR_SECONDS);
  * on `POST /me/dues/payment-link`.
  */
 export const DUES_LINK_RATE_LIMIT = per(10, HOUR_SECONDS);
+
+/**
+ * `beneficiary:user:<user_id>` (money spec §12.1, §23; P5-08): 5 payout-account starts per user per day [PROPOSED] on
+ * `POST /me/beneficiaries` (validation can cost money).
+ */
+export const BENEFICIARY_RATE_LIMIT = per(5, DAY_SECONDS);
