@@ -45,6 +45,13 @@ export interface PaymentsFake {
     capturedAt?: string;
     amountPaise?: number;
   }): Promise<void>;
+  /** Settles a pending refund / transfer / payout now (P5-05), with its webhook. */
+  settleMovement(input: {
+    kind: 'refund' | 'transfer' | 'payout';
+    ref: string;
+    outcome: 'PROCESSED' | 'FAILED';
+    code?: string;
+  }): Promise<void>;
   /** Points the fake's signed webhooks at a URL (e.g. the test API's webhook route). */
   configure(config: {
     webhookUrl?: string | null;
@@ -98,6 +105,7 @@ export async function startPaymentsFake(): Promise<PaymentsFake> {
     },
     queue: (answers) => post(`${control}/next-responses`, answers),
     simulate: (input) => post(`${control}/simulate`, input),
+    settleMovement: (input) => post(`${control}/movements/settle`, input),
     configure: (config) => post(`${control}/config`, config),
     capabilities: (payeeRegistrationRequired) =>
       post(`${control}/capabilities`, { payeeRegistrationRequired }),

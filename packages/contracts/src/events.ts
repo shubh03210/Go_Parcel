@@ -55,6 +55,16 @@ const bookingFacts = {
   status: z.enum(BOOKING_STATUSES),
 };
 
+const refundResult = z
+  .object({
+    refundId: z.uuid(),
+    bookingId: z.uuid().optional(),
+    personId: z.uuid().optional(),
+    kind: z.enum(REFUND_KINDS),
+    amountPaise: z.int().positive(),
+  })
+  .strict();
+
 export const EVENTS = {
   // Platform events (platform spec §5.6). Domain events are added by their modules' tasks.
   'platform.config.changed': z
@@ -463,6 +473,13 @@ export const EVENTS = {
       amountPaise: z.int().positive(),
     })
     .strict(),
+  /**
+   * A refund reached a terminal result (money spec §7.3, §7.4, §17.1; P5-05): SUCCEEDED (E11 posted) or FAILED after
+   * the last attempt (`RETRIES_EXHAUSTED`). `personId` is the payer. Subscribers: comms (`REFUND_SUCCEEDED`,
+   * `REFUND_DELAYED`); backoffice (none yet).
+   */
+  'money.refund.succeeded': refundResult,
+  'money.refund.failed': refundResult,
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventName = keyof typeof EVENTS;

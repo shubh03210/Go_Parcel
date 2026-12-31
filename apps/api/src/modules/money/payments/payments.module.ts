@@ -9,6 +9,8 @@ import { Checkout, PAYMENT_RETURN_BASE_URL } from './application/checkout.js';
 import { PollPendingSweeper } from './application/poll-pending.js';
 import { ProviderCalls } from './application/provider-calls.js';
 import { ProviderTruth } from './application/provider-truth.js';
+import { Refunds, SubmitRefundHandler } from './application/refunds.js';
+import { ResolveUnknownSweeper } from './application/resolve-unknown.js';
 import { PaymentWebhookController } from './http/payment-webhook.controller.js';
 import { PAYMENT_PROVIDER, type PaymentProvider } from './infrastructure/provider/port.js';
 
@@ -30,17 +32,20 @@ export interface PaymentsModuleOptions {
  * and Metrics. P5-04 adds checkout (§6.1), the attempt transitions (§6.2), the automatic refund request (§7.1) and
  * the sweeper `money.poll-pending` (§6.5; registered in both processes, scheduled by the worker only); the
  * `MoneyCheckout` and `MoneyRefunds` contracts of the static `MoneyModule` delegate to `Checkout` and
- * `AutomaticRefunds` exported from here. `Ledger` is stateless, so this module has its own instance.
+ * `AutomaticRefunds` exported from here. `Ledger` is stateless, so this module has its own instance. P5-05 adds
+ * refunds (§7: `Refunds`, handler `money.submit-refund`, sweeper `money.resolve-unknown`; `MoneyRefunds.request`).
  */
 @Module({})
 export class PaymentsModule implements OnModuleInit {
   constructor(
     private readonly sweepers: SweeperRegistry,
     private readonly pollPending: PollPendingSweeper,
+    private readonly resolveUnknown: ResolveUnknownSweeper,
   ) {}
 
   onModuleInit(): void {
     this.sweepers.register(this.pollPending);
+    this.sweepers.register(this.resolveUnknown);
   }
 
   static forRoot(options: PaymentsModuleOptions): DynamicModule {
@@ -59,11 +64,14 @@ export class PaymentsModule implements OnModuleInit {
         ProviderTruth,
         Checkout,
         AutomaticRefunds,
+        Refunds,
+        SubmitRefundHandler,
         PollPendingSweeper,
+        ResolveUnknownSweeper,
         ApplyProviderEvent,
       ],
       controllers: options.serveWebhook === true ? [PaymentWebhookController] : [],
-      exports: [PAYMENT_PROVIDER, ProviderTruth, Checkout, AutomaticRefunds],
+      exports: [PAYMENT_PROVIDER, ProviderTruth, Checkout, AutomaticRefunds, Refunds],
     };
   }
 }

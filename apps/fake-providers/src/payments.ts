@@ -11,7 +11,8 @@
 // Provider routes (under /payments): orders, payments/<id>, checkout/<orderId> (test page), refunds, transfers,
 // payouts, links (+ /<ref>/cancel, /<ref>/pay test page), beneficiaries/validate, payees, capabilities,
 // reports/settlement, reports/payouts.
-// Control routes (under /__payments): next-responses, simulate, webhooks/replay, webhooks (GET: sent log),
+// Control routes (under /__payments): next-responses, simulate, movements/settle (P5-05: settle a pending refund,
+// transfer or payout as processed or failed now, with its webhook), webhooks/replay, webhooks (GET: sent log),
 // settlement-rows, capabilities, config, reset.
 import { createHmac, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -239,6 +240,8 @@ export class PaymentsFake {
         send(res, 200, { cleared: true });
       } else if (path === '/simulate' && method === 'POST') {
         send(res, 200, await this.simulate(body));
+      } else if (path === '/movements/settle' && method === 'POST') {
+        send(res, 200, await this.settleMovement(body));
       } else if (path === '/webhooks' && method === 'GET') {
         send(
           res,
@@ -598,10 +601,36 @@ export class PaymentsFake {
     this.movements.set(`${kind}:${ref}`, movement);
     // Settles after the configured delay, with its webhook (money spec §5.3).
     setTimeout(() => {
+      if (movement.status !== 'pending') return; // settled already (control route)
       movement.status = 'processed';
       movement.settled_at = this.now().toISOString();
       void this.emit(`${kind}.processed`, { ref, id: movement.id, amount });
     }, this.settleDelayMs).unref();
+    return this.movementView(movement);
+  }
+
+  /** `{ kind, ref, outcome: PROCESSED | FAILED, code? }`: settles a pending movement now and sends its webhook. */
+  private async settleMovement(body: unknown): Promise<unknown> {
+    const kind = str(body, 'kind', 10);
+    if (kind !== 'refund' && kind !== 'transfer' && kind !== 'payout')
+      throw new HttpError(400, 'BAD_REQUEST');
+    const movement = this.mustMovement(kind, str(body, 'ref'));
+    const outcome = str(body, 'outcome', 10);
+    if (outcome !== 'PROCESSED' && outcome !== 'FAILED') throw new HttpError(400, 'BAD_REQUEST');
+    if (movement.status === 'pending') {
+      movement.status = outcome === 'PROCESSED' ? 'processed' : 'failed';
+      movement.error_code =
+        outcome === 'FAILED'
+          ? (((body as { code?: unknown }).code as string | undefined) ?? 'BANK_REJECTED')
+          : null;
+      movement.settled_at = this.now().toISOString();
+      await this.emit(`${kind}.${movement.status}`, {
+        ref: movement.ref,
+        id: movement.id,
+        amount: movement.amount,
+      });
+      await this.flush();
+    }
     return this.movementView(movement);
   }
 
