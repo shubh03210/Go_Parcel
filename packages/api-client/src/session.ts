@@ -9,7 +9,8 @@
 //   second tab waits and then sends the cookie the first one received. Calls in one tab share one refresh.
 // - Every request to a signed-in route carries `Authorization: Bearer` (CSRF, arch §9.4). A 401 triggers one
 //   refresh and one retry of the same request (same body, same Idempotency-Key); a failed refresh signs the
-//   audience out and listeners are told (the app then sends the user to /login, App Flow §3.3).
+//   audience out and listeners are told (the app then sends the user to /login, App Flow §3.3). A 401 whose problem
+//   names another code (e.g. `OTP_INVALID` on a signed-in verify) is returned as it is.
 // - Every mutation carries an `Idempotency-Key` (platform spec §4) unless the caller set one, so a "Try again"
 //   after a network error can resend the same key (App Flow §9).
 import { type ApiClient, createApiClient } from './client.js';
@@ -101,6 +102,16 @@ function unauthenticated(): Response {
     status: 401,
     headers: { 'Content-Type': 'application/problem+json' },
   });
+}
+
+/** True unless the 401 body is a problem naming a code other than `UNAUTHENTICATED`. */
+async function sessionEnded(response: Response): Promise<boolean> {
+  try {
+    const body = (await response.clone().json()) as { code?: unknown };
+    return typeof body.code !== 'string' || body.code === 'UNAUTHENTICATED';
+  } catch {
+    return true;
+  }
 }
 
 export function createSessionClient(options: SessionClientOptions = {}): SessionClient {
@@ -207,6 +218,9 @@ export function createSessionClient(options: SessionClientOptions = {}): Session
     const token = tokens[audience]?.value;
     const first = await send(token);
     if (first.status !== 401 || token === undefined) return first;
+    // A 401 that names another code (`OTP_INVALID` on a signed-in route, P5-10 payout account) is the request's own
+    // answer, not an ended session: no refresh, no sign-out.
+    if (!(await sessionEnded(first))) return first;
     // One refresh and one retry (the token may have been revoked or rotated by another tab).
     if (!(await refresh(audience, token))) {
       signOut(audience);

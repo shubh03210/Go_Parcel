@@ -128,6 +128,7 @@
     "viewStatus": "View status",
     "restriction": {
       "dues": "Clear your dues to continue",
+      "duesAmount": "Clear your dues of {amount} to continue",
       "reliability": "Your Travel Partner account is under review",
       "other": "Your account is restricted — contact support"
     },
@@ -1708,7 +1709,7 @@
     "current": "Current account",
     "verifiedOn": "Verified on {date}",
     "kind": {
-      "UPI": "UPI ID",
+      "UPI": "UPI",
       "BANK": "Bank account"
     },
     "holdNotice": "For your safety, payouts to this account start on {date}.",
