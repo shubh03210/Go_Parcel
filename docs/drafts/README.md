@@ -4,7 +4,9 @@ Documents being written or revised live here, in the area sub-folders listed in 
 
 Nothing here is used for implementation. When a draft is approved, it moves to `../approved/` following the lifecycle in [../README.md](../README.md).
 
-Currently (31 Dec 2026): the P6 module specification `custody` 0.1 (deliveries, handover stages and codes, offline handover, evidence, recipient access, and the backoffice support-case core) is in draft in `modules/custody.md`, waiting for product-owner review (P6 spec gate).
+Currently (31 Dec 2026): no draft is open.
+
+Earlier: the P6 module specification (`custody` 1.0) was approved on 31 Dec 2026 and moved to `../approved/modules/`.
 
 Earlier: the P5 module specification (`money` 1.0) was approved on 30 Dec 2026 and moved to `../approved/modules/`.
 
