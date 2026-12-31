@@ -21,6 +21,7 @@ import { BookingPayments } from '../../src/modules/marketplace/booking/applicati
 import { ReliabilityCheckHandler } from '../../src/modules/marketplace/reputation/application/reliability-threshold.js';
 import { ApplyProviderEvent } from '../../src/modules/money/payments/application/apply-provider-event.js';
 import { SubmitRefundHandler } from '../../src/modules/money/payments/application/refunds.js';
+import { SubmitReleaseHandler } from '../../src/modules/money/payments/application/release-instructions.js';
 import { MatchAlerts } from '../../src/modules/marketplace/matching/application/alerts.js';
 import { TicketOcrHandler } from '../../src/modules/network/trips/application/tickets.js';
 import { ResetDraftsHandler } from '../../src/modules/shipments/shipments/application/draft-deletion.js';
@@ -170,7 +171,7 @@ describe('kernel outbox and jobs (P1-09)', () => {
       // no-op stand-in; P3-07: the shipments price-config sync, as a no-op stand-in; P3-08: the backoffice
       // review-item subscriber, as a no-op stand-in; P4-06: the marketplace match-alert handlers, as a no-op stand-in;
       // P5-03: money's `money.apply-provider-event`; P5-04: marketplace's `marketplace.confirm-on-capture`; P5-05:
-      // money's `money.submit-refund`, as no-op stand-ins).
+      // money's `money.submit-refund`; P5-06a: money's `money.submit-release`, as no-op stand-ins).
       providers: [
         TestHandlers,
         RecordOtpDelivery,
@@ -187,6 +188,7 @@ describe('kernel outbox and jobs (P1-09)', () => {
         stubHandlers(ApplyProviderEvent),
         stubHandlers(BookingPayments),
         stubHandlers(SubmitRefundHandler),
+        stubHandlers(SubmitReleaseHandler),
       ],
     })
     class TestWorkerModule {}

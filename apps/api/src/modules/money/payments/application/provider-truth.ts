@@ -4,14 +4,16 @@
 //
 // P5-03 built the fetch-by-reference half and the dispatcher; the conditional transitions belong to the tasks that
 // build each state machine and replace the marked TODOs: attempts §6.2 (P5-04, `AttemptRecords.apply`), refunds §7.3
-// (P5-05, `Refunds.applyMovement`), release instructions §9 (P5-06a), dues links §10.4–§10.5 (P5-07). Until then those
-// fetched statuses are returned, not applied.
+// (P5-05, `Refunds.applyMovement`), release instructions §9 (P5-06a, `ReleaseInstructions.applyMovement`; a reference
+// of any attempt names its instruction, §9.1), dues links §10.4–§10.5 (P5-07). Until then those fetched statuses are
+// returned, not applied.
 import { Inject, Injectable } from '@nestjs/common';
 import { Db } from '../../../../platform/db/index.js';
 import { Metrics } from '../../../../platform/metrics/index.js';
 import { type CaptureVerdict, checkCapture } from '../domain/capture-check.js';
 import { type AttemptApplyResult, AttemptRecords } from './attempts.js';
 import { Refunds, type RefundStepResult } from './refunds.js';
+import { ReleaseInstructions, type ReleaseStepResult } from './release-instructions.js';
 import {
   PAYMENT_PROVIDER,
   type PaymentProvider,
@@ -21,7 +23,6 @@ import {
   attemptRef,
   linkRef,
   refundRef,
-  releaseInstructionByRef,
   releaseInstructionRef,
 } from '../infrastructure/provider-event.sql.js';
 
@@ -43,7 +44,9 @@ export type ApplyOutcome =
       readonly result: AttemptApplyResult;
     }
   /** Money spec §7.3, §7.4: the refund's provider status and what applying it did. */
-  | { readonly kind: 'REFUND_APPLIED'; readonly result: RefundStepResult };
+  | { readonly kind: 'REFUND_APPLIED'; readonly result: RefundStepResult }
+  /** Money spec §9: the release instruction's transfer status and what applying it did. */
+  | { readonly kind: 'RELEASE_APPLIED'; readonly result: ReleaseStepResult };
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const ORDER_REF = new RegExp(`^order:(${UUID})$`, 'i');
@@ -58,6 +61,7 @@ export class ProviderTruth {
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
     private readonly attempts: AttemptRecords,
     private readonly refunds: Refunds,
+    private readonly releases: ReleaseInstructions,
   ) {}
 
   /** The dispatcher of `money.apply-provider-event` (money spec §5.5 step 4): by reference prefix. */
@@ -71,8 +75,10 @@ export class ProviderTruth {
     const link = LINK_REF.exec(ref)?.[1];
     if (link !== undefined) return this.applyLinkStatus(link.toLowerCase());
     if (ref.startsWith('release:')) {
-      const [row] = await this.db.query(releaseInstructionByRef, ref);
-      return row === undefined ? { kind: 'UNKNOWN_REF' } : this.applyReleaseStatus(row.id);
+      const named = await this.releases.byRef(ref);
+      return named === undefined
+        ? { kind: 'UNKNOWN_REF' }
+        : this.applyReleaseStatus(named.id, named.ref);
     }
     return { kind: 'UNKNOWN_REF' };
   }
@@ -118,16 +124,24 @@ export class ProviderTruth {
     return { kind: 'REFUND_APPLIED', result };
   }
 
-  /** Money spec §9: fetch the transfer by the instruction's current reference. */
-  async applyReleaseStatus(instructionId: string): Promise<ApplyOutcome> {
+  /**
+   * Money spec §9, §9.1: fetch the transfer by the reference a webhook named (an earlier attempt's reference may still
+   * report success), else by the instruction's current reference, and apply the status.
+   */
+  async applyReleaseStatus(instructionId: string, namedRef?: string): Promise<ApplyOutcome> {
     const [row] = await this.db.query(releaseInstructionRef, instructionId);
     if (row === undefined) return { kind: 'UNKNOWN_REF' };
+    const ref = namedRef ?? row.ref;
     const fetched = this.observe(
       'fetchTransferByRef',
-      await this.outsideTx(() => this.provider.fetchTransferByRef(row.ref)),
+      await this.outsideTx(() => this.provider.fetchTransferByRef(ref)),
     );
-    // TODO(P5-06a): apply SUBMITTED/UNKNOWN → SUCCEEDED | FAILED (money spec §9).
-    return this.fetchedOutcome(fetched);
+    if (fetched.outcome !== 'OK' || fetched.data === undefined) return this.fetchedOutcome(fetched);
+    const movement = fetched.data;
+    const result = await this.outsideTx(() =>
+      this.releases.applyMovement(instructionId, ref, movement),
+    );
+    return { kind: 'RELEASE_APPLIED', result };
   }
 
   /** Money spec §10.4: fetch the link by `link:<linkId>`. */

@@ -258,6 +258,32 @@ export const RELEASE_INSTRUCTION_STATUSES = [
 ] as const;
 export type ReleaseInstructionStatus = (typeof RELEASE_INSTRUCTION_STATUSES)[number];
 
+/**
+ * Release-instruction transitions (money spec §3, §9; architecture §7.1, §8.7; P5-06a). PLANNED → SUBMITTED (the
+ * submission); SUBMITTED → final or UNKNOWN; UNKNOWN → final (resubmission with the same ref keeps UNKNOWN); FAILED →
+ * SUBMITTED is the retry with a new attempt and ref while `attempt_no < CFG-REFUND-RETRIES`; FAILED → DONE when the
+ * provider later reports success on an earlier ref of the same instruction (money spec §9.1).
+ */
+export const RELEASE_INSTRUCTION_TRANSITIONS = {
+  PLANNED: ['SUBMITTED'],
+  SUBMITTED: ['DONE', 'FAILED', 'UNKNOWN'],
+  UNKNOWN: ['DONE', 'FAILED'],
+  FAILED: ['SUBMITTED', 'DONE'],
+} as const satisfies Partial<Record<ReleaseInstructionStatus, readonly ReleaseInstructionStatus[]>>;
+
+/** True when money spec §3 allows `from → to` for a release instruction. */
+export function isReleaseInstructionTransition(
+  from: ReleaseInstructionStatus,
+  to: ReleaseInstructionStatus,
+): boolean {
+  const allowed = (
+    RELEASE_INSTRUCTION_TRANSITIONS as Partial<
+      Record<ReleaseInstructionStatus, readonly ReleaseInstructionStatus[]>
+    >
+  )[from];
+  return allowed?.includes(to) ?? false;
+}
+
 /** `pay_reconciliation_item.type` (schema §6.1; `RETRIES_EXHAUSTED` from money spec OP-6). */
 export const RECONCILIATION_ITEM_TYPES = [
   'ORPHAN_CAPTURE',

@@ -45,7 +45,9 @@
 // checkout, capture, sweep and switch rows (T-PAY-10 … T-PAY-21); the capture-vs-expiry concurrency row (T-PAY-22)
 // is P5-11's. P5-06 adds the payable-item and hold rows (T-PBL-01, T-HLD-01, T-HLD-02); the platform-share release
 // row (T-RIN-01) needs the submission and E4 on DONE of P5-06a, which adds it (P5-06 tests the plan step). The P5-05
-// refund rows (T-RFD-01 … T-RFD-04) are added with P5-06 (P5-05 left them out of scope).
+// refund rows (T-RFD-01 … T-RFD-04) are added with P5-06 (P5-05 left them out of scope). P5-06a adds the
+// release-instruction rows (T-RIN-01 with the submission and E4 on DONE, T-RIN-02 … T-RIN-04; the row is shared with
+// P5-11, whose failure-path suite extends them).
 // The root turbo.json lists docs/approved/modules, apps/web/e2e and packages/contracts/test as inputs of this
 // package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -110,6 +112,8 @@ const P5_CHECKOUT_SCOPE =
 const P5_REFUNDS_SCOPE =
   /^(P5-05 refund request and success|UNKNOWN resolution|FAILED retries|Alert)/;
 const P5_PAYABLES_SCOPE = /^(P5-06 payable items|Holds$)/;
+/** Money spec §22 rows of P5-06a (release-instruction state machine: submit, DONE → E4, UNKNOWN, retries). */
+const P5_RELEASES_SCOPE = /^(Platform-share release|P5-06a, P5-11 release instruction failures)/;
 const P5_LEDGER_SCOPE =
   /^(P5-02 balanced journals|Party balance in the posting transaction|Sub-ledger rules, chart seed|Rule builders \(P5 set\)|`ledger\.balance-proof`$)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
@@ -156,6 +160,7 @@ const SPECS = [
   spec('money.md', P5_CHECKOUT_SCOPE),
   spec('money.md', P5_REFUNDS_SCOPE),
   spec('money.md', P5_PAYABLES_SCOPE),
+  spec('money.md', P5_RELEASES_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -278,10 +283,11 @@ describe('phase 2 traceability (P2-12)', () => {
       expect(required.get(id)).toMatch(/money\.md$/);
     for (const id of ['T-PBL-01', 'T-HLD-01', 'T-HLD-02'])
       expect(required.get(id)).toMatch(/money\.md$/);
+    for (const id of ['T-RIN-01', 'T-RIN-02', 'T-RIN-03', 'T-RIN-04'])
+      expect(required.get(id)).toMatch(/money\.md$/);
     // P5-11's property and concurrency rows and the other later P5 rows are not in scope yet.
     expect(required.has('T-LDG-10')).toBe(false);
     expect(required.has('T-PAY-22')).toBe(false);
-    expect(required.has('T-RIN-01')).toBe(false);
     expect(required.has('T-E2E-TRP-02')).toBe(false);
     expect(required.has('T-E2E-SHP-03')).toBe(false);
   });
