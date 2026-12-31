@@ -16,7 +16,11 @@ import {
   ShipmentExpirySweeper,
   TripProgressSweeper,
 } from './booking/application/sweepers.js';
-import { BookingsController, TripOffersController } from './booking/http/bookings.controller.js';
+import {
+  BookingsController,
+  CheckoutRateLimit,
+  TripOffersController,
+} from './booking/http/bookings.controller.js';
 import {
   ShipmentChangesController,
   TripChangesController,
@@ -112,7 +116,7 @@ export class MarketplaceModule implements OnModuleInit {
         TripProgressSweeper,
         BookingPayments,
         PaymentDueSweeper,
-        ...(http ? [AccountStatusGuard, MatchRateLimit] : []),
+        ...(http ? [AccountStatusGuard, MatchRateLimit, CheckoutRateLimit] : []),
         ...(options.worker === true
           ? [MatchAlerts, RestrictionCascade, ReliabilityCheckHandler]
           : []),

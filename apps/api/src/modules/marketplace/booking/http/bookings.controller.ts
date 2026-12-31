@@ -24,13 +24,17 @@ import {
   bookingRequestSchema,
   bookingSchema,
   cancelBookingSchema,
+  CHECKOUT_RATE_LIMIT,
   type CheckoutResponse,
   checkoutResponseSchema,
   offerRequestSchema,
 } from '@goparcel/contracts';
 import {
   Body,
+  type CanActivate,
   Controller,
+  type ExecutionContext,
+  Injectable,
   Get,
   Header,
   HttpCode,
@@ -44,6 +48,7 @@ import { createZodDto } from 'nestjs-zod';
 import { User } from '../../../../platform/authz/index.js';
 import { DomainError } from '../../../../platform/errors/index.js';
 import { Idempotency } from '../../../../platform/idempotency/index.js';
+import { RateLimiter } from '../../../../platform/rate-limit/index.js';
 import { RequestContext } from '../../../../platform/request/index.js';
 import { AccountStatusGuard, ServesAccountStatus } from '../../../access/contracts/index.js';
 import { BookingAcceptance } from '../application/accept.js';
@@ -66,6 +71,22 @@ function userId(): string {
   const actor = RequestContext.actor();
   if (actor?.type !== 'USER') throw new DomainError('UNAUTHENTICATED');
   return actor.id;
+}
+
+/**
+ * `checkout:booking:<id>` (money spec §6.1, §16; `CHECKOUT_RATE_LIMIT`): checkout starts per booking. A guard, so the
+ * bucket is taken in its own transaction before the idempotent command (platform rate-limit rule).
+ */
+@Injectable()
+export class CheckoutRateLimit implements CanActivate {
+  constructor(private readonly rateLimiter: RateLimiter) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const req = context.switchToHttp().getRequest<{ params?: { id?: unknown } }>();
+    const id = typeof req.params?.id === 'string' ? req.params.id : 'unknown';
+    await this.rateLimiter.take(`checkout:booking:${id.toLowerCase()}`, CHECKOUT_RATE_LIMIT);
+    return true;
+  }
 }
 
 @ApiTags('marketplace')
@@ -180,6 +201,7 @@ export class BookingsController {
   @Post(':id/payments')
   @User()
   @ServesAccountStatus('SUSPENDED')
+  @UseGuards(CheckoutRateLimit)
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
     operationId: 'startBookingPayment',

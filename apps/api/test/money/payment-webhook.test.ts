@@ -23,6 +23,8 @@ import { OutboxModule } from '../../src/platform/outbox/index.js';
 import { RateLimitModule } from '../../src/platform/rate-limit/index.js';
 import { StageModule } from '../../src/platform/stage/index.js';
 import { AuditModule } from '../../src/platform/audit/index.js';
+import { ConfigModule } from '../../src/platform/config/index.js';
+import { SweepModule } from '../../src/platform/sweep/index.js';
 import { captureLogs } from '../support/capture-logs';
 import { startMigratedDatabase, type MigratedDatabase } from '../support/database';
 import { TEST_CRYPTO_KEYS } from '../support/fake-crypto';
@@ -376,6 +378,8 @@ describe('payment webhook with the database down (P5-03)', () => {
         StageModule.forRoot({ stage: 'alpha', env: {} }),
         AuthzModule.forRoot(),
         IdempotencyModule,
+        SweepModule,
+        ConfigModule.forRoot({ stage: 'alpha' }),
         PaymentsModule.forRoot({
           provider: fakePaymentAdapter('http://127.0.0.1:1/payments'),
           serveWebhook: true,

@@ -41,7 +41,9 @@
 // T-LDG-04, rule builders T-LDG-05, `ledger.balance-proof` T-LDG-06); the ledger property row (T-LDG-10) is P5-11's.
 // P5-03 adds the payment-port and webhook rows (port contract T-PAY-01, webhook store/outbox/duplicates/signature
 // T-PAY-02, webhook with the database down T-PAY-03); the provider-truth, amount/order, one-order and call-log rows
-// (T-PAY-04 … T-PAY-07) act on attempt and refund transitions and belong to P5-04/P5-05.
+// (T-PAY-04 … T-PAY-07) act on attempt and refund transitions and belong to P5-04/P5-05. P5-04 adds them and the
+// checkout, capture, sweep and switch rows (T-PAY-10 … T-PAY-21); the capture-vs-expiry concurrency row (T-PAY-22)
+// is P5-11's.
 // The root turbo.json lists docs/approved/modules, apps/web/e2e and packages/contracts/test as inputs of this
 // package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -98,6 +100,9 @@ const P5_SCHEMA_SCOPE = /^(P5-01 schema|`ldg_v_party_dues`$)/;
 /** Money spec §22 rows of P5-03 (payment port contract, webhook ingestion, webhook with the database down). */
 const P5_PAYMENT_SCOPE =
   /^(P5-03 port contract|Webhook store \+ outbox; duplicates; signature|Webhook with DB down)/;
+/** Money spec §22 rows of P5-04 (checkout, provider truth, capture handler, automatic refund, sweeps, switches). */
+const P5_CHECKOUT_SCOPE =
+  /^(Provider truth|Amount\/order check|One order per attempt|Provider call log, privacy|P5-04 checkout|PAY-002, BOOK-003 AC 1 on-time capture|PD-31 late capture|PAY-002 other captures|Late success transitions|BOOK-004, PD-08 sweep: check before expire|PD-31 15-minute defer|Expiry effects|Polling|BR-44 switches \(Plan P5-04\))/;
 const P5_LEDGER_SCOPE =
   /^(P5-02 balanced journals|Party balance in the posting transaction|Sub-ledger rules, chart seed|Rule builders \(P5 set\)|`ledger\.balance-proof`$)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
@@ -141,6 +146,7 @@ const SPECS = [
   spec('money.md', P5_SCHEMA_SCOPE),
   spec('money.md', P5_LEDGER_SCOPE),
   spec('money.md', P5_PAYMENT_SCOPE),
+  spec('money.md', P5_CHECKOUT_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -252,10 +258,17 @@ describe('phase 2 traceability (P2-12)', () => {
     }
     for (const id of ['T-PAY-01', 'T-PAY-02', 'T-PAY-03'])
       expect(required.get(id)).toMatch(/money\.md$/);
-    // P5-11's property row and the other later P5 rows are not in scope yet.
+    // P5-04: checkout, provider truth, capture handler, automatic refund, sweeps, switches (and the call-log privacy
+    // row, whose T-PRV-MON-01 grows with the refund, link and beneficiary flows of P5-05/P5-07/P5-08).
+    for (let n = 4; n <= 21; n++) {
+      if (n === 8 || n === 9) continue;
+      expect(required.get(`T-PAY-${String(n).padStart(2, '0')}`)).toMatch(/money\.md$/);
+    }
+    expect(required.get('T-PRV-MON-01')).toMatch(/money\.md$/);
+    // P5-11's property and concurrency rows and the other later P5 rows are not in scope yet.
     expect(required.has('T-LDG-10')).toBe(false);
-    expect(required.has('T-PAY-04')).toBe(false);
-    expect(required.has('T-PAY-10')).toBe(false);
+    expect(required.has('T-PAY-22')).toBe(false);
+    expect(required.has('T-RFD-01')).toBe(false);
     expect(required.has('T-E2E-TRP-02')).toBe(false);
     expect(required.has('T-E2E-SHP-03')).toBe(false);
   });

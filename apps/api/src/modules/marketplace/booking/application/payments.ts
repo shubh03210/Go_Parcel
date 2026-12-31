@@ -11,7 +11,6 @@
 import {
   type Actor,
   type AutomaticRefundReason,
-  CHECKOUT_RATE_LIMIT,
   type EventPayload,
   SYSTEM_ACTOR_ID,
 } from '@goparcel/contracts';
@@ -22,7 +21,6 @@ import { Db } from '../../../../platform/db/index.js';
 import { DomainError } from '../../../../platform/errors/index.js';
 import { Metrics } from '../../../../platform/metrics/index.js';
 import { OnEvent } from '../../../../platform/outbox/index.js';
-import { RateLimiter } from '../../../../platform/rate-limit/index.js';
 import { Sweep, type SweeperSpec } from '../../../../platform/sweep/index.js';
 import { CustodyDeliveries } from '../../../custody/contracts/index.js';
 import {
@@ -66,7 +64,6 @@ export class BookingPayments {
     private readonly clock: Clock,
     private readonly config: Config,
     private readonly metrics: Metrics,
-    private readonly rateLimiter: RateLimiter,
     private readonly records: BookingRecords,
     private readonly checkout: MoneyCheckout,
     private readonly refunds: MoneyRefunds,
@@ -89,7 +86,6 @@ export class BookingPayments {
     const unlocked = await this.records.row(bookingId);
     if (unlocked.sender_id !== userId) throw new DomainError('NOT_FOUND');
     this.requirePayable(unlocked);
-    await this.rateLimiter.take(`checkout:booking:${unlocked.id}`, CHECKOUT_RATE_LIMIT);
     const prepared = await this.db.detached(() =>
       this.db.tx(async () => {
         await this.db.lockSet([{ table: 'bkg_booking', keys: [unlocked.id] }]);

@@ -17,6 +17,7 @@ import { RecordDeliveryReport } from '../../src/modules/comms/application/delive
 import { NotificationConsumer } from '../../src/modules/comms/application/notification-consumer.js';
 import { WhatsAppSender } from '../../src/modules/comms/application/whatsapp-sender.js';
 import { RestrictionCascade } from '../../src/modules/marketplace/booking/application/cascade.js';
+import { BookingPayments } from '../../src/modules/marketplace/booking/application/payments.js';
 import { ReliabilityCheckHandler } from '../../src/modules/marketplace/reputation/application/reliability-threshold.js';
 import { ApplyProviderEvent } from '../../src/modules/money/payments/application/apply-provider-event.js';
 import { MatchAlerts } from '../../src/modules/marketplace/matching/application/alerts.js';
@@ -167,7 +168,8 @@ describe('kernel outbox and jobs (P1-09)', () => {
       // as no-op stand-ins; P3-04: network ticket OCR, as a no-op stand-in; P3-06: the shipments PD-42 reset, as a
       // no-op stand-in; P3-07: the shipments price-config sync, as a no-op stand-in; P3-08: the backoffice
       // review-item subscriber, as a no-op stand-in; P4-06: the marketplace match-alert handlers, as a no-op stand-in;
-      // P5-03: money's `money.apply-provider-event`, as a no-op stand-in).
+      // P5-03: money's `money.apply-provider-event`; P5-04: marketplace's `marketplace.confirm-on-capture`, as no-op
+      // stand-ins).
       providers: [
         TestHandlers,
         RecordOtpDelivery,
@@ -182,6 +184,7 @@ describe('kernel outbox and jobs (P1-09)', () => {
         stubHandlers(RestrictionCascade),
         stubHandlers(ReliabilityCheckHandler),
         stubHandlers(ApplyProviderEvent),
+        stubHandlers(BookingPayments),
       ],
     })
     class TestWorkerModule {}

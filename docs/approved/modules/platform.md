@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.12 — APPROVED** by the product owner with the P3-10a pull request (backoffice specification OP-13): §7.4 `@Staff(command)` on a read route checks the roles only. v1.11 archived unchanged at `docs/archive/modules/platform_v1.11.md` |
+| Version | **1.13 — APPROVED** by the product owner with the P5-04 pull request (money specification §6.1, §6.4): §4.1 `Idempotency.respondWith(status)`; §5.5 `sweep.release(sweeper, id)`. v1.12 archived unchanged at `docs/archive/modules/platform_v1.12.md` |
 | Status | Approved. §0–§11 built in P1-05 … P1-17; §14 is built in P2-02. OP-1 … OP-17 accepted as recommended; their changes to other approved documents are made in the pull requests of the tasks that need them (§15) |
 | Date | 11 Dec 2026 |
 | Covers | Implementation Plan v1.3 tasks **P1-05 … P1-17** (the kernel part of P1); Implementation Plan v1.4 task **P2-02** (`platform/messaging`, §14) |
@@ -208,6 +208,8 @@ Every error response has `Content-Type: application/problem+json` and this body:
 
 **After-rollback hooks (attempt-counter rule, schema §1.3a).** A use case can register `idempotency.afterRollback(fn)`. On a 4xx the kernel runs these hooks **after** `ROLLBACK TO SAVEPOINT idem` and before storing the response, in the same outer transaction. Access and custody use it so that wrong OTP or code guesses are counted even when the request fails. The rollback to the savepoint also releases the row locks taken after it, so a hook first locks again (canonical order, arch §7.2) the rows it writes; it writes only rows the use case had locked. An idempotency-exempt route whose use case counts attempts (the public OTP verify routes, access specification §4.2) wraps it in `idempotency.runExempt(work)`: the same transaction, `SAVEPOINT idem` and after-rollback hooks, but no record is claimed or stored; on a 4xx the hooks run, the transaction commits and the error is returned. Inside an idempotent request `runExempt` simply joins it.
 
+**Chosen success status (v1.13, P5-04).** A use case may call `Idempotency.respondWith(status)` (e.g. `200` from a POST that found the resource already there, money specification §6.1); the status is stored with the response and the stored response is sent instead of the route's default, so a replay sends the same status.
+
 ---
 
 ## 5. Events and jobs (P1-09, P1-10)
@@ -248,6 +250,7 @@ Every error response has `Content-Type: application/problem+json` and this body:
 2. For each id, claim in its own short transaction with the exact SQL of arch §7.6 step 2 / schema §1.3a; `claimed_by` = worker instance id (`<hostname>:<pid>`), `claimed_until = now + lease` (default lease 2 min, per sweeper).
 3. For each claimed id, call `work(id)`; `work` runs the owning module's command in its own `db.tx` (step 4). An error in one id is logged and does not stop the others; the lease simply expires.
 4. Each sweeper is a pg-boss cron job with a `stately` singleton key = sweeper name, so one run per sweeper is active per queue at a time — the lease still guards the case of two workers overlapping.
+5. `sweep.release(sweeper, id)` (v1.13, P5-04) ends this worker's own claim early (`claimed_until = now − 1 ms`, its own short transaction), so the next run may claim the id at once — for work that decided to retry on the next run (money specification §6.4 defer).
 
 ### 5.6 Platform events
 
@@ -796,3 +799,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **1.10** | 14 Dec 2026 | **Approved with the P3-04 pull request** (network specification OP-3): §8 file purpose `ticket` (JPEG/WebP/PDF, 10 MB; PDF recognised from its first bytes) in the private buckets `ticket` and `ticket-replica`, fixed names created by `storage:setup` (no new environment variables); `vehicle_document` follows with P3-05 |
 | **1.11** | 28 Dec 2026 | **Approved with the P3-05 pull request** (network specification OP-3): §8 file purpose `vehicle_document` (JPEG/WebP/PDF, 10 MB) in the private buckets `vehicle-document` and `vehicle-document-replica`, fixed names created by `storage:setup` (no new environment variables) |
 | **1.12** | 28 Dec 2026 | **APPROVED by the product owner with the P3-10a pull request** (backoffice specification OP-13): §7.4 `@Staff(command)` on a read route checks the roles only — no audit row for the read; a refusal records `AUTHZ_DENIED` |
+| **1.13** | 30 Dec 2026 | **APPROVED by the product owner with the P5-04 pull request** (money specification §6.1, §6.4): §4.1 — `Idempotency.respondWith(status)` stores and sends a chosen success status (200/201 of checkout); §5.5 — `sweep.release(sweeper, id)` ends a claim early (payment-due defer) |
