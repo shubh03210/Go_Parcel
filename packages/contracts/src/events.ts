@@ -478,6 +478,12 @@ export const EVENTS = {
    * the last attempt (`RETRIES_EXHAUSTED`). `personId` is the payer. Subscribers: comms (`REFUND_SUCCEEDED`,
    * `REFUND_DELAYED`); backoffice (none yet).
    */
+  /**
+   * A platform-share or retained-fee release instruction was planned (money spec §8.3, §17.1; own event, OP-11):
+   * emitted once per instruction, in the caller's transaction. Subscriber: money's own `money.submit-release`
+   * (P5-06a).
+   */
+  'money.release.planned': z.object({ instructionId: z.uuid() }).strict(),
   'money.refund.succeeded': refundResult,
   'money.refund.failed': refundResult,
 } as const satisfies Record<string, z.ZodType>;

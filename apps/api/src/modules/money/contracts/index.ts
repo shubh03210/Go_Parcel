@@ -22,6 +22,24 @@ import {
   type PrepareInput,
 } from '../payments/application/checkout.js';
 import { type RefundRequest, Refunds } from '../payments/application/refunds.js';
+import {
+  type HoldInput,
+  Holds,
+  type HoldTarget,
+  type HoldView,
+} from '../payables/application/holds.js';
+import {
+  type ItemActor,
+  type PayableItemInput,
+  Payables,
+  type PayableItemView,
+} from '../payables/application/payables.js';
+import {
+  type PlannedRelease,
+  type ReleasePlan,
+  Releases,
+} from '../payables/application/releases.js';
+import type { Actor, PayableItemStatus } from '@goparcel/contracts';
 
 export type { DuesChargeInput, DuesChargeResult } from '../ledger/application/dues-charges.js';
 export type {
@@ -32,6 +50,13 @@ export type {
 } from '../payments/application/checkout.js';
 export type { AutomaticRefundResult } from '../payments/application/automatic-refunds.js';
 export type { RefundRequest } from '../payments/application/refunds.js';
+export type { HoldInput, HoldTarget, HoldView } from '../payables/application/holds.js';
+export type {
+  ItemActor,
+  PayableItemInput,
+  PayableItemView,
+} from '../payables/application/payables.js';
+export type { PlannedRelease, ReleasePlan } from '../payables/application/releases.js';
 export type { DuesChargeRule } from '../ledger/application/dues-charges.js';
 export type { LedgerLine } from '../ledger/domain/lines.js';
 
@@ -149,5 +174,76 @@ export class MoneyRefunds {
     payerId: string,
   ): Promise<AutomaticRefundResult> {
     return this.refunds.createAutomatic(attemptId, reason, payerId);
+  }
+}
+
+/**
+ * `money.payables.*` (money spec §8.1, §20.1; P5-06): payable items. Every command joins the caller's transaction and
+ * locks the items at rank 12. First real callers: marketplace completion (E3, P7), dues funding (P5-07), compensation
+ * (P7), the payout run (P8).
+ */
+@Injectable()
+export class MoneyPayables {
+  constructor(private readonly payables: Payables) {}
+
+  /** PENDING_WINDOW or ELIGIBLE (`eligible_at = now`); under an active booking or person hold → ON_HOLD. */
+  create(
+    input: PayableItemInput,
+  ): Promise<{ readonly itemId: string; readonly status: PayableItemStatus }> {
+    return this.payables.create(input);
+  }
+
+  /** PENDING_WINDOW → ELIGIBLE; ON_HOLD keeps its state with `eligible_at = now`. Returns the ids changed. */
+  makeEligible(itemIds: readonly string[], actor?: ItemActor): Promise<string[]> {
+    return this.payables.makeEligible(itemIds, actor);
+  }
+
+  /** PENDING_WINDOW | ON_HOLD | ELIGIBLE → VOID; any item IN_PAYOUT (or PAID) → `STATE_CONFLICT`, nothing changes. */
+  void(itemIds: readonly string[], cause: string, actor?: ItemActor): Promise<string[]> {
+    return this.payables.void(itemIds, cause, actor);
+  }
+
+  /** The person's items, newest first (P8 earnings screen). */
+  listForPerson(personId: string): Promise<PayableItemView[]> {
+    return this.payables.listForPerson(personId);
+  }
+}
+
+/**
+ * `money.holds.*` (money spec §8.2, §20.1; P5-06): payout holds of every type on a booking, a person or one item.
+ * Commands join the caller's transaction (items rank 12 → hold 13). Staff actors need `PAYOUT_HOLD_PLACE` (MANUAL
+ * holds only) / `PAYOUT_HOLD_RELEASE` and a reason code; both are audited (OP-8; endpoints P9-05).
+ */
+@Injectable()
+export class MoneyHolds {
+  constructor(private readonly holds: Holds) {}
+
+  /** Items PENDING_WINDOW / ELIGIBLE → ON_HOLD; same active `(type, target, sourceRef)` → the same hold. */
+  place(input: HoldInput): Promise<{ readonly holdId: string; readonly created: boolean }> {
+    return this.holds.place(input);
+  }
+
+  /** Items with no other active hold → ELIGIBLE if `eligible_at` is set, else PENDING_WINDOW. */
+  release(holdId: string, actor: Actor, note: string): Promise<{ readonly released: boolean }> {
+    return this.holds.release(holdId, actor, note);
+  }
+
+  /** The active holds placed on the target (screens, P8 run). */
+  activeFor(target: HoldTarget): Promise<HoldView[]> {
+    return this.holds.activeFor(target);
+  }
+}
+
+/**
+ * `money.releases.*` (money spec §8.3, §20.1; P5-06): platform-share and retained-fee release instructions. `plan`
+ * joins the caller's transaction (rank 14.3); the submission and E4 on DONE are P5-06a (§9).
+ */
+@Injectable()
+export class MoneyReleases {
+  constructor(private readonly releases: Releases) {}
+
+  /** PLANNED with `ref = release:<bookingId>:<kind>`; a second plan for the same booking and kind returns that row. */
+  plan(input: ReleasePlan): Promise<PlannedRelease> {
+    return this.releases.plan(input);
   }
 }
