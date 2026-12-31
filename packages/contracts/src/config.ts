@@ -334,6 +334,14 @@ export const CONFIG = {
     status: 'PROPOSED',
     proposed: 90,
   }),
+  // Money spec §10.3, OP-7 (P5-07): how long a dues payment link stays payable [PROPOSED].
+  'CFG-DUES-LINK-TTL': key({
+    schema: positiveInt,
+    unit: 'HOURS',
+    owner: 'money',
+    status: 'PROPOSED',
+    proposed: 24,
+  }),
   'CFG-TDS-ENABLED': key({
     schema: z.boolean(),
     unit: 'BOOLEAN',

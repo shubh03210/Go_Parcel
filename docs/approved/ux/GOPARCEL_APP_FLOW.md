@@ -3,8 +3,8 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel App Flow (navigation, screens, button destinations, journeys, phase mapping) |
-| Version | **1.12 — APPROVED** by the product owner with the P5-04 pull request (money specification OP-2, OP-13): §9 copy row `PAYMENT_UNAVAILABLE`; §10 row "Payment expired" → `/bookings/:id` (both parties). v1.11 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.11.md` |
-| Date | 30 December 2026 |
+| Version | **1.13 — APPROVED** by the product owner with the P5-07 pull request (money specification OP-2, OP-13): §9 copy row `NO_DUES_OWED`; §10 rows "Dues paid" → `/money/dues` and "Credit lapsed" → `/money`. v1.12 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.12.md` |
+| Date | 31 December 2026 |
 | Product owner | Shubham |
 | Builds on | `GOPARCEL_MASTER_PRD.md` v2.4 · `GOPARCEL_ARCHITECTURE.md` v1.2 · `GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 (approved together with this one, in `docs/approved/`) |
 | Companion | `GOPARCEL_DESIGN_BRIEF.md` v1.1 (look and feel) |
@@ -617,6 +617,7 @@ flowchart TD
 | `REQUEST_EXPIRED` | "This request or offer has expired" | Back |
 | `PAYMENT_WINDOW_CLOSED` | "Payment time ran out" | `/parcels/:id/matches` |
 | `PAYMENT_UNAVAILABLE` | "Payments aren't available right now. Nothing was charged — try again in a moment" (the payment time does not extend) | Stay (retry) |
+| `NO_DUES_OWED` (v1.13) | "You have no dues to pay" (refresh the dues page) | `/money/dues` |
 | `CANCEL_NOT_ALLOWED` | "This can no longer be cancelled" (booking or parcel) | `/help/cases/new` |
 | `CHOICE_ALREADY_MADE` | "A choice was already made: {choice}" | Stay (shows the choice) |
 | `APPEAL_NOT_ALLOWED` | "An appeal isn't possible for this decision" | `/help/cases/new` |
@@ -675,6 +676,8 @@ Messages never contain handover codes (BR-42). Login and gates apply.
 | Money waiting for your account | Sender | `/money/payout-account` |
 | Payout paid / delayed / failed (bank) | Anyone receiving money (Travel Partner earnings; sender compensation or cash-booking refund) | `/money/payouts/:id` / failed (bank) → `/money/payout-account` |
 | Dues threshold | Sender / Travel Partner | `/money/dues` |
+| Dues paid (v1.13, money specification §18, OP-13) | The payer | `/money/dues` |
+| Credit lapsed (v1.13, money specification §18, OP-13: the sender's dues were written off; revives if the sender pays) | Travel Partner | `/money` |
 | Dispute opened / decided | Sender, Travel Partner / recipient | `/disputes/:id` / `/r/:token` |
 | Missed-delivery choice made | Sender, recipient, Travel Partner | `/deliveries/:id` / `/r/:token` / `/trips/:id/handovers` |
 | Ticket verified, trip live | Travel Partner | `/trips/:id` |
@@ -857,3 +860,4 @@ For v1.1, the cross-document audit fixes are made in parallel drafts of all seve
 | **1.10** | 28 Dec 2026 | **APPROVED by the product owner with the P3-09 pull request** (network specification OP-4): §2.5 the trip and parcel screens read the master data (`GET /cities`, `GET /places`) and the train wizard reads `GET /trains/{number}/schedule` |
 | **1.11** | 29 Dec 2026 | **APPROVED by the product owner with the P4-06 pull request** (marketplace specification OP-32): §10 rows "Parcel expired" (sender → `/parcels/:id`) and "Booking needs ops attention" (the other party → `/bookings/:id`) |
 | **1.12** | 30 Dec 2026 | **APPROVED by the product owner with the P5-04 pull request** (money specification OP-2, OP-13, part): §9 — copy row `PAYMENT_UNAVAILABLE` (stay and retry; nothing charged; the window does not extend); §10 — row "Payment expired" (sender and Travel Partner → `/bookings/:id`). The "Credit lapsed" and "Payout account changed" rows come with P5-07 and P5-08 |
+| **1.13** | 31 Dec 2026 | **APPROVED by the product owner with the P5-07 pull request** (money specification OP-2, OP-13, part): §9 — copy row `NO_DUES_OWED` (back to `/money/dues`); §10 — rows "Dues paid" (payer → `/money/dues`) and "Credit lapsed" (Travel Partner → `/money`). The "Payout account changed" row comes with P5-08 |

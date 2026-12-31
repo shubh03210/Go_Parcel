@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Database Schema (data organisation, authentication data flow, tables, columns, relationships) |
-| Version | **1.15 — APPROVED** by the product owner with the P5-05 pull request (money specification 1.3 §7.6): §6.1 `pay_refund.payer_person_id` (FK → `idn_user`, NULL). v1.14 archived unchanged at `docs/archive/architecture/GOPARCEL_DATABASE_SCHEMA_v1.14.md` |
+| Version | **1.16 — APPROVED** by the product owner with the P5-07 pull request (money specification OP-18): §11 `idn_v_user_status` adds `dues_restricted_since`. v1.15 archived unchanged at `docs/archive/architecture/GOPARCEL_DATABASE_SCHEMA_v1.15.md` |
 | Date | 31 December 2026 |
 | Product owner | Shubham |
 | Builds on | `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.2 (§6 modules, §7 state machines and locks, §8 domain design, §10 security, §11 data architecture) · `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 (§9 entities, PRIV-003 retention) · `docs/approved/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 |
@@ -735,7 +735,7 @@ Retention periods marked [EXTERNAL] await counsel / CA; jobs read them from conf
 
 | View | Owner | Purpose |
 |---|---|---|
-| `idn_v_user_status` | access | Account status for matching and guards |
+| `idn_v_user_status` | access | Account status for matching and guards; `dues_restricted_since` = `opened_at` of the open `DUES` restriction (v1.16, money specification OP-18: traveler write-off candidates) |
 | `kyc_v_kyc_status` | access | KYC status |
 | `ldg_v_party_dues` | money | Cached dues and oldest unpaid age (throttle, block) |
 | `rte_v_matchable_stop` | network | Published trips and their eligible stops: times, halt, cumulative distance, cash flag, `published_at`, place name (v1.10, marketplace specification OP-7). Free capacity is not in the view; it is read through the network contract `capacity.list(tripIds)` |
@@ -786,3 +786,4 @@ Views expose ids and non-personal facts only.
 | **1.13** | 30 Dec 2026 | **APPROVED by the product owner with the P5-03 pull request** (money specification 1.0 §5.5 step 4): §6.1 — `pay_provider_event` stays append-only except that `processed_at` may be set once from NULL (trigger `pay_provider_event_guard`; column-level UPDATE for `worker_rw` only); every other UPDATE and every DELETE is still rejected |
 | **1.14** | 30 Dec 2026 | **APPROVED by the product owner with the P5-04 pull request** (money specification OP-4): §8.2 — `bkg_booking.confirmed_attempt_id uuid NULL` FK → `pay_payment_attempt` (index), so a redelivered capture of the confirming attempt is a no-op and any other capture is refunded; due index `(payment_due_at) WHERE status = 'ACCEPTED_AWAITING_PAYMENT'` (`marketplace.sweep-payment-due`) |
 | **1.15** | 31 Dec 2026 | **APPROVED by the product owner with the P5-05 pull request** (money specification 1.3 §7.6): §6.1 — `pay_refund.payer_person_id uuid NULL` FK → `idn_user` (indexed), set at refund request, so the refund result events can name the payer |
+| **1.16** | 31 Dec 2026 | **APPROVED by the product owner with the P5-07 pull request** (money specification OP-18): §11 — `idn_v_user_status` adds `dues_restricted_since` (migration `20261231130000_user_status_dues_since`) |

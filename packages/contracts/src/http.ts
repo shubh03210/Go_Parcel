@@ -25,7 +25,13 @@ import { SIZE_CLASSES, TRAVEL_MODES } from './config.js';
 import { APP_STAGES } from './env.js';
 import { ERROR_CODES, type ErrorCode } from './errors.js';
 import { FILE_PURPOSES, SHA256_HEX } from './files.js';
-import { PAYMENT_ATTEMPT_STATUSES, REFUND_KINDS, REFUND_STATUSES } from './money.js';
+import {
+  DUES_ROLES,
+  DUES_SOURCES,
+  PAYMENT_ATTEMPT_STATUSES,
+  REFUND_KINDS,
+  REFUND_STATUSES,
+} from './money.js';
 import {
   CANCEL_NOTE_MAX,
   COACH_PATTERN,
@@ -1763,6 +1769,58 @@ export const checkoutResponseSchema = z
   .meta({ id: 'Checkout' });
 
 export type CheckoutResponse = z.infer<typeof checkoutResponseSchema>;
+
+/**
+ * `GET /me/dues` (money spec §10.2 `getSummary`, §15; PAY-009, PAY-010; P5-07): totals in paise (both roles; written-off
+ * dues included and also shown on their own), the outstanding items oldest first, and the open unexpired payment link.
+ */
+export const duesSummarySchema = z
+  .object({
+    totalPaise: z.int().nonnegative(),
+    senderPaise: z.int().nonnegative(),
+    travelerPaise: z.int().nonnegative(),
+    writtenOffPaise: z.int().nonnegative(),
+    oldestUnpaidAt: instant.nullable(),
+    items: z.array(
+      z
+        .object({
+          id: z.uuid(),
+          role: z.enum(DUES_ROLES),
+          source: z.enum(DUES_SOURCES),
+          bookingId: z.uuid().nullable(),
+          amountPaise: z.int().positive(),
+          outstandingPaise: z.int().positive(),
+          createdAt: instant,
+          writtenOff: z.boolean(),
+        })
+        .meta({ id: 'DuesItem' }),
+    ),
+    openLink: z
+      .object({
+        id: z.uuid(),
+        amountPaise: z.int().positive(),
+        expiresAt: instant,
+        url: z.string().meta({ description: "The provider's hosted payment page." }),
+      })
+      .nullable(),
+  })
+  .meta({ id: 'DuesSummary' });
+
+export type DuesSummaryResponse = z.infer<typeof duesSummarySchema>;
+
+/** `POST /me/dues/payment-link` (money spec §10.3 step 4; P5-07): 201 a new link, 200 the open one reused. */
+export const duesLinkResponseSchema = z
+  .object({
+    linkId: z.uuid(),
+    amountPaise: z.int().positive(),
+    expiresAt: instant,
+    url: z
+      .string()
+      .meta({ description: "The provider's hosted payment page; open it in the browser." }),
+  })
+  .meta({ id: 'DuesPaymentLink' });
+
+export type DuesLinkResponse = z.infer<typeof duesLinkResponseSchema>;
 
 /** A stop of a booking's leg: the place with its times and halt (§13.2). */
 export const bookingStopSchema = z

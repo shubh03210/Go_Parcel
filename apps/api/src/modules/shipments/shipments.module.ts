@@ -25,7 +25,7 @@ export interface ShipmentsModuleOptions {
   readonly access: DynamicModule;
   /** The process's single NetworkModule instance (cities, city pairs). */
   readonly network: DynamicModule;
-  /** The `money` module (its `MoneyDues` contract; the stub until P5-07). */
+  /** The `money` module (its `MoneyDues` contract; real reads since P5-07). */
   readonly money: Type | DynamicModule;
   /** The HTTP process: the parcel routes (§9). */
   readonly serveHttp?: boolean;
@@ -38,7 +38,7 @@ const MODULE_OPTIONS = Symbol('SHIPMENTS_MODULE_OPTIONS');
 /**
  * `shipments` (L4; architecture §6.1, shipments specification). P3-06: parcels — draft and autosave, declaration and
  * publish gates, withdraw, cancel, the reads, the §6.3 contracts, the draft-retention sweeper and the PD-42 reset
- * handler. Calls the kernel and the contracts of access, money (the dues stub until P5-07) and network. Needs the
+ * handler. Calls the kernel and the contracts of access, money (dues reads, P5-07) and network. Needs the
  * global kernel providers (Db, Clock, Config, Crypto, Outbox, Metrics, Switches, SweeperRegistry, RateLimiter).
  * P3-07 adds `pricing/`: the price function, quotes (`ShipmentPricing`), the draft estimate and the handler
  * `shipments.sync-price-config` (OP-10).

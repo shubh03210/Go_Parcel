@@ -101,6 +101,13 @@ export const STAFF_COMMANDS = {
     mode: 'AUDITED',
     prd: 'Place / release payout hold',
   },
+  // Dues write-off of money (money spec §10.8, OP-8, OP-21; PD-35, P5-07): FINANCE proposes, FINANCE or SA approves
+  // (a different person); the handler posts E26 / E21. The finance console endpoints are P9-05.
+  DUES_WRITE_OFF: {
+    roles: ['FINANCE', 'SENIOR_ADMIN'],
+    mode: 'TWO_PERSON',
+    prd: 'Ledger adjustment',
+  },
 } as const satisfies Record<string, StaffCommand>;
 
 export type StaffCommandName = keyof typeof STAFF_COMMANDS;

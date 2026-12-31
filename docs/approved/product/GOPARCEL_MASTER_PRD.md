@@ -5,7 +5,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Master PRD |
-| Version | **2.15 — APPROVED** by the product owner with the P4-03 pull request (marketplace specification OP-16): BOOK-001 and BOOK-008 online time guard (`JOURNEY_TOO_SOON` at request and offer). v2.14 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.14.md` |
+| Version | **2.16 — APPROVED** by the product owner with the P5-07 pull request (money specification OP-7): Appendix A `CFG-DUES-LINK-TTL` (24 h, PROPOSED). v2.15 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.15.md` |
 | Status | Approved. In force from `docs/approved/product/` (see `docs/README.md`). |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
@@ -39,6 +39,7 @@
 | **2.13** | 28 Dec 2026 | **APPROVED by the product owner with the P4-01 pull request** (marketplace specification OP-1): Appendix A — alpha-draft tiers of `CFG-TRAVELER-CUSTODY-VALUE-CAP` by completed deliveries as traveler (0–4: ₹5,000; 5–19: ₹10,000; 20 or more: ₹20,000); the key stays TBD for Stage P |
 | **2.14** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-12, OP-16, OP-19): MATCH-001 rule 4 — ONLINE parcels match only trips departing at least `CFG-BOOKING-CUTOFF` + `CFG-PAY-WINDOW` ahead; MATCH-006 — declared-value bands ≤ ₹1,000 / ₹1,001–2,500 / ₹2,501–5,000 [PROPOSED] in lists; RATE-002 — reliability score = non-voided marks in `CFG-RELIABILITY-WINDOW-DAYS`, shown separately from the rating. No other change |
 | **2.15** | 29 Dec 2026 | **APPROVED by the product owner with the P4-03 pull request** (marketplace specification OP-16): BOOK-001 and BOOK-008 rules — a request or offer for an ONLINE parcel whose departure from the pickup stop is less than `CFG-BOOKING-CUTOFF` + `CFG-PAY-WINDOW` away fails with `JOURNEY_TOO_SOON`, because it could never be paid before the cutoff (BR-26). No other change |
+| **2.16** | 31 Dec 2026 | **APPROVED by the product owner with the P5-07 pull request** (money specification OP-7): Appendix A — new key `CFG-DUES-LINK-TTL` = 24 hours [PROPOSED] (dues payment link expiry, PAY-009) |
 
 ---
 
@@ -2183,6 +2184,7 @@ All values are configuration (ADMIN-007). "PROPOSED" values need product-owner a
 | CFG-DUES-THROTTLE | ₹500 | CONFIRMED (D-21) |
 | CFG-DUES-BLOCK | ₹1,000 | CONFIRMED (D-21) |
 | CFG-DUES-MAX-AGE-DAYS | 30 | CONFIRMED (D-21) |
+| CFG-DUES-LINK-TTL | 24 h (dues payment link expiry; v2.16, money specification OP-7) | PROPOSED |
 | CFG-SENDER-DUES-WRITEOFF-DAYS | 180 | PROPOSED (PD-35) |
 | CFG-WRITEOFF-AFTER-DAYS | 90 (traveler recovery dues, after the hard block) | PROPOSED (PD-10) |
 | CFG-PAIR-CLAIM-WINDOW-DAYS | 90 | PROPOSED (PD-10) |

@@ -660,6 +660,169 @@
         "required": ["kind", "version"],
         "type": "object"
       },
+      "DuesItem": {
+        "properties": {
+          "amountPaise": {
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "bookingId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "outstandingPaise": {
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "role": {
+            "enum": ["SENDER", "TRAVELER"],
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "CASH_COMMISSION",
+              "CANCELLATION_FEE",
+              "MISSED_HANDOVER_FEE",
+              "COD_OUTBOUND",
+              "RETURN_LEG",
+              "COMPENSATION_RECOVERY",
+              "CASH_PRICE_BACK",
+              "PAID_SHARE_RECOVERY",
+              "OTHER"
+            ],
+            "type": "string"
+          },
+          "writtenOff": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "source",
+          "bookingId",
+          "amountPaise",
+          "outstandingPaise",
+          "createdAt",
+          "writtenOff"
+        ],
+        "type": "object"
+      },
+      "DuesPaymentLink": {
+        "properties": {
+          "amountPaise": {
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "linkId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "url": {
+            "description": "The provider's hosted payment page; open it in the browser.",
+            "type": "string"
+          }
+        },
+        "required": ["linkId", "amountPaise", "expiresAt", "url"],
+        "type": "object"
+      },
+      "DuesSummary": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DuesItem"
+            },
+            "type": "array"
+          },
+          "oldestUnpaidAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "openLink": {
+            "nullable": true,
+            "properties": {
+              "amountPaise": {
+                "exclusiveMinimum": true,
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "expiresAt": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "url": {
+                "description": "The provider's hosted payment page.",
+                "type": "string"
+              }
+            },
+            "required": ["id", "amountPaise", "expiresAt", "url"],
+            "type": "object"
+          },
+          "senderPaise": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "totalPaise": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "travelerPaise": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "writtenOffPaise": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "totalPaise",
+          "senderPaise",
+          "travelerPaise",
+          "writtenOffPaise",
+          "oldestUnpaidAt",
+          "items",
+          "openLink"
+        ],
+        "type": "object"
+      },
       "FallbackSegment": {
         "properties": {
           "distanceM": {
@@ -1964,7 +2127,13 @@
         "description": "A two-person command waiting for its approver.",
         "properties": {
           "command": {
-            "enum": ["SWITCH_RESUME", "STAFF_ROLE_GRANT", "STAFF_ROLE_REVOKE", "USER_REINSTATE"],
+            "enum": [
+              "SWITCH_RESUME",
+              "STAFF_ROLE_GRANT",
+              "STAFF_ROLE_REVOKE",
+              "USER_REINSTATE",
+              "DUES_WRITE_OFF"
+            ],
             "type": "string"
           },
           "createdAt": {
@@ -2379,7 +2548,8 @@
               "CUSTODY_CAP_REACHED",
               "REQUEST_EXPIRED",
               "PAYMENT_WINDOW_CLOSED",
-              "PAYMENT_UNAVAILABLE"
+              "PAYMENT_UNAVAILABLE",
+              "NO_DUES_OWED"
             ],
             "type": "string"
           },
@@ -7395,6 +7565,76 @@
         },
         "summary": "Change the profile, or accept changed legal texts (a suspended account may only accept texts)",
         "tags": ["me"]
+      }
+    },
+    "/api/v1/me/dues": {
+      "get": {
+        "operationId": "getMyDues",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesSummary"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The viewer’s dues: totals by role (written-off included), the outstanding items oldest first and the open payment link",
+        "tags": ["money"]
+      }
+    },
+    "/api/v1/me/dues/payment-link": {
+      "post": {
+        "operationId": "createDuesPaymentLink",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesPaymentLink"
+                }
+              }
+            },
+            "description": "The open payment link, reused."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesPaymentLink"
+                }
+              }
+            },
+            "description": "A new payment link."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "A payment link for everything owed (201), or the open one when nothing changed (200). NO_DUES_OWED when nothing is owed, PAYMENT_UNAVAILABLE (503) when the provider cannot be reached",
+        "tags": ["money"]
       }
     },
     "/api/v1/me/preferences": {

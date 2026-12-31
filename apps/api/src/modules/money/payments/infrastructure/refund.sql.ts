@@ -18,15 +18,16 @@ export interface RefundRow {
   submitted_at: Date | null;
   provider_refund_id: string | null;
   payer_person_id: string | null;
-  /** The provider payment the refund returns (the attempt's; link payments arrive with P5-07). */
+  /** The provider payment the refund returns: the attempt's, or the dues link's (P5-07). */
   provider_payment_id: string | null;
 }
 
 export const refundById = defineSql<[string], RefundRow>(`
   SELECT r.id::text, r.payment_attempt_id::text, r.dues_payment_link_id::text, r.booking_id::text, r.kind,
          r.amount_paise, r.ref, r.attempt_no, r.status, r.submitted_at, r.provider_refund_id,
-         r.payer_person_id::text, a.provider_payment_id
+         r.payer_person_id::text, COALESCE(a.provider_payment_id, l.provider_payment_id) AS provider_payment_id
     FROM app.pay_refund r LEFT JOIN app.pay_payment_attempt a ON a.id = r.payment_attempt_id
+    LEFT JOIN app.pay_dues_payment_link l ON l.id = r.dues_payment_link_id
    WHERE r.id = $1::uuid`);
 
 /**

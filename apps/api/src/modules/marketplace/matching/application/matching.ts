@@ -3,7 +3,7 @@
 //   forTrip()     — `GET /trips/{id}/open-parcels`: the reverse query, OPEN parcels the traveler's PUBLISHED trip can
 //                   carry between two of its stops.
 // Both apply every MATCH-001 rule: the candidate statement (rules 1–4, 6, 7, cash opt-in) and then, on its rows,
-// free capacity (rule 5, `network.capacity.list`), the cash throttle (rule 8, `money` stub until P5-07), the custody
+// free capacity (rule 5, `network.capacity.list`), the cash throttle (rule 8, `money` dues read, P5-07), the custody
 // cap (rule 9), the price (rule 10, `pricing.priceForMatch`, one snapshot) and the switches (rule 11, cached reads:
 // a switch that hides every result is `SERVICE_PAUSED`, one that hides some omits them, OP-17). Reads only; nothing
 // is locked — request, offer and accept re-check on locked rows (§4.5).

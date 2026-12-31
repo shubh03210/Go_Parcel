@@ -212,7 +212,7 @@ describe('payment port contract on the fake adapter (P5-03)', () => {
       expect(ok(await port.createPaymentLink(ref, 25_000, EXPIRES)).id).toBe(link.id);
       expect(link).toMatchObject({ status: 'OPEN', amountPaise: 25_000, payments: [] });
       expect(ok(await port.cancelPaymentLink(ref)).status).toBe('CANCELLED');
-      const paid = await fetch(`${fake.origin}${link.url}`, { method: 'POST' });
+      const paid = await fetch(link.url, { method: 'POST' });
       expect(paid.status).toBe(200);
       const after = ok(await port.fetchPaymentLink(ref));
       expect(after.status).toBe('CANCELLED');

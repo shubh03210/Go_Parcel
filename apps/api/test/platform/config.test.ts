@@ -108,7 +108,7 @@ describe('kernel config (P1-11)', () => {
 
   it('the seed file parses: every PRD value, the alpha-draft values, no other TBD key, no derived key', () => {
     const entries = loadConfigFile();
-    expect(entries.size).toBe(78);
+    expect(entries.size).toBe(79);
     const alphaDraft = new Set<string>(alphaDraftConfigKeys());
     for (const key of pilotRequiredConfigKeys()) {
       if (key === 'CFG-TRAVELER-CLAIM-TOTAL' || alphaDraft.has(key)) continue;
@@ -130,11 +130,11 @@ describe('kernel config (P1-11)', () => {
 
   it('T-CFG-02: config:apply writes value, version, change row and event once; a second run is a no-op', async () => {
     const first = await applyConfig(database.urls.owner, { now });
-    expect(first.changed).toHaveLength(78);
+    expect(first.changed).toHaveLength(79);
     expect(first.changed.every((c) => c.version === 1)).toBe(true);
-    expect(await rows('plt_config_value')).toHaveLength(78);
+    expect(await rows('plt_config_value')).toHaveLength(79);
     const changes = await rows('plt_config_change');
-    expect(changes).toHaveLength(78);
+    expect(changes).toHaveLength(79);
     expect(changes[0]).toMatchObject({
       old_value: null,
       changed_by: 'engineering',
@@ -143,11 +143,11 @@ describe('kernel config (P1-11)', () => {
     const events = await owner.query<{ payload: { key: string; version: number } }>(
       `SELECT payload FROM app.plt_outbox WHERE event_name = 'platform.config.changed'`,
     );
-    expect(events.rowCount).toBe(78);
+    expect(events.rowCount).toBe(79);
 
     const second = await applyConfig(database.urls.owner, { now });
     expect(second.changed).toEqual([]);
-    expect(await rows('plt_config_change')).toHaveLength(78);
+    expect(await rows('plt_config_change')).toHaveLength(79);
 
     // Change one value: only that key gets version 2, a change row with the old value, and one event.
     const changed = seed();

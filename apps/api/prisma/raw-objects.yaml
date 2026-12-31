@@ -322,9 +322,6 @@
   table: kyc_state_event
   migration: 20261211150000_access_tables
 - kind: view
-  name: idn_v_user_status
-  migration: 20261211150000_access_tables
-- kind: view
   name: kyc_v_kyc_status
   migration: 20261211150000_access_tables
 
@@ -1416,3 +1413,8 @@
   name: bkg_booking_payment_due_idx
   table: bkg_booking
   migration: 20261230140000_booking_confirmed_attempt
+
+# 20261231130000_user_status_dues_since (P5-07: money OP-18, the view re-created with `dues_restricted_since`)
+- kind: view
+  name: idn_v_user_status
+  migration: 20261231130000_user_status_dues_since

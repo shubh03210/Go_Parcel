@@ -140,7 +140,8 @@ const toMovement = (m: z.infer<typeof movementWire>): ProviderMovement => ({
   status: MOVEMENT_STATUS[m.status],
   failureCode: m.error_code,
 });
-const toLink = (l: z.infer<typeof linkWire>): ProviderPaymentLink => ({
+/** `short_url` may be a path on the fake; it is resolved against the adapter's base URL (P5-07). */
+const toLink = (l: z.infer<typeof linkWire>, base: string): ProviderPaymentLink => ({
   id: l.id,
   ref: l.ref,
   amountPaise: l.amount,
@@ -148,7 +149,7 @@ const toLink = (l: z.infer<typeof linkWire>): ProviderPaymentLink => ({
     l.status
   ],
   expiresAt: l.expires_at,
-  url: l.short_url,
+  url: new URL(l.short_url, `${base}/`).toString(),
   payments: l.payments.map(toPayment),
 });
 
@@ -245,19 +246,19 @@ export class FakePaymentAdapter implements PaymentProvider {
       'POST',
       '/links',
       { ref, amount: amountPaise, expires_at: expiresAt.toISOString() },
-      (b) => toLink(linkWire.parse(b)),
+      (b) => toLink(linkWire.parse(b), this.base),
     );
   }
 
   cancelPaymentLink(ref: string): Promise<ProviderResult<ProviderPaymentLink>> {
     return this.call('POST', `/links/${encodeURIComponent(ref)}/cancel`, {}, (b) =>
-      toLink(linkWire.parse(b)),
+      toLink(linkWire.parse(b), this.base),
     );
   }
 
   fetchPaymentLink(ref: string): Promise<ProviderResult<ProviderPaymentLink>> {
     return this.call('GET', `/links?ref=${encodeURIComponent(ref)}`, undefined, (b) =>
-      toLink(linkWire.parse(b)),
+      toLink(linkWire.parse(b), this.base),
     );
   }
 

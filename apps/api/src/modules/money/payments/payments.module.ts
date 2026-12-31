@@ -1,7 +1,12 @@
 import { LOCAL_TEST_PAYMENT_RETURN_BASE_URL } from '@goparcel/contracts';
 import { type DynamicModule, Module, type OnModuleInit } from '@nestjs/common';
 import { SweeperRegistry } from '../../../platform/sweep/index.js';
+import { CancelLinkHandler, DuesLinks } from '../dues/application/dues-links.js';
+import { DuesReads } from '../dues/application/dues-reads.js';
+import { DuesLinkPayments } from '../dues/application/link-payments.js';
+import { DuesController, DuesLinkRateLimit } from '../dues/http/dues.controller.js';
 import { Ledger } from '../ledger/application/ledger.js';
+import { PayableItemStates, Payables } from '../payables/application/payables.js';
 import { ApplyProviderEvent } from './application/apply-provider-event.js';
 import { AttemptRecords } from './application/attempts.js';
 import { AutomaticRefunds } from './application/automatic-refunds.js';
@@ -20,7 +25,10 @@ import { PAYMENT_PROVIDER, type PaymentProvider } from './infrastructure/provide
 export interface PaymentsModuleOptions {
   /** The payment port (money spec §5; `paymentProviderFromSettings`). */
   readonly provider: PaymentProvider;
-  /** HTTP process: serve `POST /api/v1/webhooks/{provider}` (money spec §5.5). */
+  /**
+   * HTTP process: serve `POST /api/v1/webhooks/{provider}` (money spec §5.5) and, from P5-07, `GET /me/dues` and
+   * `POST /me/dues/payment-link` (§10.2, §10.3).
+   */
   readonly serveWebhook?: boolean;
   /** PAYMENT_RETURN_BASE_URL: the web origin of the checkout return page (§6.1); default the local web. */
   readonly returnBaseUrl?: string;
@@ -38,7 +46,9 @@ export interface PaymentsModuleOptions {
  * `AutomaticRefunds` exported from here. `Ledger` is stateless, so this module has its own instance. P5-05 adds
  * refunds (§7: `Refunds`, handler `money.submit-refund`, sweeper `money.resolve-unknown`; `MoneyRefunds.request`).
  * P5-06a adds the release-instruction state machine (§9: `ReleaseInstructions`, handler `money.submit-release`,
- * sweeper `money.sweep-release-instructions`; the money UNKNOWN alert shared as `UnknownMoneyAlert`).
+ * sweeper `money.sweep-release-instructions`; the money UNKNOWN alert shared as `UnknownMoneyAlert`). P5-07 adds dues
+ * links (§10.3–§10.5: `DuesLinks`, handler `money.cancel-link`, `DuesLinkPayments` behind `ProviderTruth`) and the
+ * `/me/dues` routes; `Payables` and `DuesReads` are stateless, so this module has its own instances too.
  */
 @Module({})
 export class PaymentsModule implements OnModuleInit {
@@ -80,8 +90,16 @@ export class PaymentsModule implements OnModuleInit {
         SubmitReleaseHandler,
         SweepReleaseInstructionsSweeper,
         ApplyProviderEvent,
+        PayableItemStates,
+        Payables,
+        DuesReads,
+        DuesLinkPayments,
+        DuesLinks,
+        CancelLinkHandler,
+        // The HTTP process only (the guard needs the kernel RateLimiter).
+        ...(options.serveWebhook === true ? [DuesLinkRateLimit] : []),
       ],
-      controllers: options.serveWebhook === true ? [PaymentWebhookController] : [],
+      controllers: options.serveWebhook === true ? [PaymentWebhookController, DuesController] : [],
       exports: [PAYMENT_PROVIDER, ProviderTruth, Checkout, AutomaticRefunds, Refunds],
     };
   }

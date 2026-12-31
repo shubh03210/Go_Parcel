@@ -47,7 +47,7 @@ export interface MarketplaceModuleOptions {
   readonly network: DynamicModule;
   /** The process's single ShipmentsModule instance (parcel facts, pricing). */
   readonly shipments: DynamicModule;
-  /** The `money` module (`MoneyDues`, stubs until P5-07; `MoneyCheckout`, `MoneyRefunds` from P5-04). */
+  /** The `money` module (`MoneyDues`, real reads since P5-07; `MoneyCheckout`, `MoneyRefunds` from P5-04). */
   readonly money: Type | DynamicModule;
   /** The `custody` module (its `CustodyDeliveries` contract; stubs until P6-02, spec §18.3, OP-11). */
   readonly custody: Type | DynamicModule;

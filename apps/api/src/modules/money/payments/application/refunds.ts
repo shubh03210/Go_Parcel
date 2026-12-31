@@ -260,7 +260,7 @@ export class Refunds {
   /** `refund(ref, payment, amount)` outside any transaction, logged, then its outcome applied (§7.2 table). */
   private async callProvider(row: RefundRow): Promise<RefundStepResult> {
     if (row.provider_payment_id === null) {
-      // Dues-link refunds (payment of the link) are submitted from P5-07; an attempt always has its payment here.
+      // An attempt or a PAID dues link always has its payment here; nothing to refund against otherwise.
       this.logger.warn({ msg: 'refund has no provider payment to refund yet', refundId: row.id });
       return 'UNCHANGED';
     }

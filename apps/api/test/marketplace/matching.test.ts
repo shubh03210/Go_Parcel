@@ -11,7 +11,10 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LEGAL_DOCUMENTS } from '@goparcel/contracts';
 import { applyConfig } from '../../scripts/config-apply.mts';
-import { MoneyDues } from '../../src/modules/money/contracts/index.js';
+import { MoneyDues, MoneyLedger } from '../../src/modules/money/contracts/index.js';
+import { DuesReads } from '../../src/modules/money/dues/application/dues-reads.js';
+import { Db } from '../../src/platform/db/index.js';
+import { seedSenderDues, seedTravelerDues } from '../support/money';
 import { ShipmentPricing } from '../../src/modules/shipments/contracts/index.js';
 import { TestClock } from '../../src/platform/clock/index.js';
 import { Config } from '../../src/platform/config/index.js';
@@ -27,13 +30,18 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** The `money` dues test double (marketplace spec §18.3): `throttled` travelers may not take cash parcels. */
+/**
+ * The `money` dues test double (marketplace spec §18.3): `throttled` travelers may not take cash parcels. With `real`
+ * set it answers through the real reads (P5-07, T-DUE-03).
+ */
 class FakeMoneyDues {
   readonly owing = new Set<string>();
   readonly throttled = new Set<string>();
+  real: DuesReads | null = null;
   readonly hasUnpaidSenderDues = (userId: string): Promise<boolean> =>
-    Promise.resolve(this.owing.has(userId));
+    this.real?.hasUnpaidSenderDues(userId) ?? Promise.resolve(this.owing.has(userId));
   readonly cashThrottled = (ids: readonly string[]): Promise<ReadonlySet<string>> =>
+    this.real?.cashThrottled(ids) ??
     Promise.resolve(new Set(ids.filter((id) => this.throttled.has(id))));
 }
 
@@ -575,8 +583,48 @@ describe('matching (P4-02)', () => {
     } finally {
       dues.throttled.delete(throttled.traveler);
     }
-    // The real stub (P4) throttles nobody.
-    expect(await new MoneyDues().cashThrottled([throttled.traveler])).toEqual(new Set());
+  });
+
+  it('T-DUE-03: traveler dues ≥ CFG-DUES-THROTTLE → cash legs hidden through the real read (T-MTC-05 with P5-07); below the throttle or sender dues never throttle', async () => {
+    const [a, b] = await corridor();
+    const sender = await user({ signedIn: true });
+    const cash = await parcel(sender, a, b, { payment_method: 'COD' });
+    const online = await parcel(sender, a, b);
+    const trip = async () => {
+      const t = await simpleTrip(a, b, { cash: true });
+      await cashOptIn(t.traveler);
+      return t;
+    };
+    const [clear, below, throttled, senderDues] = [
+      await trip(),
+      await trip(),
+      await trip(),
+      await trip(),
+    ];
+    const db = app.get(Db);
+    const ledger = app.get(MoneyLedger);
+    const throttle = await app.get(Config).get('CFG-DUES-THROTTLE');
+    await seedTravelerDues(db, ledger, { travelerId: below.traveler, amountPaise: throttle - 1 });
+    await seedTravelerDues(db, ledger, {
+      travelerId: throttled.traveler,
+      amountPaise: throttle - 100,
+    });
+    await seedTravelerDues(db, ledger, { travelerId: throttled.traveler, amountPaise: 100 });
+    await seedSenderDues(db, ledger, { senderId: senderDues.traveler, feePaise: throttle * 2 });
+    dues.real = app.get(DuesReads);
+    try {
+      expect(tripsOf(await matches(sender, cash)).sort()).toEqual(
+        [clear.id, below.id, senderDues.id].sort(),
+      );
+      expect(tripsOf(await matches(sender, online)).sort()).toEqual(
+        [clear.id, below.id, throttled.id, senderDues.id].sort(),
+      );
+      expect(await dues.cashThrottled([clear.traveler, throttled.traveler])).toEqual(
+        new Set([throttled.traveler]),
+      );
+    } finally {
+      dues.real = null;
+    }
   });
 
   it('T-MTC-06: custody cap — headroom below the declared value hidden; the tier rises with completed deliveries (OP-1 alpha tiers)', async () => {
