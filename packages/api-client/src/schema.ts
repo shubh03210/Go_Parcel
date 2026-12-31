@@ -2183,7 +2183,9 @@ export interface components {
         | 'STAFF_ROLE_GRANT'
         | 'STAFF_ROLE_REVOKE'
         | 'USER_REINSTATE'
-        | 'DUES_WRITE_OFF';
+        | 'DUES_WRITE_OFF'
+        | 'RESERVE_FUND'
+        | 'RESERVE_TOP_UP';
       /** Format: date-time */
       createdAt: string;
       /** @description Command input: ids and codes only. */

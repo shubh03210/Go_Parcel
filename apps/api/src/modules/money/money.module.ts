@@ -9,8 +9,10 @@ import {
   MoneyHolds,
   MoneyLedger,
   MoneyPayables,
+  MoneyReconciliation,
   MoneyRefunds,
   MoneyReleases,
+  MoneyReserve,
 } from './contracts/index.js';
 import { DuesAgeJob, WriteOffCandidates } from './dues/application/dues-jobs.js';
 import { DuesReads } from './dues/application/dues-reads.js';
@@ -22,6 +24,8 @@ import { Ledger } from './ledger/application/ledger.js';
 import { Holds } from './payables/application/holds.js';
 import { PayableItemStates, Payables } from './payables/application/payables.js';
 import { Releases } from './payables/application/releases.js';
+import { ReconciliationItems } from './reconciliation/application/items.js';
+import { Reserve } from './reconciliation/application/reserve.js';
 
 /**
  * `money` (L2; architecture §6.1). P3-06 created the skeleton with the `MoneyDues` contract and its stub (shipments
@@ -36,7 +40,9 @@ import { Releases } from './payables/application/releases.js';
  * the kernel Approvals is present) and registers the jobs `money.dues-age` and `money.writeoff-candidates` (§10.6,
  * §10.7). Dues links, their payment and the `/me/dues` routes need the payment port and live in `PaymentsModule`.
  * P5-08 adds `MoneyBeneficiaries` (§12.2 `getVerified`, §19 `anonymiseSubject`); the `/me/beneficiaries` routes live
- * in `BeneficiariesModule` (they need the HTTP access instance).
+ * in `BeneficiariesModule` (they need the HTTP access instance). P5-09 adds `MoneyReconciliation` (§13.1 items,
+ * `RECONCILIATION_RESOLVE`) and `MoneyReserve` (§13.2, the `RESERVE_FUND` / `RESERVE_TOP_UP` approval handlers); the
+ * job `money.reconcile` needs the payment port and lives in `PaymentsModule`.
  */
 @Module({
   providers: [
@@ -60,8 +66,14 @@ import { Releases } from './payables/application/releases.js';
     WriteOffs,
     DuesAgeJob,
     WriteOffCandidates,
+    ReconciliationItems,
+    Reserve,
+    MoneyReconciliation,
+    MoneyReserve,
   ],
   exports: [
+    MoneyReconciliation,
+    MoneyReserve,
     MoneyBeneficiaries,
     MoneyDues,
     MoneyLedger,

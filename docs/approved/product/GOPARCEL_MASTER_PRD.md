@@ -5,7 +5,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Master PRD |
-| Version | **2.16 — APPROVED** by the product owner with the P5-07 pull request (money specification OP-7): Appendix A `CFG-DUES-LINK-TTL` (24 h, PROPOSED). v2.15 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.15.md` |
+| Version | **2.17 — APPROVED** by the product owner with the P5-09 pull request (money specification §13.1, OP-8): §3.5 role matrix row "Resolve reconciliation item" (FINANCE ⚠). v2.16 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.16.md` |
 | Status | Approved. In force from `docs/approved/product/` (see `docs/README.md`). |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
@@ -40,6 +40,7 @@
 | **2.14** | 29 Dec 2026 | **APPROVED by the product owner with the P4-02 pull request** (marketplace specification OP-12, OP-16, OP-19): MATCH-001 rule 4 — ONLINE parcels match only trips departing at least `CFG-BOOKING-CUTOFF` + `CFG-PAY-WINDOW` ahead; MATCH-006 — declared-value bands ≤ ₹1,000 / ₹1,001–2,500 / ₹2,501–5,000 [PROPOSED] in lists; RATE-002 — reliability score = non-voided marks in `CFG-RELIABILITY-WINDOW-DAYS`, shown separately from the rating. No other change |
 | **2.15** | 29 Dec 2026 | **APPROVED by the product owner with the P4-03 pull request** (marketplace specification OP-16): BOOK-001 and BOOK-008 rules — a request or offer for an ONLINE parcel whose departure from the pickup stop is less than `CFG-BOOKING-CUTOFF` + `CFG-PAY-WINDOW` away fails with `JOURNEY_TOO_SOON`, because it could never be paid before the cutoff (BR-26). No other change |
 | **2.16** | 31 Dec 2026 | **APPROVED by the product owner with the P5-07 pull request** (money specification OP-7): Appendix A — new key `CFG-DUES-LINK-TTL` = 24 hours [PROPOSED] (dues payment link expiry, PAY-009) |
+| **2.17** | 31 Dec 2026 | **APPROVED by the product owner with the P5-09 pull request** (money specification §13.1, OP-8): §3.5 role matrix — new row "Resolve reconciliation item": FINANCE ⚠ (reason code, audited; command `RECONCILIATION_RESOLVE`, endpoint P9-05) |
 
 ---
 
@@ -382,6 +383,7 @@ Legend: ✅ allowed · 🔒 own records only · 👁 view only (masked) · ⚠ a
 | Lift a restriction (`RELIABILITY`, `RISK`, `STAFF`; never `DUES`, PD-58) | — | — | — | — | ⚠ | — | ⚠ |
 | Issue refund (outside automatic rules) | — | — | — | — | — | ⚠ | ✋ above `CFG-REFUND-2P-LIMIT` |
 | Ledger adjustment | — | — | — | — | — | ✋ | ✋ |
+| Resolve reconciliation item | — | — | — | — | — | ⚠ | — |
 | Place / release payout hold | — | — | — | — | ⚠ | ⚠ | ⚠ |
 | Change configuration values | — | — | — | — | — | — | ✋ |
 | Pause via emergency switch (PD-40) | — | — | — | — | — | — | ⚠ |

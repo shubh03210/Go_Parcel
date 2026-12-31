@@ -1425,3 +1425,9 @@
   name: ops_review_item_open_beneficiary_user_key
   table: ops_review_item
   migration: 20261231140000_beneficiaries
+
+# 20261231150000_reconciliation (P5-09: money spec §13, one E4f per settlement fee row)
+- kind: partial_index
+  name: ldg_journal_entry_e4f_provider_ref_key
+  table: ldg_journal_entry
+  migration: 20261231150000_reconciliation

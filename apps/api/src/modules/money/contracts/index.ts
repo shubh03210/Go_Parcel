@@ -45,6 +45,11 @@ import {
 } from '../beneficiaries/application/beneficiary-reads.js';
 import { type DuesSummary, DuesReads } from '../dues/application/dues-reads.js';
 import { type WriteOffProposal, WriteOffs } from '../dues/application/write-off.js';
+import {
+  type ReconciliationItemView,
+  ReconciliationItems,
+} from '../reconciliation/application/items.js';
+import { type ReserveProposal, Reserve } from '../reconciliation/application/reserve.js';
 
 export type { DuesChargeInput, DuesChargeResult } from '../ledger/application/dues-charges.js';
 export type {
@@ -293,5 +298,53 @@ export class MoneyBeneficiaries {
   /** Nulls the details and the name at the bank of every account of the person; `masked` becomes `****`. */
   anonymiseSubject(personId: string): Promise<number> {
     return this.reads.anonymiseSubject(personId);
+  }
+}
+
+export type { ReconciliationItemView } from '../reconciliation/application/items.js';
+export type { ReserveProposal } from '../reconciliation/application/reserve.js';
+
+/**
+ * `money.reconciliation.*` (money spec §13.1; OP-8; P5-09): the items the daily `money.reconcile` job and the money
+ * state machines open. `resolve` is the staff command `RECONCILIATION_RESOLVE` ⚠ (FINANCE, reason code, audited); it
+ * releases the item's `RECONCILIATION` holds. Endpoints and screen P9-05.
+ */
+@Injectable()
+export class MoneyReconciliation {
+  constructor(private readonly items: ReconciliationItems) {}
+
+  /** OPEN → RESOLVED; unknown → `NOT_FOUND`, not open → `STATE_CONFLICT`, not FINANCE → `FORBIDDEN`. */
+  resolve(itemId: string, staff: Actor, reason: string): Promise<void> {
+    return this.items.resolveByStaff(itemId, staff, reason);
+  }
+
+  /** Open items, oldest first. */
+  listOpen(limit?: number): Promise<ReconciliationItemView[]> {
+    return this.items.listOpen(limit);
+  }
+}
+
+/**
+ * `money.reserve.*` (money spec §13.2; E22; OQ-17; OP-8; P5-09): two-person reserve commands (FINANCE proposes,
+ * FINANCE or SA approves; approval actions `RESERVE_FUND`, `RESERVE_TOP_UP`) and the reserve balance. Endpoints and
+ * screen P9-05 (ADMIN-006).
+ */
+@Injectable()
+export class MoneyReserve {
+  constructor(private readonly reserve: Reserve) {}
+
+  /** Proposes E22 fund (Dr bank_reserve / Cr owner_funding). */
+  proposeFund(input: ReserveProposal): Promise<{ approvalId: string }> {
+    return this.reserve.proposeFund(input);
+  }
+
+  /** Proposes E22 top-up (Dr provider_merchant_balance / Cr bank_reserve). */
+  proposeTopUp(input: ReserveProposal): Promise<{ approvalId: string }> {
+    return this.reserve.proposeTopUp(input);
+  }
+
+  /** Σ postings on `bank_reserve`. */
+  getReserveBalance(): Promise<{ balancePaise: number }> {
+    return this.reserve.getReserveBalance();
   }
 }

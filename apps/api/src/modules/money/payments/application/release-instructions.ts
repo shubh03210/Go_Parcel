@@ -44,6 +44,7 @@ import {
   setReleaseProviderRef,
   transitionReleaseInstruction,
 } from '../infrastructure/release-instruction.sql.js';
+import { ReconciliationItems } from '../../reconciliation/application/items.js';
 import { ProviderCalls } from './provider-calls.js';
 
 /** §9: a reference the provider does not know is resubmitted (same ref) this long after `submitted_at`. */
@@ -96,6 +97,7 @@ export class ReleaseInstructions {
     private readonly ledger: Ledger,
     private readonly calls: ProviderCalls,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
+    private readonly reconItems: ReconciliationItems,
   ) {}
 
   /**
@@ -284,8 +286,9 @@ export class ReleaseInstructions {
     ref: string,
     code: string | null,
   ): Promise<ReleaseStepResult> {
-    return this.outsideTx(() =>
-      this.db.tx(async () => {
+    return this.outsideTx(async () => {
+      let exhausted = undefined as string | undefined;
+      const result = await this.db.tx(async (): Promise<ReleaseStepResult> => {
         const row = await this.lockAndRead(instructionId);
         if (row === undefined || row.ref !== ref) return 'UNCHANGED';
         if (row.status !== 'SUBMITTED' && row.status !== 'UNKNOWN') return 'UNCHANGED';
@@ -299,7 +302,7 @@ export class ReleaseInstructions {
         const retries = await this.config.get('CFG-REFUND-RETRIES');
         if (row.attempt_no < retries) return 'FAILED';
         const now = this.clock.now();
-        await this.db.query(
+        const [item] = await this.db.query(
           insertReleaseRetriesExhaustedItem,
           uuidv7(),
           now,
@@ -309,6 +312,7 @@ export class ReleaseInstructions {
           row.booking_id,
           row.id,
         );
+        exhausted = item?.id;
         this.logger.error({
           msg: 'release instruction failed on its last attempt (reconciliation item for finance)',
           alert: 'P2',
@@ -317,8 +321,13 @@ export class ReleaseInstructions {
           attemptNo: row.attempt_no,
         });
         return 'FAILED_TERMINAL';
-      }),
-    );
+      });
+      // Architecture §8.6: RETRIES_EXHAUSTED holds the booking's payable items (money spec §13.1), in its own
+      // transaction after the commit (items rank 12 must not follow a rank-14.3 instruction lock); the daily
+      // `money.reconcile` places any hold missed here.
+      if (exhausted !== undefined) await this.reconItems.ensureHold(exhausted);
+      return result;
+    });
   }
 
   /** DEDUCTIONS instructions are planned, submitted and posted (E6d) by the P8 payout run. */

@@ -50,6 +50,7 @@
 // P5-11, whose failure-path suite extends them). P5-07 adds the dues rows (T-DUE-01 … T-DUE-13; the E27 revival row
 // T-DUE-12 is shared with P5-11). P5-07a adds the dues-policy rows (T-DPO-01 … T-DPO-07). P5-08 adds the beneficiary
 // rows (T-BEN-01 … T-BEN-07) and, through the whole backoffice table, its name-review row (T-REV-19, OP-14).
+// P5-09 adds the reconciliation and reserve rows (T-RCN-01 … T-RCN-08).
 // The root turbo.json lists docs/approved/modules, apps/web/e2e and packages/contracts/test as inputs of this
 // package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -124,6 +125,8 @@ const P5_DUES_POLICY_SCOPE =
   /^(P5-07a amount trigger|Age trigger$|Written-off keeps counting|Auto-lift$|Staff cannot lift `DUES`|Idempotent, own transaction|Lift resumes publishing)/;
 /** Money spec §22 rows of P5-08 (beneficiaries: first account, replacement, failures). */
 const P5_BENEFICIARY_SCOPE = /^(P5-08 first account|Replacement$|Failures$)/;
+/** Money spec §22 rows of P5-09 (reconciliation; E22 reserve). */
+const P5_RECONCILIATION_SCOPE = /^(P5-09 reconciliation|E22 reserve)$/;
 const P5_LEDGER_SCOPE =
   /^(P5-02 balanced journals|Party balance in the posting transaction|Sub-ledger rules, chart seed|Rule builders \(P5 set\)|`ledger\.balance-proof`$)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
@@ -174,6 +177,7 @@ const SPECS = [
   spec('money.md', P5_DUES_SCOPE),
   spec('money.md', P5_DUES_POLICY_SCOPE),
   spec('money.md', P5_BENEFICIARY_SCOPE),
+  spec('money.md', P5_RECONCILIATION_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -306,6 +310,9 @@ describe('phase 2 traceability (P2-12)', () => {
     }
     for (let n = 1; n <= 7; n++) {
       expect(required.get(`T-BEN-${String(n).padStart(2, '0')}`)).toMatch(/money\.md$/);
+    }
+    for (let n = 1; n <= 8; n++) {
+      expect(required.get(`T-RCN-${String(n).padStart(2, '0')}`)).toMatch(/money\.md$/);
     }
     expect(required.get('T-REV-19')).toMatch(/backoffice\.md$/);
     // P5-11's property and concurrency rows and the other later P5 rows are not in scope yet.

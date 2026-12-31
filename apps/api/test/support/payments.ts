@@ -61,6 +61,19 @@ export interface PaymentsFake {
     matchName?: string;
   }): Promise<void>;
   capabilities(payeeRegistrationRequired: boolean): Promise<void>;
+  /** Extra, missing or altered settlement-report rows (P5-09 reconciliation; rows by provider id). */
+  settlementRows(input: {
+    add?: readonly {
+      type: 'capture' | 'refund' | 'transfer' | 'link_payment';
+      ref: string | null;
+      id: string;
+      amount: number;
+      fee: number;
+      date: string;
+    }[];
+    remove?: readonly string[];
+    alter?: readonly { id: string; amount?: number; fee?: number }[];
+  }): Promise<void>;
   webhooks(): Promise<SentPaymentWebhook[]>;
   replay(eventIds?: readonly string[]): Promise<void>;
   stop(): Promise<void>;
@@ -111,6 +124,7 @@ export async function startPaymentsFake(): Promise<PaymentsFake> {
     configure: (config) => post(`${control}/config`, config),
     capabilities: (payeeRegistrationRequired) =>
       post(`${control}/capabilities`, { payeeRegistrationRequired }),
+    settlementRows: (input) => post(`${control}/settlement-rows`, input),
     async webhooks() {
       const res = await fetch(`${control}/webhooks`);
       return (await res.json()) as SentPaymentWebhook[];
