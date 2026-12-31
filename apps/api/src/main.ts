@@ -41,6 +41,7 @@ async function bootstrap(): Promise<void> {
     `${env.APP_ENV}/${env.APP_STAGE}: db pool ${env.DB_POOL_MAX} + 1 LISTEN, role budget ${env.DB_ROLE_CONNECTION_BUDGET}`,
     'Config',
   );
+  const payments = paymentSettingsOf(env);
   const app = await NestFactory.create<NestExpressApplication>(
     AppModule.forRoot({
       databaseUrl: env.DATABASE_URL,
@@ -53,7 +54,8 @@ async function bootstrap(): Promise<void> {
       jwt: jwtSigningKeysOf(env),
       kyc: kycProviderFromEnv(env, new SystemClock()),
       network: networkAdaptersFromEnv(env),
-      payments: paymentProviderFromSettings(paymentSettingsOf(env)),
+      payments: paymentProviderFromSettings(payments),
+      ...(payments.adapter === 'none' ? {} : { paymentReturnBaseUrl: payments.returnBaseUrl }),
     }),
     { logger },
   );

@@ -25,6 +25,7 @@ import { captureLogs } from '../support/capture-logs';
 import { startMigratedDatabase, type MigratedDatabase } from '../support/database';
 import { FakeMessagingAdapter } from '../support/fake-messaging';
 import { startMessagingApp } from '../support/messaging-app';
+import { fakePaymentAdapter, startPaymentsFake, type PaymentsFake } from '../support/payments';
 import { insertRow, publishedShipment, rows } from '../support/rows';
 import { startTestWorker } from '../support/worker-app';
 
@@ -110,6 +111,7 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
   let server: Parameters<typeof request>[0];
   let crypto: Crypto;
   let category: string;
+  let payments: PaymentsFake;
   const clock = new TestClock('2026-12-29T00:00:00Z');
   const messaging = new FakeMessagingAdapter();
   const tokens = new Map<string, string>();
@@ -323,12 +325,14 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
     });
     await worker.drain(['shipments']);
     await worker.close();
+    payments = await startPaymentsFake();
     app = await startMessagingApp({
       databaseUrl: database.urls.api,
       messaging: { adapter: messaging, allowList: [] },
       clock,
       logs: captureLogs(),
       metricLines: [],
+      payments: fakePaymentAdapter(payments.baseUrl),
     });
     server = app.getHttpServer() as Parameters<typeof request>[0];
     crypto = app.get(Crypto);
@@ -336,6 +340,7 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
 
   afterAll(async () => {
     await app.close();
+    await payments.stop();
     await owner.end();
     await database.stop();
   });
@@ -430,6 +435,9 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
     await call('post', '/bookings/{id}/withdraw', { id: b3.id }, sender);
     const accepted = await call('post', '/bookings/{id}/accept', { id: b1.id }, traveler);
     expect(accepted['status']).toBe('ACCEPTED_AWAITING_PAYMENT');
+    // The online checkout (P5-04): a new attempt, then the same attempt resumed.
+    await call('post', '/bookings/{id}/payments', { id: b1.id }, sender, { expect: 201 });
+    await call('post', '/bookings/{id}/payments', { id: b1.id }, sender);
     await reads(b1.id);
     await call('post', '/bookings/{id}/cancel', { id: b1.id }, traveler, {
       body: { reason: 'OTHER' },

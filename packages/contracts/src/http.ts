@@ -25,6 +25,7 @@ import { SIZE_CLASSES, TRAVEL_MODES } from './config.js';
 import { APP_STAGES } from './env.js';
 import { ERROR_CODES, type ErrorCode } from './errors.js';
 import { FILE_PURPOSES, SHA256_HEX } from './files.js';
+import { PAYMENT_ATTEMPT_STATUSES, REFUND_KINDS, REFUND_STATUSES } from './money.js';
 import {
   CANCEL_NOTE_MAX,
   COACH_PATTERN,
@@ -1720,6 +1721,49 @@ export const cancelBookingSchema = z
 
 export type CancelBookingRequest = z.infer<typeof cancelBookingSchema>;
 
+/**
+ * The money summary of a booking (marketplace spec §13.2; money spec §6, OP-15; P5-04), from
+ * `MoneyCheckout.summaryForBookings`: the latest online payment attempt and the booking's refunds. Refunds are the
+ * sender's money: the traveler gets an empty list (BR-27).
+ */
+export const bookingPaymentSchema = z
+  .object({
+    latestAttempt: z
+      .object({ status: z.enum(PAYMENT_ATTEMPT_STATUSES), expiresAt: instant })
+      .nullable(),
+    refunds: z.array(
+      z.object({
+        kind: z.enum(REFUND_KINDS),
+        amountPaise: z.int().positive(),
+        status: z.enum(REFUND_STATUSES),
+      }),
+    ),
+  })
+  .meta({ id: 'BookingPayment' });
+
+export type BookingPayment = z.infer<typeof bookingPaymentSchema>;
+
+/**
+ * `POST /api/v1/bookings/{id}/payments` (money spec §6.1, OP-3; PAY-001; P5-04): the sender starts or resumes the
+ * checkout of an ACCEPTED_AWAITING_PAYMENT booking. 201 with a new attempt, 200 with the open one. No body.
+ */
+export const checkoutResponseSchema = z
+  .object({
+    attemptId: z.uuid(),
+    status: z.enum(PAYMENT_ATTEMPT_STATUSES),
+    amountPaise: z.int().positive(),
+    expiresAt: instant,
+    checkout: z.object({
+      kind: z.literal('REDIRECT'),
+      url: z
+        .string()
+        .meta({ description: "The provider's hosted checkout; open it in the browser." }),
+    }),
+  })
+  .meta({ id: 'Checkout' });
+
+export type CheckoutResponse = z.infer<typeof checkoutResponseSchema>;
+
 /** A stop of a booking's leg: the place with its times and halt (§13.2). */
 export const bookingStopSchema = z
   .object({
@@ -1797,6 +1841,7 @@ export const bookingSchema = z
       }),
     ),
     allowedActions: z.array(z.enum(BOOKING_ACTIONS)),
+    payment: bookingPaymentSchema,
   })
   .meta({ id: 'Booking' });
 

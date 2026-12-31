@@ -1,7 +1,7 @@
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { OrphanChecks } from '../../platform/maintenance/index.js';
 import { ScheduledJobRegistry } from '../../platform/sweep/index.js';
-import { MoneyDues, MoneyLedger } from './contracts/index.js';
+import { MoneyCheckout, MoneyDues, MoneyLedger, MoneyRefunds } from './contracts/index.js';
 import { MONEY_ORPHAN_CHECKS } from './infrastructure/orphan-checks.js';
 import { BalanceProof } from './ledger/application/balance-proof.js';
 import { DuesCharges } from './ledger/application/dues-charges.js';
@@ -13,11 +13,20 @@ import { Ledger } from './ledger/application/ledger.js';
  * references (money spec §2.3). P5-02 adds the ledger core (§4): the posting API, rule builders, the dues-charge
  * entry point `MoneyLedger.postDuesCharge` and the job `ledger.balance-proof`. The job is registered in both processes
  * (the registry is shared kernel state); only the worker schedules it, as for sweepers. Needs the global kernel
- * providers Db, Clock, Outbox, Metrics, OrphanChecks and ScheduledJobRegistry.
+ * providers Db, Clock, Outbox, Metrics, OrphanChecks and ScheduledJobRegistry. P5-04 adds the `MoneyCheckout` and
+ * `MoneyRefunds` contracts, which delegate to the global `PaymentsModule` (the process must import it).
  */
 @Module({
-  providers: [MoneyDues, MoneyLedger, Ledger, DuesCharges, BalanceProof],
-  exports: [MoneyDues, MoneyLedger],
+  providers: [
+    MoneyDues,
+    MoneyLedger,
+    MoneyCheckout,
+    MoneyRefunds,
+    Ledger,
+    DuesCharges,
+    BalanceProof,
+  ],
+  exports: [MoneyDues, MoneyLedger, MoneyCheckout, MoneyRefunds],
 })
 export class MoneyModule implements OnModuleInit {
   constructor(

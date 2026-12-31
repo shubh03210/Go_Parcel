@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Database Schema (data organisation, authentication data flow, tables, columns, relationships) |
-| Version | **1.13 — APPROVED** by the product owner with the P5-03 pull request (money specification 1.0 §5.5 step 4): §6.1 `pay_provider_event.processed_at` is the one change the append-only table allows. v1.12 archived unchanged at `docs/archive/architecture/GOPARCEL_DATABASE_SCHEMA_v1.12.md` |
+| Version | **1.14 — APPROVED** by the product owner with the P5-04 pull request (money specification OP-4): §8.2 `bkg_booking.confirmed_attempt_id` (FK → `pay_payment_attempt`) and the `payment_due_at` sweep index. v1.13 archived unchanged at `docs/archive/architecture/GOPARCEL_DATABASE_SCHEMA_v1.13.md` |
 | Date | 30 December 2026 |
 | Product owner | Shubham |
 | Builds on | `docs/approved/architecture/GOPARCEL_ARCHITECTURE.md` v1.2 (§6 modules, §7 state machines and locks, §8 domain design, §10 security, §11 data architecture) · `docs/approved/product/GOPARCEL_MASTER_PRD.md` v2.4 (§9 entities, PRIV-003 retention) · `docs/approved/technical-decisions/GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 |
@@ -577,6 +577,7 @@ erDiagram
 | request_expires_at, payment_due_at | timestamptz NULL | Deadlines on the aggregate |
 | payment_due_extended | boolean | SUP-002 once |
 | accepted_at, confirmed_at, picked_up_at, delivered_at, completed_at, closed_at | timestamptz NULL | |
+| confirmed_attempt_id | uuid NULL | FK → `pay_payment_attempt`: the attempt whose capture confirmed an online booking, set on every online confirmation (v1.14, money specification OP-4; marketplace → money, higher → lower). Sweep index `(payment_due_at) WHERE status = 'ACCEPTED_AWAITING_PAYMENT'` for `marketplace.sweep-payment-due` (v1.14) |
 | dispute_window_ends_at | timestamptz NULL | Set at DELIVERED or terminal outcome |
 | open_dispute_count | smallint | Set by trust when a dispute opens/closes; the completion sweep requires 0 |
 | ops_attention | text NULL | `CUSTODY_RESOLUTION` |
@@ -783,3 +784,4 @@ Views expose ids and non-personal facts only.
 | **1.11** | 29 Dec 2026 | **APPROVED by the product owner with the P4-05 pull request** (marketplace specification OP-7; network specification 1.3 §2.1): §7.1 `rte_trip` — partial index `(last_arrival_at) WHERE status = 'IN_PROGRESS'`, the due index of `marketplace.sweep-trip-progress`'s completion read `trips.listDueComplete` (§1.3a sweep rule; the train-only index serves `network.train-status`) |
 | **1.12** | 30 Dec 2026 | **APPROVED by the product owner with the P5-01 pull request** (money specification 1.0 OP-5, OP-6): §6.1 — `pay_payment_attempt` one CREATED or PENDING attempt per booking; `pay_provider_event.refs`; `pay_dues_payment_link.checkout_url`; `pay_hold.source_ref` with a partial unique for idempotent holds; `pay_release_instruction` partial unique `(booking_id, kind)` for PLATFORM_SHARE and RETAINED; `pay_reconciliation_item` type `RETRIES_EXHAUSTED`, `target_type` / `target_id` and partial unique `(type, provider_ref) WHERE OPEN`; §1.3a due indexes of refunds (UNKNOWN, FAILED, SUBMITTED) and attempts (CREATED, PENDING). Migration `20261230120000_money_tables` |
 | **1.13** | 30 Dec 2026 | **APPROVED by the product owner with the P5-03 pull request** (money specification 1.0 §5.5 step 4): §6.1 — `pay_provider_event` stays append-only except that `processed_at` may be set once from NULL (trigger `pay_provider_event_guard`; column-level UPDATE for `worker_rw` only); every other UPDATE and every DELETE is still rejected |
+| **1.14** | 30 Dec 2026 | **APPROVED by the product owner with the P5-04 pull request** (money specification OP-4): §8.2 — `bkg_booking.confirmed_attempt_id uuid NULL` FK → `pay_payment_attempt` (index), so a redelivered capture of the confirming attempt is a no-op and any other capture is refunded; due index `(payment_due_at) WHERE status = 'ACCEPTED_AWAITING_PAYMENT'` (`marketplace.sweep-payment-due`) |

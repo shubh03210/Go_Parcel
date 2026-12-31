@@ -84,3 +84,9 @@ export const ESTIMATE_RATE_LIMIT = per(60, 60);
  * `GET /shipments/{id}/matches` and `GET /trips/{id}/open-parcels` (one bucket for both lists).
  */
 export const MATCH_RATE_LIMIT = per(60, 60);
+
+/**
+ * `checkout:booking:<booking_id>` (money spec §6.1, §16; P5-04): 10 checkout starts per booking per hour [PROPOSED] on
+ * `POST /bookings/{id}/payments`.
+ */
+export const CHECKOUT_RATE_LIMIT = per(10, HOUR_SECONDS);

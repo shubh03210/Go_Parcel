@@ -146,12 +146,28 @@ export const MARKETPLACE_ERRORS = {
   REQUEST_EXPIRED: { status: 409, title: 'This request or offer has expired' },
 } as const satisfies Record<string, ErrorDefinition>;
 
+/**
+ * Codes raised by `money` and by the marketplace checkout that calls it (money spec §16, OP-2; architecture §9.1; P5-04).
+ * `PAYMENT_UNAVAILABLE` carries `retryAfterSeconds`. `BENEFICIARY_INVALID` (P5-08) and `NO_DUES_OWED` (P5-07) are added
+ * by the tasks that raise them.
+ */
+export const MONEY_ERRORS = {
+  /** Checkout of a booking whose payment deadline passed, or that is PAYMENT_EXPIRED (PAY-001, BOOK-004). */
+  PAYMENT_WINDOW_CLOSED: { status: 409, title: 'The time to pay for this booking has run out' },
+  /** The payment provider could not be reached; nothing was charged. Retry; the window does not extend (PAY-001). */
+  PAYMENT_UNAVAILABLE: {
+    status: 503,
+    title: 'Payments are unavailable right now; try again shortly',
+  },
+} as const satisfies Record<string, ErrorDefinition>;
+
 export const ERROR_CODES = {
   ...KERNEL_ERRORS,
   ...ACCESS_ERRORS,
   ...NETWORK_ERRORS,
   ...SHIPMENTS_ERRORS,
   ...MARKETPLACE_ERRORS,
+  ...MONEY_ERRORS,
 } as const satisfies Record<string, ErrorDefinition>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

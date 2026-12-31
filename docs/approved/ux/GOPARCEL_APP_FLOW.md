@@ -3,8 +3,8 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel App Flow (navigation, screens, button destinations, journeys, phase mapping) |
-| Version | **1.11 — APPROVED** by the product owner with the P4-06 pull request (marketplace specification OP-32): §10 rows "Parcel expired" → `/parcels/:id` and "Booking needs ops attention" → `/bookings/:id`. v1.10 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.10.md` |
-| Date | 29 December 2026 |
+| Version | **1.12 — APPROVED** by the product owner with the P5-04 pull request (money specification OP-2, OP-13): §9 copy row `PAYMENT_UNAVAILABLE`; §10 row "Payment expired" → `/bookings/:id` (both parties). v1.11 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.11.md` |
+| Date | 30 December 2026 |
 | Product owner | Shubham |
 | Builds on | `GOPARCEL_MASTER_PRD.md` v2.4 · `GOPARCEL_ARCHITECTURE.md` v1.2 · `GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 (approved together with this one, in `docs/approved/`) |
 | Companion | `GOPARCEL_DESIGN_BRIEF.md` v1.1 (look and feel) |
@@ -616,6 +616,7 @@ flowchart TD
 | `CUSTODY_CAP_REACHED` | Travel Partner: "You've reached your carrying limit; it grows with completed deliveries" · Sender (accepting an offer): "This Travel Partner can't take this parcel right now" | Back |
 | `REQUEST_EXPIRED` | "This request or offer has expired" | Back |
 | `PAYMENT_WINDOW_CLOSED` | "Payment time ran out" | `/parcels/:id/matches` |
+| `PAYMENT_UNAVAILABLE` | "Payments aren't available right now. Nothing was charged — try again in a moment" (the payment time does not extend) | Stay (retry) |
 | `CANCEL_NOT_ALLOWED` | "This can no longer be cancelled" (booking or parcel) | `/help/cases/new` |
 | `CHOICE_ALREADY_MADE` | "A choice was already made: {choice}" | Stay (shows the choice) |
 | `APPEAL_NOT_ALLOWED` | "An appeal isn't possible for this decision" | `/help/cases/new` |
@@ -652,6 +653,7 @@ Messages never contain handover codes (BR-42). Login and gates apply.
 | Offer received | Sender | `/bookings/:id` |
 | Request / offer accepted, rejected, expired | Other party | `/bookings/:id` |
 | Payment due | Sender | `/bookings/:id/pay` |
+| Payment expired (v1.12, money specification §18, OP-13) | Sender, Travel Partner | `/bookings/:id` |
 | Booking confirmed | Sender, Travel Partner / recipient | `/bookings/:id` / `/r/:token` |
 | New trip matches your parcel | Sender | `/parcels/:id/matches` |
 | New parcel on your route | Travel Partner | `/trips/:id/open-parcels` |
@@ -854,3 +856,4 @@ For v1.1, the cross-document audit fixes are made in parallel drafts of all seve
 | **1.9** | 28 Dec 2026 | **Approved with the P3-10a pull request** (backoffice specification OP-6, network specification OP-14; TRIP-002 "traveler notified"): §11.1 `/admin/kyc` has a Vehicles tab; §11.2 row "Vehicle documents: Approve · Reject" (O, SA); §10 rows "Ticket verified, trip live" → `/trips/:id` and "Ticket not accepted" → `/trips/:id/ticket` |
 | **1.10** | 28 Dec 2026 | **APPROVED by the product owner with the P3-09 pull request** (network specification OP-4): §2.5 the trip and parcel screens read the master data (`GET /cities`, `GET /places`) and the train wizard reads `GET /trains/{number}/schedule` |
 | **1.11** | 29 Dec 2026 | **APPROVED by the product owner with the P4-06 pull request** (marketplace specification OP-32): §10 rows "Parcel expired" (sender → `/parcels/:id`) and "Booking needs ops attention" (the other party → `/bookings/:id`) |
+| **1.12** | 30 Dec 2026 | **APPROVED by the product owner with the P5-04 pull request** (money specification OP-2, OP-13, part): §9 — copy row `PAYMENT_UNAVAILABLE` (stay and retry; nothing charged; the window does not extend); §10 — row "Payment expired" (sender and Travel Partner → `/bookings/:id`). The "Credit lapsed" and "Payout account changed" rows come with P5-07 and P5-08 |

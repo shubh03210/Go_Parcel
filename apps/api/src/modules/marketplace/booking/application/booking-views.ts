@@ -8,6 +8,7 @@ import { Config } from '../../../../platform/config/index.js';
 import { Db } from '../../../../platform/db/index.js';
 import { DomainError } from '../../../../platform/errors/index.js';
 import { AccessProfiles } from '../../../access/contracts/index.js';
+import { MoneyCheckout } from '../../../money/contracts/index.js';
 import { NetworkTrips, type TripFacts } from '../../../network/contracts/index.js';
 import { ShipmentCommands } from '../../../shipments/contracts/index.js';
 import { isShortHalt } from '../../matching/domain/match-rules.js';
@@ -48,6 +49,7 @@ export class BookingViews {
     private readonly trips: NetworkTrips,
     private readonly profiles: AccessProfiles,
     private readonly reputations: Reputations,
+    private readonly checkout: MoneyCheckout,
   ) {}
 
   async view(row: BookingRow, userId: string): Promise<BookingResponse> {
@@ -55,14 +57,17 @@ export class BookingViews {
     if (role === null) throw new DomainError('NOT_FOUND');
     const counterpartId = role === 'SENDER' ? row.traveler_id : row.sender_id;
     const now = this.clock.now();
-    const [parcel, trip, identities, reputations, timeline, warnMinutes] = await Promise.all([
-      this.shipments.getFacts(row.shipment_id),
-      this.trips.getFacts(row.trip_id),
-      this.profiles.getPublicIdentities([counterpartId]),
-      this.reputations.list([counterpartId], now),
-      this.db.query(timelineOfBooking, row.id),
-      this.config.get('CFG-SHORT-HALT-WARN-MINUTES'),
-    ]);
+    const [parcel, trip, identities, reputations, timeline, warnMinutes, payments] =
+      await Promise.all([
+        this.shipments.getFacts(row.shipment_id),
+        this.trips.getFacts(row.trip_id),
+        this.profiles.getPublicIdentities([counterpartId]),
+        this.reputations.list([counterpartId], now),
+        this.db.query(timelineOfBooking, row.id),
+        this.config.get('CFG-SHORT-HALT-WARN-MINUTES'),
+        this.checkout.summaryForBookings([row.id]),
+      ]);
+    const payment = payments.get(row.id) ?? { latestAttempt: null, refunds: [] };
     const pickup = trip.stops.find((s) => s.id === row.pickup_stop_id);
     const delivery = trip.stops.find((s) => s.id === row.delivery_stop_id);
     const { sizeClass, weightG, originCityId, destinationCityId, windowStart, windowEnd } = parcel;
@@ -132,6 +137,8 @@ export class BookingViews {
         at: t.created_at.toISOString(),
       })),
       allowedActions: allowedActions(row.status, row.initiator, role, expired),
+      // OP-15: refund amounts are the sender's money (the traveler never sees the price, BR-27).
+      payment: role === 'SENDER' ? payment : { ...payment, refunds: [] },
     };
   }
 }

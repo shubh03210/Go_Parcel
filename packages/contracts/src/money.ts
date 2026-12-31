@@ -49,6 +49,49 @@ export const PAYMENT_ATTEMPT_LIVE_STATUSES = [
   'PENDING',
 ] as const satisfies readonly PaymentAttemptStatus[];
 
+/**
+ * Payment attempt transitions (money spec §3; architecture §7.1; P5-04): the order is created after the row commits
+ * (CREATED → PENDING); provider truth may arrive before the order id is stored (CREATED → final); a late success turns a
+ * FAILED or EXPIRED attempt into SUCCEEDED (PAY-002).
+ */
+export const PAYMENT_ATTEMPT_TRANSITIONS = {
+  CREATED: ['PENDING', 'SUCCEEDED', 'FAILED', 'EXPIRED'],
+  PENDING: ['SUCCEEDED', 'FAILED', 'EXPIRED'],
+  FAILED: ['SUCCEEDED'],
+  EXPIRED: ['SUCCEEDED'],
+} as const satisfies Partial<Record<PaymentAttemptStatus, readonly PaymentAttemptStatus[]>>;
+
+/** True when money spec §3 allows `from → to` for a payment attempt. */
+export function isPaymentAttemptTransition(
+  from: PaymentAttemptStatus,
+  to: PaymentAttemptStatus,
+): boolean {
+  const allowed = (
+    PAYMENT_ATTEMPT_TRANSITIONS as Partial<
+      Record<PaymentAttemptStatus, readonly PaymentAttemptStatus[]>
+    >
+  )[from];
+  return allowed?.includes(to) ?? false;
+}
+
+/** `pay_payment_attempt.failure_code` set by GoParcel (money spec §6.2); provider codes are stored as given. */
+export const AMOUNT_MISMATCH_FAILURE = 'AMOUNT_MISMATCH';
+
+/** `pay_state_event.aggregate_type` of a payment attempt and of a refund (money spec §3). */
+export const PAYMENT_ATTEMPT_AGGREGATE = 'pay_payment_attempt';
+export const REFUND_AGGREGATE = 'pay_refund';
+
+/**
+ * Why a capture is refunded automatically (`pay_refund.reason` of an AUTOMATIC refund; money spec §6.3, PD-31):
+ * captured after the deadline, after another attempt confirmed the booking, or when the booking no longer awaits payment.
+ */
+export const AUTOMATIC_REFUND_REASONS = [
+  'LATE_CAPTURE',
+  'DUPLICATE_CAPTURE',
+  'BOOKING_NOT_AWAITING_PAYMENT',
+] as const;
+export type AutomaticRefundReason = (typeof AUTOMATIC_REFUND_REASONS)[number];
+
 /** `pay_refund.kind` (schema §6.1). At most one AUTOMATIC refund per payment attempt (partial unique index). */
 export const REFUND_KINDS = [
   'AUTOMATIC',

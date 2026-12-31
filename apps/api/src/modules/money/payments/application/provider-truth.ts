@@ -2,13 +2,15 @@
 // fetches the object by its GoParcel reference, outside any transaction, and applies the provider's current status
 // with a conditional transition. A fetch answering TIMEOUT changes nothing (the next poll or sweep retries).
 //
-// P5-03 builds the fetch-by-reference half and the dispatcher; the conditional transitions belong to the tasks that
-// build each state machine and replace the marked TODOs: attempts §6.2 (P5-04), refunds §7.3 (P5-05), release
-// instructions §9 (P5-06a), dues links §10.4–§10.5 (P5-07). Until then a fetched status is returned, not applied.
+// P5-03 built the fetch-by-reference half and the dispatcher; the conditional transitions belong to the tasks that
+// build each state machine and replace the marked TODOs: attempts §6.2 (P5-04, `AttemptRecords.apply`), refunds §7.3
+// (P5-05), release instructions §9 (P5-06a), dues links §10.4–§10.5 (P5-07). Until then those fetched statuses are
+// returned, not applied.
 import { Inject, Injectable } from '@nestjs/common';
 import { Db } from '../../../../platform/db/index.js';
 import { Metrics } from '../../../../platform/metrics/index.js';
 import { type CaptureVerdict, checkCapture } from '../domain/capture-check.js';
+import { type AttemptApplyResult, AttemptRecords } from './attempts.js';
 import {
   PAYMENT_PROVIDER,
   type PaymentProvider,
@@ -32,7 +34,13 @@ export type ApplyOutcome =
   /** The provider has no object with this reference (yet). */
   | { readonly kind: 'NOT_AT_PROVIDER' }
   /** The provider's status was read; applying it arrives with the task named in the header. */
-  | { readonly kind: 'FETCHED'; readonly verdict?: CaptureVerdict };
+  | { readonly kind: 'FETCHED'; readonly verdict?: CaptureVerdict }
+  /** Money spec §6.2: the attempt's verdict and what applying it did. */
+  | {
+      readonly kind: 'APPLIED';
+      readonly verdict: CaptureVerdict;
+      readonly result: AttemptApplyResult;
+    };
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const ORDER_REF = new RegExp(`^order:(${UUID})$`, 'i');
@@ -45,6 +53,7 @@ export class ProviderTruth {
     private readonly db: Db,
     private readonly metrics: Metrics,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
+    private readonly attempts: AttemptRecords,
   ) {}
 
   /** The dispatcher of `money.apply-provider-event` (money spec §5.5 step 4): by reference prefix. */
@@ -63,7 +72,11 @@ export class ProviderTruth {
     return { kind: 'UNKNOWN_REF' };
   }
 
-  /** Money spec §6.2: fetch the order by `order:<attemptId>` and run the amount/order check. */
+  /**
+   * Money spec §6.2: fetch the order by `order:<attemptId>` (outside any transaction), run the amount/order check and
+   * apply the verdict (`AttemptRecords.apply`). Called by the webhook handler, `money.poll-pending` and the
+   * payment-due sweep (`MoneyCheckout.refreshForBooking`).
+   */
   async applyAttemptStatus(attemptId: string): Promise<ApplyOutcome> {
     const [row] = await this.db.query(attemptRef, attemptId);
     if (row === undefined) return { kind: 'UNKNOWN_REF' };
@@ -76,9 +89,10 @@ export class ProviderTruth {
     if (fetched.outcome === 'NOT_FOUND' || fetched.data === undefined)
       return { kind: 'NOT_AT_PROVIDER' };
     const verdict = checkCapture({ attemptId, amountPaise: row.amount_paise }, fetched.data);
-    // TODO(P5-04): apply the verdict with the conditional transition of money spec §6.2 (CAPTURED → SUCCEEDED, E1,
-    // `money.attempt.captured`; MISMATCH → FAILED `AMOUNT_MISMATCH`, reconciliation item, E24; FAILED; EXPIRED).
-    return { kind: 'FETCHED', verdict };
+    // The transition commits on its own (never inside the caller's transaction: the fetch above ran outside it).
+    const orderId = fetched.data.id;
+    const result = await this.outsideTx(() => this.attempts.apply(attemptId, verdict, orderId));
+    return { kind: 'APPLIED', verdict, result };
   }
 
   /** Money spec §7.3: fetch the refund by its current reference `refund:<id>:<n>`. */

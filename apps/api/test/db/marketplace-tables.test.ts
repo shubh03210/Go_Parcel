@@ -309,21 +309,25 @@ describe('marketplace tables (P4-01)', () => {
       await booking({ ...other, shipmentId: l.shipmentId });
     });
 
-    it('partial indexes: the request expiry sweep and the two partial unique indexes', async () => {
+    it('partial indexes: the request expiry and payment-due sweeps and the two partial unique indexes', async () => {
       const { rows: defs } = await owner.query<{ name: string; def: string }>(
         `SELECT indexname AS name, indexdef AS def FROM pg_indexes
           WHERE schemaname = 'app' AND tablename = 'bkg_booking' AND indexdef LIKE '% WHERE %' ORDER BY 1`,
       );
       expect(defs.map((d) => d.name)).toEqual([
         'bkg_booking_live_shipment_key',
+        'bkg_booking_payment_due_idx',
         'bkg_booking_pending_leg_key',
         'bkg_booking_request_expiry_due_idx',
       ]);
       expect(defs[0]?.def).toMatch(/CREATE UNIQUE INDEX .* \(shipment_id\) WHERE/);
       expect(defs[1]?.def).toMatch(
-        /CREATE UNIQUE INDEX .* \(shipment_id, trip_id, pickup_stop_id, delivery_stop_id\) WHERE/,
+        /\(payment_due_at\) WHERE \(status = 'ACCEPTED_AWAITING_PAYMENT'::text\)/,
       );
       expect(defs[2]?.def).toMatch(
+        /CREATE UNIQUE INDEX .* \(shipment_id, trip_id, pickup_stop_id, delivery_stop_id\) WHERE/,
+      );
+      expect(defs[3]?.def).toMatch(
         /\(request_expires_at\) WHERE \(status = ANY \(ARRAY\['REQUESTED'::text, 'OFFERED'::text\]\)\)/,
       );
     });
@@ -348,6 +352,7 @@ describe('marketplace tables (P4-01)', () => {
         'return_pickup_stop_id',
         'return_delivery_stop_id',
         'return_quote_id',
+        'confirmed_attempt_id',
       ]) {
         expect(columns, cols).toContain(cols);
       }
@@ -362,6 +367,7 @@ describe('marketplace tables (P4-01)', () => {
           WHERE c.conrelid = 'app.bkg_booking'::regclass AND c.contype = 'f' ORDER BY 1`,
       );
       expect(Object.fromEntries(fks.map((f) => [f.column, f.target]))).toEqual({
+        confirmed_attempt_id: 'pay_payment_attempt',
         delivery_stop_id: 'rte_trip_stop',
         pickup_stop_id: 'rte_trip_stop',
         quote_id: 'prc_quote',

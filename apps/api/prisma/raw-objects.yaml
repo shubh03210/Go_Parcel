@@ -1410,3 +1410,9 @@
   name: pay_provider_event_append_only
   table: pay_provider_event
   migration: 20261230130000_provider_event_processed
+
+# 20261230140000_booking_confirmed_attempt (P5-04: payment-due sweep)
+- kind: partial_index
+  name: bkg_booking_payment_due_idx
+  table: bkg_booking
+  migration: 20261230140000_booking_confirmed_attempt
