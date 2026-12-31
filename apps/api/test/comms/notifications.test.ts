@@ -542,6 +542,20 @@ describe('comms notification core (P2-09)', () => {
         userId: user.userId,
         trigger: 'SUSPENDED',
       });
+      // P5-04: the payment-deadline release and the automatic refund (money spec §6.4, §18).
+      await emit('marketplace.booking.expired', {
+        ...facts,
+        status: 'PAYMENT_EXPIRED',
+        fromStatus: 'ACCEPTED_AWAITING_PAYMENT',
+      });
+      await emit('money.refund.requested', {
+        refundId: randomUUID(),
+        bookingId: facts.bookingId,
+        personId: user.userId,
+        kind: 'AUTOMATIC',
+        reason: 'CAPTURE_AFTER_EXPIRY',
+        amountPaise: 12_000,
+      });
       await worker.drain();
       const rows = await rowsOf(user.userId);
       expect(rows.every((r) => r.channel === 'IN_APP' && r.status === 'DELIVERED')).toBe(true);
@@ -580,7 +594,7 @@ describe('comms notification core (P2-09)', () => {
         reuploadAllowed: false,
       });
       await worker.drain();
-      expect(Object.keys(CATALOGUE)).toHaveLength(19); // P2 (6), P3-10a (2), P4-06 (10), P4-07 (1)
+      expect(Object.keys(CATALOGUE)).toHaveLength(21); // P2 (6), P3-10a (2), P4-06 (10), P4-07 (1), P5-04 (2)
       const links = Object.fromEntries(
         (await rowsOf(user.userId)).map((r) => [r.template_code, r.deep_link_path]),
       );
