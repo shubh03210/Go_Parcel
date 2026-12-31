@@ -890,6 +890,41 @@ export interface paths {
     patch: operations['updateMe'];
     trace?: never;
   };
+  '/api/v1/me/beneficiaries': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The viewer’s payout account: the verified one, a pending one (or in review) and the payout hold after a change — masked values only */
+    get: operations['getMyBeneficiaries'];
+    put?: never;
+    /** Starts adding a UPI ID or bank account: sends a WhatsApp code and starts the selfie re-match. KYC_REQUIRED without verified KYC */
+    post: operations['startBeneficiary'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/me/beneficiaries/{id}/verify': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The WhatsApp code and the selfie: the account is validated with the provider and becomes the payout account (200), or waits for an ops name review (202 IN_REVIEW) */
+    post: operations['verifyBeneficiary'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/me/dues': {
     parameters: {
       query?: never;
@@ -1386,6 +1421,76 @@ export interface components {
       title: string;
       /** @example urn:goparcel:problem:NOT_FOUND */
       type: string;
+    };
+    Beneficiaries: {
+      current: {
+        /** Format: uuid */
+        id: string;
+        /** @enum {string} */
+        kind: 'UPI' | 'BANK';
+        masked: string;
+        /** Format: date-time */
+        verifiedAt: string;
+      } | null;
+      /**
+       * Format: date-time
+       * @description Payouts wait until then after the account was replaced (PD-56).
+       */
+      holdUntil: string | null;
+      pending: {
+        /** Format: uuid */
+        id: string;
+        /** @enum {string} */
+        kind: 'UPI' | 'BANK';
+        masked: string;
+        /** @enum {string} */
+        status: 'PENDING' | 'IN_REVIEW';
+      } | null;
+    };
+    BeneficiaryStartRequest: {
+      /** @description BANK only. */
+      accountNumber?: string;
+      /** @description BANK only. */
+      ifsc?: string;
+      /** @enum {string} */
+      kind: 'UPI' | 'BANK';
+      /** @description UPI only. */
+      upiId?: string;
+    };
+    BeneficiaryStarted: {
+      /** Format: uuid */
+      beneficiaryId: string;
+      masked: string;
+      otp: {
+        /** Format: uuid */
+        challengeId: string;
+        resendAfterSeconds: number;
+      };
+      rematch: {
+        /** Format: uuid */
+        attemptId: string;
+        provider: {
+          /** @description Where the selfie step continues. */
+          url: string;
+        };
+      };
+    };
+    BeneficiaryVerified: {
+      /** Format: uuid */
+      beneficiaryId: string;
+      /** Format: date-time */
+      holdUntil: string | null;
+      masked: string;
+      /** @enum {string} */
+      status: 'VERIFIED' | 'IN_REVIEW';
+      /** Format: date-time */
+      verifiedAt: string | null;
+    };
+    BeneficiaryVerifyRequest: {
+      /** Format: uuid */
+      challengeId: string;
+      code: string;
+      rematchProviderRef: string;
     };
     Booking: {
       /** Format: date-time */
@@ -2262,7 +2367,8 @@ export interface components {
         | 'REQUEST_EXPIRED'
         | 'PAYMENT_WINDOW_CLOSED'
         | 'PAYMENT_UNAVAILABLE'
-        | 'NO_DUES_OWED';
+        | 'NO_DUES_OWED'
+        | 'BENEFICIARY_INVALID';
       errors?: {
         code: string;
         path: string;
@@ -2311,7 +2417,7 @@ export interface components {
         /** Format: uuid */
         tripId: string | null;
         /** @enum {string} */
-        type: 'ROUTE_DISTANCE_FALLBACK' | 'RELIABILITY_REVIEW';
+        type: 'ROUTE_DISTANCE_FALLBACK' | 'RELIABILITY_REVIEW' | 'BENEFICIARY_NAME_REVIEW';
       };
       stateEvents: {
         /** Format: uuid */
@@ -2363,7 +2469,7 @@ export interface components {
       /** Format: uuid */
       tripId: string | null;
       /** @enum {string} */
-      type: 'ROUTE_DISTANCE_FALLBACK' | 'RELIABILITY_REVIEW';
+      type: 'ROUTE_DISTANCE_FALLBACK' | 'RELIABILITY_REVIEW' | 'BENEFICIARY_NAME_REVIEW';
     };
     RouteReviewFacts: {
       /** Format: uuid */
@@ -3630,7 +3736,7 @@ export interface operations {
   listReviewItems: {
     parameters: {
       query?: {
-        type?: 'ROUTE_DISTANCE_FALLBACK' | 'RELIABILITY_REVIEW';
+        type?: 'ROUTE_DISTANCE_FALLBACK' | 'RELIABILITY_REVIEW' | 'BENEFICIARY_NAME_REVIEW';
         /** @description Comma-separated statuses; default `OPEN,IN_PROGRESS`. */
         status?: string;
         cursor?: string;
@@ -4906,6 +5012,110 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Me'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getMyBeneficiaries: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Beneficiaries'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  startBeneficiary: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BeneficiaryStartRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BeneficiaryStarted'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  verifyBeneficiary: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BeneficiaryVerifyRequest'];
+      };
+    };
+    responses: {
+      /** @description The account is verified. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BeneficiaryVerified'];
+        };
+      };
+      /** @description The name at the bank does not match; ops review it. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BeneficiaryVerified'];
         };
       };
       /** @description Error (problem+json) */
