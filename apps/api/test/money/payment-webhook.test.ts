@@ -23,7 +23,7 @@ import { OutboxModule } from '../../src/platform/outbox/index.js';
 import { RateLimitModule } from '../../src/platform/rate-limit/index.js';
 import { StageModule } from '../../src/platform/stage/index.js';
 import { AuditModule } from '../../src/platform/audit/index.js';
-import { ConfigModule } from '../../src/platform/config/index.js';
+import { Config } from '../../src/platform/config/index.js';
 import { SweepModule } from '../../src/platform/sweep/index.js';
 import { captureLogs } from '../support/capture-logs';
 import { startMigratedDatabase, type MigratedDatabase } from '../support/database';
@@ -360,8 +360,12 @@ describe('payment webhook with the database down (P5-03)', () => {
   it('T-PAY-03: a signed webhook while the database is unreachable → 503', async () => {
     @Global()
     @Module({
-      providers: [{ provide: METRICS_SINK, useValue: () => undefined }],
-      exports: [METRICS_SINK],
+      // Config reads the database at start; the webhook route never needs it.
+      providers: [
+        { provide: METRICS_SINK, useValue: () => undefined },
+        { provide: Config, useValue: { get: () => Promise.reject(new Error('no db')) } },
+      ],
+      exports: [METRICS_SINK, Config],
     })
     class StubsModule {}
     const mod = await Test.createTestingModule({
@@ -379,7 +383,6 @@ describe('payment webhook with the database down (P5-03)', () => {
         AuthzModule.forRoot(),
         IdempotencyModule,
         SweepModule,
-        ConfigModule.forRoot({ stage: 'alpha' }),
         PaymentsModule.forRoot({
           provider: fakePaymentAdapter('http://127.0.0.1:1/payments'),
           serveWebhook: true,
