@@ -159,6 +159,20 @@ export class NotificationConsumer {
     return this.notify(CATALOGUE['comms.notify-refund-automatic'], payload, meta);
   }
 
+  // P5-05 (money spec §7.3, §7.4, §18).
+  @OnEvent('money.refund.succeeded', { handler: 'comms.notify-refund-succeeded' })
+  onRefundSucceeded(
+    payload: EventPayload<'money.refund.succeeded'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-refund-succeeded'], payload, meta);
+  }
+
+  @OnEvent('money.refund.failed', { handler: 'comms.notify-refund-delayed' })
+  onRefundDelayed(payload: EventPayload<'money.refund.failed'>, meta: EventMeta): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-refund-delayed'], payload, meta);
+  }
+
   @OnEvent('marketplace.booking.confirmed', { handler: 'comms.notify-booking-confirmed' })
   onBookingConfirmed(
     payload: EventPayload<'marketplace.booking.confirmed'>,

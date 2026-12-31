@@ -182,6 +182,8 @@ describe('catalogue (§3.4, §7.1)', () => {
         'comms.notify-booking-ops-attention',
         'comms.notify-booking-payment-expired',
         'comms.notify-refund-automatic',
+        'comms.notify-refund-succeeded',
+        'comms.notify-refund-delayed',
         'comms.send-whatsapp',
         'comms.record-delivery-report',
       ].sort(),

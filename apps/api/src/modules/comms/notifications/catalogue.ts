@@ -32,6 +32,13 @@ const theUser = (payload: { userId: string }): readonly UserRecipient[] => [
 
 const user = (userId: string): UserRecipient => ({ type: 'USER', userId });
 
+/** The payer of a refund that names a booking (money spec §18); none for link refunds (P5-07) or unknown payers. */
+const refundPayer = (payload: {
+  personId?: string | undefined;
+  bookingId?: string | undefined;
+}): readonly UserRecipient[] =>
+  payload.personId !== undefined && payload.bookingId !== undefined ? [user(payload.personId)] : [];
+
 /** The booking parties of a marketplace booking event (marketplace spec §15.1 payload `B`). */
 interface BookingParties {
   readonly bookingId: string;
@@ -232,6 +239,22 @@ export const CATALOGUE = {
       payload.bookingId !== undefined
         ? [user(payload.personId)]
         : [],
+    params: (payload) => ({ bookingId: payload.bookingId ?? '' }),
+  }),
+  // P5-05 (money spec §7.3, §7.4, §18): the refund reached the payer, or failed on its last attempt (with finance).
+  // Attempt refunds only (they name a booking); link refunds get their /money/dues message with P5-07.
+  'comms.notify-refund-succeeded': entry({
+    event: 'money.refund.succeeded',
+    handler: 'comms.notify-refund-succeeded',
+    template: 'REFUND_SUCCEEDED',
+    recipients: refundPayer,
+    params: (payload) => ({ bookingId: payload.bookingId ?? '' }),
+  }),
+  'comms.notify-refund-delayed': entry({
+    event: 'money.refund.failed',
+    handler: 'comms.notify-refund-delayed',
+    template: 'REFUND_DELAYED',
+    recipients: refundPayer,
     params: (payload) => ({ bookingId: payload.bookingId ?? '' }),
   }),
 } as const;

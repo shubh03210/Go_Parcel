@@ -21,6 +21,7 @@ import {
   type PreparedAttempt,
   type PrepareInput,
 } from '../payments/application/checkout.js';
+import { type RefundRequest, Refunds } from '../payments/application/refunds.js';
 
 export type { DuesChargeInput, DuesChargeResult } from '../ledger/application/dues-charges.js';
 export type {
@@ -30,6 +31,7 @@ export type {
   PrepareInput,
 } from '../payments/application/checkout.js';
 export type { AutomaticRefundResult } from '../payments/application/automatic-refunds.js';
+export type { RefundRequest } from '../payments/application/refunds.js';
 export type { DuesChargeRule } from '../ledger/application/dues-charges.js';
 export type { LedgerLine } from '../ledger/domain/lines.js';
 
@@ -121,7 +123,20 @@ export class MoneyCheckout {
 /** `money.refunds.*` (money spec §7.1, §20.1). P5-04: the automatic refund; `request` arrives with P5-05/P7. */
 @Injectable()
 export class MoneyRefunds {
-  constructor(private readonly refunds: AutomaticRefunds) {}
+  constructor(
+    private readonly refunds: AutomaticRefunds,
+    private readonly requests: Refunds,
+  ) {}
+
+  /**
+   * §7.1 in the caller's transaction (attempt rank 10, refund rank 11): a CANCELLATION (P7), OUTCOME (P7) or MANUAL
+   * (P9-05) refund of part or all of a captured attempt, REQUESTED with E10 and `money.refund.requested`; submitted
+   * after commit (`money.submit-refund`, P5-05). More than the attempt still holds → `STATE_CONFLICT`. `payerId` is
+   * the booking's sender (the result messages go to them).
+   */
+  request(input: RefundRequest): Promise<{ readonly refundId: string }> {
+    return this.requests.request(input);
+  }
 
   /**
    * §6.3, §7.1 in the caller's transaction (attempt rank 10, refund rank 11): one AUTOMATIC refund of the whole

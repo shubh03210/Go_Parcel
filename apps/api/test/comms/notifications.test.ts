@@ -556,6 +556,16 @@ describe('comms notification core (P2-09)', () => {
         reason: 'CAPTURE_AFTER_EXPIRY',
         amountPaise: 12_000,
       });
+      // P5-05: the refund results (money spec §7.3, §7.4, §18).
+      for (const name of ['money.refund.succeeded', 'money.refund.failed'] as const) {
+        await emit(name, {
+          refundId: randomUUID(),
+          bookingId: facts.bookingId,
+          personId: user.userId,
+          kind: 'AUTOMATIC',
+          amountPaise: 12_000,
+        });
+      }
       await worker.drain();
       const rows = await rowsOf(user.userId);
       expect(rows.every((r) => r.channel === 'IN_APP' && r.status === 'DELIVERED')).toBe(true);
@@ -594,7 +604,7 @@ describe('comms notification core (P2-09)', () => {
         reuploadAllowed: false,
       });
       await worker.drain();
-      expect(Object.keys(CATALOGUE)).toHaveLength(21); // P2 (6), P3-10a (2), P4-06 (10), P4-07 (1), P5-04 (2)
+      expect(Object.keys(CATALOGUE)).toHaveLength(23); // P2 (6), P3-10a (2), P4-06 (10), P4-07 (1), P5-04 (2), P5-05 (2)
       const links = Object.fromEntries(
         (await rowsOf(user.userId)).map((r) => [r.template_code, r.deep_link_path]),
       );

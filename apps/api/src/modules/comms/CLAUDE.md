@@ -3,7 +3,7 @@
 - Spec: `docs/approved/modules/comms.md`. Tables: `ntf_*`. Templates are seeded by migrations (`*_seed_ntf_templates_*`).
 - Folders: `notifications/` (templates, in-app rows, WhatsApp send with retries, dead letters), `application/`, `infrastructure/`, `contracts/` (`NOTIF`, `CommsRetention`).
 - Subscribes to other modules' events and sends through the platform messaging kernel (WhatsApp only, PD-59; console adapter locally and in CI).
-- Catalogue: P2 access, P3-10a ticket review, P4-06 marketplace (match alerts: two handlers on one event, one per direction; booking messages per marketplace spec §16), P4-07 `BOOKING_OPS_ATTENTION` to the other party of a flagged booking. An entry may return no recipients (nothing is created).
+- Catalogue: P2 access, P3-10a ticket review, P4-06 marketplace (match alerts: two handlers on one event, one per direction; booking messages per marketplace spec §16), P4-07 `BOOKING_OPS_ATTENTION` to the other party of a flagged booking, P5-04/P5-05 money (`BOOKING_PAYMENT_EXPIRED`, `REFUND_AUTOMATIC`, `REFUND_SUCCEEDED`, `REFUND_DELAYED` to the refund's payer). An entry may return no recipients (nothing is created).
 - Tests: `apps/api/test/comms/` (`notifications`, `notifications-e2e`, `rules`).
 - Gotchas: every new WhatsApp template must also be submitted to Meta by the product owner (list it in the PR); English copy from the team, Hindi only from a native speaker, never machine-translated.
 

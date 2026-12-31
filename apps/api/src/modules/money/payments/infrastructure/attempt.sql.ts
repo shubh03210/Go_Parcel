@@ -95,17 +95,17 @@ export const automaticRefundOfAttempt = defineSql<[string], { id: string }>(`
 
 /**
  * An AUTOMATIC refund, REQUESTED, `refund:<id>:1` (money spec §7.1). $1 id, $2 now, $3 attempt, $4 booking, $5 amount,
- * $6 reason. Empty result = the attempt already has one.
+ * $6 reason, $7 payer (P5-05). Empty result = the attempt already has one.
  */
 export const insertAutomaticRefund = defineSql<
-  [string, Date, string, string, number, string],
+  [string, Date, string, string, number, string, string],
   { id: string }
 >(`
   INSERT INTO app.pay_refund
     (id, created_at, updated_at, payment_attempt_id, booking_id, kind, amount_paise, reason, ref, attempt_no, status,
-     requested_by_actor_type)
+     requested_by_actor_type, payer_person_id)
   VALUES ($1::uuid, $2::timestamptz, $2::timestamptz, $3::uuid, $4::uuid, 'AUTOMATIC', $5, $6,
-    'refund:' || $1::text || ':1', 1, 'REQUESTED', 'SYSTEM')
+    'refund:' || $1::text || ':1', 1, 'REQUESTED', 'SYSTEM', $7::uuid)
   ON CONFLICT ("payment_attempt_id") WHERE "kind" = 'AUTOMATIC' DO NOTHING
   RETURNING id::text`);
 

@@ -581,7 +581,7 @@ describe('online payment of a booking (P5-04)', () => {
       await checkout(f);
     });
 
-    it('T-PAY-14: capture > due → one AUTOMATIC refund (LATE_CAPTURE, E10, REQUESTED), redelivered event → still one; REFUND_AUTOMATIC to the sender; the booking untouched', async () => {
+    it('T-PAY-14: capture > due → one AUTOMATIC refund (LATE_CAPTURE, E10, submitted by money.submit-refund), redelivered event → still one; REFUND_AUTOMATIC to the sender; the booking untouched; its success → E11 and REFUND_SUCCEEDED to the sender (P5-05)', async () => {
       const f = await fixture();
       const { attemptId } = await checkout(f);
       await capture(attemptId, { capturedAt: at(16 * MINUTE) });
@@ -593,7 +593,7 @@ describe('online payment of a booking (P5-04)', () => {
           payment_attempt_id: attemptId,
           kind: 'AUTOMATIC',
           reason: 'LATE_CAPTURE',
-          status: 'REQUESTED',
+          status: 'SUBMITTED',
           amount_paise: PRICE,
           ref: `refund:${refunds[0]?.id ?? ''}:1`,
         }),
@@ -626,7 +626,15 @@ describe('online payment of a booking (P5-04)', () => {
         .set('Authorization', `Bearer ${f.sender.token}`)
         .expect(200);
       expect((view.body as { payment: { refunds: unknown[] } }).payment.refunds).toEqual([
-        { kind: 'AUTOMATIC', amountPaise: PRICE, status: 'REQUESTED' },
+        { kind: 'AUTOMATIC', amountPaise: PRICE, status: 'SUBMITTED' },
+      ]);
+      // P5-05: the provider settles the refund (the webhook names its ref) → E11, REFUND_SUCCEEDED to the payer.
+      await truth().applyRef(refunds[0]?.ref ?? '');
+      await drain();
+      expect(await journals(refunds[0]?.id ?? '')).toEqual(['E10', 'E11']);
+      expect(await notifications(f.bookingId)).toEqual([
+        { user_id: f.sender.userId, template_code: 'REFUND_AUTOMATIC' },
+        { user_id: f.sender.userId, template_code: 'REFUND_SUCCEEDED' },
       ]);
     });
 

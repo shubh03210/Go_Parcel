@@ -193,6 +193,10 @@ export const NOTIFICATION_TEMPLATES = {
   // that cannot be used is refunded in full (the sender). Both open the booking.
   BOOKING_PAYMENT_EXPIRED: bookingTemplate('BOOKING_PAYMENT_EXPIRED'),
   REFUND_AUTOMATIC: bookingTemplate('REFUND_AUTOMATIC'),
+  // P5-05 (money spec §7.3, §7.4, §18): the refund reached the payer, or failed on its last attempt and is with finance.
+  // Attempt refunds open the booking; link refunds (P5-07) will need a /money/dues variant.
+  REFUND_SUCCEEDED: bookingTemplate('REFUND_SUCCEEDED'),
+  REFUND_DELAYED: bookingTemplate('REFUND_DELAYED'),
 } as const;
 
 export type NotificationTemplateCode = keyof typeof NOTIFICATION_TEMPLATES;

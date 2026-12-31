@@ -267,6 +267,7 @@ model IdnUser {
   cashConfirmed   PayCashConfirmation[]
   duesLinks       PayDuesPaymentLink[]
   payableItems    PayPayableItem[]
+  refundsAsPayer  PayRefund[]           @relation("PayRefundPayer")
   fyGross         PayPersonFyGross[]
   ledgerAccounts  LdgAccount[]
   duesItems       LdgDuesItem[]
@@ -730,13 +731,17 @@ model PayRefund {
   requestedByActorType String    @map("requested_by_actor_type")
   requestedByActorId   String?   @map("requested_by_actor_id") @db.Uuid
   approvalId           String?   @map("approval_id") @db.Uuid
+  // The person the money goes back to (P5-05, money spec §7.6): the event's personId for REFUND_SUCCEEDED/DELAYED
+  payerPersonId        String?   @map("payer_person_id") @db.Uuid
 
   paymentAttempt  PayPaymentAttempt?  @relation(fields: [paymentAttemptId], references: [id])
   duesPaymentLink PayDuesPaymentLink? @relation(fields: [duesPaymentLinkId], references: [id])
+  payer           IdnUser?            @relation("PayRefundPayer", fields: [payerPersonId], references: [id], onDelete: Restrict)
 
   @@index([paymentAttemptId])
   @@index([duesPaymentLinkId])
   @@index([bookingId])
+  @@index([payerPersonId])
   @@map("pay_refund")
   @@schema("app")
 }

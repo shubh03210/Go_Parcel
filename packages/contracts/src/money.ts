@@ -113,6 +113,27 @@ export const REFUND_STATUSES = [
 ] as const;
 export type RefundStatus = (typeof REFUND_STATUSES)[number];
 
+/**
+ * Refund transitions (money spec §3, §7; architecture §7.1, §8.6; P5-05). SUBMITTED → final or UNKNOWN; UNKNOWN →
+ * final (resubmission with the same ref keeps UNKNOWN); FAILED → SUBMITTED is the retry with a new attempt and ref
+ * while `attempt_no < CFG-REFUND-RETRIES`; FAILED → SUCCEEDED when the provider later reports success on an earlier
+ * ref of the same refund (T-RFD-03, money spec §7.6).
+ */
+export const REFUND_TRANSITIONS = {
+  REQUESTED: ['SUBMITTED'],
+  SUBMITTED: ['SUCCEEDED', 'FAILED', 'UNKNOWN'],
+  UNKNOWN: ['SUCCEEDED', 'FAILED'],
+  FAILED: ['SUBMITTED', 'SUCCEEDED'],
+} as const satisfies Partial<Record<RefundStatus, readonly RefundStatus[]>>;
+
+/** True when money spec §3 allows `from → to` for a refund. */
+export function isRefundTransition(from: RefundStatus, to: RefundStatus): boolean {
+  const allowed = (REFUND_TRANSITIONS as Partial<Record<RefundStatus, readonly RefundStatus[]>>)[
+    from
+  ];
+  return allowed?.includes(to) ?? false;
+}
+
 /** Refund states swept by `money.poll-pending` and `money.resolve-unknown` (money spec §2.1 due index). */
 export const REFUND_DUE_STATUSES = [
   'UNKNOWN',

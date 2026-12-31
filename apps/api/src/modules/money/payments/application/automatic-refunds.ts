@@ -4,8 +4,8 @@
 // emit `money.refund.requested`. Safe to call twice: the partial unique `pay_refund(payment_attempt_id) WHERE kind =
 // 'AUTOMATIC'` makes the second call return the existing refund without posting or emitting again.
 //
-// Seam for P5-05: submitting the refund to the provider (`money.submit-refund` on `money.refund.requested`, E11 on
-// success, UNKNOWN/FAILED handling) is not built here; until then the refund stays REQUESTED.
+// The payer is stored on the row (`payer_person_id`, P5-05) for the result messages. Submitting the refund
+// (`money.submit-refund` on `money.refund.requested`), E11 and the UNKNOWN/FAILED handling are in `refunds.ts`.
 import { type AutomaticRefundReason, REFUND_AGGREGATE, SYSTEM_ACTOR_ID } from '@goparcel/contracts';
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
@@ -68,6 +68,7 @@ export class AutomaticRefunds {
         attempt.booking_id,
         attempt.amount_paise,
         reason,
+        payerId,
       );
       if (inserted === undefined) {
         const [winner] = await this.db.query(automaticRefundOfAttempt, attemptId);
