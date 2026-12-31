@@ -67,6 +67,18 @@ export function e4PlatformShare(input: {
 }
 
 /**
+ * E4 of a release instruction DONE (money spec §8.3, §9): the instruction's amount (C + G for PLATFORM_SHARE, the
+ * retained fee for RETAINED), lines as `e4PlatformShare`.
+ */
+export function e4Release(input: { bookingId: string; amountPaise: number }): RuleJournal {
+  return e4PlatformShare({
+    bookingId: input.bookingId,
+    commissionPaise: input.amountPaise,
+    gstPaise: 0,
+  });
+}
+
+/**
  * E4f provider fee F: Dr gateway_fees F; Cr provider_escrow F (where the provider took it from escrow: the booking's
  * row, or the global row when unmatched) or provider_merchant_balance F.
  */

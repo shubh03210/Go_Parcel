@@ -10,7 +10,10 @@ import { PollPendingSweeper } from './application/poll-pending.js';
 import { ProviderCalls } from './application/provider-calls.js';
 import { ProviderTruth } from './application/provider-truth.js';
 import { Refunds, SubmitRefundHandler } from './application/refunds.js';
+import { ReleaseInstructions, SubmitReleaseHandler } from './application/release-instructions.js';
 import { ResolveUnknownSweeper } from './application/resolve-unknown.js';
+import { SweepReleaseInstructionsSweeper } from './application/sweep-release-instructions.js';
+import { UnknownMoneyAlert } from './application/unknown-money-alert.js';
 import { PaymentWebhookController } from './http/payment-webhook.controller.js';
 import { PAYMENT_PROVIDER, type PaymentProvider } from './infrastructure/provider/port.js';
 
@@ -34,6 +37,8 @@ export interface PaymentsModuleOptions {
  * `MoneyCheckout` and `MoneyRefunds` contracts of the static `MoneyModule` delegate to `Checkout` and
  * `AutomaticRefunds` exported from here. `Ledger` is stateless, so this module has its own instance. P5-05 adds
  * refunds (§7: `Refunds`, handler `money.submit-refund`, sweeper `money.resolve-unknown`; `MoneyRefunds.request`).
+ * P5-06a adds the release-instruction state machine (§9: `ReleaseInstructions`, handler `money.submit-release`,
+ * sweeper `money.sweep-release-instructions`; the money UNKNOWN alert shared as `UnknownMoneyAlert`).
  */
 @Module({})
 export class PaymentsModule implements OnModuleInit {
@@ -41,11 +46,13 @@ export class PaymentsModule implements OnModuleInit {
     private readonly sweepers: SweeperRegistry,
     private readonly pollPending: PollPendingSweeper,
     private readonly resolveUnknown: ResolveUnknownSweeper,
+    private readonly sweepReleases: SweepReleaseInstructionsSweeper,
   ) {}
 
   onModuleInit(): void {
     this.sweepers.register(this.pollPending);
     this.sweepers.register(this.resolveUnknown);
+    this.sweepers.register(this.sweepReleases);
   }
 
   static forRoot(options: PaymentsModuleOptions): DynamicModule {
@@ -68,6 +75,10 @@ export class PaymentsModule implements OnModuleInit {
         SubmitRefundHandler,
         PollPendingSweeper,
         ResolveUnknownSweeper,
+        UnknownMoneyAlert,
+        ReleaseInstructions,
+        SubmitReleaseHandler,
+        SweepReleaseInstructionsSweeper,
         ApplyProviderEvent,
       ],
       controllers: options.serveWebhook === true ? [PaymentWebhookController] : [],

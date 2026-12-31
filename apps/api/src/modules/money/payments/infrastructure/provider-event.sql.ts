@@ -32,10 +32,6 @@ export const attemptRef = defineSql<[string], { id: string; ref: string; amount_
 export const refundRef = defineSql<[string], { id: string; ref: string }>(`
   SELECT id::text, ref FROM app.pay_refund WHERE id = $1::uuid`);
 
-/** A release reference names the instruction by its current `ref` (P5-06a may widen this to earlier attempts). */
-export const releaseInstructionByRef = defineSql<[string], { id: string; ref: string }>(`
-  SELECT id::text, ref FROM app.pay_release_instruction WHERE ref = $1`);
-
 export const releaseInstructionRef = defineSql<[string], { id: string; ref: string }>(`
   SELECT id::text, ref FROM app.pay_release_instruction WHERE id = $1::uuid`);
 

@@ -3,7 +3,7 @@
 // from the three states, IN_PAYOUT → STATE_CONFLICT), T-HLD-01 holds on booking, person and item targets with release
 // by `eligible_at`, overlapping holds and idempotent owner references, T-HLD-02 staff `PAYOUT_HOLD_PLACE` /
 // `PAYOUT_HOLD_RELEASE` (role check, audit), and the plan step of T-RIN-01 (PLANNED, same row on a second plan,
-// `money.release.planned`). Submitting the instruction and E4 on DONE are P5-06a, which completes T-RIN-01.
+// `money.release.planned`). Submitting the instruction and E4 on DONE (P5-06a) are in release-instructions.test.ts.
 // The commands are offered as money contracts; their first real callers arrive in P6–P8, so the tests call them.
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
@@ -493,7 +493,7 @@ describe('payable items, holds and release instructions (P5-06)', () => {
   });
 
   describe('platform-share and retained-fee release instructions (§8.3)', () => {
-    it('T-RIN-01 (plan step; submit and E4 are P5-06a): plan → PLANNED, ref release:<bookingId>:<kind>, attempt 1, money.release.planned; second plan → same row', async () => {
+    it('T-RIN-01 (plan step; submit and E4 in release-instructions.test.ts): plan → PLANNED, ref release:<bookingId>:<kind>, attempt 1, money.release.planned; second plan → same row', async () => {
       const bookingId = randomUUID();
       const first = await db.tx(() =>
         releases().plan({
