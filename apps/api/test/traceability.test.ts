@@ -48,7 +48,8 @@
 // refund rows (T-RFD-01 … T-RFD-04) are added with P5-06 (P5-05 left them out of scope). P5-06a adds the
 // release-instruction rows (T-RIN-01 with the submission and E4 on DONE, T-RIN-02 … T-RIN-04; the row is shared with
 // P5-11, whose failure-path suite extends them). P5-07 adds the dues rows (T-DUE-01 … T-DUE-13; the E27 revival row
-// T-DUE-12 is shared with P5-11). P5-07a adds the dues-policy rows (T-DPO-01 … T-DPO-07).
+// T-DUE-12 is shared with P5-11). P5-07a adds the dues-policy rows (T-DPO-01 … T-DPO-07). P5-08 adds the beneficiary
+// rows (T-BEN-01 … T-BEN-07) and, through the whole backoffice table, its name-review row (T-REV-19, OP-14).
 // The root turbo.json lists docs/approved/modules, apps/web/e2e and packages/contracts/test as inputs of this
 // package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -121,6 +122,8 @@ const P5_DUES_SCOPE =
 /** Money spec §22 rows of P5-07a (dues policy: amount and age triggers, write-off, auto-lift, idempotency, resume). */
 const P5_DUES_POLICY_SCOPE =
   /^(P5-07a amount trigger|Age trigger$|Written-off keeps counting|Auto-lift$|Staff cannot lift `DUES`|Idempotent, own transaction|Lift resumes publishing)/;
+/** Money spec §22 rows of P5-08 (beneficiaries: first account, replacement, failures). */
+const P5_BENEFICIARY_SCOPE = /^(P5-08 first account|Replacement$|Failures$)/;
 const P5_LEDGER_SCOPE =
   /^(P5-02 balanced journals|Party balance in the posting transaction|Sub-ledger rules, chart seed|Rule builders \(P5 set\)|`ledger\.balance-proof`$)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
@@ -170,6 +173,7 @@ const SPECS = [
   spec('money.md', P5_RELEASES_SCOPE),
   spec('money.md', P5_DUES_SCOPE),
   spec('money.md', P5_DUES_POLICY_SCOPE),
+  spec('money.md', P5_BENEFICIARY_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -300,6 +304,10 @@ describe('phase 2 traceability (P2-12)', () => {
     for (let n = 1; n <= 7; n++) {
       expect(required.get(`T-DPO-${String(n).padStart(2, '0')}`)).toMatch(/money\.md$/);
     }
+    for (let n = 1; n <= 7; n++) {
+      expect(required.get(`T-BEN-${String(n).padStart(2, '0')}`)).toMatch(/money\.md$/);
+    }
+    expect(required.get('T-REV-19')).toMatch(/backoffice\.md$/);
     // P5-11's property and concurrency rows and the other later P5 rows are not in scope yet.
     expect(required.has('T-LDG-10')).toBe(false);
     expect(required.has('T-PAY-22')).toBe(false);
