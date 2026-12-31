@@ -109,12 +109,12 @@ export const STAFF_COMMANDS = {
     prd: 'Ledger adjustment',
   },
   // Reconciliation and reserve of money (money spec §13, OP-8; P5-09). Resolving a reconciliation item is FINANCE
-  // with a reason code, audited (PRD §3.5 "Finance operator: reconciliation"); funding and topping up the compensation
-  // reserve (E22, OQ-17) are two-person ledger adjustments. The finance console endpoints are P9-05.
+  // with a reason code, audited (PRD §3.5 "Resolve reconciliation item", v2.17); funding and topping up the
+  // compensation reserve (E22, OQ-17) are two-person ledger adjustments. The finance console endpoints are P9-05.
   RECONCILIATION_RESOLVE: {
     roles: ['FINANCE'],
     mode: 'AUDITED',
-    prd: 'Finance operator: reconciliation',
+    prd: 'Resolve reconciliation item',
   },
   RESERVE_FUND: {
     roles: ['FINANCE', 'SENIOR_ADMIN'],
