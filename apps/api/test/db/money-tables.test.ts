@@ -1014,6 +1014,7 @@ describe('money tables (P5-01)', () => {
         'pay_payable_item.person_id → idn_user',
         'pay_person_fy_gross.person_id → idn_user',
         'pay_refund.dues_payment_link_id → pay_dues_payment_link',
+        'pay_refund.payer_person_id → idn_user',
         'pay_refund.payment_attempt_id → pay_payment_attempt',
       ]);
     });
