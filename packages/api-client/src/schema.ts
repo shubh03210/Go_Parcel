@@ -890,6 +890,40 @@ export interface paths {
     patch: operations['updateMe'];
     trace?: never;
   };
+  '/api/v1/me/dues': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The viewer’s dues: totals by role (written-off included), the outstanding items oldest first and the open payment link */
+    get: operations['getMyDues'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/me/dues/payment-link': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** A payment link for everything owed (201), or the open one when nothing changed (200). NO_DUES_OWED when nothing is owed, PAYMENT_UNAVAILABLE (503) when the provider cannot be reached */
+    post: operations['createDuesPaymentLink'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/me/preferences': {
     parameters: {
       query?: never;
@@ -1568,6 +1602,57 @@ export interface components {
       /** @description The version shown (`LEGAL_DOCUMENTS[kind].current`); at least `minimumAccepted` and at most `current`. */
       version: string;
     };
+    DuesItem: {
+      amountPaise: number;
+      /** Format: uuid */
+      bookingId: string | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: uuid */
+      id: string;
+      outstandingPaise: number;
+      /** @enum {string} */
+      role: 'SENDER' | 'TRAVELER';
+      /** @enum {string} */
+      source:
+        | 'CASH_COMMISSION'
+        | 'CANCELLATION_FEE'
+        | 'MISSED_HANDOVER_FEE'
+        | 'COD_OUTBOUND'
+        | 'RETURN_LEG'
+        | 'COMPENSATION_RECOVERY'
+        | 'CASH_PRICE_BACK'
+        | 'PAID_SHARE_RECOVERY'
+        | 'OTHER';
+      writtenOff: boolean;
+    };
+    DuesPaymentLink: {
+      amountPaise: number;
+      /** Format: date-time */
+      expiresAt: string;
+      /** Format: uuid */
+      linkId: string;
+      /** @description The provider's hosted payment page; open it in the browser. */
+      url: string;
+    };
+    DuesSummary: {
+      items: components['schemas']['DuesItem'][];
+      /** Format: date-time */
+      oldestUnpaidAt: string | null;
+      openLink: {
+        amountPaise: number;
+        /** Format: date-time */
+        expiresAt: string;
+        /** Format: uuid */
+        id: string;
+        /** @description The provider's hosted payment page. */
+        url: string;
+      } | null;
+      senderPaise: number;
+      totalPaise: number;
+      travelerPaise: number;
+      writtenOffPaise: number;
+    };
     FallbackSegment: {
       /** @description The city-pair distance used, metres. */
       distanceM: number;
@@ -1988,7 +2073,12 @@ export interface components {
     /** @description A two-person command waiting for its approver. */
     PendingApproval: {
       /** @enum {string} */
-      command: 'SWITCH_RESUME' | 'STAFF_ROLE_GRANT' | 'STAFF_ROLE_REVOKE' | 'USER_REINSTATE';
+      command:
+        | 'SWITCH_RESUME'
+        | 'STAFF_ROLE_GRANT'
+        | 'STAFF_ROLE_REVOKE'
+        | 'USER_REINSTATE'
+        | 'DUES_WRITE_OFF';
       /** Format: date-time */
       createdAt: string;
       /** @description Command input: ids and codes only. */
@@ -2171,7 +2261,8 @@ export interface components {
         | 'CUSTODY_CAP_REACHED'
         | 'REQUEST_EXPIRED'
         | 'PAYMENT_WINDOW_CLOSED'
-        | 'PAYMENT_UNAVAILABLE';
+        | 'PAYMENT_UNAVAILABLE'
+        | 'NO_DUES_OWED';
       errors?: {
         code: string;
         path: string;
@@ -4815,6 +4906,72 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Me'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getMyDues: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DuesSummary'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  createDuesPaymentLink: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The open payment link, reused. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DuesPaymentLink'];
+        };
+      };
+      /** @description A new payment link. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DuesPaymentLink'];
         };
       };
       /** @description Error (problem+json) */
