@@ -57,6 +57,8 @@ export interface PaymentsFake {
     webhookUrl?: string | null;
     settleDelayMs?: number;
     now?: string;
+    /** The name at the bank the validation fixture returns for an account ending `0001` (P5-08). */
+    matchName?: string;
   }): Promise<void>;
   capabilities(payeeRegistrationRequired: boolean): Promise<void>;
   webhooks(): Promise<SentPaymentWebhook[]>;

@@ -77,3 +77,13 @@ export const insertUserStateEvent = defineSql<
   INSERT INTO app.idn_state_event
     (id, created_at, aggregate_type, aggregate_id, from_status, to_status, cause, actor_type, actor_id, request_id)
   VALUES ($1::uuid, $2::timestamptz, 'idn_user', $3::uuid, $4, $5, $6, $7, $8::uuid, $9)`);
+
+/**
+ * `access.markBeneficiaryChanged` (access spec §14; PD-56): a verified payout account was replaced, so the payout run
+ * waits `CFG-PAYOUT-HOLD-AFTER-BENEFICIARY-CHANGE` from now (arch §8.1). $1 user_id, $2 now.
+ */
+export const markBeneficiaryChanged = defineSql<[string, Date], { id: string }>(`
+  UPDATE app.idn_user
+     SET beneficiary_changed_at = $2::timestamptz, updated_at = $2::timestamptz, version = version + 1
+   WHERE id = $1::uuid AND status <> 'DELETED'
+  RETURNING id::text AS id`);

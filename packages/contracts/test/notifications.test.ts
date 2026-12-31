@@ -97,6 +97,7 @@ describe('notification registry (comms spec §3.2)', () => {
         'DUES_ADDED',
         'DUES_PAID',
         'CREDIT_LAPSED',
+        'PAYOUT_ACCOUNT_CHANGED',
       ].sort(),
     );
   });

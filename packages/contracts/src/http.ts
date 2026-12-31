@@ -26,11 +26,15 @@ import { APP_STAGES } from './env.js';
 import { ERROR_CODES, type ErrorCode } from './errors.js';
 import { FILE_PURPOSES, SHA256_HEX } from './files.js';
 import {
+  BANK_ACCOUNT_NUMBER_PATTERN,
+  BENEFICIARY_KINDS,
   DUES_ROLES,
   DUES_SOURCES,
+  IFSC_PATTERN,
   PAYMENT_ATTEMPT_STATUSES,
   REFUND_KINDS,
   REFUND_STATUSES,
+  UPI_ID_PATTERN,
 } from './money.js';
 import {
   CANCEL_NOTE_MAX,
@@ -1821,6 +1825,122 @@ export const duesLinkResponseSchema = z
   .meta({ id: 'DuesPaymentLink' });
 
 export type DuesLinkResponse = z.infer<typeof duesLinkResponseSchema>;
+
+/**
+ * `POST /me/beneficiaries` (money spec §12.1 step 1; KYC-004; P5-08): a UPI ID or a bank account. Format errors answer
+ * `VALIDATION_FAILED` with the paths only, never the values.
+ */
+export const beneficiaryStartSchema = z
+  .object({
+    kind: z.enum(BENEFICIARY_KINDS),
+    upiId: z
+      .string()
+      .max(320)
+      .regex(UPI_ID_PATTERN, { error: 'must look like handle@psp' })
+      .optional()
+      .meta({ description: 'UPI only.' }),
+    accountNumber: z
+      .string()
+      .regex(BANK_ACCOUNT_NUMBER_PATTERN, { error: 'must be 9 to 18 digits' })
+      .optional()
+      .meta({ description: 'BANK only.' }),
+    ifsc: z
+      .string()
+      .regex(IFSC_PATTERN, { error: 'must be a valid IFSC' })
+      .optional()
+      .meta({ description: 'BANK only.' }),
+  })
+  .strict()
+  .superRefine((body, ctx) => {
+    const needed =
+      body.kind === 'UPI' ? (['upiId'] as const) : (['accountNumber', 'ifsc'] as const);
+    const refused =
+      body.kind === 'UPI' ? (['accountNumber', 'ifsc'] as const) : (['upiId'] as const);
+    for (const key of needed) {
+      if (body[key] === undefined)
+        ctx.addIssue({ code: 'custom', path: [key], message: 'required' });
+    }
+    for (const key of refused) {
+      if (body[key] !== undefined) {
+        ctx.addIssue({ code: 'custom', path: [key], message: `not with ${body.kind}` });
+      }
+    }
+  })
+  .meta({ id: 'BeneficiaryStartRequest' });
+
+export type BeneficiaryStartRequest = z.infer<typeof beneficiaryStartSchema>;
+
+/** `201` of `POST /me/beneficiaries`: the masked account, the WhatsApp OTP challenge and the selfie re-match step. */
+export const beneficiaryStartResponseSchema = z
+  .object({
+    beneficiaryId: z.uuid(),
+    masked: z.string(),
+    otp: z.object({ challengeId: z.uuid(), resendAfterSeconds: z.int().nonnegative() }),
+    rematch: z.object({
+      attemptId: z.uuid(),
+      provider: z.object({
+        url: z.string().meta({ description: 'Where the selfie step continues.' }),
+      }),
+    }),
+  })
+  .meta({ id: 'BeneficiaryStarted' });
+
+export type BeneficiaryStartResponse = z.infer<typeof beneficiaryStartResponseSchema>;
+
+/** `POST /me/beneficiaries/{id}/verify` (money spec §12.1 step 2): the WhatsApp code and the selfie session. */
+export const beneficiaryVerifySchema = z
+  .object({
+    challengeId: z.uuid(),
+    code: z.string().regex(/^\d{6}$/, { error: 'must be 6 digits' }),
+    rematchProviderRef: z.string().min(1).max(200),
+  })
+  .strict()
+  .meta({ id: 'BeneficiaryVerifyRequest' });
+
+export type BeneficiaryVerifyRequest = z.infer<typeof beneficiaryVerifySchema>;
+
+/**
+ * `200` (VERIFIED) or `202` (IN_REVIEW: the name at the bank did not match the KYC name, ops reviews it) of the verify
+ * step. `holdUntil`: payouts wait until then after a replacement (PD-56); null for a first account and while in review.
+ */
+export const beneficiaryVerifyResponseSchema = z
+  .object({
+    status: z.enum(['VERIFIED', 'IN_REVIEW']),
+    beneficiaryId: z.uuid(),
+    masked: z.string(),
+    verifiedAt: instant.nullable(),
+    holdUntil: instant.nullable(),
+  })
+  .meta({ id: 'BeneficiaryVerified' });
+
+export type BeneficiaryVerifyResponse = z.infer<typeof beneficiaryVerifyResponseSchema>;
+
+/** `GET /me/beneficiaries` (money spec §12.1 "Read"): masked values only. */
+export const beneficiariesSchema = z
+  .object({
+    current: z
+      .object({
+        id: z.uuid(),
+        kind: z.enum(BENEFICIARY_KINDS),
+        masked: z.string(),
+        verifiedAt: instant,
+      })
+      .nullable(),
+    pending: z
+      .object({
+        id: z.uuid(),
+        kind: z.enum(BENEFICIARY_KINDS),
+        masked: z.string(),
+        status: z.enum(['PENDING', 'IN_REVIEW']),
+      })
+      .nullable(),
+    holdUntil: instant
+      .nullable()
+      .meta({ description: 'Payouts wait until then after the account was replaced (PD-56).' }),
+  })
+  .meta({ id: 'Beneficiaries' });
+
+export type BeneficiariesResponse = z.infer<typeof beneficiariesSchema>;
 
 /** A stop of a booking's leg: the place with its times and halt (§13.2). */
 export const bookingStopSchema = z

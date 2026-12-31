@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.38 — APPROVED** by the product owner with the P5-07 pull request (money specification OP-2, OP-10, OP-11, OP-12, part): §9.1 `NO_DUES_OWED` row; §7.2 "Dues payment captured" adds the overpayment refund insert; §7.5 rows `money.dues.paid`, `money.link.cancel_due`, `money.credit.lapsed`. v1.37 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.37.md` |
+| Version | **1.39 — APPROVED** by the product owner with the P5-08 pull request (money specification OP-2, OP-11, OP-14, part): §9.1 `BENEFICIARY_INVALID` row; §9.5 `GET /me/beneficiaries` and `POST /me/beneficiaries/{id}/verify`; §7.5 rows `money.beneficiary.verified`, `money.beneficiary.name_review_needed`; §8.1 the beneficiary name review. v1.38 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.38.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 31 December 2026 |
 | Product owner | Shubham |
@@ -681,6 +681,8 @@ sequenceDiagram
 | `money.dues.paid` (v1.38, money specification §10.5, §17.1, OP-11, OP-12): `{ personId, linkId, amountPaise, outstandingAfterPaise }`, emitted when a link payment is applied to dues (not when the whole payment is refunded as excess) | money | comms (`DUES_PAID`). No marketplace subscriber: the cash throttle is read live by matching (`MoneyDues.cashThrottled`, OP-12) |
 | `money.link.cancel_due` (v1.38, money specification §10.3, OP-11): `{ linkId }`, emitted in the transaction that marks an expired or stale dues link CANCELLED | money | money (`money.cancel-link`: `cancelPaymentLink` at the provider; its own event) |
 | `money.credit.lapsed` (v1.38, money specification §10.8, OP-11): `{ travelerId, contingentCreditId, bookingId?, amountPaise }` (`amountPaise` = the unfunded part), emitted when a sender write-off lapses a contingent credit | money | comms (`CREDIT_LAPSED`) |
+| `money.beneficiary.verified` (v1.39, money specification §12.1, §17.1, OP-11): `{ personId, beneficiaryId, replaced }`, emitted when a payout account becomes VERIFIED; `replaced` = an earlier verified account was replaced (the cooling period started, PD-56) | money | comms (`PAYOUT_ACCOUNT_CHANGED`, only when `replaced`) |
+| `money.beneficiary.name_review_needed` (v1.39, money specification §12.1, §17.1, OP-11, OP-14): `{ personId, beneficiaryId }`, emitted when the name at the bank does not match the KYC legal name (the account stays PENDING) | money | backoffice (`backoffice.open-review-item-beneficiary-name-review` opens a `BENEFICIARY_NAME_REVIEW` item; the decision is P9-07) |
 | `money.provider_event.received` (v1.34, money specification §5.5, §17.1, OP-11): `{ providerEventId }`, emitted once per stored `(provider, event_id)` by the payment webhook | money | money (`money.apply-provider-event`; its own event) |
 | `marketplace.reliability.threshold_reached` (v1.31, marketplace specification §8.2, §8.3, OP-21, OP-23): `{ travelerId, restrictionId, markCount }`, emitted once when the threshold check opens the `RELIABILITY` restriction | marketplace | backoffice (`backoffice.open-review-item-reliability-review` opens a `RELIABILITY_REVIEW` item, P4-08a). Comms does not subscribe: the `access.user.restricted` message already tells the traveler (OP-21) |
 | `network.trip.published` / `.capacity_increased` / `.delay_reported` (v1.17: `network.trip.capacity_increased` named in full) | network | marketplace (alerts to senders, re-estimates), comms |
@@ -775,7 +777,7 @@ Rules:
     - **Account with KYC:** OTP plus selfie liveness re-matched against the stored KYC face reference. No match → no access; access emits `access.recovery.rematch_failed` and backoffice opens a support case (§7.5); ops may offer a fresh account.
     - **Account without KYC (PD-42):** OTP login allowed, but first the profile's personal fields, saved recipients and drafts are cleared. Such an account has never had payouts.
   - "I changed my number": WhatsApp OTP to the new number + selfie re-match. On success the phone changes, all sessions are revoked, `phone_changed_at` is set. The successful selfie re-match counts as re-verification: KYC stays VERIFIED and no restriction cascade runs (PD-45).
-  - Payout-account change: WhatsApp OTP **and** selfie re-match; sets `beneficiary_changed_at` only when an existing verified account is replaced (a first account starts no hold, PD-56).
+  - Payout-account change: WhatsApp OTP **and** selfie re-match; sets `beneficiary_changed_at` only when an existing verified account is replaced (a first account starts no hold, PD-56). A name at the bank that does not match the KYC legal name leaves the account PENDING and opens a `BENEFICIARY_NAME_REVIEW` item (KYC-004; v1.39, money specification OP-14); its approve/reject decision comes with the console (P9-07).
   - The payout run refuses to pay a person while `now < phone_changed_at + CFG-PAYOUT-HOLD-AFTER-PHONE-CHANGE` or `beneficiary_changed_at + CFG-PAYOUT-HOLD-AFTER-BENEFICIARY-CHANGE` (money reads access).
 - **Restriction reasons (PD-58; AD-31).** Why an account is restricted is kept in `idn_restriction(user_id, reason DUES|RELIABILITY|RISK|STAFF, opened_at, opened_by_actor_type SYSTEM|STAFF, opened_by_actor_id, note, lifted_at, lifted_by_actor_type, lifted_by_actor_id)`, at most one open row per `(user_id, reason)`. A row is never reopened; a new restriction opens a new row.
   - `access.restrict(userId, reason, actor)` opens the row (idempotent: no-op if one is already open for that reason). If the user was ACTIVE it sets RESTRICTED and emits `access.user.restricted` (payload includes `reason`).
@@ -1277,13 +1279,14 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
   | `JOURNEY_TOO_SOON` | 409 | accept (and request and offer of an ONLINE parcel, marketplace specification OP-16): departure from the pickup stop is closer than the time guard of §7.3 (BR-26, PD-01) (v1.26) |
   | `CUSTODY_CAP_REACHED` | 409 | offer or accept: the traveler's custody cap has no headroom for the parcel's declared value (PD-10, PD-25) (v1.26) |
   | `REQUEST_EXPIRED` | 409 | accept or reject after `request_expires_at`, before the sweeper has run (BOOK-004) (v1.26) |
-  Money codes (money specification §16, OP-2; v1.35). `BENEFICIARY_INVALID` (409) and `NO_DUES_OWED` (409) join with the tasks that raise them (P5-08, P5-07; `NO_DUES_OWED` joined in v1.38):
+  Money codes (money specification §16, OP-2; v1.35). `BENEFICIARY_INVALID` (409) and `NO_DUES_OWED` (409) join with the tasks that raise them (P5-08, P5-07; `NO_DUES_OWED` joined in v1.38, `BENEFICIARY_INVALID` in v1.39):
 
   | Code | Status | When |
   |---|---|---|
   | `PAYMENT_WINDOW_CLOSED` | 409 | checkout (`POST /bookings/{id}/payments`) of a booking past `payment_due_at` or PAYMENT_EXPIRED (PAY-001, BOOK-004) (v1.35) |
   | `PAYMENT_UNAVAILABLE` | 503 | checkout (later dues link, beneficiary verify): the payment provider could not be reached and nothing is known to have been created; safe extra `retryAfterSeconds`; the window does not extend (v1.35) |
   | `NO_DUES_OWED` | 409 | dues link (`POST /me/dues/payment-link`): the person's outstanding dues are 0 (PAY-009) (v1.38) |
+  | `BENEFICIARY_INVALID` | 409 | beneficiary verify (`POST /me/beneficiaries/{id}/verify`): the provider rejected the payout account, which is FAILED; safe extra `reason` (`ACCOUNT_INVALID`, `ACCOUNT_CLOSED`, `UNSUPPORTED`) (KYC-004) (v1.39) |
 - Cursor pagination on lists.
 - No personal data in URLs. The recipient token is the only path secret; URLs carrying it are redacted in logs.
 - Every mutation requires `Idempotency-Key` (§7.4). `202 PENDING_SYNC` is returned for reports held under PD-27.
@@ -1329,7 +1332,7 @@ All mutations require `Idempotency-Key`. "Own" = the use case checks ownership. 
 | GET/PATCH /me; GET/PATCH /me/preferences; POST /me/deletion; GET /me/export | user | USER-001/002, AUTH-006, PRIV-002. `GET /me` returns `restrictionReasons[]` (every open `idn_restriction` reason, §8.1) | DELETION_BLOCKED |
 | DELETE /me/deletion | user (PENDING_DELETION) | AUTH-006: cancel deletion before `deletion_due_at`; account → ACTIVE, or RESTRICTED if restriction rows are open (§7.1, §8.1) | DELETION_NOT_PENDING |
 | POST /kyc/sessions; GET /kyc/status | user | KYC-001 | KYC_UNAVAILABLE, KYC_SESSION_NOT_ALLOWED |
-| POST /me/beneficiaries | user | KYC-004 (WhatsApp OTP + selfie) | BENEFICIARY_INVALID |
+| GET /me/beneficiaries; POST /me/beneficiaries; POST /me/beneficiaries/{id}/verify (v1.39, money specification §12.1, OP-14) | user (serves SUSPENDED and RESTRICTED) | KYC-004 (WhatsApp OTP + selfie): the start sends the OTP and starts the re-match; the verify checks both, validates the account with the provider and matches the name at the bank with the KYC name (`202 IN_REVIEW` on a mismatch, ops review) | KYC_REQUIRED, SELFIE_MISMATCH, BENEFICIARY_INVALID, PAYMENT_UNAVAILABLE |
 | POST /vehicles; POST /vehicles/{id}/documents; POST /vehicles/{id}/documents/{docId}/complete (v1.18, network specification OP-4) | traveler | KYC-005; adding a vehicle checks `SWITCH-TRAVELER-ONBOARDING` (§7.7) | VEHICLE_INSURANCE_EXPIRED, SERVICE_PAUSED, TRAVEL_SETUP_REQUIRED, ACCOUNT_RESTRICTED |
 | POST /trips; PATCH /trips/{id}; POST /trips/{id}/publish \| /cancel \| /delay; POST /trips/{id}/ticket; POST /trips/{id}/ticket/{proofId}/complete (v1.17, network specification OP-4) | traveler (own) | TRIP-001..005; publish checks `SWITCH-MODE-<mode>` and, for a first trip, `SWITCH-TRAVELER-ONBOARDING` (§7.7) | TICKET_REQUIRED, TRIP_TOO_SOON, ROUTE_NOT_SUPPORTED, TRIP_LOCKED, TRIP_OVERLAP, VEHICLE_INSURANCE_EXPIRED, KYC_REQUIRED, CANCEL_NOT_ALLOWED, TRAVEL_SETUP_REQUIRED, SERVICE_PAUSED, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED |
 | GET /trips/{id}/open-parcels (`?cursor`, `?resultKey`); POST /trips/{id}/offers | traveler (own) | MATCH-006, BOOK-008 | OFFER_LIMIT_REACHED, NO_LONGER_MATCHES, ACCOUNT_RESTRICTED, ACCOUNT_SUSPENDED; list: SERVICE_PAUSED, RATE_LIMITED; offer (v1.26): also KYC_REQUIRED, SERVICE_PAUSED, CUSTODY_CAP_REACHED, JOURNEY_TOO_SOON, QUOTE_UNAVAILABLE, STATE_CONFLICT |
@@ -1905,6 +1908,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 
 | **1.37** | 31 Dec 2026 | **APPROVED by the product owner with the P5-06 pull request** (money specification OP-11, part): §7.5 — new catalogue row `money.release.planned` `{ instructionId }` (money's own event, emitted by `MoneyReleases.plan`; subscriber `money.submit-release`, P5-06a) |
 | **1.38** | 31 Dec 2026 | **APPROVED by the product owner with the P5-07 pull request** (money specification OP-2, OP-10, OP-11, OP-12, part): §9.1 — `NO_DUES_OWED` 409 row; §7.2 "Dues payment captured" — refund insert (`DUES_OVERPAYMENT`, rank 11) before the payable-item inserts (OP-10); §7.5 — `money.dues.paid` payload, subscribers comms only (OP-12, also §8.5 dues rule); new rows `money.link.cancel_due` (subscriber `money.cancel-link`) and `money.credit.lapsed` (comms) (OP-11) |
+| **1.39** | 31 Dec 2026 | **APPROVED by the product owner with the P5-08 pull request** (money specification OP-2, OP-11, OP-14, part): §9.1 — `BENEFICIARY_INVALID` 409 row (safe extra `reason`); §9.5 — the beneficiary row lists `GET /me/beneficiaries` and `POST /me/beneficiaries/{id}/verify` (OTP + selfie need a second step, OP-14); §7.5 — rows `money.beneficiary.verified` (comms `PAYOUT_ACCOUNT_CHANGED` when replaced) and `money.beneficiary.name_review_needed` (backoffice `BENEFICIARY_NAME_REVIEW`); §8.1 — a name mismatch goes to ops review |
 ---
 
 **End of GoParcel Architecture and Technical Design v1.4 (Approved, 9 December 2026).**

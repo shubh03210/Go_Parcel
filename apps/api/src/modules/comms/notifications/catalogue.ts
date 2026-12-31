@@ -279,6 +279,14 @@ export const CATALOGUE = {
     recipients: (payload) => [user(payload.travelerId)],
     params: () => ({}),
   }),
+  // P5-08 (money spec §12.1 step 3, §18): the security notice, only when a verified account was replaced (PD-56).
+  'comms.notify-payout-account-changed': entry({
+    event: 'money.beneficiary.verified',
+    handler: 'comms.notify-payout-account-changed',
+    template: 'PAYOUT_ACCOUNT_CHANGED',
+    recipients: (payload) => (payload.replaced ? [user(payload.personId)] : []),
+    params: () => ({}),
+  }),
 } as const;
 
 export type CatalogueHandler = keyof typeof CATALOGUE;

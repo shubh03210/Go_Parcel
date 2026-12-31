@@ -2,7 +2,7 @@
 
 - Spec: `docs/approved/modules/access.md`. Tables: `usr_*`, `idn_*`, `kyc_*`, `adm_*`. Views `idn_v_user_status`, `kyc_v_kyc_status`.
 - Folders: `application/` (use cases), `http/` (user + admin auth routes), `infrastructure/` (SQL, adapters), `contracts/`.
-- Offers (`contracts/index.ts`): `AccountStatusGuard`, `ServesAccountStatus`, `AccessOtp`, `AccessSessions`, `AccessProfiles` (incl. `PublicIdentity`, notification contact/preferences), `AccessKyc`, `AccessAccounts` (restrict/suspend), `AccessKycReview`, `AccessRematch`.
+- Offers (`contracts/index.ts`): `AccountStatusGuard`, `ServesAccountStatus`, `AccessOtp`, `AccessSessions`, `AccessProfiles` (incl. `PublicIdentity`, notification contact/preferences), `AccessKyc`, `AccessAccounts` (restrict/suspend), `AccessKycReview`, `AccessRematch` (P5-08: `AccessOtp.takeVerifyLimit`, `AccessRematch.submitForOwner`, `AccessAccounts.markBeneficiaryChanged` for money beneficiaries).
 - Tests: `apps/api/test/access/` (`sessions`, `otp`, `staff`, `kyc`, `restrictions`, `security`, …).
 - Gotchas: equal timing for known and unknown phone numbers on OTP routes; refresh-token reuse revokes the family; staff reasons are fixed codes, never free text; the route guard answers SUSPENDED before use cases run unless a route opts in (`ServesAccountStatus`).
 

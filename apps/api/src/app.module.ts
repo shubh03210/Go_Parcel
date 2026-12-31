@@ -8,6 +8,7 @@ import type { JwtKeysConfig } from './modules/access/application/tokens.js';
 import { NetworkModule } from './modules/network/network.module.js';
 import { MarketplaceModule } from './modules/marketplace/marketplace.module.js';
 import { CustodyModule } from './modules/custody/custody.module.js';
+import { BeneficiariesModule } from './modules/money/beneficiaries/beneficiaries.module.js';
 import { MoneyModule } from './modules/money/money.module.js';
 import { PaymentsModule } from './modules/money/payments/payments.module.js';
 import type { PaymentProvider } from './modules/money/payments/infrastructure/provider/port.js';
@@ -134,6 +135,8 @@ export class AppModule {
             : { returnBaseUrl: config.paymentReturnBaseUrl }),
           serveWebhook: true,
         }),
+        // Payout accounts (money spec §12; P5-08): needs the HTTP access instance and the global payment port.
+        BeneficiariesModule.forRoot({ access }),
       ],
     };
   }

@@ -44,10 +44,23 @@ export const RELIABILITY_REVIEW_SOURCE: ReviewItemSource<'marketplace.reliabilit
     keys: (payload) => ({ tripId: null, userId: payload.travelerId }),
   };
 
+/**
+ * `money.beneficiary.name_review_needed` → `BENEFICIARY_NAME_REVIEW` with `user_id = payload.personId` (money spec
+ * §12.1 step 2, OP-14; backoffice spec §4.1): one open name review per person; the decision is P9-07.
+ */
+export const BENEFICIARY_NAME_REVIEW_SOURCE: ReviewItemSource<'money.beneficiary.name_review_needed'> =
+  {
+    event: 'money.beneficiary.name_review_needed',
+    type: 'BENEFICIARY_NAME_REVIEW',
+    handler: 'backoffice.open-review-item-beneficiary-name-review',
+    keys: (payload) => ({ tripId: null, userId: payload.personId }),
+  };
+
 /** Every source, by event (§4.1 `REVIEW_ITEM_SOURCES`). */
 export const REVIEW_ITEM_SOURCES = {
   'network.trip.distance_fallback': ROUTE_DISTANCE_FALLBACK_SOURCE,
   'marketplace.reliability.threshold_reached': RELIABILITY_REVIEW_SOURCE,
+  'money.beneficiary.name_review_needed': BENEFICIARY_NAME_REVIEW_SOURCE,
 } as const satisfies Partial<{ [N in EventName]: ReviewItemSource<N> }>;
 
 /**

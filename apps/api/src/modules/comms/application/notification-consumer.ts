@@ -189,6 +189,14 @@ export class NotificationConsumer {
     return this.notify(CATALOGUE['comms.notify-credit-lapsed'], payload, meta);
   }
 
+  @OnEvent('money.beneficiary.verified', { handler: 'comms.notify-payout-account-changed' })
+  onBeneficiaryVerified(
+    payload: EventPayload<'money.beneficiary.verified'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-payout-account-changed'], payload, meta);
+  }
+
   @OnEvent('marketplace.booking.confirmed', { handler: 'comms.notify-booking-confirmed' })
   onBookingConfirmed(
     payload: EventPayload<'marketplace.booking.confirmed'>,

@@ -1,7 +1,9 @@
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { OrphanChecks } from '../../platform/maintenance/index.js';
 import { ScheduledJobRegistry } from '../../platform/sweep/index.js';
+import { BeneficiaryReads } from './beneficiaries/application/beneficiary-reads.js';
 import {
+  MoneyBeneficiaries,
   MoneyCheckout,
   MoneyDues,
   MoneyHolds,
@@ -33,9 +35,13 @@ import { Releases } from './payables/application/releases.js';
  * P5-07 makes `MoneyDues` real (§10.2 reads, §10.8 write-off: the `DUES_WRITE_OFF` approval handler, registered when
  * the kernel Approvals is present) and registers the jobs `money.dues-age` and `money.writeoff-candidates` (§10.6,
  * §10.7). Dues links, their payment and the `/me/dues` routes need the payment port and live in `PaymentsModule`.
+ * P5-08 adds `MoneyBeneficiaries` (§12.2 `getVerified`, §19 `anonymiseSubject`); the `/me/beneficiaries` routes live
+ * in `BeneficiariesModule` (they need the HTTP access instance).
  */
 @Module({
   providers: [
+    MoneyBeneficiaries,
+    BeneficiaryReads,
     MoneyDues,
     MoneyLedger,
     MoneyCheckout,
@@ -56,6 +62,7 @@ import { Releases } from './payables/application/releases.js';
     WriteOffCandidates,
   ],
   exports: [
+    MoneyBeneficiaries,
     MoneyDues,
     MoneyLedger,
     MoneyCheckout,

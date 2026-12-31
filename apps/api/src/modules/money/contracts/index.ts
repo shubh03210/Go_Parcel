@@ -39,6 +39,10 @@ import {
   Releases,
 } from '../payables/application/releases.js';
 import type { Actor, PayableItemStatus } from '@goparcel/contracts';
+import {
+  BeneficiaryReads,
+  type VerifiedBeneficiary,
+} from '../beneficiaries/application/beneficiary-reads.js';
 import { type DuesSummary, DuesReads } from '../dues/application/dues-reads.js';
 import { type WriteOffProposal, WriteOffs } from '../dues/application/write-off.js';
 
@@ -268,5 +272,26 @@ export class MoneyReleases {
   /** PLANNED with `ref = release:<bookingId>:<kind>`; a second plan for the same booking and kind returns that row. */
   plan(input: ReleasePlan): Promise<PlannedRelease> {
     return this.releases.plan(input);
+  }
+}
+
+export type { VerifiedBeneficiary } from '../beneficiaries/application/beneficiary-reads.js';
+
+/**
+ * `money.beneficiaries.*` (money spec §12.2, §19; P5-08): the person's verified payout account (P8 payout run,
+ * "awaiting account" screens, PD-07) and account-deletion anonymisation (called by the deletion job, P9-06).
+ */
+@Injectable()
+export class MoneyBeneficiaries {
+  constructor(private readonly reads: BeneficiaryReads) {}
+
+  /** `{ beneficiaryId, kind, masked, payeeRef }` of the VERIFIED account, or null. */
+  getVerified(personId: string): Promise<VerifiedBeneficiary | null> {
+    return this.reads.getVerified(personId);
+  }
+
+  /** Nulls the details and the name at the bank of every account of the person; `masked` becomes `****`. */
+  anonymiseSubject(personId: string): Promise<number> {
+    return this.reads.anonymiseSubject(personId);
   }
 }

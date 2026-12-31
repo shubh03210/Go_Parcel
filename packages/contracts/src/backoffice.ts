@@ -1,13 +1,18 @@
 // Backoffice module value lists (review items): Database Schema §8.4; docs/approved/modules/backoffice.md §2, §3,
 // §5, §15. `REVIEW_ITEM_TYPES` and `REVIEW_ITEM_STATUSES` are exactly CHECK constraints of the P3-08 migration; the
 // database test compares them. Later tasks widen `REVIEW_ITEM_TYPES` with their own types and migrations (P4-08a
-// `RELIABILITY_REVIEW`, P6-05, P7-03); the schema lists the final set.
+// `RELIABILITY_REVIEW`, P5-08 `BENEFICIARY_NAME_REVIEW`, P6-05, P7-03); the schema lists the final set.
 
 /**
  * `ops_review_item.type` (schema §8.4; backoffice spec §2.1): the types created so far — `ROUTE_DISTANCE_FALLBACK`
- * (P3-08) and `RELIABILITY_REVIEW` (P4-08a, `user_id` = the traveler; marketplace spec §8.3, OP-21).
+ * (P3-08), `RELIABILITY_REVIEW` (P4-08a, `user_id` = the traveler; marketplace spec §8.3, OP-21) and
+ * `BENEFICIARY_NAME_REVIEW` (P5-08, `user_id` = the account holder; money spec §12.1, OP-14).
  */
-export const REVIEW_ITEM_TYPES = ['ROUTE_DISTANCE_FALLBACK', 'RELIABILITY_REVIEW'] as const;
+export const REVIEW_ITEM_TYPES = [
+  'ROUTE_DISTANCE_FALLBACK',
+  'RELIABILITY_REVIEW',
+  'BENEFICIARY_NAME_REVIEW',
+] as const;
 export type ReviewItemType = (typeof REVIEW_ITEM_TYPES)[number];
 
 /** `ops_review_item.status` (schema §8.4; backoffice spec §3). */
@@ -47,6 +52,7 @@ const HOUR_MS = 60 * 60 * 1000;
 export const REVIEW_ITEM_SLA = {
   ROUTE_DISTANCE_FALLBACK: { maxMs: 24 * HOUR_MS, beforeDepartureMs: 2 * HOUR_MS },
   RELIABILITY_REVIEW: { maxMs: 24 * HOUR_MS },
+  BENEFICIARY_NAME_REVIEW: { maxMs: 24 * HOUR_MS },
 } as const satisfies Record<ReviewItemType, { maxMs: number; beforeDepartureMs?: number }>;
 
 // --- P3 review queues (backoffice spec §6 … §11, P3-10a) ----------------------------------------------------

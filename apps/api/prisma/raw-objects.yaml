@@ -1418,3 +1418,10 @@
 - kind: view
   name: idn_v_user_status
   migration: 20261231130000_user_status_dues_since
+
+# 20261231140000_beneficiaries (P5-08: money OP-14; backoffice spec §2.1). It also re-creates ops_review_item_type_chk
+# and ops_review_item_user_chk (registered above with their first migrations) with BENEFICIARY_NAME_REVIEW.
+- kind: partial_index
+  name: ops_review_item_open_beneficiary_user_key
+  table: ops_review_item
+  migration: 20261231140000_beneficiaries
