@@ -25,6 +25,14 @@ export const partyDues = defineSql<[string], PartyDuesRow>(`
          written_off_outstanding_paise::text, oldest_unpaid_at
     FROM app.ldg_v_party_dues WHERE person_id = $1::uuid`);
 
+/**
+ * `money.dues-policy` (§11): serialises the policy runs of one person until the transaction ends, so a run that read
+ * the dues before a later posting committed cannot act after the run of that posting. $1 person.
+ */
+export const lockDuesPolicyPerson = defineSql<[string]>(
+  `SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext('money.dues-policy:' || $1::text))`,
+);
+
 /** `cashThrottled` (§10.2): the travelers of $1 whose traveler dues reach $2 (CFG-DUES-THROTTLE). One query. */
 export const throttledTravelers = defineSql<[string[], number], { person_id: string }>(`
   SELECT person_id::text FROM app.ldg_v_party_dues
