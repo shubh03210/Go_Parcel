@@ -1,5 +1,5 @@
 // Online payment of a booking (Plan P5-04; money spec §6, §7.1, §22; PAY-001, PAY-002, BOOK-003 AC 1, BOOK-004, PD-08,
-// PD-31, BR-44): T-PAY-04 … T-PAY-07, T-PAY-10 … T-PAY-21, T-PRV-MON-01 (the P5-04 flows). Checkout runs over HTTP
+// PD-31, BR-44): T-PAY-04 … T-PAY-07, T-PAY-10 … T-PAY-22 (T-PAY-22: P5-11), T-PRV-MON-01 (the P5-04 flows). Checkout runs over HTTP
 // (api_rw, signed-in senders); provider truth, the capture handler and the sweepers run in the worker's modules
 // (worker_rw) on a test clock; the `fake` adapter talks to the payment fake of apps/fake-providers. Trips, parcels and
 // AAP bookings are inserted as rows (owner), each test with its own parties; deadlines are moved on the rows rather
@@ -19,6 +19,7 @@ import {
   type DeliveryRequest,
 } from '../../src/modules/custody/contracts/index.js';
 import { PaymentDueSweeper } from '../../src/modules/marketplace/booking/application/payments.js';
+import { BalanceProof } from '../../src/modules/money/ledger/application/balance-proof.js';
 import { PollPendingSweeper } from '../../src/modules/money/payments/application/poll-pending.js';
 import { ProviderTruth } from '../../src/modules/money/payments/application/provider-truth.js';
 import { TestClock } from '../../src/platform/clock/index.js';
@@ -807,6 +808,47 @@ describe('online payment of a booking (P5-04)', () => {
         expect(await journals(attemptId)).toEqual(['E1']);
       }
     }, 60_000);
+
+    it('T-PAY-22: a capture (in time or late) applied in parallel with the expiry transaction of the payment-due sweep, repeated → always exactly one of {CONFIRMED, PAYMENT_EXPIRED + one automatic refund}; the ledger proof stays clean', async () => {
+      const outcomes = new Set<string>();
+      for (let i = 0; i < 8; i++) {
+        const f = await fixture();
+        const { attemptId } = await checkout(f);
+        await owner.query(`UPDATE app.bkg_booking SET payment_due_at = $2 WHERE id = $1`, [
+          f.bookingId,
+          at(-MINUTE),
+        ]);
+        clock.advance(3 * MINUTE); // past the previous run's leases
+        // The provider captures while the sweep decides: the sweep may see the capture or expire the booking first.
+        const late = i % 4 === 3;
+        const captureAndApply = async () => {
+          await capture(attemptId, { capturedAt: late ? at(0) : at(-5 * MINUTE) });
+          await apply(attemptId);
+          await drain();
+        };
+        const [, sweep] = await Promise.all([captureAndApply(), sweepDue()]);
+        expect(sweep.failed).toBe(0);
+        await drain();
+        const booking = await bookingRow(f.bookingId);
+        const refunds = await refundsOf(f.bookingId);
+        const confirmed =
+          booking?.status === 'CONFIRMED' &&
+          booking.confirmed_attempt_id === attemptId &&
+          refunds.length === 0;
+        const expired =
+          booking?.status === 'PAYMENT_EXPIRED' &&
+          refunds.length === 1 &&
+          refunds[0]?.kind === 'AUTOMATIC' &&
+          refunds[0].payment_attempt_id === attemptId;
+        expect(confirmed !== expired, JSON.stringify({ i, booking, refunds })).toBe(true);
+        if (late) expect(expired).toBe(true); // a late capture never confirms (PD-31)
+        expect((await attemptRow(attemptId))?.status).toBe('SUCCEEDED');
+        expect(await journals(attemptId)).toEqual(['E1']);
+        outcomes.add(booking?.status ?? '');
+      }
+      expect(outcomes.has('PAYMENT_EXPIRED')).toBe(true);
+      expect(await worker.app.get(BalanceProof).prove()).toEqual([]);
+    }, 90_000);
   });
 
   describe('switches and privacy', () => {
