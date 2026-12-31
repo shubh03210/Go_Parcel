@@ -674,7 +674,7 @@ sequenceDiagram
 | `money.refund.requested` (v1.35, money specification §7.1, §17.1, OP-11): `{ refundId, bookingId?, personId?, kind, reason, amountPaise }` (`personId` = the payer); from P5-04 for AUTOMATIC refunds | money | comms (AUTOMATIC: `REFUND_AUTOMATIC`, PD-31); money (`money.submit-refund`, P5-05) |
 | `access.recovery.rematch_failed` | access | backoffice (opens an `ops_support_case`, §8.1) |
 | `access.session.reuse_detected` (v1.8; access specification §5.2, §13) | access | trust (FRAUD-001 flag, P8) |
-| `money.refund.succeeded` / `.failed` (v1.36, money specification §7.3, §7.4: `{ refundId, bookingId?, personId?, kind, amountPaise }`, `personId` = the payer; `.failed` only after the last attempt); `money.payout.leg_paid` / `.leg_failed` | money | comms, backoffice; marketplace (re-checks and posts any E23R / E25R deferred on that leg, §8.5.4) |
+| `money.refund.succeeded` / `money.refund.failed` (v1.36, money specification §7.3, §7.4: `{ refundId, bookingId?, personId?, kind, amountPaise }`, `personId` = the payer; `.failed` only after the last attempt); `money.payout.leg_paid` / `.leg_failed` | money | comms, backoffice; marketplace (re-checks and posts any E23R / E25R deferred on that leg, §8.5.4) |
 | `money.dues.changed` (v1.33: payload `{ personId }`, money specification §17.1) | money | money (`money.dues-policy`, §8.6) |
 | `money.dues.item_created` (v1.33, money specification §4.4, §17.1, OP-11): `{ personId, duesItemId, role, source, amountPaise }`, emitted with every new dues item by `MoneyLedger.postDuesCharge`. The other OP-11 money events are added by the tasks that emit them | money | comms (dues message) |
 | `money.dues.paid` | money | marketplace (re-enable cash), comms |
