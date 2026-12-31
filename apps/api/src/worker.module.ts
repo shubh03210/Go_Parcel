@@ -6,6 +6,7 @@ import { CommsModule } from './modules/comms/comms.module.js';
 import { CustodyModule } from './modules/custody/custody.module.js';
 import { MarketplaceModule } from './modules/marketplace/marketplace.module.js';
 import { NetworkModule } from './modules/network/network.module.js';
+import { DuesPolicyModule } from './modules/money/dues/dues-policy.module.js';
 import { MoneyModule } from './modules/money/money.module.js';
 import { PaymentsModule } from './modules/money/payments/payments.module.js';
 import type { PaymentProvider } from './modules/money/payments/infrastructure/provider/port.js';
@@ -118,6 +119,8 @@ export class WorkerModule {
         CommsModule.forRoot({ access }),
         // The payment port, provider truth and `money.apply-provider-event` (money spec §5.4, §5.5).
         PaymentsModule.forRoot({ provider: config.payments ?? new UnconfiguredPaymentProvider() }),
+        // The dues policy `money.dues-policy` → access DUES restriction (money spec §11).
+        DuesPolicyModule.forRoot({ access }),
         JobsModule.forRoot({ url: config.databaseUrl, poolMax: config.pgBossPoolMax }),
       ],
     };

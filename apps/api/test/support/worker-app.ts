@@ -14,6 +14,7 @@ import {
 import { CommsModule } from '../../src/modules/comms/comms.module.js';
 import { CustodyModule } from '../../src/modules/custody/custody.module.js';
 import { MarketplaceModule } from '../../src/modules/marketplace/marketplace.module.js';
+import { DuesPolicyModule } from '../../src/modules/money/dues/dues-policy.module.js';
 import { MoneyModule } from '../../src/modules/money/money.module.js';
 import type { PaymentProvider } from '../../src/modules/money/payments/infrastructure/provider/port.js';
 import { UnconfiguredPaymentProvider } from '../../src/modules/money/payments/infrastructure/provider/unconfigured-adapter.js';
@@ -139,6 +140,7 @@ export async function startTestWorker(options: TestWorkerOptions): Promise<TestW
         worker: true,
       }),
       PaymentsModule.forRoot({ provider: options.payments ?? new UnconfiguredPaymentProvider() }),
+      DuesPolicyModule.forRoot({ access }),
     ],
   });
   for (const { provide, useValue } of options.overrides ?? []) {
