@@ -1,6 +1,6 @@
 # Module `backoffice` (review items, staff queues and decisions)
 
-- Spec: `docs/approved/modules/backoffice.md`. Tables: `ops_review_item`, `ops_state_event`.
+- Spec: `docs/approved/modules/backoffice.md`. Tables: `ops_review_item` (`delivery_id` FK and one open item per `(type, delivery_id)` since P6-01), `ops_state_event`, `ops_support_case`, `ops_support_message` (support-case core, P6-01; model in custody spec §11, backoffice spec §16; value lists `SUPPORT_CASE_*` in `packages/contracts/src/backoffice.ts`; subscribers P6-07).
 - Folders: `review-items/` (domain, application, infrastructure), `application/` (queue reads and staff decisions), `http/` (admin host only), `infrastructure/`.
 - Highest business layer: it subscribes to other modules' events (route-distance fallback → `ROUTE_DISTANCE_FALLBACK` per trip; P4-08a `marketplace.reliability.threshold_reached` → `RELIABILITY_REVIEW` per traveler, `user_id`; P5-08 `money.beneficiary.name_review_needed` → `BENEFICIARY_NAME_REVIEW` per person, `user_id`, decision P9-02; mappings in `review-items/domain/review-item-sources.ts`) and calls their contracts for decisions (`AccessKycReview`, `NetworkTickets`, `NetworkRoutes`, `NetworkVehicles`). Nobody imports backoffice.
 - Jobs: `backoffice.sweep-review-item-sla` (alerts once per overdue item via `sla_alerted_at`, again only after `sla_due_at` changes, never for closed items).

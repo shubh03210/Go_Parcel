@@ -56,6 +56,39 @@ async function sqlState(work: Promise<unknown>): Promise<string> {
   return 'ok';
 }
 
+/**
+ * `[sql, params]` that creates two users, a city, a place, a trip with two stops, a draft parcel and a delivery
+ * (CTE `d`), then runs `tail` (further CTEs ending in the INSERT under test). `$1` is a fresh id, `$2` the time.
+ */
+function deliveryRow(tail: string, now: Date): [string, unknown[]] {
+  return [
+    `WITH s AS (INSERT INTO app.idn_user (id, updated_at, status, phone_hmac)
+                VALUES (gen_random_uuid(), $2, 'ACTIVE', gen_random_bytes(32)) RETURNING id),
+          tr AS (INSERT INTO app.idn_user (id, updated_at, status, phone_hmac)
+                 VALUES (gen_random_uuid(), $2, 'ACTIVE', gen_random_bytes(32)) RETURNING id),
+          ci AS (INSERT INTO app.rte_city (id, updated_at, name, state, centroid)
+                 VALUES (gen_random_uuid(), $2, 'City ' || gen_random_uuid()::text, 'Test State', 'POINT(77.2 28.6)') RETURNING id),
+          pl AS (INSERT INTO app.rte_place (id, updated_at, city_id, type, name, location)
+                 SELECT gen_random_uuid(), $2, id, 'BUS_STAND', 'Test place', 'POINT(77.2 28.6)' FROM ci RETURNING id),
+          pm AS (INSERT INTO app.rte_place (id, updated_at, city_id, type, name, location)
+                 SELECT gen_random_uuid(), $2, id, 'BUS_STAND', 'Test place 2', 'POINT(77.3 28.7)' FROM ci RETURNING id),
+          t AS (INSERT INTO app.rte_trip (id, updated_at, traveler_id, mode) SELECT gen_random_uuid(), $2, id, 'BUS' FROM tr
+                RETURNING id, traveler_id),
+          sa AS (INSERT INTO app.rte_trip_stop (id, updated_at, trip_id, seq, place_id)
+                 SELECT gen_random_uuid(), $2, t.id, 0, pl.id FROM t, pl RETURNING id),
+          sb AS (INSERT INTO app.rte_trip_stop (id, updated_at, trip_id, seq, place_id)
+                 SELECT gen_random_uuid(), $2, t.id, 1, pm.id FROM t, pm RETURNING id),
+          sh AS (INSERT INTO app.shp_shipment (id, updated_at, sender_id) SELECT gen_random_uuid(), $2, id FROM s RETURNING id),
+          d AS (INSERT INTO app.cur_delivery (id, updated_at, booking_id, shipment_id, trip_id, sender_id, traveler_id, status,
+                  pickup_stop_id, delivery_stop_id, expected_arrival_at, recipient_token_hash, recipient_token_enc)
+                SELECT $1, $2, gen_random_uuid(), sh.id, t.id, s.id, t.traveler_id, 'PENDING_PICKUP', sa.id, sb.id, $2,
+                       sha256(gen_random_bytes(16)), gen_random_bytes(32)
+                  FROM sh, t, s, sa, sb RETURNING id),
+          ${tail}`,
+    [randomUUID(), now],
+  ];
+}
+
 /** A valid new row for each append-only table, as `[sql, params]`. */
 function appendRow(table: string): [string, unknown[]] {
   const now = new Date();
@@ -199,6 +232,62 @@ function appendRow(table: string): [string, unknown[]] {
            JOIN app.ldg_account a ON a.code = x.code AND a.party_id IS NULL AND a.booking_id IS NULL`,
         [randomUUID(), now],
       ];
+    // Custody and support cases (P6-01): parties, a trip with two stops, a delivery and the parent row are created in
+    // the same statement.
+    case 'cur_state_event':
+      return [
+        `INSERT INTO app.cur_state_event (id, created_at, aggregate_type, aggregate_id, to_status, cause, actor_type, request_id)
+         VALUES ($1, $2, 'delivery', $3, 'PENDING_PICKUP', 'CONFIRMED', 'SYSTEM', 'req-test')`,
+        [randomUUID(), now, randomUUID()],
+      ];
+    case 'cur_handover_claim':
+      return deliveryRow(
+        `st AS (INSERT INTO app.cur_handover_stage (id, updated_at, delivery_id, stage, seat_reveal_at, window_starts_at,
+                  sync_due_at) SELECT gen_random_uuid(), $2, id, 'PICKUP', $2, $2, $2 FROM d RETURNING id)
+         INSERT INTO app.cur_handover_claim (id, created_at, handover_stage_id, claimed_by_party)
+         SELECT gen_random_uuid(), $2, id, 'SENDER' FROM st`,
+        now,
+      );
+    case 'cur_custody_event':
+      return deliveryRow(
+        `x AS (SELECT 1)
+         INSERT INTO app.cur_custody_event (id, created_at, delivery_id, type, actor_type)
+         SELECT gen_random_uuid(), $2, id, 'PICKED_UP', 'USER' FROM d`,
+        now,
+      );
+    case 'cur_evidence_access':
+      return deliveryRow(
+        `ev AS (INSERT INTO app.cur_evidence (id, updated_at, delivery_id, stage, uploaded_by_actor_type)
+                SELECT gen_random_uuid(), $2, id, 'PICKUP', 'USER' FROM d RETURNING id),
+         sf AS (INSERT INTO app.idn_staff_user (id, updated_at, name, phone_enc, phone_hmac)
+                VALUES (gen_random_uuid(), $2, 'Test Staff', gen_random_bytes(32), gen_random_bytes(32)) RETURNING id)
+         INSERT INTO app.cur_evidence_access (id, created_at, evidence_id, staff_user_id, reason_code)
+         SELECT gen_random_uuid(), $2, ev.id, sf.id, 'LEGAL' FROM ev, sf`,
+        now,
+      );
+    case 'cur_sensitive_access':
+      return deliveryRow(
+        `x AS (SELECT 1)
+         INSERT INTO app.cur_sensitive_access (id, created_at, delivery_id, kind, viewer_actor_type, purpose)
+         SELECT gen_random_uuid(), $2, id, 'CODE_DISPLAY', 'USER', 'ui' FROM d`,
+        now,
+      );
+    case 'cur_recipient_report':
+      return deliveryRow(
+        `se AS (INSERT INTO app.cur_recipient_session (id, updated_at, delivery_id, session_hmac)
+                SELECT gen_random_uuid(), $2, id, gen_random_bytes(32) FROM d RETURNING id, delivery_id)
+         INSERT INTO app.cur_recipient_report (id, created_at, delivery_id, session_id, type, description_enc)
+         SELECT gen_random_uuid(), $2, delivery_id, id, 'OTHER', gen_random_bytes(32) FROM se`,
+        now,
+      );
+    case 'ops_support_message':
+      return deliveryRow(
+        `c AS (INSERT INTO app.ops_support_case (id, updated_at, raised_by_type, delivery_id, category)
+               SELECT gen_random_uuid(), $2, 'RECIPIENT', id, 'RECIPIENT_REPORT' FROM d RETURNING id)
+         INSERT INTO app.ops_support_message (id, created_at, case_id, author_type, body_enc)
+         SELECT gen_random_uuid(), $2, id, 'SYSTEM', gen_random_bytes(32) FROM c`,
+        now,
+      );
     default:
       throw new Error(`no test row for append-only table ${table}`);
   }
@@ -292,6 +381,12 @@ describe('database foundation (P1-05)', () => {
     it('the schema marks the append-only kernel tables', () => {
       expect(APPEND_ONLY.sort()).toEqual([
         'bkg_state_event',
+        'cur_custody_event',
+        'cur_evidence_access',
+        'cur_handover_claim',
+        'cur_recipient_report',
+        'cur_sensitive_access',
+        'cur_state_event',
         'idn_sensitive_access',
         'idn_state_event',
         'kyc_dedup_signal',
@@ -301,6 +396,7 @@ describe('database foundation (P1-05)', () => {
         'ldg_state_event',
         'mtc_alert_log',
         'ops_state_event',
+        'ops_support_message',
         'pay_provider_call',
         'pay_provider_event',
         'pay_state_event',

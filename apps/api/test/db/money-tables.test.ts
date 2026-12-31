@@ -1043,7 +1043,7 @@ describe('money tables (P5-01)', () => {
       }
     });
 
-    it('orphan checks (money spec §2.3): each finds a row whose booking or approval does not exist', async () => {
+    it('orphan checks (money spec §2.3): each finds a row whose booking, approval or delivery (P6-01) does not exist', async () => {
       const ghost = randomUUID();
       const attemptId = await attempt({ booking_id: ghost });
       const refundId = await refund({
@@ -1081,7 +1081,17 @@ describe('money tables (P5-01)', () => {
         booking_id: ghost,
         status: 'OPEN',
       });
+      // P6-01 (custody spec §2.2): a cash confirmation naming a delivery that does not exist
+      const cashId = await insertRow(worker, 'pay_cash_confirmation', {
+        id: randomUUID(),
+        updated_at: NOW,
+        delivery_id: ghost,
+        stage: 'PICKUP',
+        amount_paise: 14_900,
+        confirmed_by_user_id: traveler,
+      });
       const expected: Record<string, string> = {
+        'money.cash-delivery': cashId,
         'money.attempt-booking': attemptId,
         'money.refund-booking': refundId,
         'money.payable-booking': payableId,

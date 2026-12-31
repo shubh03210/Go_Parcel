@@ -1,0 +1,141 @@
+// Custody module value lists (deliveries, handover stages and codes, evidence, recipient access): Database Schema
+// §8.1; docs/approved/modules/custody.md §2, §3, §20. Each list is exactly a CHECK constraint of the P6-01 migration
+// (`20261231170000_custody_tables`); the database test compares them.
+
+/** `cur_delivery.status` (schema §8.1; architecture §7.1; custody spec §3.1). */
+export const DELIVERY_STATUSES = [
+  'PENDING_PICKUP',
+  'IN_TRANSIT',
+  'DELIVERED',
+  'EXCEPTION',
+  'RETURN_IN_TRANSIT',
+  'RETURNED',
+  'LOST',
+  'ABANDONED',
+  'CANCELLED',
+] as const;
+export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+
+/** `cur_delivery.exception_cause` (schema §8.1); required while the delivery is EXCEPTION. */
+export const EXCEPTION_CAUSES = [
+  'RECIPIENT_MISSED',
+  'RECIPIENT_REFUSED',
+  'COD_REFUSED',
+  'DAMAGE_REPORTED',
+  'LOSS_REPORTED',
+  'TRAVELER_MISSED',
+  'CUSTODY_RESOLUTION',
+  'CUSTODY_DISPUTED',
+] as const;
+export type ExceptionCause = (typeof EXCEPTION_CAUSES)[number];
+
+/** `cur_delivery.missed_choice` (schema §8.1; PD-51; P7). */
+export const MISSED_CHOICES = ['LATER_STOP', 'FINAL_DESTINATION'] as const;
+export type MissedChoice = (typeof MISSED_CHOICES)[number];
+
+/** `cur_delivery.missed_choice_by` (schema §8.1; PD-51; P7). */
+export const MISSED_CHOICE_BY = ['SENDER', 'RECIPIENT'] as const;
+export type MissedChoiceBy = (typeof MISSED_CHOICE_BY)[number];
+
+/** `cur_handover_stage.stage` (schema §8.1). */
+export const HANDOVER_STAGES = ['PICKUP', 'DELIVERY', 'RETURN'] as const;
+export type HandoverStage = (typeof HANDOVER_STAGES)[number];
+
+/** `cur_handover_code.side` (schema §8.1; custody spec §5.1). */
+export const HANDOVER_SIDES = ['COUNTERPARTY', 'TRAVELER'] as const;
+export type HandoverSide = (typeof HANDOVER_SIDES)[number];
+
+/** `cur_handover_stage.verified_by_side` (schema §8.1): which code verified the stage round. */
+export const VERIFIED_BY_SIDES = ['COUNTERPARTY', 'TRAVELER', 'OPS_CODE'] as const;
+export type VerifiedBySide = (typeof VERIFIED_BY_SIDES)[number];
+
+/** `cur_handover_claim.claimed_by_party` (schema §8.1; PD-27). */
+export const HANDOVER_CLAIM_PARTIES = ['SENDER', 'TRAVELER', 'RECIPIENT'] as const;
+export type HandoverClaimParty = (typeof HANDOVER_CLAIM_PARTIES)[number];
+
+/** `cur_custody_event.type` (schema §8.1); P6 writes PICKED_UP, DELIVERED, RETURNED and EXCEPTION_OPENED. */
+export const CUSTODY_EVENT_TYPES = [
+  'PICKED_UP',
+  'DELIVERED',
+  'RETURNED',
+  'EXCEPTION_OPENED',
+  'RESUMED',
+  'REOPENED',
+  'RETURN_STARTED',
+  'LOST_DECLARED',
+  'ABANDONED',
+] as const;
+export type CustodyEventType = (typeof CUSTODY_EVENT_TYPES)[number];
+
+/** `cur_custody_event.flags` values (custody spec §2.1). */
+export const CUSTODY_FLAGS = ['LATE_SYNC', 'EARLY_DELIVERY', 'OPS_CODE', 'OFFLINE'] as const;
+export type CustodyFlag = (typeof CUSTODY_FLAGS)[number];
+
+/** `cur_evidence.stage` (schema §8.1). */
+export const EVIDENCE_STAGES = [
+  'PACK_CONTENTS',
+  'PACK_SEALED',
+  'PICKUP',
+  'DELIVERY',
+  'RETURN',
+  'MISMATCH',
+  'EXCEPTION',
+  'DISPUTE',
+] as const;
+export type EvidenceStage = (typeof EVIDENCE_STAGES)[number];
+
+/** `cur_evidence.status` (schema §8.1; custody spec §3.3). */
+export const EVIDENCE_STATUSES = ['PENDING', 'STORED', 'INTEGRITY_FAILED'] as const;
+export type EvidenceStatus = (typeof EVIDENCE_STATUSES)[number];
+
+/** `cur_evidence_access.reason_code` (custody spec §2.1, OP-36): why a staff member viewed evidence. */
+export const EVIDENCE_ACCESS_REASONS = [
+  'DISPUTE',
+  'SUPPORT_CASE',
+  'REVIEW_ITEM',
+  'CUSTODY_RESOLUTION',
+  'LEGAL',
+  'INTEGRITY',
+  'EXPORT',
+] as const;
+export type EvidenceAccessReason = (typeof EVIDENCE_ACCESS_REASONS)[number];
+
+/** `cur_recipient_otp.purpose` (schema §8.1). */
+export const RECIPIENT_OTP_PURPOSES = ['VIEW', 'CODE_REGEN'] as const;
+export type RecipientOtpPurpose = (typeof RECIPIENT_OTP_PURPOSES)[number];
+
+/**
+ * `cur_sensitive_access.kind` (schema §8.1). Named `CUSTODY_SENSITIVE_ACCESS_KINDS` because access already exports
+ * `SENSITIVE_ACCESS_KINDS` for `idn_sensitive_access` (custody spec §20 lists the name without the prefix).
+ */
+export const CUSTODY_SENSITIVE_ACCESS_KINDS = [
+  'CODE_DISPLAY',
+  'RECIPIENT_LINK_READ',
+  'RECIPIENT_LINK_ROTATE',
+  'OPS_CODE_ISSUE',
+] as const;
+export type CustodySensitiveAccessKind = (typeof CUSTODY_SENSITIVE_ACCESS_KINDS)[number];
+
+/** The DISP-001 claim types a recipient may report (custody spec §10.6; trust P8 opens disputes from them). */
+export const CLAIM_REPORT_TYPES = [
+  'DAMAGED',
+  'MISSING_CONTENTS',
+  'NOT_DELIVERED',
+  'WRONG_PARCEL',
+  'CASH',
+  'MISDECLARED',
+  'BEHAVIOUR_SAFETY',
+] as const;
+export type ClaimReportType = (typeof CLAIM_REPORT_TYPES)[number];
+
+/** `cur_recipient_report.type` (custody spec §2.1, §10.6, OP-7): the claim types plus the non-claim types. */
+export const RECIPIENT_REPORT_TYPES = [
+  ...CLAIM_REPORT_TYPES,
+  'CANNOT_FIND_TRAVELER',
+  'OTHER',
+] as const;
+export type RecipientReportType = (typeof RECIPIENT_REPORT_TYPES)[number];
+
+/** `cur_state_event.aggregate_type` (custody spec §2.1). */
+export const CUSTODY_STATE_AGGREGATES = ['delivery', 'handover_stage', 'evidence'] as const;
+export type CustodyStateAggregate = (typeof CUSTODY_STATE_AGGREGATES)[number];

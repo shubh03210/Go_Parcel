@@ -1,5 +1,5 @@
 // Orphan checks of money's FK-less references (money spec §2.3; schema §9.2; platform spec §5.7): rows naming a
-// booking or a pending approval that does not exist. The kernel's `platform.orphan-check` runs them read-only.
+// booking, a pending approval or (from P6-01, custody spec §2.2) a delivery that does not exist. The kernel's `platform.orphan-check` runs them read-only.
 import type { OrphanCheck } from '../../../platform/maintenance/index.js';
 
 const bookingCheck = (name: string, table: string): OrphanCheck => ({
@@ -20,5 +20,10 @@ export const MONEY_ORPHAN_CHECKS: readonly OrphanCheck[] = [
     sql: `SELECT r.id FROM app.pay_refund r
            WHERE r.approval_id IS NOT NULL
              AND NOT EXISTS (SELECT 1 FROM app.adm_pending_approval a WHERE a.id = r.approval_id)`,
+  },
+  {
+    name: 'money.cash-delivery',
+    sql: `SELECT c.id FROM app.pay_cash_confirmation c
+           WHERE NOT EXISTS (SELECT 1 FROM app.cur_delivery d WHERE d.id = c.delivery_id)`,
   },
 ];

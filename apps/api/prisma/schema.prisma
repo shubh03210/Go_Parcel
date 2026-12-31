@@ -244,34 +244,37 @@ model IdnUser {
   deletedAt            DateTime? @map("deleted_at") @db.Timestamptz
   phoneReleasedAt      DateTime? @map("phone_released_at") @db.Timestamptz
 
-  restrictions    IdnRestriction[]
-  profile         UsrProfile?
-  sensitiveAccess IdnSensitiveAccess[]
-  consents        UsrConsent[]
-  savedRecipients UsrSavedRecipient[]
-  otpChallenges   IdnOtpChallenge[]
-  sessions        IdnSession[]
-  kycRecord       KycRecord?
-  trips           RteTrip[]
-  travelerProfile TrvTravelerProfile?
-  vehicles        TrvVehicle[]
-  shipments       ShpShipment[]
-  bookingsSent    BkgBooking[]          @relation("BookingSender")
-  bookingsCarried BkgBooking[]          @relation("BookingTraveler")
-  matchAlerts     MtcAlertLog[]
-  ratingsGiven    RepRating[]           @relation("RatingRater")
-  ratingsReceived RepRating[]           @relation("RatingRatee")
-  reliability     RepReliabilityMark[]
-  reviewItems     OpsReviewItem[]
-  beneficiaries   PayBeneficiary[]
-  cashConfirmed   PayCashConfirmation[]
-  duesLinks       PayDuesPaymentLink[]
-  payableItems    PayPayableItem[]
-  refundsAsPayer  PayRefund[]           @relation("PayRefundPayer")
-  fyGross         PayPersonFyGross[]
-  ledgerAccounts  LdgAccount[]
-  duesItems       LdgDuesItem[]
-  credits         LdgContingentCredit[]
+  restrictions      IdnRestriction[]
+  profile           UsrProfile?
+  sensitiveAccess   IdnSensitiveAccess[]
+  consents          UsrConsent[]
+  savedRecipients   UsrSavedRecipient[]
+  otpChallenges     IdnOtpChallenge[]
+  sessions          IdnSession[]
+  kycRecord         KycRecord?
+  trips             RteTrip[]
+  travelerProfile   TrvTravelerProfile?
+  vehicles          TrvVehicle[]
+  shipments         ShpShipment[]
+  bookingsSent      BkgBooking[]          @relation("BookingSender")
+  bookingsCarried   BkgBooking[]          @relation("BookingTraveler")
+  matchAlerts       MtcAlertLog[]
+  ratingsGiven      RepRating[]           @relation("RatingRater")
+  ratingsReceived   RepRating[]           @relation("RatingRatee")
+  reliability       RepReliabilityMark[]
+  reviewItems       OpsReviewItem[]
+  beneficiaries     PayBeneficiary[]
+  cashConfirmed     PayCashConfirmation[]
+  duesLinks         PayDuesPaymentLink[]
+  payableItems      PayPayableItem[]
+  refundsAsPayer    PayRefund[]           @relation("PayRefundPayer")
+  fyGross           PayPersonFyGross[]
+  ledgerAccounts    LdgAccount[]
+  duesItems         LdgDuesItem[]
+  credits           LdgContingentCredit[]
+  deliveriesSent    CurDelivery[]         @relation("DeliverySender")
+  deliveriesCarried CurDelivery[]         @relation("DeliveryTraveler")
+  supportCases      OpsSupportCase[]
 
   @@map("idn_user")
   @@schema("app")
@@ -469,6 +472,9 @@ model IdnStaffUser {
   ticketReviews     RteTicketProof[]
   documentReviews   TrvVehicleDocument[]
   reviewDecisions   OpsReviewItem[]
+  opsIssuedCodes    CurHandoverCode[]
+  evidenceViews     CurEvidenceAccess[]
+  supportAssigned   OpsSupportCase[]
 
   @@map("idn_staff_user")
   @@schema("app")
@@ -1190,11 +1196,12 @@ model RtePlace {
   isPublic  Boolean                              @default(true) @map("is_public")
   active    Boolean                              @default(true)
 
-  city         RteCity              @relation(fields: [cityId], references: [id])
-  segmentsFrom RteSegmentDistance[] @relation("SegmentFrom")
-  segmentsTo   RteSegmentDistance[] @relation("SegmentTo")
-  tripStops    RteTripStop[]
-  returnPoints BkgBooking[]
+  city                 RteCity              @relation(fields: [cityId], references: [id])
+  segmentsFrom         RteSegmentDistance[] @relation("SegmentFrom")
+  segmentsTo           RteSegmentDistance[] @relation("SegmentTo")
+  tripStops            RteTripStop[]
+  returnPoints         BkgBooking[]
+  collectionDeliveries CurDelivery[]
 
   @@index([cityId, type])
   @@index([location], type: Gist)
@@ -1283,6 +1290,9 @@ model RteTrip {
   matchAlerts     MtcAlertLog[]
 
   // Exclusion constraint on (traveler_id, scheduled time range) and partial indexes (migration SQL)
+  deliveries   CurDelivery[]    @relation("DeliveryTrip")
+  supportCases OpsSupportCase[]
+
   @@index([travelerId, status])
   @@index([vehicleId])
   @@map("rte_trip")
@@ -1305,14 +1315,16 @@ model RteTripStop {
   cumDistanceM   Int?      @map("cum_distance_m")
   distanceSource String?   @map("distance_source")
 
-  trip           RteTrip      @relation(fields: [tripId], references: [id])
-  place          RtePlace     @relation(fields: [placeId], references: [id])
-  pickupQuotes   PrcQuote[]   @relation("QuotePickup")
-  deliveryQuotes PrcQuote[]   @relation("QuoteDelivery")
-  pickups        BkgBooking[] @relation("BookingPickup")
-  deliveries     BkgBooking[] @relation("BookingDelivery")
-  returnPickups  BkgBooking[] @relation("BookingReturnPickup")
-  returnDrops    BkgBooking[] @relation("BookingReturnDelivery")
+  trip               RteTrip       @relation(fields: [tripId], references: [id])
+  place              RtePlace      @relation(fields: [placeId], references: [id])
+  pickupQuotes       PrcQuote[]    @relation("QuotePickup")
+  deliveryQuotes     PrcQuote[]    @relation("QuoteDelivery")
+  pickups            BkgBooking[]  @relation("BookingPickup")
+  deliveries         BkgBooking[]  @relation("BookingDelivery")
+  returnPickups      BkgBooking[]  @relation("BookingReturnPickup")
+  returnDrops        BkgBooking[]  @relation("BookingReturnDelivery")
+  deliveryPickups    CurDelivery[] @relation("DeliveryPickup")
+  deliveryDeliveries CurDelivery[] @relation("DeliveryDelivery")
 
   @@unique([tripId, seq])
   @@unique([tripId, placeId])
@@ -1571,6 +1583,8 @@ model ShpShipment {
   matchAlerts     MtcAlertLog[]
 
   // Partial indexes: OPEN by city pair, sweep (expires_at), draft retention (updated_at) (migration SQL)
+  deliveries CurDelivery[]
+
   @@index([senderId, status])
   @@index([originCityId])
   @@index([destinationCityId])
@@ -1707,6 +1721,337 @@ model PrcQuote {
 }
 
 // ---------------------------------------------------------------------------------------------------------
+// custody (L5) — schema §8.1, docs/approved/modules/custody.md §2 (P6-01; OP-1, OP-7, OP-11, OP-12, OP-36). CHECKs,
+// partial unique and due indexes and the append-only triggers are in the migration SQL (raw-objects.yaml); value
+// lists are packages/contracts/src/custody.ts
+// ---------------------------------------------------------------------------------------------------------
+
+/// One delivery per booking (schema §8.1; custody spec §2.1). `booking_id` has no FK (lower → higher, schema §9.2;
+/// orphan check `custody.delivery-booking`). `shipment_id`, `trip_id`, `sender_id`, `traveler_id` are copied once from
+/// the booking at creation (custody spec OP-1). `recipient_token_hash` = SHA-256 of the link token (UNIQUE);
+/// `recipient_token_enc` AAD `cur_delivery.recipient_token_enc:<id>`. The P7 columns (missed choice, collection) stay
+/// NULL in P6. Due index `(expected_arrival_at) WHERE status = 'IN_TRANSIT' AND overdue_alerted_at IS NULL` (SQL).
+model CurDelivery {
+  id                      String    @id @db.Uuid
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt               DateTime  @map("updated_at") @db.Timestamptz
+  version                 Int       @default(0)
+  // → bkg_booking, no FK (schema §9.2)
+  bookingId               String    @unique @map("booking_id") @db.Uuid
+  shipmentId              String    @map("shipment_id") @db.Uuid
+  tripId                  String    @map("trip_id") @db.Uuid
+  senderId                String    @map("sender_id") @db.Uuid
+  travelerId              String    @map("traveler_id") @db.Uuid
+  status                  String
+  exceptionCause          String?   @map("exception_cause")
+  pickupStopId            String    @map("pickup_stop_id") @db.Uuid
+  deliveryStopId          String    @map("delivery_stop_id") @db.Uuid
+  expectedArrivalAt       DateTime  @map("expected_arrival_at") @db.Timestamptz
+  overdueAlertedAt        DateTime? @map("overdue_alerted_at") @db.Timestamptz
+  collectionDeadlineAt    DateTime? @map("collection_deadline_at") @db.Timestamptz
+  missedChoice            String?   @map("missed_choice")
+  missedChoiceBy          String?   @map("missed_choice_by")
+  missedChoiceAt          DateTime? @map("missed_choice_at") @db.Timestamptz
+  missedChoiceDueAt       DateTime? @map("missed_choice_due_at") @db.Timestamptz
+  collectionPlaceId       String?   @map("collection_place_id") @db.Uuid
+  terminalAt              DateTime? @map("terminal_at") @db.Timestamptz
+  recipientTokenHash      Bytes     @unique @map("recipient_token_hash")
+  recipientTokenEnc       Bytes     @map("recipient_token_enc")
+  recipientTokenRotatedAt DateTime? @map("recipient_token_rotated_at") @db.Timestamptz
+  recipientLinkExpiresAt  DateTime? @map("recipient_link_expires_at") @db.Timestamptz
+  earlyDeliveryFlag       Boolean   @default(false) @map("early_delivery_flag")
+
+  shipment        ShpShipment @relation(fields: [shipmentId], references: [id])
+  trip            RteTrip     @relation("DeliveryTrip", fields: [tripId], references: [id])
+  sender          IdnUser     @relation("DeliverySender", fields: [senderId], references: [id])
+  traveler        IdnUser     @relation("DeliveryTraveler", fields: [travelerId], references: [id])
+  pickupStop      RteTripStop @relation("DeliveryPickup", fields: [pickupStopId], references: [id])
+  deliveryStop    RteTripStop @relation("DeliveryDelivery", fields: [deliveryStopId], references: [id])
+  collectionPlace RtePlace?   @relation(fields: [collectionPlaceId], references: [id])
+
+  booking           BkgBooking?
+  stages            CurHandoverStage[]
+  custodyEvents     CurCustodyEvent[]
+  evidence          CurEvidence[]
+  recipientOtps     CurRecipientOtp[]
+  recipientSessions CurRecipientSession[]
+  sensitiveAccess   CurSensitiveAccess[]
+  recipientReports  CurRecipientReport[]
+  reviewItems       OpsReviewItem[]
+  supportCases      OpsSupportCase[]
+
+  @@index([shipmentId])
+  @@index([tripId])
+  @@index([senderId])
+  @@index([travelerId])
+  @@index([pickupStopId])
+  @@index([deliveryStopId])
+  @@index([collectionPlaceId])
+  @@index([status, updatedAt])
+  @@map("cur_delivery")
+  @@schema("app")
+}
+
+/// One row per handover stage round (schema §8.1; custody spec §2.1, §3.2). Attempts and lockout count per stage
+/// across both codes. `report_pending_at` is set while marketplace holds a pending-sync report (custody spec OP-11).
+/// Due indexes `(seat_reveal_at) WHERE seat_revealed_at IS NULL` and `(sync_due_at) WHERE verified_at IS NULL AND
+/// sync_alerted_at IS NULL` (migration SQL).
+model CurHandoverStage {
+  id               String    @id @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @map("updated_at") @db.Timestamptz
+  version          Int       @default(0)
+  deliveryId       String    @map("delivery_id") @db.Uuid
+  stage            String
+  round            Int       @default(1) @db.SmallInt
+  seatRevealAt     DateTime  @map("seat_reveal_at") @db.Timestamptz
+  seatRevealedAt   DateTime? @map("seat_revealed_at") @db.Timestamptz
+  windowStartsAt   DateTime  @map("window_starts_at") @db.Timestamptz
+  approach30At     DateTime? @map("approach_30_at") @db.Timestamptz
+  arrivedAt        DateTime? @map("arrived_at") @db.Timestamptz
+  syncDueAt        DateTime  @map("sync_due_at") @db.Timestamptz
+  verifiedAt       DateTime? @map("verified_at") @db.Timestamptz
+  verifiedBySide   String?   @map("verified_by_side")
+  claimedAt        DateTime? @map("claimed_at") @db.Timestamptz
+  attempts         Int       @default(0) @db.SmallInt
+  lockedAt         DateTime? @map("locked_at") @db.Timestamptz
+  regeneratedCount Int       @default(0) @map("regenerated_count") @db.SmallInt
+  syncAlertedAt    DateTime? @map("sync_alerted_at") @db.Timestamptz
+  reportPendingAt  DateTime? @map("report_pending_at") @db.Timestamptz
+
+  delivery CurDelivery @relation(fields: [deliveryId], references: [id])
+
+  codes  CurHandoverCode[]
+  claims CurHandoverClaim[]
+
+  @@unique([deliveryId, stage, round])
+  @@map("cur_handover_stage")
+  @@schema("app")
+}
+
+/// One code per side and stage round (schema §8.1; custody spec §2.1, §5). `code_enc` AAD
+/// `cur_handover_code.code_enc:<id>`; `code_hmac` = blind index `HANDOVER_CODE` over `<stageId>:<code>`. Regeneration
+/// updates both rows in place; an ops-issued code (PD-29) replaces the counterparty code.
+model CurHandoverCode {
+  id                 String    @id @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime  @map("updated_at") @db.Timestamptz
+  version            Int       @default(0)
+  handoverStageId    String    @map("handover_stage_id") @db.Uuid
+  side               String
+  codeEnc            Bytes     @map("code_enc")
+  codeHmac           Bytes     @map("code_hmac")
+  opsIssued          Boolean   @default(false) @map("ops_issued")
+  opsExpiresAt       DateTime? @map("ops_expires_at") @db.Timestamptz
+  opsIssuedByStaffId String?   @map("ops_issued_by_staff_id") @db.Uuid
+
+  stage       CurHandoverStage @relation(fields: [handoverStageId], references: [id])
+  opsIssuedBy IdnStaffUser?    @relation(fields: [opsIssuedByStaffId], references: [id])
+
+  @@unique([handoverStageId, side])
+  @@index([opsIssuedByStaffId])
+  @@map("cur_handover_code")
+  @@schema("app")
+}
+
+/// A party's "handed over" claim while offline (schema §8.1; custody spec §7.2, PD-27). `claimed_at` = device time,
+/// NULL when the device sent none.
+/// append-only
+model CurHandoverClaim {
+  id              String    @id @db.Uuid
+  createdAt       DateTime  @map("created_at") @db.Timestamptz
+  handoverStageId String    @map("handover_stage_id") @db.Uuid
+  claimedByParty  String    @map("claimed_by_party")
+  claimedAt       DateTime? @map("claimed_at") @db.Timestamptz
+
+  stage CurHandoverStage @relation(fields: [handoverStageId], references: [id])
+
+  @@index([handoverStageId])
+  @@map("cur_handover_claim")
+  @@schema("app")
+}
+
+/// Custody history (schema §8.1; custody spec §2.1). `flags` ⊆ `CUSTODY_FLAGS` (migration SQL).
+/// append-only
+model CurCustodyEvent {
+  id         String    @id @db.Uuid
+  createdAt  DateTime  @map("created_at") @db.Timestamptz
+  deliveryId String    @map("delivery_id") @db.Uuid
+  type       String
+  actorType  String    @map("actor_type")
+  actorId    String?   @map("actor_id") @db.Uuid
+  // Server time of the verification or event
+  verifiedAt DateTime? @map("verified_at") @db.Timestamptz
+  // Device time, when the submission carried one
+  claimedAt  DateTime? @map("claimed_at") @db.Timestamptz
+  flags      String[]  @default([])
+
+  delivery CurDelivery @relation(fields: [deliveryId], references: [id])
+
+  @@index([deliveryId, createdAt])
+  @@map("cur_custody_event")
+  @@schema("app")
+}
+
+/// One evidence slot (schema §8.1; custody spec §2.1, §9). `object_key` = `evidence/<deliveryId>/<evidenceId>.<ext>`
+/// once the upload URL is issued. Due index `(due_at) WHERE status = 'PENDING' AND flagged_at IS NULL` (custody
+/// spec OP-12; migration SQL).
+model CurEvidence {
+  id                  String    @id @db.Uuid
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime  @map("updated_at") @db.Timestamptz
+  version             Int       @default(0)
+  deliveryId          String    @map("delivery_id") @db.Uuid
+  stage               String
+  uploadedByActorType String    @map("uploaded_by_actor_type")
+  uploadedByActorId   String?   @map("uploaded_by_actor_id") @db.Uuid
+  objectKey           String?   @map("object_key")
+  replicaKey          String?   @map("replica_key")
+  sha256              Bytes?
+  sizeBytes           Int?      @map("size_bytes")
+  capturedAt          DateTime? @map("captured_at") @db.Timestamptz
+  uploadedAt          DateTime? @map("uploaded_at") @db.Timestamptz
+  dueAt               DateTime? @map("due_at") @db.Timestamptz
+  flaggedAt           DateTime? @map("flagged_at") @db.Timestamptz
+  status              String    @default("PENDING")
+  legalHold           Boolean   @default(false) @map("legal_hold")
+
+  delivery CurDelivery @relation(fields: [deliveryId], references: [id])
+
+  accesses CurEvidenceAccess[]
+
+  @@index([deliveryId, stage])
+  @@map("cur_evidence")
+  @@schema("app")
+}
+
+/// A staff view of an evidence photo, with its reason (BR-15; custody spec §2.1, OP-36).
+/// append-only
+model CurEvidenceAccess {
+  id          String   @id @db.Uuid
+  createdAt   DateTime @map("created_at") @db.Timestamptz
+  evidenceId  String   @map("evidence_id") @db.Uuid
+  staffUserId String   @map("staff_user_id") @db.Uuid
+  reasonCode  String   @map("reason_code")
+  // UI hint, no personal data
+  note        String?
+
+  evidence  CurEvidence  @relation(fields: [evidenceId], references: [id])
+  staffUser IdnStaffUser @relation(fields: [staffUserId], references: [id])
+
+  @@index([evidenceId])
+  @@index([staffUserId])
+  @@map("cur_evidence_access")
+  @@schema("app")
+}
+
+/// A recipient OTP (schema §8.1; custody spec §2.1, §3.4), as `idn_otp_challenge`: `code_hmac = otpHash(code, id)`;
+/// one open row per `(delivery_id, purpose)` (partial unique index in the migration SQL).
+model CurRecipientOtp {
+  id               String    @id @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @map("updated_at") @db.Timestamptz
+  version          Int       @default(0)
+  deliveryId       String    @map("delivery_id") @db.Uuid
+  purpose          String
+  codeHmac         Bytes     @map("code_hmac")
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz
+  attempts         Int       @default(0) @db.SmallInt
+  maxAttempts      Int       @map("max_attempts") @db.SmallInt
+  consumedAt       DateTime? @map("consumed_at") @db.Timestamptz
+  lockedAt         DateTime? @map("locked_at") @db.Timestamptz
+  supersededAt     DateTime? @map("superseded_at") @db.Timestamptz
+  deliveryFailedAt DateTime? @map("delivery_failed_at") @db.Timestamptz
+
+  delivery CurDelivery @relation(fields: [deliveryId], references: [id])
+
+  @@index([deliveryId])
+  @@map("cur_recipient_otp")
+  @@schema("app")
+}
+
+/// A recipient session (schema §3.4, §8.1; custody spec §2.1). `session_hmac` = blind index `RECIPIENT_SESSION` of
+/// the session secret; `device_hash` = HMAC of the user agent (support display only). Valid while the delivery's
+/// `recipient_link_expires_at` is NULL or in the future and `revoked_at` is NULL.
+model CurRecipientSession {
+  id          String    @id @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @map("updated_at") @db.Timestamptz
+  version     Int       @default(0)
+  deliveryId  String    @map("delivery_id") @db.Uuid
+  sessionHmac Bytes     @unique @map("session_hmac")
+  deviceHash  Bytes?    @map("device_hash")
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz
+
+  delivery CurDelivery @relation(fields: [deliveryId], references: [id])
+
+  reports CurRecipientReport[]
+
+  @@index([deliveryId])
+  @@map("cur_recipient_session")
+  @@schema("app")
+}
+
+/// Every code display and recipient-link read (schema §8.1; architecture §8.9, §9.3). `purpose` = `ui`,
+/// `notification:<id>` or `staff:<reason>`.
+/// append-only
+model CurSensitiveAccess {
+  id              String   @id @db.Uuid
+  createdAt       DateTime @map("created_at") @db.Timestamptz
+  deliveryId      String   @map("delivery_id") @db.Uuid
+  kind            String
+  viewerActorType String   @map("viewer_actor_type")
+  viewerActorId   String?  @map("viewer_actor_id") @db.Uuid
+  purpose         String
+
+  delivery CurDelivery @relation(fields: [deliveryId], references: [id])
+
+  @@index([deliveryId, createdAt])
+  @@map("cur_sensitive_access")
+  @@schema("app")
+}
+
+/// A recipient's report (custody spec §2.1, §10.6, OP-7). `description_enc` AAD
+/// `cur_recipient_report.description_enc:<id>`. Read by backoffice and trust through `custody.reports.get`.
+/// append-only
+model CurRecipientReport {
+  id                 String   @id @db.Uuid
+  createdAt          DateTime @map("created_at") @db.Timestamptz
+  deliveryId         String   @map("delivery_id") @db.Uuid
+  sessionId          String   @map("session_id") @db.Uuid
+  type               String
+  descriptionEnc     Bytes    @map("description_enc")
+  claimedAmountPaise Int?     @map("claimed_amount_paise")
+
+  delivery CurDelivery         @relation(fields: [deliveryId], references: [id])
+  session  CurRecipientSession @relation(fields: [sessionId], references: [id])
+
+  @@index([deliveryId, createdAt])
+  @@index([sessionId])
+  @@map("cur_recipient_report")
+  @@schema("app")
+}
+
+/// State history of deliveries, handover stage rounds and evidence (schema §1.3; custody spec §2.1).
+/// append-only
+model CurStateEvent {
+  id            String   @id @db.Uuid
+  createdAt     DateTime @map("created_at") @db.Timestamptz
+  aggregateType String   @map("aggregate_type")
+  aggregateId   String   @map("aggregate_id") @db.Uuid
+  fromStatus    String?  @map("from_status")
+  toStatus      String   @map("to_status")
+  cause         String
+  actorType     String   @map("actor_type")
+  actorId       String?  @map("actor_id") @db.Uuid
+  requestId     String   @map("request_id")
+
+  @@index([aggregateId, createdAt])
+  @@map("cur_state_event")
+  @@schema("app")
+}
+
+// ---------------------------------------------------------------------------------------------------------
 // marketplace (L6) — schema §8.2, docs/approved/modules/marketplace.md §2 (P4-01). CHECKs, partial unique and due
 // indexes, triggers and the read views `bkg_v_traveler_exposure`, `rep_v_reputation` are in the migration SQL
 // (raw-objects.yaml); value lists are packages/contracts/src/marketplace.ts
@@ -1714,7 +2059,7 @@ model PrcQuote {
 
 /// The central record (schema §8.2; architecture §11.6). Amounts and `config_snapshot` are copied from the quote at
 /// request/offer; `declared_value_paise` is the parcel's declared value at that time (marketplace spec OP-5), read
-/// by `bkg_v_traveler_exposure`. `delivery_id` gets its FK → `cur_delivery` in P6-01. Partial unique indexes: one
+/// by `bkg_v_traveler_exposure`. `delivery_id` → `cur_delivery` (FK since P6-01). Partial unique indexes: one
 /// live booking per shipment, one pending request/offer per leg (migration SQL).
 model BkgBooking {
   id                      String    @id @db.Uuid
@@ -1752,7 +2097,7 @@ model BkgBooking {
   disputeWindowEndsAt     DateTime? @map("dispute_window_ends_at") @db.Timestamptz
   openDisputeCount        Int       @default(0) @map("open_dispute_count") @db.SmallInt
   opsAttention            String?   @map("ops_attention")
-  // → cur_delivery; the FK is added in P6-01 (Plan §0 forward FKs)
+  // → cur_delivery (FK added in P6-01)
   deliveryId              String?   @unique @map("delivery_id") @db.Uuid
   returnPlan              String?   @map("return_plan")
   returnPlanStatus        String?   @map("return_plan_status")
@@ -1780,6 +2125,7 @@ model BkgBooking {
   returnDeliveryStop RteTripStop?       @relation("BookingReturnDelivery", fields: [returnDeliveryStopId], references: [id])
   returnQuote        PrcQuote?          @relation("BookingReturnQuote", fields: [returnQuoteId], references: [id])
   confirmedAttempt   PayPaymentAttempt? @relation(fields: [confirmedAttemptId], references: [id])
+  delivery           CurDelivery?       @relation(fields: [deliveryId], references: [id])
 
   pendingReports   BkgPendingReport[]
   ratings          RepRating[]
@@ -1788,6 +2134,8 @@ model BkgBooking {
 
   // Partial indexes: request/offer expiry sweep, payment-due sweep (P5-04), one live booking per shipment, one
   // pending booking per leg
+  supportCases OpsSupportCase[]
+
   @@index([travelerId, status])
   @@index([senderId, status])
   @@index([tripId, status])
@@ -1919,7 +2267,8 @@ model RepReliabilityMark {
 
 // ---------------------------------------------------------------------------------------------------------
 // backoffice (L8) — schema §8.4, docs/approved/modules/access.md §2.1, §6.5 (adm_pending_approval, created early in
-// P2-05, Plan §10) and docs/approved/modules/backoffice.md §2 (ops_review_item, ops_state_event; P3-08)
+// P2-05, Plan §10), docs/approved/modules/backoffice.md §2 (ops_review_item, ops_state_event; P3-08) and custody.md §2.1, §11
+// (ops_support_case, ops_support_message; P6-01, custody spec OP-17)
 // ---------------------------------------------------------------------------------------------------------
 
 model AdmPendingApproval {
@@ -1963,6 +2312,8 @@ model OpsReviewItem {
   bookingId        String?   @map("booking_id") @db.Uuid
   // The traveler, for RELIABILITY_REVIEW (P4-08a, marketplace spec §8.3, OP-21)
   userId           String?   @map("user_id") @db.Uuid
+  // The delivery, for the P6 custody types (P6-01 FK; custody spec §2.1, §8.6)
+  deliveryId       String?   @map("delivery_id") @db.Uuid
   // → plt_outbox id, no FK (different lifetime; a dedupe key, not orphan-checked, schema §9.2)
   sourceEventId    String    @unique @map("source_event_id") @db.Uuid
   status           String    @default("OPEN")
@@ -1976,12 +2327,14 @@ model OpsReviewItem {
   trip      RteTrip?      @relation(fields: [tripId], references: [id])
   booking   BkgBooking?   @relation(fields: [bookingId], references: [id])
   user      IdnUser?      @relation(fields: [userId], references: [id])
+  delivery  CurDelivery?  @relation(fields: [deliveryId], references: [id])
   decidedBy IdnStaffUser? @relation(fields: [decidedByStaffId], references: [id])
 
   @@index([type, status, createdAt])
   @@index([tripId])
   @@index([bookingId])
   @@index([userId])
+  @@index([deliveryId])
   @@index([decidedByStaffId])
   @@map("ops_review_item")
   @@schema("app")
@@ -2002,6 +2355,61 @@ model OpsStateEvent {
 
   @@index([aggregateId, createdAt])
   @@map("ops_state_event")
+  @@schema("app")
+}
+
+/// A support case (schema §8.4; custody spec §2.1, §11, OP-17 — backoffice). At least one of `user_id` and
+/// `delivery_id` (CHECK). `source_event_id` → `plt_outbox` id, no FK: cases opened by a subscriber are replay-safe
+/// (UNIQUE, as `ops_review_item`; not orphan-checked).
+model OpsSupportCase {
+  id              String    @id @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @map("updated_at") @db.Timestamptz
+  version         Int       @default(0)
+  raisedByType    String    @map("raised_by_type")
+  userId          String?   @map("user_id") @db.Uuid
+  deliveryId      String?   @map("delivery_id") @db.Uuid
+  bookingId       String?   @map("booking_id") @db.Uuid
+  tripId          String?   @map("trip_id") @db.Uuid
+  category        String
+  status          String    @default("OPEN")
+  assignedStaffId String?   @map("assigned_staff_id") @db.Uuid
+  resolvedAt      DateTime? @map("resolved_at") @db.Timestamptz
+  sourceEventId   String?   @unique @map("source_event_id") @db.Uuid
+
+  user          IdnUser?      @relation(fields: [userId], references: [id])
+  delivery      CurDelivery?  @relation(fields: [deliveryId], references: [id])
+  booking       BkgBooking?   @relation(fields: [bookingId], references: [id])
+  trip          RteTrip?      @relation(fields: [tripId], references: [id])
+  assignedStaff IdnStaffUser? @relation(fields: [assignedStaffId], references: [id])
+
+  messages OpsSupportMessage[]
+
+  @@index([status, createdAt])
+  @@index([userId])
+  @@index([deliveryId])
+  @@index([bookingId])
+  @@index([tripId])
+  @@index([assignedStaffId])
+  @@map("ops_support_case")
+  @@schema("app")
+}
+
+/// A message on a support case (schema §8.4). `author_id` = user, staff or delivery id (NULL for SYSTEM);
+/// `body_enc` AAD `ops_support_message.body_enc:<id>`; personal data only in `body_enc`.
+/// append-only
+model OpsSupportMessage {
+  id         String   @id @db.Uuid
+  createdAt  DateTime @map("created_at") @db.Timestamptz
+  caseId     String   @map("case_id") @db.Uuid
+  authorType String   @map("author_type")
+  authorId   String?  @map("author_id") @db.Uuid
+  bodyEnc    Bytes    @map("body_enc")
+
+  case OpsSupportCase @relation(fields: [caseId], references: [id])
+
+  @@index([caseId, createdAt])
+  @@map("ops_support_message")
   @@schema("app")
 }
 

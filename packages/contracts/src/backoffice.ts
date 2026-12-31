@@ -39,8 +39,44 @@ export const REVIEW_ITEM_DECISIONS = [
 ] as const;
 export type ReviewItemDecision = (typeof REVIEW_ITEM_DECISIONS)[number];
 
-/** `ops_state_event.aggregate_type` of a review item (backoffice spec §2.1; support cases join in P6). */
+/** `ops_state_event.aggregate_type` of a review item (backoffice spec §2.1). */
 export const REVIEW_ITEM_AGGREGATE = 'review_item';
+
+// Support cases (schema §8.4; custody spec §2.1, §3.5, §11, OP-17; backoffice spec §16, P6-01). Each list is exactly a
+// CHECK constraint of the P6-01 migration; the database test compares them.
+
+/** `ops_support_case.raised_by_type` (schema §8.4). */
+export const SUPPORT_CASE_RAISED_BY_TYPES = ['USER', 'RECIPIENT', 'STAFF'] as const;
+export type SupportCaseRaisedByType = (typeof SUPPORT_CASE_RAISED_BY_TYPES)[number];
+
+/** `ops_support_case.category` (custody spec §11.1, OP-17). */
+export const SUPPORT_CASE_CATEGORIES = [
+  'RECIPIENT_REPORT',
+  'ACCOUNT_RECOVERY',
+  'CUSTODY',
+  'BOOKING',
+  'PAYMENT',
+  'PRIVACY_CORRECTION',
+  'OTHER',
+] as const;
+export type SupportCaseCategory = (typeof SUPPORT_CASE_CATEGORIES)[number];
+
+/** `ops_support_case.status` (schema §8.4; custody spec §3.5; PRD SUP-001). */
+export const SUPPORT_CASE_STATUSES = [
+  'OPEN',
+  'IN_PROGRESS',
+  'WAITING_ON_USER',
+  'RESOLVED',
+  'CLOSED',
+] as const;
+export type SupportCaseStatus = (typeof SUPPORT_CASE_STATUSES)[number];
+
+/** `ops_support_message.author_type` (schema §8.4). */
+export const SUPPORT_AUTHOR_TYPES = ['USER', 'RECIPIENT', 'STAFF', 'SYSTEM'] as const;
+export type SupportAuthorType = (typeof SUPPORT_AUTHOR_TYPES)[number];
+
+/** `ops_state_event.aggregate_type` of a support case (custody spec §3.5, OP-17). */
+export const SUPPORT_CASE_AGGREGATE = 'support_case';
 
 const HOUR_MS = 60 * 60 * 1000;
 
