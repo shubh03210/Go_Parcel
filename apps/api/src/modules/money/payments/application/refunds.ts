@@ -44,6 +44,7 @@ import {
   setProviderRefundId,
   transitionRefund,
 } from '../infrastructure/refund.sql.js';
+import { ReconciliationItems } from '../../reconciliation/application/items.js';
 import { ProviderCalls } from './provider-calls.js';
 
 /** §7.2, §7.5: a reference the provider does not know is resubmitted (same ref) this long after `submitted_at`. */
@@ -104,6 +105,7 @@ export class Refunds {
     private readonly ledger: Ledger,
     private readonly calls: ProviderCalls,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
+    private readonly reconItems: ReconciliationItems,
   ) {}
 
   /**
@@ -337,8 +339,9 @@ export class Refunds {
    * `money.refund.failed`; the money stays in `refunds_in_transit` (§7.4).
    */
   private fail(refundId: string, ref: string, code: string | null): Promise<RefundStepResult> {
-    return this.outsideTx(() =>
-      this.db.tx(async () => {
+    return this.outsideTx(async () => {
+      let exhausted = undefined as string | undefined;
+      const result = await this.db.tx(async (): Promise<RefundStepResult> => {
         const row = await this.lockAndRead(refundId);
         if (row === undefined || row.ref !== ref) return 'UNCHANGED';
         if (row.status !== 'SUBMITTED' && row.status !== 'UNKNOWN') return 'UNCHANGED';
@@ -354,7 +357,7 @@ export class Refunds {
         const retries = await this.config.get('CFG-REFUND-RETRIES');
         if (row.attempt_no < retries) return 'FAILED';
         const now = this.clock.now();
-        await this.db.query(
+        const [item] = await this.db.query(
           insertRetriesExhaustedItem,
           uuidv7(),
           now,
@@ -364,6 +367,7 @@ export class Refunds {
           row.booking_id,
           row.id,
         );
+        exhausted = item?.id;
         await this.emitResult('money.refund.failed', row);
         this.logger.error({
           msg: 'refund failed on its last attempt (reconciliation item for finance)',
@@ -372,8 +376,13 @@ export class Refunds {
           attemptNo: row.attempt_no,
         });
         return 'FAILED_TERMINAL';
-      }),
-    );
+      });
+      // Architecture §8.6: RETRIES_EXHAUSTED holds the booking's payable items (money spec §13.1), in its own
+      // transaction after the commit (as for release instructions, where items at rank 12 must not follow the rank-14.3
+      // lock); the daily `money.reconcile` places any hold missed here.
+      if (exhausted !== undefined) await this.reconItems.ensureHold(exhausted);
+      return result;
+    });
   }
 
   private async emitResult(

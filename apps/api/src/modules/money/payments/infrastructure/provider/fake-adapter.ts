@@ -25,6 +25,8 @@ import type {
 } from './port.js';
 
 export const FAKE_SIGNATURE_HEADER = 'x-fake-signature';
+/** The fake vendor's fee schedule (apps/fake-providers `FEE_BP`): 2 % of captures and link payments, rounded down. */
+export const FAKE_FEE_BP = 200;
 
 /** GoParcel references a webhook may name (money spec §5.1); anything else is dropped from `refs`. */
 export const GOPARCEL_REF =
@@ -362,6 +364,13 @@ export class FakePaymentAdapter implements PaymentProvider {
       eventType: event.type,
       refs: typeof ref === 'string' && GOPARCEL_REF.test(ref) ? [ref] : [],
     };
+  }
+
+  /** OP-24: the fake's fee schedule; refunds and transfers carry no fee. */
+  expectedFeePaise(row: SettlementRow): number {
+    return row.kind === 'CAPTURE' || row.kind === 'LINK_PAYMENT'
+      ? Math.floor((row.amountPaise * FAKE_FEE_BP) / 10_000)
+      : 0;
   }
 
   checkoutDescriptor(

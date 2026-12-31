@@ -1,12 +1,15 @@
 import { LOCAL_TEST_PAYMENT_RETURN_BASE_URL } from '@goparcel/contracts';
 import { type DynamicModule, Module, type OnModuleInit } from '@nestjs/common';
-import { SweeperRegistry } from '../../../platform/sweep/index.js';
+import { ScheduledJobRegistry, SweeperRegistry } from '../../../platform/sweep/index.js';
 import { CancelLinkHandler, DuesLinks } from '../dues/application/dues-links.js';
 import { DuesReads } from '../dues/application/dues-reads.js';
 import { DuesLinkPayments } from '../dues/application/link-payments.js';
 import { DuesController, DuesLinkRateLimit } from '../dues/http/dues.controller.js';
 import { Ledger } from '../ledger/application/ledger.js';
+import { Holds } from '../payables/application/holds.js';
 import { PayableItemStates, Payables } from '../payables/application/payables.js';
+import { ReconciliationItems } from '../reconciliation/application/items.js';
+import { ReconcileJob } from '../reconciliation/application/reconcile.js';
 import { ApplyProviderEvent } from './application/apply-provider-event.js';
 import { AttemptRecords } from './application/attempts.js';
 import { AutomaticRefunds } from './application/automatic-refunds.js';
@@ -49,7 +52,9 @@ export interface PaymentsModuleOptions {
  * sweeper `money.sweep-release-instructions`; the money UNKNOWN alert shared as `UnknownMoneyAlert`). P5-07 adds dues
  * links (§10.3–§10.5: `DuesLinks`, handler `money.cancel-link`, `DuesLinkPayments` behind `ProviderTruth`) and the
  * `/me/dues` routes; `Payables` and `DuesReads` are stateless, so this module has its own instances too. P5-08 exports
- * `ProviderCalls` for `BeneficiariesModule` (validation and payee registration calls).
+ * `ProviderCalls` for `BeneficiariesModule` (validation and payee registration calls). P5-09 adds the job
+ * `money.reconcile` (§13.1; registered in both processes, scheduled by the worker only) with its own stateless
+ * `ReconciliationItems` and `Holds` (refunds and release instructions hold the booking on `RETRIES_EXHAUSTED`).
  */
 @Module({})
 export class PaymentsModule implements OnModuleInit {
@@ -58,9 +63,12 @@ export class PaymentsModule implements OnModuleInit {
     private readonly pollPending: PollPendingSweeper,
     private readonly resolveUnknown: ResolveUnknownSweeper,
     private readonly sweepReleases: SweepReleaseInstructionsSweeper,
+    private readonly scheduledJobs: ScheduledJobRegistry,
+    private readonly reconcile: ReconcileJob,
   ) {}
 
   onModuleInit(): void {
+    this.scheduledJobs.register(this.reconcile);
     this.sweepers.register(this.pollPending);
     this.sweepers.register(this.resolveUnknown);
     this.sweepers.register(this.sweepReleases);
@@ -97,6 +105,9 @@ export class PaymentsModule implements OnModuleInit {
         DuesLinkPayments,
         DuesLinks,
         CancelLinkHandler,
+        Holds,
+        ReconciliationItems,
+        ReconcileJob,
         // The HTTP process only (the guard needs the kernel RateLimiter).
         ...(options.serveWebhook === true ? [DuesLinkRateLimit] : []),
       ],

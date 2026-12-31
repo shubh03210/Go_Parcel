@@ -179,6 +179,11 @@ export interface PaymentProvider {
   /** `date` is an IST calendar day, `YYYY-MM-DD`. */
   fetchSettlementReport(date: string): Promise<ProviderResult<readonly SettlementRow[]>>;
   fetchPayoutReport(date: string): Promise<ProviderResult<readonly PayoutReportRow[]>>;
+  /**
+   * Pure (money spec §13, OP-24): the fee the adapter's fee schedule expects for a settlement row. Reconciliation opens
+   * a `FEE_VARIANCE` item when the reported fee differs.
+   */
+  expectedFeePaise(row: SettlementRow): number;
 
   /** Pure: checks the signature over the exact raw body and names the event. Never throws. */
   verifyWebhook(

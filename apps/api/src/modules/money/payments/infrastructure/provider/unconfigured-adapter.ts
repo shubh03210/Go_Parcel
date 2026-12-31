@@ -31,6 +31,10 @@ export class UnconfiguredPaymentProvider implements PaymentProvider {
   readonly fetchSettlementReport: PaymentProvider['fetchSettlementReport'] = unavailable;
   readonly fetchPayoutReport: PaymentProvider['fetchPayoutReport'] = unavailable;
 
+  expectedFeePaise(): number {
+    return 0;
+  }
+
   verifyWebhook(): { valid: false } {
     return { valid: false };
   }
