@@ -52,6 +52,9 @@ describe('kernel audit (P1-14)', () => {
   beforeAll(async () => {
     database = await startMigratedDatabase();
     owner = await database.connect('owner');
+    // The migration creates partitions from the real current month; the rows below use the test
+    // clock's month, so make sure that month has its own partition (not DEFAULT) whatever today is.
+    await owner.query(`SELECT app.plt_ensure_partitions('plt_audit_log', 1, '2026-12-01')`);
     api = await moduleFor(database.urls.api);
     worker = await moduleFor(database.urls.worker);
     audit = api.get(Audit);
