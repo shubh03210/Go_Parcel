@@ -1139,6 +1139,312 @@
         ],
         "type": "object"
       },
+      "EvidenceExport": {
+        "properties": {
+          "downloadUrl": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "exportId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "fileCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "keyId": {
+            "type": "string"
+          },
+          "manifestSha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "exportId",
+          "downloadUrl",
+          "expiresAt",
+          "fileCount",
+          "manifestSha256",
+          "keyId"
+        ],
+        "type": "object"
+      },
+      "EvidenceExportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "description": "Optional staff note, stored in the audit row. Never personal data.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reasonCode": {
+            "description": "Why the photo is viewed (BR-15); logged with every view.",
+            "enum": [
+              "DISPUTE",
+              "SUPPORT_CASE",
+              "REVIEW_ITEM",
+              "CUSTODY_RESOLUTION",
+              "LEGAL",
+              "INTEGRITY"
+            ],
+            "type": "string"
+          }
+        },
+        "required": ["reasonCode"],
+        "type": "object"
+      },
+      "EvidenceItem": {
+        "properties": {
+          "capturedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "evidenceId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "integrityFailed": {
+            "type": "boolean"
+          },
+          "stage": {
+            "enum": [
+              "PACK_CONTENTS",
+              "PACK_SEALED",
+              "PICKUP",
+              "DELIVERY",
+              "RETURN",
+              "MISMATCH",
+              "EXCEPTION",
+              "DISPUTE"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": ["PENDING", "STORED", "INTEGRITY_FAILED"],
+            "type": "string"
+          },
+          "uploadedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "urlExpiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "evidenceId",
+          "stage",
+          "status",
+          "capturedAt",
+          "uploadedAt",
+          "integrityFailed",
+          "url",
+          "urlExpiresAt"
+        ],
+        "type": "object"
+      },
+      "EvidenceList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["items"],
+        "type": "object"
+      },
+      "EvidenceStored": {
+        "properties": {
+          "evidenceId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "stage": {
+            "enum": [
+              "PACK_CONTENTS",
+              "PACK_SEALED",
+              "PICKUP",
+              "DELIVERY",
+              "RETURN",
+              "MISMATCH",
+              "EXCEPTION",
+              "DISPUTE"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": ["STORED"],
+            "type": "string"
+          },
+          "uploadedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          }
+        },
+        "required": ["evidenceId", "stage", "status", "uploadedAt"],
+        "type": "object"
+      },
+      "EvidenceUpload": {
+        "properties": {
+          "evidenceId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "uploadUrl": {
+            "type": "string"
+          }
+        },
+        "required": ["evidenceId", "uploadUrl", "expiresAt"],
+        "type": "object"
+      },
+      "EvidenceUploadRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "capturedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "contentType": {
+            "enum": ["image/jpeg", "image/webp"],
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "sizeBytes": {
+            "maximum": 10485760,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "stage": {
+            "enum": ["PACK_CONTENTS", "PACK_SEALED", "PICKUP", "DELIVERY", "RETURN", "EXCEPTION"],
+            "type": "string"
+          }
+        },
+        "required": ["stage", "sha256", "sizeBytes", "contentType", "capturedAt"],
+        "type": "object"
+      },
+      "EvidenceView": {
+        "properties": {
+          "capturedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "deliveryId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "evidenceId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "integrityFailed": {
+            "type": "boolean"
+          },
+          "stage": {
+            "enum": [
+              "PACK_CONTENTS",
+              "PACK_SEALED",
+              "PICKUP",
+              "DELIVERY",
+              "RETURN",
+              "MISMATCH",
+              "EXCEPTION",
+              "DISPUTE"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": ["PENDING", "STORED", "INTEGRITY_FAILED"],
+            "type": "string"
+          },
+          "uploadedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "evidenceId",
+          "deliveryId",
+          "stage",
+          "status",
+          "capturedAt",
+          "uploadedAt",
+          "integrityFailed",
+          "url",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "EvidenceViewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "description": "Optional staff note, stored in the audit row. Never personal data.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reasonCode": {
+            "description": "Why the photo is viewed (BR-15); logged with every view.",
+            "enum": [
+              "DISPUTE",
+              "SUPPORT_CASE",
+              "REVIEW_ITEM",
+              "CUSTODY_RESOLUTION",
+              "LEGAL",
+              "INTEGRITY"
+            ],
+            "type": "string"
+          }
+        },
+        "required": ["reasonCode"],
+        "type": "object"
+      },
       "ExceptionReportRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3081,7 +3387,8 @@
               "CODE_INVALID",
               "CODE_LOCKED",
               "PICKUP_BLOCKED_ACCOUNT",
-              "CASH_NOT_CONFIRMED"
+              "CASH_NOT_CONFIRMED",
+              "CHECKSUM_MISMATCH"
             ],
             "type": "string"
           },
@@ -6073,6 +6380,115 @@
         "tags": ["admin-auth"]
       }
     },
+    "/api/v1/admin/deliveries/{id}/evidence-export": {
+      "post": {
+        "operationId": "exportDeliveryEvidence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvidenceExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceExport"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "A signed evidence export (ZIP of the originals, manifest.json, detached Ed25519 manifest.sig, PUBLIC_KEY.txt), with a reason",
+        "tags": ["admin-evidence"]
+      }
+    },
+    "/api/v1/admin/deliveries/{id}/evidence/{eid}/view": {
+      "post": {
+        "operationId": "viewEvidenceAsStaff",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvidenceViewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceView"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "A signed link (≤ 5 min) to one evidence photo, with a reason; the view is logged",
+        "tags": ["admin-evidence"]
+      }
+    },
     "/api/v1/admin/kyc/reviews": {
       "get": {
         "operationId": "listKycReviews",
@@ -8228,6 +8644,139 @@
         },
         "summary": "Delivery: the traveler enters the recipient's code; the parcel is delivered",
         "tags": ["marketplace"]
+      }
+    },
+    "/api/v1/deliveries/{id}/evidence": {
+      "get": {
+        "operationId": "listDeliveryEvidence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceList"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Photos of the delivery the viewer may see (sender: all; traveler: own handover photos), signed URLs of ≤ 5 min",
+        "tags": ["custody"]
+      },
+      "post": {
+        "operationId": "requestEvidenceUpload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvidenceUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceUpload"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "A signed, write-once upload URL for a packing, handover or exception photo (give its SHA-256; retry until expiresAt)",
+        "tags": ["custody"]
+      }
+    },
+    "/api/v1/deliveries/{id}/evidence/{eid}/complete": {
+      "post": {
+        "operationId": "completeEvidenceUpload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceStored"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The photo was uploaded: the server checks size, type and SHA-256 and stores it with the server time (422 CHECKSUM_MISMATCH → retry)",
+        "tags": ["custody"]
       }
     },
     "/api/v1/deliveries/{id}/exception-report": {

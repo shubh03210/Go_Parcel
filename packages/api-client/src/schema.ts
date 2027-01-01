@@ -140,6 +140,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/deliveries/{id}/evidence-export': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** A signed evidence export (ZIP of the originals, manifest.json, detached Ed25519 manifest.sig, PUBLIC_KEY.txt), with a reason */
+    post: operations['exportDeliveryEvidence'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/deliveries/{id}/evidence/{eid}/view': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** A signed link (≤ 5 min) to one evidence photo, with a reason; the view is logged */
+    post: operations['viewEvidenceAsStaff'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/kyc/reviews': {
     parameters: {
       query?: never;
@@ -900,6 +934,41 @@ export interface paths {
     put?: never;
     /** Delivery: the traveler enters the recipient's code; the parcel is delivered */
     post: operations['recordDelivery'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/deliveries/{id}/evidence': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Photos of the delivery the viewer may see (sender: all; traveler: own handover photos), signed URLs of ≤ 5 min */
+    get: operations['listDeliveryEvidence'];
+    put?: never;
+    /** A signed, write-once upload URL for a packing, handover or exception photo (give its SHA-256; retry until expiresAt) */
+    post: operations['requestEvidenceUpload'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/deliveries/{id}/evidence/{eid}/complete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The photo was uploaded: the server checks size, type and SHA-256 and stores it with the server time (422 CHECKSUM_MISMATCH → retry) */
+    post: operations['completeEvidenceUpload'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2024,6 +2093,124 @@ export interface components {
       travelerPaise: number;
       writtenOffPaise: number;
     };
+    EvidenceExport: {
+      downloadUrl: string;
+      /** Format: date-time */
+      expiresAt: string;
+      /** Format: uuid */
+      exportId: string;
+      fileCount: number;
+      keyId: string;
+      manifestSha256: string;
+    };
+    EvidenceExportRequest: {
+      /** @description Optional staff note, stored in the audit row. Never personal data. */
+      note?: string;
+      /**
+       * @description Why the photo is viewed (BR-15); logged with every view.
+       * @enum {string}
+       */
+      reasonCode:
+        'DISPUTE' | 'SUPPORT_CASE' | 'REVIEW_ITEM' | 'CUSTODY_RESOLUTION' | 'LEGAL' | 'INTEGRITY';
+    };
+    EvidenceItem: {
+      /** Format: date-time */
+      capturedAt: string | null;
+      /** Format: uuid */
+      evidenceId: string;
+      integrityFailed: boolean;
+      /** @enum {string} */
+      stage:
+        | 'PACK_CONTENTS'
+        | 'PACK_SEALED'
+        | 'PICKUP'
+        | 'DELIVERY'
+        | 'RETURN'
+        | 'MISMATCH'
+        | 'EXCEPTION'
+        | 'DISPUTE';
+      /** @enum {string} */
+      status: 'PENDING' | 'STORED' | 'INTEGRITY_FAILED';
+      /** Format: date-time */
+      uploadedAt: string | null;
+      url: string;
+      /** Format: date-time */
+      urlExpiresAt: string;
+    };
+    EvidenceList: {
+      items: components['schemas']['EvidenceItem'][];
+    };
+    EvidenceStored: {
+      /** Format: uuid */
+      evidenceId: string;
+      /** @enum {string} */
+      stage:
+        | 'PACK_CONTENTS'
+        | 'PACK_SEALED'
+        | 'PICKUP'
+        | 'DELIVERY'
+        | 'RETURN'
+        | 'MISMATCH'
+        | 'EXCEPTION'
+        | 'DISPUTE';
+      /** @enum {string} */
+      status: 'STORED';
+      /** Format: date-time */
+      uploadedAt: string;
+    };
+    EvidenceUpload: {
+      /** Format: uuid */
+      evidenceId: string;
+      /** Format: date-time */
+      expiresAt: string;
+      uploadUrl: string;
+    };
+    EvidenceUploadRequest: {
+      /** Format: date-time */
+      capturedAt: string;
+      /** @enum {string} */
+      contentType: 'image/jpeg' | 'image/webp';
+      sha256: string;
+      sizeBytes: number;
+      /** @enum {string} */
+      stage: 'PACK_CONTENTS' | 'PACK_SEALED' | 'PICKUP' | 'DELIVERY' | 'RETURN' | 'EXCEPTION';
+    };
+    EvidenceView: {
+      /** Format: date-time */
+      capturedAt: string | null;
+      /** Format: uuid */
+      deliveryId: string;
+      /** Format: uuid */
+      evidenceId: string;
+      /** Format: date-time */
+      expiresAt: string;
+      integrityFailed: boolean;
+      /** @enum {string} */
+      stage:
+        | 'PACK_CONTENTS'
+        | 'PACK_SEALED'
+        | 'PICKUP'
+        | 'DELIVERY'
+        | 'RETURN'
+        | 'MISMATCH'
+        | 'EXCEPTION'
+        | 'DISPUTE';
+      /** @enum {string} */
+      status: 'PENDING' | 'STORED' | 'INTEGRITY_FAILED';
+      /** Format: date-time */
+      uploadedAt: string | null;
+      url: string;
+    };
+    EvidenceViewRequest: {
+      /** @description Optional staff note, stored in the audit row. Never personal data. */
+      note?: string;
+      /**
+       * @description Why the photo is viewed (BR-15); logged with every view.
+       * @enum {string}
+       */
+      reasonCode:
+        'DISPUTE' | 'SUPPORT_CASE' | 'REVIEW_ITEM' | 'CUSTODY_RESOLUTION' | 'LEGAL' | 'INTEGRITY';
+    };
     ExceptionReportRequest: {
       description: string;
       evidenceIds?: string[];
@@ -2727,7 +2914,8 @@ export interface components {
         | 'CODE_INVALID'
         | 'CODE_LOCKED'
         | 'PICKUP_BLOCKED_ACCOUNT'
-        | 'CASH_NOT_CONFIRMED';
+        | 'CASH_NOT_CONFIRMED'
+        | 'CHECKSUM_MISMATCH';
       errors?: {
         code: string;
         path: string;
@@ -3913,6 +4101,75 @@ export interface operations {
           'application/json':
             | components['schemas']['StaffSession']
             | components['schemas']['StaffTotpEnrolmentRequired'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  exportDeliveryEvidence: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EvidenceExportRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EvidenceExport'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  viewEvidenceAsStaff: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        eid: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EvidenceViewRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EvidenceView'];
         };
       };
       /** @description Error (problem+json) */
@@ -5436,6 +5693,101 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HandoverResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  listDeliveryEvidence: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EvidenceList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  requestEvidenceUpload: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EvidenceUploadRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EvidenceUpload'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  completeEvidenceUpload: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        eid: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EvidenceStored'];
         };
       };
       /** @description Error (problem+json) */
