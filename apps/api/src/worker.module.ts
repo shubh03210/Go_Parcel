@@ -51,6 +51,11 @@ export interface WorkerModuleConfig {
   readonly network?: NetworkAdapterFactories;
   /** The payment port (money spec §5, `paymentProviderFromSettings`); default none configured. */
   readonly payments?: PaymentProvider;
+  /**
+   * false: no pg-boss (no relay, handlers, sweepers or schedules run) — for one-off operator scripts that reuse the
+   * worker's modules, e.g. `backfill:deliveries` (P6-02). Default true.
+   */
+  readonly jobs?: boolean;
 }
 
 /**
@@ -75,6 +80,8 @@ export class WorkerModule {
       money: MoneyModule,
       worker: true,
     });
+    // One instance: its contracts are imported by marketplace and (worker) comms.
+    const custody = CustodyModule.forRoot({ access, network, worker: true });
     return {
       module: WorkerModule,
       imports: [
@@ -104,24 +111,26 @@ export class WorkerModule {
         shipments,
         // The sweepers `sweep-requests`, `sweep-shipment-expiry`, `sweep-trip-progress` (marketplace spec §10) and the
         // match-alert handlers (§11).
-        CustodyModule,
+        custody,
         MarketplaceModule.forRoot({
           access,
           network,
           shipments,
           money: MoneyModule,
-          custody: CustodyModule,
+          custody,
           worker: true,
         }),
         // Review-item subscribers and the SLA sweeper (backoffice spec §4, §5).
         BackofficeModule.forRoot({ network, worker: true }),
         // The notification consumer (comms spec, P2-09): event handlers, retry sweeper.
-        CommsModule.forRoot({ access }),
+        CommsModule.forRoot({ access, custody, shipments }),
         // The payment port, provider truth and `money.apply-provider-event` (money spec §5.4, §5.5).
         PaymentsModule.forRoot({ provider: config.payments ?? new UnconfiguredPaymentProvider() }),
         // The dues policy `money.dues-policy` → access DUES restriction (money spec §11).
         DuesPolicyModule.forRoot({ access }),
-        JobsModule.forRoot({ url: config.databaseUrl, poolMax: config.pgBossPoolMax }),
+        ...(config.jobs === false
+          ? []
+          : [JobsModule.forRoot({ url: config.databaseUrl, poolMax: config.pgBossPoolMax })]),
       ],
     };
   }

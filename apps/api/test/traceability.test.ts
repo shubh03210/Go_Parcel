@@ -142,13 +142,23 @@ const P5_LEDGER_SCOPE =
   /^(P5-02 balanced journals|Party balance in the posting transaction|Sub-ledger rules, chart seed|Rule builders \(P5 set\)|`ledger\.balance-proof`$)/;
 /** Custody spec §21 rows of P6-01 (custody and support-case tables, forward FKs, orphan checks). */
 const P6_SCHEMA_SCOPE = /^(P6-01 schema|Orphan checks$)/;
+/** Custody spec §21 rows of P6-02 (delivery creation, stage times, trip completion, backfill, recipient link, regenerate). */
+const P6_DELIVERY_SCOPE =
+  /^(P6-02 delivery on CONFIRMED|Stage times, car reveal, delay updates$|Trip completion read|Backfill \(marketplace OP-33\)$|Recipient link through comms|Counterparty regenerate \(P6-02\)$)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
 /**
  * Ids in scope rows that a later task owns: the P3 and P4 exit demos on staging (network OP-23, staging deploys paused)
  * and the P5 vendor-sandbox exit (money OP-1, staging deploys paused).
  */
-const LATER = new Set<string>(['T-E2E-TRP-02', 'T-E2E-SHP-03', 'T-E2E-MKT-04', 'T-E2E-MON-05']);
+const LATER = new Set<string>([
+  'T-E2E-TRP-02',
+  'T-E2E-SHP-03',
+  'T-E2E-MKT-04',
+  'T-E2E-MON-05',
+  // Custody spec §21: the outbound-message scan over a full handover journey (needs pickup and delivery, P6-03/P6-07).
+  'T-HND-12',
+]);
 /** Each specification with the requirement pattern of its in-scope rows. */
 const spec = (file: string, scope: RegExp): [string, RegExp] => [
   join(ROOT, 'docs/approved/modules', file),
@@ -195,6 +205,7 @@ const SPECS = [
   spec('money.md', P5_SCREENS_SCOPE),
   spec('money.md', P5_PHASE_SCOPE),
   spec('custody.md', P6_SCHEMA_SCOPE),
+  spec('custody.md', P6_DELIVERY_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -303,6 +314,9 @@ describe('phase 2 traceability (P2-12)', () => {
     for (const id of ['T-DB-MON-01', 'T-DB-MON-02']) expect(required.get(id)).toMatch(/money\.md$/);
     for (const id of ['T-DB-CUS-01', 'T-DB-CUS-02'])
       expect(required.get(id)).toMatch(/custody\.md$/);
+    for (const id of ['T-DLV-01', 'T-DLV-02', 'T-DLV-03', 'T-DLV-04', 'T-DLV-05', 'T-HND-08'])
+      expect(required.get(id)).toMatch(/custody\.md$/);
+    expect(required.has('T-HND-12')).toBe(false);
     for (const id of ['T-LDG-01', 'T-LDG-02', 'T-LDG-03', 'T-LDG-04', 'T-LDG-05', 'T-LDG-06']) {
       expect(required.get(id)).toMatch(/money\.md$/);
     }

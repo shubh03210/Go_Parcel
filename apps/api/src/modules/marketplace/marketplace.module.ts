@@ -2,6 +2,7 @@ import { type DynamicModule, Inject, Module, type OnModuleInit, type Type } from
 import { SweeperRegistry } from '../../platform/sweep/index.js';
 import { AccountStatusGuard } from '../access/contracts/index.js';
 import { BookingAcceptance } from './booking/application/accept.js';
+import { DeliveryBackfill } from './booking/application/backfill.js';
 import { BookingCancellation } from './booking/application/cancel.js';
 import { BookingPayments, PaymentDueSweeper } from './booking/application/payments.js';
 import { BookingReads } from './booking/application/booking-reads.js';
@@ -49,7 +50,7 @@ export interface MarketplaceModuleOptions {
   readonly shipments: DynamicModule;
   /** The `money` module (`MoneyDues`, real reads since P5-07; `MoneyCheckout`, `MoneyRefunds` from P5-04). */
   readonly money: Type | DynamicModule;
-  /** The `custody` module (its `CustodyDeliveries` contract; stubs until P6-02, spec §18.3, OP-11). */
+  /** The process's single CustodyModule instance (`CustodyDeliveries`: delivery creation and the trip-completion read, P6-02). */
   readonly custody: Type | DynamicModule;
   /** The HTTP process: the match lists, requests, offers, accept, reject, withdraw and cancel (§13.1), the §9 trip and parcel changes. */
   readonly serveHttp?: boolean;
@@ -116,6 +117,7 @@ export class MarketplaceModule implements OnModuleInit {
         TripProgressSweeper,
         BookingPayments,
         PaymentDueSweeper,
+        DeliveryBackfill,
         ...(http ? [AccountStatusGuard, MatchRateLimit, CheckoutRateLimit] : []),
         ...(options.worker === true
           ? [MatchAlerts, RestrictionCascade, ReliabilityCheckHandler]

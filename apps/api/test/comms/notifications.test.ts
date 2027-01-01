@@ -279,7 +279,7 @@ describe('comms notification core (P2-09)', () => {
   });
 
   describe('tables and templates (§2, §3)', () => {
-    it('T-NTF-08: every registry code has active WHATSAPP and IN_APP rows in English; Hindi warns until P10', async () => {
+    it('T-NTF-08: every registry code has active WHATSAPP and IN_APP rows in English (recipient templates WHATSAPP only); Hindi warns until P10', async () => {
       const { rows } = await owner.query<{
         code: string;
         channel: string;
@@ -288,7 +288,9 @@ describe('comms notification core (P2-09)', () => {
       }>(`SELECT code, channel, language, provider_template_id FROM app.ntf_template WHERE active`);
       const missingHindi: string[] = [];
       for (const code of NOTIFICATION_TEMPLATE_CODES) {
-        for (const channel of ['WHATSAPP', 'IN_APP']) {
+        // A delivery's recipient has no account, so no in-app list (custody spec §4.5, §17; P6-02).
+        const channels = code === 'RECIPIENT_LINK' ? ['WHATSAPP'] : ['WHATSAPP', 'IN_APP'];
+        for (const channel of channels) {
           const en = rows.find(
             (r) => r.code === code && r.channel === channel && r.language === 'en',
           );
@@ -609,8 +611,11 @@ describe('comms notification core (P2-09)', () => {
       expect([...new Set(rows.map((r) => r.template_code))].sort()).toEqual(
         [...new Set(Object.values(CATALOGUE).map((e) => e.template))].sort(),
       );
+      // RECIPIENT_LINK goes to a delivery's recipient, who has no account (WhatsApp only; custody spec §4.5, P6-02).
       expect(
-        NOTIFICATION_TEMPLATE_CODES.filter((c) => !rows.some((r) => r.template_code === c)),
+        NOTIFICATION_TEMPLATE_CODES.filter(
+          (c) => c !== 'RECIPIENT_LINK' && !rows.some((r) => r.template_code === c),
+        ),
       ).toEqual([]);
       expect(adapter.templateCalls).toBe(0);
     });

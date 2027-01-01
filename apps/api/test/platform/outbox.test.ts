@@ -52,6 +52,8 @@ import {
 import { Metrics } from '../../src/platform/metrics/index.js';
 import { RequestContext } from '../../src/platform/request/index.js';
 import { WorkerModule } from '../../src/worker.module.js';
+import { RecipientLinks } from '../../src/modules/comms/application/recipient-links.js';
+import { TripDelayHandler } from '../../src/modules/custody/application/trip-delay.js';
 import { FilesModule } from '../../src/platform/files/index.js';
 import { InMemoryObjectStorage, TEST_BUCKETS } from '../support/in-memory-storage';
 import { startMigratedDatabase, type MigratedDatabase } from '../support/database';
@@ -194,6 +196,8 @@ describe('kernel outbox and jobs (P1-09)', () => {
         stubHandlers(SubmitReleaseHandler),
         stubHandlers(CancelLinkHandler),
         stubHandlers(DuesPolicyHandler),
+        stubHandlers(TripDelayHandler),
+        stubHandlers(RecipientLinks),
       ],
     })
     class TestWorkerModule {}

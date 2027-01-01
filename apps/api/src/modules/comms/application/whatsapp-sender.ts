@@ -5,12 +5,13 @@
 // transaction waits. Provider problems are results: the handler records them and returns, so the attempt, the status
 // and the decryption log always commit; it throws only on unexpected errors (then pg-boss retries the job).
 import {
+  type Actor,
   type EventPayload,
   isNotificationTemplateCode,
   type Language,
   NOTIFICATION_TEMPLATES,
   type NotificationTemplateSpec,
-  RECIPIENT_LINK,
+  SYSTEM_ACTOR_ID,
 } from '@goparcel/contracts';
 import { Injectable, Logger } from '@nestjs/common';
 import { Clock } from '../../../platform/clock/index.js';
@@ -19,6 +20,8 @@ import { Db } from '../../../platform/db/index.js';
 import { Messaging } from '../../../platform/messaging/index.js';
 import { OnEvent } from '../../../platform/outbox/index.js';
 import { AccessProfiles } from '../../access/contracts/index.js';
+import { CustodyDeliveries, CustodyRecipient } from '../../custody/contracts/index.js';
+import { ShipmentCommands } from '../../shipments/contracts/index.js';
 import {
   activeTemplates,
   lockNotification,
@@ -29,6 +32,10 @@ import {
 } from '../infrastructure/notification.sql.js';
 import { CommsAlerts } from './comms-alerts.js';
 import { afterFailure, type AttemptFailure } from './rules.js';
+
+const SYSTEM: Actor = { type: 'SYSTEM', id: SYSTEM_ACTOR_ID };
+/** `deep_link_path` of a recipient row (schema §8.5): `recipient:<deliveryId>`. */
+const RECIPIENT_LINK_PREFIX = 'recipient:';
 
 interface Rendered {
   readonly template: string;
@@ -48,6 +55,9 @@ export class WhatsAppSender {
     private readonly messaging: Messaging,
     private readonly access: AccessProfiles,
     private readonly alerts: CommsAlerts,
+    private readonly deliveries: CustodyDeliveries,
+    private readonly recipient: CustodyRecipient,
+    private readonly shipments: ShipmentCommands,
   ) {}
 
   @OnEvent('comms.notification.queued', { handler: 'comms.send-whatsapp' })
@@ -71,11 +81,9 @@ export class WhatsAppSender {
     const attempts = payload.attempt;
     await this.db.execute(startAttempt, row.id, attempts, this.clock.now());
 
-    // 3. The number, decrypted and logged by access in this transaction (arch §8.13).
-    const contact =
-      row.recipient_type === 'USER' && row.user_id !== null
-        ? await this.access.getContactForNotification(row.user_id, row.id)
-        : null;
+    // 3. The number, decrypted and logged in this transaction (arch §8.13): access for a user, shipments for the
+    // recipient of a delivery (§6.2; a parcel sent to oneself uses the sender's own number, custody OP-14).
+    const contact = await this.contactOf(row);
     if (contact === null) {
       await this.failed(row, attempts, 'NO_CONTACT');
       return;
@@ -138,14 +146,48 @@ export class WhatsAppSender {
     const params: Record<string, unknown> = spec.params.parse(row.params);
     const bodyParams = spec.whatsappParams.map((field) => String(params[field]));
     const link = row.deep_link_path;
-    // P2 rows are app paths; recipient links (`recipient:<id>` → `r/<token>`) arrive with custody in P6 (§6.2).
-    if (link !== null && (link === RECIPIENT_LINK || !link.startsWith('/'))) return null;
-    return {
-      template: providerTemplateId,
-      language: chosenLanguage,
-      bodyParams,
-      urlButtonParam: link === null ? undefined : link.slice(1),
-    };
+    let urlButtonParam: string | undefined;
+    if (link === null) {
+      urlButtonParam = undefined;
+    } else if (link.startsWith('/')) {
+      urlButtonParam = link.slice(1);
+    } else {
+      // §6.2: `recipient:<deliveryId>` → `r/<token>`; custody logs the read (`RECIPIENT_LINK_READ`).
+      const deliveryId = link.startsWith(RECIPIENT_LINK_PREFIX)
+        ? link.slice(RECIPIENT_LINK_PREFIX.length)
+        : null;
+      if (deliveryId === null || deliveryId !== row.delivery_id) return null;
+      const recipientLink = await this.recipient.getRecipientLink(
+        deliveryId,
+        `notification:${row.id}`,
+      );
+      if (recipientLink === null) return null;
+      urlButtonParam = `r/${recipientLink.token}`;
+    }
+    return { template: providerTemplateId, language: chosenLanguage, bodyParams, urlButtonParam };
+  }
+
+  /** The number and language to send to, or null (no number, unknown delivery). */
+  private async contactOf(
+    row: NotificationRow,
+  ): Promise<{ phoneE164: string; language: Language } | null> {
+    if (row.recipient_type === 'USER' && row.user_id !== null) {
+      return this.access.getContactForNotification(row.user_id, row.id);
+    }
+    if (row.recipient_type === 'RECIPIENT' && row.delivery_id !== null) {
+      const delivery = await this.deliveries.get(row.delivery_id);
+      if (delivery === null) return null;
+      const contact = await this.shipments.getRecipientContact(
+        delivery.shipmentId,
+        SYSTEM,
+        `notification:${row.id}`,
+      );
+      // The recipient has no account and no language choice: English (Hindi only from a native speaker).
+      return contact === null || contact.phoneE164 === null
+        ? null
+        : { phoneE164: contact.phoneE164, language: 'en' };
+    }
+    return null;
   }
 
   /** §5.4 step 6: FAILED (retried by the sweeper) or DEAD, with the alert when ops must see it (§5.6). */

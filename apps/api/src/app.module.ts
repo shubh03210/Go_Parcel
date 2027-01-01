@@ -89,6 +89,8 @@ export class AppModule {
       money: MoneyModule,
       serveHttp: true,
     });
+    // One instance: its contracts are imported by marketplace and (worker) comms.
+    const custody = CustodyModule.forRoot({ access, network, serveHttp: true });
     return {
       module: AppModule,
       imports: [
@@ -117,13 +119,13 @@ export class AppModule {
         network,
         MoneyModule,
         shipments,
-        CustodyModule,
+        custody,
         MarketplaceModule.forRoot({
           access,
           network,
           shipments,
           money: MoneyModule,
-          custody: CustodyModule,
+          custody,
           serveHttp: true,
         }),
         BackofficeModule.forRoot({ network, access, serveHttp: true }),

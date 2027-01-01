@@ -168,6 +168,20 @@ export const MONEY_ERRORS = {
   BENEFICIARY_INVALID: { status: 409, title: 'We could not verify this payout account' },
 } as const satisfies Record<string, ErrorDefinition>;
 
+/**
+ * Codes raised by `custody` (custody spec §15, OP-2; architecture §9.1). P6-02: the counterparty regenerate
+ * (`POST /deliveries/{id}/codes/{stage}/regenerate`, HAND-004); the handover codes come with P6-03.
+ */
+export const CUSTODY_ERRORS = {
+  /** A regenerate before code entry for that stage locked out (HAND-004; arch §8.9): no OTP is sent. */
+  REGENERATE_NOT_ALLOWED: {
+    status: 409,
+    title: 'New codes are available only after code entry is locked',
+  },
+  /** A regenerate when the stage round already had `CFG-CODE-REGEN-MAX` regenerations. */
+  REGEN_LIMIT_REACHED: { status: 409, title: 'No more new codes can be issued for this handover' },
+} as const satisfies Record<string, ErrorDefinition>;
+
 export const ERROR_CODES = {
   ...KERNEL_ERRORS,
   ...ACCESS_ERRORS,
@@ -175,6 +189,7 @@ export const ERROR_CODES = {
   ...SHIPMENTS_ERRORS,
   ...MARKETPLACE_ERRORS,
   ...MONEY_ERRORS,
+  ...CUSTODY_ERRORS,
 } as const satisfies Record<string, ErrorDefinition>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

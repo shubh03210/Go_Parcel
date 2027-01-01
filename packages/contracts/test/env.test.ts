@@ -60,6 +60,7 @@ const REAL_KEYS = {
     'PSEUDONYM',
     'RATE_LIMIT',
     'SESSION',
+    'HANDOVER_CODE',
   ]
     .map((k, i) => `${k}:${key(10 + i)}`)
     .join(','),

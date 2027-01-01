@@ -230,3 +230,20 @@ export const listBookingsOfUser = defineSql<
      AND ($6::uuid IS NULL OR id < $6::uuid)
    ORDER BY id DESC
    LIMIT $7`);
+
+/**
+ * The booking's delivery (custody spec §4.1, OP-1; P6-02): set once, in the transaction that made the booking
+ * CONFIRMED (or the backfill). $1 booking, $2 delivery, $3 now.
+ */
+export const setBookingDelivery = defineSql<[string, string, Date], { id: string }>(`
+  UPDATE app.bkg_booking SET delivery_id = $2::uuid, updated_at = $3::timestamptz, version = version + 1
+   WHERE id = $1::uuid AND (delivery_id IS NULL OR delivery_id = $2::uuid)
+  RETURNING id::text`);
+
+/**
+ * §4.7 backfill (custody spec OP-25; marketplace OP-33): CONFIRMED bookings without a delivery, oldest first.
+ * $1 limit.
+ */
+export const confirmedWithoutDelivery = defineSql<[number], { id: string }>(`
+  SELECT id::text FROM app.bkg_booking
+   WHERE status = 'CONFIRMED' AND delivery_id IS NULL ORDER BY confirmed_at NULLS FIRST, id LIMIT $1`);

@@ -2085,3 +2085,47 @@ export const bookingListSchema = z
   .meta({ id: 'BookingList' });
 
 export type BookingListResponse = z.infer<typeof bookingListSchema>;
+
+// --- custody (custody spec §5.3, §14; P6-02) ---------------------------------------------------------------------
+
+/**
+ * `POST /deliveries/{id}/codes/{stage}/regenerate` (custody spec §5.3, OP-22): `{}` asks for a `CODE_REGEN` WhatsApp
+ * code (202); `{ otpId, otpCode }` replaces both codes of the locked-out stage round (200).
+ */
+export const codeRegenerateSchema = z
+  .object({
+    otpId: z.uuid().optional(),
+    otpCode: z
+      .string()
+      .regex(/^\d{6}$/, { error: 'must be 6 digits' })
+      .optional(),
+  })
+  .strict()
+  .refine((b) => (b.otpId === undefined) === (b.otpCode === undefined), {
+    error: 'send both otpId and otpCode, or neither',
+    path: ['otpCode'],
+  })
+  .meta({ id: 'CodeRegenerateRequest' });
+
+export type CodeRegenerateRequest = z.infer<typeof codeRegenerateSchema>;
+
+/** `202` of the first regenerate call: the code went to the sender's own WhatsApp number. */
+export const codeRegenerateOtpSentSchema = z
+  .object({
+    otpSent: z.literal(true),
+    otpId: z.uuid(),
+    resendAfterSeconds: z.int().nonnegative(),
+  })
+  .meta({ id: 'CodeRegenerateOtpSent' });
+
+export type CodeRegenerateOtpSent = z.infer<typeof codeRegenerateOtpSentSchema>;
+
+/** `200` of the second call: both codes are new; the client fetches its code again (custody spec §5.2). */
+export const codeRegeneratedSchema = z
+  .object({
+    regeneratedCount: z.int().nonnegative(),
+    regenerationsLeft: z.int().nonnegative(),
+  })
+  .meta({ id: 'CodeRegenerated' });
+
+export type CodeRegenerated = z.infer<typeof codeRegeneratedSchema>;

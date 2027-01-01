@@ -102,6 +102,8 @@ export async function startTestWorker(options: TestWorkerOptions): Promise<TestW
   const access = AccessModule.forRoot();
   const network = NetworkModule.forRoot({ ...options.network, access, worker: true });
   const shipments = ShipmentsModule.forRoot({ access, network, money: MoneyModule, worker: true });
+  // One instance: its contracts are imported by marketplace and (worker) comms.
+  const custody = CustodyModule.forRoot({ access, network, worker: true });
   const builder = Test.createTestingModule({
     imports: [
       TestMetricsModule,
@@ -126,17 +128,17 @@ export async function startTestWorker(options: TestWorkerOptions): Promise<TestW
       MessagingModule.forRoot(options.messaging),
       access,
       BackofficeModule.forRoot({ network, worker: true }),
-      CommsModule.forRoot({ access }),
+      CommsModule.forRoot({ access, custody, shipments }),
       network,
       MoneyModule,
       shipments,
-      CustodyModule,
+      custody,
       MarketplaceModule.forRoot({
         access,
         network,
         shipments,
         money: MoneyModule,
-        custody: CustodyModule,
+        custody,
         worker: true,
       }),
       PaymentsModule.forRoot({ provider: options.payments ?? new UnconfiguredPaymentProvider() }),

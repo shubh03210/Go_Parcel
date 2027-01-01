@@ -14,6 +14,7 @@ import {
   SESSION_SUBJECT_TYPES,
 } from './access.js';
 import { REVIEW_ITEM_TYPES } from './backoffice.js';
+import { CODE_REGENERATED_BY, HANDOVER_STAGES } from './custody.js';
 import {
   ALERT_DIRECTIONS,
   BOOKING_CANCEL_REASONS,
@@ -530,6 +531,18 @@ export const EVENTS = {
    */
   'money.beneficiary.name_review_needed': z
     .object({ personId: z.uuid(), beneficiaryId: z.uuid() })
+    .strict(),
+  /**
+   * Both codes of a locked-out stage round were replaced (custody spec §5.3, §10.5, §16.1, OP-16; P6-02): attempts
+   * reset, code entry unlocked. No subscriber in P6 (audit trail, monitor).
+   */
+  'custody.handover.codes_regenerated': z
+    .object({
+      deliveryId: z.uuid(),
+      stage: z.enum(HANDOVER_STAGES),
+      round: z.int().min(1),
+      by: z.enum(CODE_REGENERATED_BY),
+    })
     .strict(),
 } as const satisfies Record<string, z.ZodType>;
 
