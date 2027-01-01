@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.6 — APPROVED** by the product owner with the P6-05 pull request (custody specification §8.6, §22, **OP-17**, part: the five custody review-item types, their subscribers, keys and SLAs, the subject CHECK). 1.5 archived unchanged at `docs/archive/modules/backoffice_v1.5.md` (1.5 with P6-01; 1.4 with P5-08; 1.3 with P4-08a; 1.2 with P3-10a; 1.1 with P3-08; 1.0 approved 13 Dec 2026, draft 0.1, P3 spec gate) |
+| Version | **1.7 — APPROVED** by the product owner with the P6-07 pull request (custody specification §11, **OP-8**, **OP-17**, **OP-29**: the support-case core `SupportCases.openCase`, its three subscribers and the read-only staff reads `/admin/support-cases`, command `SUPPORT_CASE_VIEW`). 1.6 archived unchanged at `docs/archive/modules/backoffice_v1.6.md` (1.6 with the P6-05 pull request) |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-15 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
 | Date | 1 Jan 2027 |
 | Covers | Implementation Plan v1.6 tasks **P3-08** (review-item core: `ops_review_item`, `ops_state_event`, event subscriber for `network.trip.distance_fallback`, SLA sweeper `backoffice.sweep-review-item-sla`) and **P3-10a** (backend of the `/admin/kyc`, `/admin/tickets`, `/admin/routes` queues: KYC-002 approve / reject / ask to resubmit; TRIP-002 ticket decision; route-distance accept fallback / override segment distance), the backoffice part of **P3-11** (SLA sweeper tests), and the endpoints the **P3-10** screens call |
@@ -102,6 +102,8 @@ The support-case model is specified in custody specification §11 (P6 builds it 
 | `ops_support_message` (append) | `case_id uuid NOT NULL` FK → `ops_support_case`; `author_type text NOT NULL` CHECK `SUPPORT_AUTHOR_TYPES` (`USER`, `RECIPIENT`, `STAFF`, `SYSTEM`); `author_id uuid NULL` (user, staff or delivery id) with CHECK `author_type = 'SYSTEM' OR author_id IS NOT NULL`; `body_enc bytea NOT NULL` (AAD `ops_support_message.body_enc:<id>`; personal data only here). Index `(case_id, created_at)` |
 
 Lock order: `ops_support_case` FOR UPDATE at rank 0 (arch §7.2 "case rows", `lock-order.ts` ✓). State changes write `ops_state_event` with `aggregate_type = 'support_case'` (`SUPPORT_CASE_AGGREGATE`). Tests: T-DB-CUS-01 (custody specification §21).
+
+**Built in P6-07** (custody specification §11): `application/support-cases.ts` — `SupportCases.openCase(input)` is the `BackofficeSupport.openCase` of custody §11.1 (internal to backoffice: nobody below may import it; the user routes of P8-05 and the commands of P9-07 call it in-module). One transaction (joins the caller's): the case `OPEN` with `source_event_id` (`ON CONFLICT (source_event_id) DO NOTHING` → null on a replay), the first message (body encrypted, AAD as above), the state event `— → OPEN` (cause = the category, actor SYSTEM); metric `backoffice.support_case.opened_total{category}`. Subscribers (`application/support-case-subscriber.ts`, worker only; §14): the recipient report (text read through `CustodyReports.get`, author `RECIPIENT` = the delivery id; every report until P8-03, **OP-8**), `access.recovery.rematch_failed` (author `SYSTEM`, body "Selfie re-match failed (`<purpose>`, `<cause>`)", codes only) and `custody.delivery.exception_opened` (the traveler's description through `CustodyReports.getException`, author `USER` = the traveler). A missing report row logs a warning with the id only and opens nothing. Staff reads (§11, **OP-29**): `GET /admin/support-cases?deliveryId=&userId=&status=&cursor=&limit=` (newest first, `(created_at, id)` keyset cursor; `status` one value or a comma list, default every status; ids, codes and times only) and `GET /admin/support-cases/{id}` (messages decrypted, the state history, one `SUPPORT_CASE_VIEW` audit row per read with ids and counts only). Tests: T-SUP-01 … 03 (custody specification §21, `test/custody/recipient.test.ts`).
 
 ---
 
@@ -227,6 +229,7 @@ A "Vehicles" tab in `/admin/kyc`: list `network.vehicles.listPendingDocuments`, 
 | `TICKET_REVIEW_DECIDE` | OPS, SENIOR_ADMIN | AUDITED ⚠ | none yet — App Flow §11.2 "KYC, tickets" (**OP-12**) |
 | `ROUTE_DISTANCE_DECIDE` | OPS, SENIOR_ADMIN | AUDITED ⚠ | none yet — App Flow §11.2 "Route distance" (**OP-12**) |
 | `VEHICLE_REVIEW_DECIDE` | OPS, SENIOR_ADMIN | AUDITED ⚠ | none (**OP-6**) |
+| `SUPPORT_CASE_VIEW` (P6-07) | SUPPORT, OPS, SENIOR_ADMIN | AUDITED (✅; the detail read writes its own audit row) | "View support cases" (PRD v2.20, custody **OP-29**) |
 
 Read routes of a queue use `@Staff(<that queue's decide command>)` for the role check; reads write no audit row (only the sensitive-access rows of §7, §8), and a refused read records `AUTHZ_DENIED` like any staff route (platform spec §7.4) (**OP-13**). Every decision requires `reason` matching `STAFF_REASON_CODE` ✓ (and the per-decision enum where listed) plus an optional `note` (≤ 500 chars, stored in the audit row).
 
@@ -240,6 +243,8 @@ All mutations: `Idempotency-Key` required; kernel write limit. Cursor pagination
 |---|---|---|---|---|---|
 | GET /admin/review-items | `@Staff(ROUTE_DISTANCE_DECIDE)` in P3 (per-type command later) | ADMIN-004, TRIP-001 workflow 3 | `?type=ROUTE_DISTANCE_FALLBACK&status=OPEN,IN_PROGRESS&cursor` → `{ items: [{ id, type, status, tripId, slaDueAt, overdue, createdAt, facts }], nextCursor, counts: { open, overdue } }` | — | FORBIDDEN, VALIDATION_FAILED |
 | GET /admin/review-items/{id} | as above | as above | → item, state events, trip facts with stops | — | FORBIDDEN, NOT_FOUND |
+| GET /admin/support-cases (P6-07) | `@Staff(SUPPORT_CASE_VIEW)` | SUP-001 (read-only in P6; custody OP-29) | `?deliveryId&userId&status&cursor&limit` → `{ items: [ids, category, status, times], nextCursor }` | — | FORBIDDEN, VALIDATION_FAILED |
+| GET /admin/support-cases/{id} (P6-07) | as above | as above | → case, messages (decrypted), state history; audited `SUPPORT_CASE_VIEW` | — | FORBIDDEN, NOT_FOUND |
 | POST /admin/review-items/{id}/start | as above | — | — → `200 { status: 'IN_PROGRESS' }` | yes | STATE_CONFLICT, NOT_FOUND |
 | POST /admin/review-items/{id}/route-distance/accept-fallback | `@Staff(ROUTE_DISTANCE_DECIDE)` | App Flow §11.2 | `{ reason, note? }` → `200 { status: 'CLOSED' }` | yes | STATE_CONFLICT, VALIDATION_FAILED, NOT_FOUND |
 | POST /admin/review-items/{id}/route-distance/override | `@Staff(ROUTE_DISTANCE_DECIDE)` | App Flow §11.2 | `{ fromSeq, toSeq, distanceM, reason, note? }` → `200 { status, remainingFallbackSegments }` | yes | STATE_CONFLICT, VALIDATION_FAILED, NOT_FOUND |
@@ -280,6 +285,7 @@ No new codes. Uses `STATE_CONFLICT` (access spec §12) with `currentStatus` or `
 | `network.trip.distance_fallback` ✓ | consumed | `{ tripId, fallbackSegments }` | §4 |
 | `marketplace.reliability.threshold_reached` ✓ | consumed (P4-08a) | `{ travelerId, restrictionId, markCount }` (marketplace specification §8.2, OP-23) | §4; comms does not subscribe (access already sends "account restricted", **OP-21**) |
 | `money.beneficiary.name_review_needed` ✓ | consumed (P5-08) | `{ personId, beneficiaryId }` (money specification §17.1, OP-11) | §4; opens `BENEFICIARY_NAME_REVIEW` (money **OP-14**) |
+| `custody.recipient.report_submitted` ✓, `access.recovery.rematch_failed` ✓, `custody.delivery.exception_opened` ✓ | consumed (P6-07) | custody specification §16, access specification §13 | §2.4: one support case per event (custody §11.2) |
 | `backoffice.review_item.sla_breached` (new, **OP-5**) | emitted | `{ reviewItemId, type, overdueSeconds }` | no subscriber in P3 (metric and queue flag); a staff alert channel can subscribe later |
 | `access.kyc.verified` ✓, `access.kyc.rejected` ✓ | emitted by access on KYC decisions | as access spec §13 | comms notifies the user |
 | `network.trip.published` ✓, `network.trip.verified`, `network.trip.ticket_rejected` | emitted by network on ticket decisions | network spec §13 | comms |
@@ -295,6 +301,7 @@ No new codes. Uses `STATE_CONFLICT` (access spec §12) with `currentStatus` or `
 | `backoffice.open-review-item-reliability-review` | handler | `marketplace.reliability.threshold_reached` | (handler; not a job; P4-08a) |
 | `backoffice.open-review-item-beneficiary-name-review` | handler | `money.beneficiary.name_review_needed` | (handler; not a job; P5-08) |
 | `backoffice.open-review-item-{early-delivery, delivery-overdue, photo-missing, handover-sync-overdue, packing-gap}` | handlers | the five custody events of §4.1 | (handlers; not jobs; P6-05) |
+| `backoffice.open-support-case-recipient-report`, `backoffice.open-support-case-rematch-failed`, `backoffice.open-support-case-exception` | handlers | the three events of §13 (P6-07) | (handlers; not jobs; §2.4) |
 
 ---
 
@@ -389,3 +396,4 @@ Deferred to their owners: the other review-item types and their tests (P7-03), t
 | 1.4 | 31 Dec 2026 | P5-08 (money specification §12.1, **OP-14** accepted): §1.1 the `BENEFICIARY_NAME_REVIEW` type is delivered (decision P9-07); §2.1 type CHECK widened, subject CHECK covers both user-keyed types, partial unique open name review per person; §4.1 mapping `money.beneficiary.name_review_needed` → `BENEFICIARY_NAME_REVIEW` (handler `backoffice.open-review-item-beneficiary-name-review`); §4.2 duplicates per person; §5.1 SLA 24 h [PROPOSED]; §13, §14, §15 names; §17 test **T-REV-19**. **APPROVED by the product owner with the P5-08 pull request** |
 | 1.5 | 31 Dec 2026 | P6-01 (custody specification §2.1, §11, **OP-17**, part): §1.1/§1.2 the `delivery_id` FK and the support-case tables are delivered; §2.1 `delivery_id` FK → `cur_delivery`, index, partial unique open item per type and delivery; `ops_state_event` aggregate `support_case`; §2.2 `ops_support_case.source_event_id` not orphan-checked, support-case grants; new §2.4 support-case tables, value lists and lock rank. The P6 review types, SLAs and mappings (§4.1, §5.1) follow with P6-05, the support-case subscribers with P6-07 |
 | 1.6 | 1 Jan 2027 | **APPROVED by the product owner with the P6-05 pull request** (custody specification §8.6, §22, **OP-17**, part): §1.1/§1.2 the five custody review-item types and their subscribers are delivered; §2.1 type CHECK widened, new subject CHECK `ops_review_item_delivery_chk` (delivery and booking named); §4.1 five mappings (`DELIVERY_OVERDUE` reads its trip through `CustodyDeliveries.get`); §4.2 one open item per type and delivery; §5.1 SLAs (`EARLY_DELIVERY` from `CFG-DISPUTE-SLA-DAYS`); §14 the five handlers; §17 row T-CSW-06 |
+| 1.7 | 1 Jan 2027 | **APPROVED by the product owner with the P6-07 pull request** (custody specification §11, **OP-8**, **OP-17**, **OP-29**): §2.4 the support-case core built — `SupportCases.openCase` (replay-safe on `source_event_id`, encrypted first message, `— → OPEN` state event, metric), the three subscribers, the staff list and audited detail; §10 command `SUPPORT_CASE_VIEW` (S, O, SA; PRD "View support cases"); §13 three consumed events; §14 three handlers |
