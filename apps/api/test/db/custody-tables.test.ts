@@ -26,6 +26,7 @@ import {
   MISSED_CHOICE_BY,
   RECIPIENT_OTP_PURPOSES,
   RECIPIENT_REPORT_TYPES,
+  EXCEPTION_REPORT_CAUSES,
   SUPPORT_AUTHOR_TYPES,
   SUPPORT_CASE_CATEGORIES,
   SUPPORT_CASE_RAISED_BY_TYPES,
@@ -50,6 +51,7 @@ const APPEND_TABLES = [
   'cur_evidence_access',
   'cur_sensitive_access',
   'cur_recipient_report',
+  'cur_exception_report',
   'cur_state_event',
   'ops_support_message',
 ];
@@ -233,6 +235,7 @@ describe('custody tables and the support-case core (P6-01)', () => {
       ['cur_sensitive_access', 'cur_sensitive_access_kind_chk', CUSTODY_SENSITIVE_ACCESS_KINDS],
       ['cur_sensitive_access', 'cur_sensitive_access_viewer_chk', ACTOR_TYPES],
       ['cur_recipient_report', 'cur_recipient_report_type_chk', RECIPIENT_REPORT_TYPES],
+      ['cur_exception_report', 'cur_exception_report_cause_chk', EXCEPTION_REPORT_CAUSES],
       ['cur_state_event', 'cur_state_event_aggregate_type_chk', CUSTODY_STATE_AGGREGATES],
       ['cur_state_event', 'cur_state_event_actor_type_chk', ACTOR_TYPES],
       ['ops_support_case', 'ops_support_case_raised_by_chk', SUPPORT_CASE_RAISED_BY_TYPES],
@@ -615,6 +618,36 @@ describe('custody tables and the support-case core (P6-01)', () => {
     });
   });
 
+  describe('T-DB-CUS-01 P6-03 additions (OP-18, OP-31)', () => {
+    it('cur_exception_report: cause list; delivery and reporter FKs', async () => {
+      const deliveryId = await newDelivery();
+      const reporter = await rows.user(worker);
+      const report = (over: Record<string, unknown>) =>
+        insertRow(worker, 'cur_exception_report', {
+          id: randomUUID(),
+          created_at: NOW,
+          delivery_id: deliveryId,
+          cause: 'LOSS_REPORTED',
+          description_enc: randomBytes(),
+          reported_by_user_id: reporter,
+          ...over,
+        });
+      expect(await sqlState(report({}))).toBe('ok');
+      expect(await sqlState(report({ cause: 'RECIPIENT_MISSED' }))).toBe(CHECK);
+      expect(await sqlState(report({ delivery_id: randomUUID() }))).toBe(FOREIGN_KEY);
+      expect(await sqlState(report({ reported_by_user_id: randomUUID() }))).toBe(FOREIGN_KEY);
+    });
+
+    it('ldg_dues_item: one CASH_COMMISSION item per booking (E8/E9 defence in depth)', async () => {
+      const { rows: idx } = await owner.query<{ indexdef: string }>(
+        `SELECT indexdef FROM pg_indexes WHERE indexname = 'ldg_dues_item_cash_commission_booking_key'`,
+      );
+      expect(idx[0]?.indexdef).toMatch(
+        /UNIQUE INDEX .*\(booking_id\) WHERE \(source = 'CASH_COMMISSION'::text\)/,
+      );
+    });
+  });
+
   describe('T-DB-CUS-01 ops_support_case and ops_support_message (OP-17)', () => {
     it('a case with neither user nor delivery → check violation; a recipient case names its delivery; defaults OPEN', async () => {
       const userId = await rows.user(worker);
@@ -768,6 +801,8 @@ describe('custody tables and the support-case core (P6-01)', () => {
         'cur_evidence.delivery_id → cur_delivery',
         'cur_evidence_access.evidence_id → cur_evidence',
         'cur_evidence_access.staff_user_id → idn_staff_user',
+        'cur_exception_report.delivery_id → cur_delivery',
+        'cur_exception_report.reported_by_user_id → idn_user',
         'cur_handover_claim.handover_stage_id → cur_handover_stage',
         'cur_handover_code.handover_stage_id → cur_handover_stage',
         'cur_handover_code.ops_issued_by_staff_id → idn_staff_user',
@@ -847,6 +882,7 @@ describe('custody tables and the support-case core (P6-01)', () => {
       const stageId = await stage(deliveryId);
       const evidenceId = await evidence(deliveryId);
       const sessionId = await session(deliveryId);
+      const reporterId = await rows.user(worker);
       const caseId = await supportCase({ delivery_id: deliveryId, raised_by_type: 'RECIPIENT' });
       const base = { id: randomUUID(), created_at: NOW };
       const insert: Record<string, Record<string, unknown>> = {
@@ -876,6 +912,13 @@ describe('custody tables and the support-case core (P6-01)', () => {
           session_id: sessionId,
           type: 'OTHER',
           description_enc: randomBytes(),
+        },
+        cur_exception_report: {
+          ...base,
+          delivery_id: deliveryId,
+          cause: 'DAMAGE_REPORTED',
+          description_enc: randomBytes(),
+          reported_by_user_id: reporterId,
         },
         cur_state_event: {
           ...base,

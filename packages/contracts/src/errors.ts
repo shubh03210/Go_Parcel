@@ -170,7 +170,9 @@ export const MONEY_ERRORS = {
 
 /**
  * Codes raised by `custody` (custody spec §15, OP-2; architecture §9.1). P6-02: the counterparty regenerate
- * (`POST /deliveries/{id}/codes/{stage}/regenerate`, HAND-004); the handover codes come with P6-03.
+ * (`POST /deliveries/{id}/codes/{stage}/regenerate`, HAND-004). P6-03: the handover submissions
+ * (`POST /deliveries/{id}/pickup | deliver | return-handover`). Safe extension members: `CODE_INVALID` carries
+ * `attemptsLeft`; `CODE_LOCKED` carries `regenerationsLeft`.
  */
 export const CUSTODY_ERRORS = {
   /** A regenerate before code entry for that stage locked out (HAND-004; arch §8.9): no OTP is sent. */
@@ -180,6 +182,17 @@ export const CUSTODY_ERRORS = {
   },
   /** A regenerate when the stage round already had `CFG-CODE-REGEN-MAX` regenerations. */
   REGEN_LIMIT_REACHED: { status: 409, title: 'No more new codes can be issued for this handover' },
+  /** A wrong handover code (HAND-004 AC 1): the attempt counts on the stage even after the 4xx rollback. */
+  CODE_INVALID: { status: 422, title: 'The code is not valid' },
+  /** Code entry of this stage locked out at `CFG-HANDOVER-CODE-MAX-ATTEMPTS`; the counterparty can regenerate. */
+  CODE_LOCKED: { status: 423, title: 'Too many wrong codes; ask for new codes' },
+  /** Pickup refused by the account check (PD-26): traveler not active with verified KYC, or sender suspended. */
+  PICKUP_BLOCKED_ACCOUNT: {
+    status: 403,
+    title: 'This pickup cannot go ahead because of an account status',
+  },
+  /** Pickup / delivery of a cash or COD booking before the traveler confirmed the cash (custody spec OP-3). */
+  CASH_NOT_CONFIRMED: { status: 409, title: 'The traveler has not yet confirmed the cash' },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export const ERROR_CODES = {

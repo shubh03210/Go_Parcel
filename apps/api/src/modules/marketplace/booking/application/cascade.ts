@@ -127,7 +127,12 @@ export class RestrictionCascade {
       ['AAP_BOOKING', await this.bookingsOf(userId, ['ACCEPTED_AWAITING_PAYMENT'])],
       ['TRIP', await this.trips.listIdsByTraveler(userId, ['PUBLISHED'])],
       ['SHIPMENT', await this.shipments.listIdsBySender(userId, ['OPEN'])],
-      ['LIVE_BOOKING', await this.bookingsOf(userId, ['CONFIRMED', 'IN_FULFILMENT'])],
+      // Custody OP-4 (P6-03): a `DUES` restriction does not flag live bookings for custody resolution; the parcels
+      // already confirmed may still be picked up and delivered (PD-26 exception in `HandoverUseCases`).
+      [
+        'LIVE_BOOKING',
+        trigger === 'DUES' ? [] : await this.bookingsOf(userId, ['CONFIRMED', 'IN_FULFILMENT']),
+      ],
     ];
     let count = 0;
     for (const [kind, ids] of items) {

@@ -136,6 +136,32 @@ export const RECIPIENT_REPORT_TYPES = [
 ] as const;
 export type RecipientReportType = (typeof RECIPIENT_REPORT_TYPES)[number];
 
+/** `cur_exception_report.cause` (custody spec §6.5, OP-18): the traveler's exception report types. */
+export const EXCEPTION_REPORT_CAUSES = [
+  'LOSS_REPORTED',
+  'DAMAGE_REPORTED',
+] as const satisfies readonly ExceptionCause[];
+export type ExceptionReportCause = (typeof EXCEPTION_REPORT_CAUSES)[number];
+
+/** Who submitted a handover code (custody spec §5.4): the traveler or the stage's counterparty. */
+export const HANDOVER_SUBMITTERS = ['TRAVELER', 'COUNTERPARTY'] as const;
+export type HandoverSubmitter = (typeof HANDOVER_SUBMITTERS)[number];
+
+/** `custody.delivery.sync_overdue.cause` (custody spec §5.4, §8.3, OP-23). */
+export const SYNC_OVERDUE_CAUSES = ['DEADLINE_PASSED', 'LATE_VERIFICATION'] as const;
+export type SyncOverdueCause = (typeof SYNC_OVERDUE_CAUSES)[number];
+
+/** The delivery status each stage's verification leads to (custody spec §3.1). */
+export const STAGE_VERIFIED_STATUS = {
+  PICKUP: 'IN_TRANSIT',
+  DELIVERY: 'DELIVERED',
+  RETURN: 'RETURNED',
+} as const satisfies Record<HandoverStage, DeliveryStatus>;
+
+/** Stages whose code display and submission a cash confirmation belongs to (`pay_cash_confirmation.stage`). */
+export const CASH_STAGES = ['PICKUP', 'DELIVERY'] as const satisfies readonly HandoverStage[];
+export type CashStage = (typeof CASH_STAGES)[number];
+
 /** `cur_state_event.aggregate_type` (custody spec §2.1). */
 export const CUSTODY_STATE_AGGREGATES = ['delivery', 'handover_stage', 'evidence'] as const;
 export type CustodyStateAggregate = (typeof CUSTODY_STATE_AGGREGATES)[number];

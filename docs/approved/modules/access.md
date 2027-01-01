@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Version | **1.14 — APPROVED** by the product owner with the P5-10 pull request (money specification §14.1): §8.1 and §11.1 add the alpha-only `POST /kyc/rematch/{id}/stub-result` for the payout-account selfie panel. v1.13 archived unchanged at `docs/archive/modules/access_v1.13.md` |
+| Version | **1.15 — APPROVED** by the product owner with the P6-03 pull request (custody specification OP-4): §10 note — marketplace's pickup account check reads `idn_v_user_status` and `kyc_v_kyc_status`; a traveler whose only open reason is `DUES` may pick up bookings confirmed before `dues_restricted_since`. v1.14 archived unchanged at `docs/archive/modules/access_v1.14.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-24 (§18) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
-| Date | 31 Dec 2026 |
+| Date | 1 Jan 2027 |
 | Covers | Implementation Plan v1.4 tasks **P2-01, P2-03, P2-04, P2-05, P2-06, P2-07, P2-08, P2-08a**, and the backend side of **P2-10** (endpoints the screens call) and **P2-12** (tests) |
 | Sources | PRD v2.5 §3.1, §3.2, §3.4, §3.5, AUTH-001 … AUTH-006, USER-001 … USER-003, KYC-001 … KYC-004, PRIV-001, PRIV-003, ADMIN-001, ADMIN-003, admin common acceptance criteria (§4.18), BR-01, BR-16, BR-18 … BR-21, BR-33, BR-41, NFR-PERF-04, NFR-SEC-02/05, NFR-PRIV-02, Appendix A (`CFG-OTP-*`, `CFG-SESSION-*`, `CFG-STAFF-SESSION-IDLE`, `CFG-MIN-AGE`, `CFG-KYC-*`, `CFG-RECYCLED-NUMBER-DAYS`, `CFG-DELETION-GRACE-DAYS`, `CFG-PAYOUT-HOLD-AFTER-PHONE-CHANGE`), PD-02, PD-13, PD-26, PD-42, PD-45, PD-56, PD-58, PD-59, R-08; Architecture v1.6 §4 (AD-06), §6.1, §6.3, §6.4, §7.1, §7.2, §7.4, §7.5, §8.1, §8.12, §8.13, §9.1, §9.2, §9.4, §9.5, §10.1–§10.4, §10.7, §11.3, §11.4, §11.7, §13.4, §16 step 2, AD-31, AD-38; Database Schema v1.3 §1.2, §1.3, §1.3a, §2, §3.1–§3.3, §3.5, §5.1–§5.9, §8.4, §9, §10, §11, §12; App Flow v1.2 §0.1, §2.2, §2.4, §3.1–§3.3, §8, §9, §10, §11; Implementation Plan v1.4 §2, P2, §5, §10; TRD §3.5; Decision record `GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0; platform specification v1.4; code read for exact names: `packages/contracts/src/{errors,events,config,permissions,actors,rate-limits,phone,crypto,switches}.ts`, `apps/api/src/platform/{authz,approvals}/` |
 
@@ -579,6 +579,8 @@ Exactly arch §8.1 "Restriction reasons" and schema §5.1a. Detail added here:
 
 Callers and their tasks: money `DUES` (P5-07a), marketplace `RELIABILITY` (P4-08a), trust `RISK` (P8-04a), backoffice `STAFF` and lifts (P9-07b). Staff commands record the audit row in the same transaction (platform spec §7.3).
 
+**Pickup account check (v1.15, custody specification OP-4).** Marketplace's pickup check (PD-26, arch §8.1) reads `idn_v_user_status` (`status`, `open_reasons`, `dues_restricted_since`) through `getUserStatus` and `kyc_v_kyc_status` through `getKycStatus`, not `requireActive`: a traveler whose **only** open reason is `DUES` may still pick up bookings confirmed before `dues_restricted_since`; any other restriction, SUSPENDED or KYC not VERIFIED → `PICKUP_BLOCKED_ACCOUNT`. Access itself is unchanged.
+
 **Detail (v1.6)** — found while building P2-08a. The contracts are `AccessAccounts.restrict`, `.liftRestriction` and `.requireActive` (with `suspend` and `proposeReinstate`, §9.4):
 
 | Topic | Rule |
@@ -879,3 +881,4 @@ Each point needs an answer at approval. "Accept" means the recommendation is app
 | **1.12** | 31 Dec 2026 | **APPROVED by the product owner with the P5-07 pull request** (money specification OP-18): §2.2 — `idn_v_user_status` adds `dues_restricted_since` (migration `20261231130000_user_status_dues_since`); §14 — money reads it for traveler write-off candidates |
 | **1.13** | 31 Dec 2026 | **APPROVED by the product owner with the P5-08 pull request** (money specification §12.1): §14 — `otp.takeVerifyLimit(ip)` for the beneficiary verify route; `rematch.submitForOwner` (the selfie session the client returns, owner-checked); `markBeneficiaryChanged` as built (returns the time set) |
 | **1.14** | 31 Dec 2026 | **APPROVED by the product owner with the P5-10 pull request** (money specification §14.1): §8.1 stub row and §11.1 endpoint row — alpha-only `POST /kyc/rematch/{id}/stub-result` for the payout-account selfie stub panel. No other change |
+| **1.15** | 1 Jan 2027 | **APPROVED by the product owner with the P6-03 pull request** (custody specification OP-4): §10 — note on marketplace's pickup account check: reads `idn_v_user_status` (`status`, `open_reasons`, `dues_restricted_since`) and `kyc_v_kyc_status`; a traveler whose only open reason is `DUES` may pick up bookings confirmed before `dues_restricted_since`. No access code change |

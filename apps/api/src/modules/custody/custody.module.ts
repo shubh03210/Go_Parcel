@@ -5,8 +5,19 @@ import { Deliveries } from './application/deliveries.js';
 import { HandoverCodes } from './application/handover-codes.js';
 import { CodeRegeneration } from './application/regenerate.js';
 import { TripDelayHandler } from './application/trip-delay.js';
-import { CustodyDeliveries, CustodyRecipient } from './contracts/index.js';
-import { HandoverCodesController, RegenerateVerifyRateLimit } from './http/codes.controller.js';
+import { CodeDisplay } from './application/code-display.js';
+import { Handovers } from './application/handover.js';
+import {
+  CustodyDeliveries,
+  CustodyHandover,
+  CustodyRecipient,
+  CustodyReports,
+} from './contracts/index.js';
+import {
+  CodeDisplayRateLimit,
+  HandoverCodesController,
+  RegenerateVerifyRateLimit,
+} from './http/codes.controller.js';
 import { CUSTODY_ORPHAN_CHECKS } from './infrastructure/orphan-checks.js';
 
 export interface CustodyModuleOptions {
@@ -25,7 +36,8 @@ export interface CustodyModuleOptions {
  * contract and its stubs (marketplace spec §18.3). P6-01 added the `cur_*` tables and the orphan check of the FK-less
  * `cur_delivery.booking_id`. P6-02: delivery creation with stage rounds, codes and the recipient token (§4), the
  * trip-completion read, the recipient-link read for comms, the delay handler (worker) and the counterparty
- * regenerate route (HTTP, §5.3). Needs the global kernel providers (Db, Clock, Config, Crypto, Metrics, Outbox, Audit).
+ * regenerate route (HTTP, §5.3). P6-03: the handover commands (`CustodyHandover`, §5.4, §6), the exception-report
+ * read and the code display route (§5.2). Needs the global kernel providers (Db, Clock, Config, Crypto, Metrics, Outbox, Audit).
  */
 @Module({})
 export class CustodyModule implements OnModuleInit {
@@ -41,12 +53,17 @@ export class CustodyModule implements OnModuleInit {
         Deliveries,
         HandoverCodes,
         CodeRegeneration,
+        Handovers,
         CustodyDeliveries,
         CustodyRecipient,
-        ...(http ? [AccountStatusGuard, RegenerateVerifyRateLimit] : []),
+        CustodyHandover,
+        CustodyReports,
+        ...(http
+          ? [AccountStatusGuard, RegenerateVerifyRateLimit, CodeDisplay, CodeDisplayRateLimit]
+          : []),
         ...(options.worker === true ? [TripDelayHandler] : []),
       ],
-      exports: [CustodyDeliveries, CustodyRecipient],
+      exports: [CustodyDeliveries, CustodyRecipient, CustodyHandover, CustodyReports],
     };
   }
 

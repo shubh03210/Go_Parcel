@@ -13,7 +13,7 @@ describe('error codes', () => {
   it('are UPPER_SNAKE_CASE with an HTTP status and a fixed title', () => {
     for (const [code, def] of Object.entries(ERROR_CODES)) {
       expect(code).toMatch(/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/);
-      expect([202, 400, 401, 403, 404, 409, 422, 429, 500, 503]).toContain(def.status);
+      expect([202, 400, 401, 403, 404, 409, 422, 423, 429, 500, 503]).toContain(def.status);
       expect(def.title.length).toBeGreaterThan(5);
     }
   });

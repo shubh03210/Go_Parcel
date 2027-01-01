@@ -3,8 +3,8 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel App Flow (navigation, screens, button destinations, journeys, phase mapping) |
-| Version | **1.14 — APPROVED** by the product owner with the P5-08 pull request (money specification OP-13): §10 row "Payout account changed" → `/money/payout-account`. v1.13 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.13.md` |
-| Date | 31 December 2026 |
+| Version | **1.15 — APPROVED** by the product owner with the P6-03 pull request (custody specification OP-2, OP-3): §9 copy row `CASH_NOT_CONFIRMED`; §5.4 cash-at-pickup code entry waits for the Travel Partner's "Cash received" tap. v1.14 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.14.md` |
+| Date | 1 January 2027 |
 | Product owner | Shubham |
 | Builds on | `GOPARCEL_MASTER_PRD.md` v2.4 · `GOPARCEL_ARCHITECTURE.md` v1.2 · `GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 (approved together with this one, in `docs/approved/`) |
 | Companion | `GOPARCEL_DESIGN_BRIEF.md` v1.1 (look and feel) |
@@ -374,7 +374,7 @@ Available from seat reveal (`CFG-SEAT-REVEAL-LEAD`, 2 h before the stop).
 | **Enter their code instead** | ⇢ `POST /deliveries/:id/pickup`; offline → "Saved — will verify when you're back online" |
 | **Get new codes** — shown only after this stage's code entry is locked (`CODE_LOCKED`, HAND-004); after OTP; max `CFG-CODE-REGEN-MAX` per stage | ⇢ `POST /deliveries/:id/codes/PICKUP/regenerate` ⟳; before lockout → `REGENERATE_NOT_ALLOWED` |
 | Inspection request from Travel Partner | Information only: "{name} may ask to see inside. If you refuse, {name} records the decline and it counts as your cancellation (fee ₹X)." The decline is recorded by the Travel Partner (§6.7). |
-| Cash at pickup: "Pay ₹X cash to {name}" | After the Travel Partner confirms: "{name} confirmed ₹X received" · **That's not right** (within `CFG-CASH-DISPUTE-MINUTES`, 30) → `/disputes/new?delivery=&type=CASH` |
+| Cash at pickup: "Pay ₹X cash to {name}" | After the Travel Partner confirms: "{name} confirmed ₹X received" · **That's not right** (within `CFG-CASH-DISPUTE-MINUTES`, 30) → `/disputes/new?delivery=&type=CASH`. Code entry for a cash-at-pickup booking waits for the Travel Partner's "Cash ₹X received" tap (`POST /deliveries/:id/cash-received`): until then `POST /deliveries/:id/pickup` answers `CASH_NOT_CONFIRMED` (no attempt used); the Travel Partner's offline queue sends the tap before the code (v1.15, custody specification OP-3) |
 | **Handed over — waiting for network** | ⇢ `POST /deliveries/:id/handover-claim` (claim, not custody) |
 | **Travel Partner didn't come** ▣ — shown only from the handover's scheduled time (before that, use **Cancel booking** on `/bookings/:id`) | ⇢* `POST /deliveries/:id/traveler-no-show`. Until the sync deadline: "We'll confirm after the handover check at {time}" (202 PENDING_SYNC); after the deadline it applies at once |
 | Verified | → `/deliveries/:id` "Picked up ✓" |
@@ -632,6 +632,7 @@ flowchart TD
 | `REGENERATE_NOT_ALLOWED` | "New codes are only available after code entry is locked" | Stay |
 | `REGEN_LIMIT_REACHED` | "Contact support for new codes" | `/help/cases/new` |
 | `PICKUP_BLOCKED_ACCOUNT` | "Support will contact you about this pickup" | Stay |
+| `CASH_NOT_CONFIRMED` | "Waiting for {name} to confirm the cash" | Stay (v1.15, custody specification OP-2, OP-3) |
 | `TICKET_REQUIRED` / `TRIP_TOO_SOON` / `ROUTE_NOT_SUPPORTED` / `TRIP_LOCKED` / `VEHICLE_INSURANCE_EXPIRED` | As named | §6.2–6.3 |
 | `CHECKSUM_MISMATCH` | "Photo upload failed, retrying" | Auto-retry |
 | `DISPUTE_WINDOW_CLOSED` | "The claim window has closed" | `/help/cases/new` |
@@ -863,3 +864,4 @@ For v1.1, the cross-document audit fixes are made in parallel drafts of all seve
 | **1.12** | 30 Dec 2026 | **APPROVED by the product owner with the P5-04 pull request** (money specification OP-2, OP-13, part): §9 — copy row `PAYMENT_UNAVAILABLE` (stay and retry; nothing charged; the window does not extend); §10 — row "Payment expired" (sender and Travel Partner → `/bookings/:id`). The "Credit lapsed" and "Payout account changed" rows come with P5-07 and P5-08 |
 | **1.13** | 31 Dec 2026 | **APPROVED by the product owner with the P5-07 pull request** (money specification OP-2, OP-13, part): §9 — copy row `NO_DUES_OWED` (back to `/money/dues`); §10 — rows "Dues paid" (payer → `/money/dues`) and "Credit lapsed" (Travel Partner → `/money`). The "Payout account changed" row comes with P5-08 |
 | **1.14** | 31 Dec 2026 | **APPROVED by the product owner with the P5-08 pull request** (money specification OP-13): §10 — row "Payout account changed" (the account holder → `/money/payout-account`; only when a verified account was replaced). The `BENEFICIARY_INVALID` copy row of §9 already exists |
+| **1.15** | 1 Jan 2027 | **APPROVED by the product owner with the P6-03 pull request** (custody specification OP-2, OP-3): §9 — copy row `CASH_NOT_CONFIRMED` "Waiting for {name} to confirm the cash" (stay); §5.4 — for a cash-at-pickup booking the sender's code entry waits for the Travel Partner's "Cash ₹X received" tap (`CASH_NOT_CONFIRMED` until then; the offline queue sends the tap before the code) |

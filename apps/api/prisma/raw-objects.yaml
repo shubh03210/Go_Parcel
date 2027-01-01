@@ -1669,3 +1669,16 @@
   name: ops_support_message_append_only
   table: ops_support_message
   migration: 20261231170000_custody_tables
+# 20270101120000_handover_verification (P6-03; custody spec §6.5, OP-18, OP-31; schema §6.2, §8.1)
+- kind: check
+  name: cur_exception_report_cause_chk
+  table: cur_exception_report
+  migration: 20270101120000_handover_verification
+- kind: trigger
+  name: cur_exception_report_append_only
+  table: cur_exception_report
+  migration: 20270101120000_handover_verification
+- kind: partial_index
+  name: ldg_dues_item_cash_commission_booking_key
+  table: ldg_dues_item
+  migration: 20270101120000_handover_verification

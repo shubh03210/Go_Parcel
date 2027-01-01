@@ -274,6 +274,7 @@ model IdnUser {
   credits           LdgContingentCredit[]
   deliveriesSent    CurDelivery[]         @relation("DeliverySender")
   deliveriesCarried CurDelivery[]         @relation("DeliveryTraveler")
+  exceptionReports  CurExceptionReport[]  @relation("ExceptionReporter")
   supportCases      OpsSupportCase[]
 
   @@map("idn_user")
@@ -1777,6 +1778,7 @@ model CurDelivery {
   recipientSessions CurRecipientSession[]
   sensitiveAccess   CurSensitiveAccess[]
   recipientReports  CurRecipientReport[]
+  exceptionReports  CurExceptionReport[]
   reviewItems       OpsReviewItem[]
   supportCases      OpsSupportCase[]
 
@@ -2029,6 +2031,26 @@ model CurRecipientReport {
   @@index([deliveryId, createdAt])
   @@index([sessionId])
   @@map("cur_recipient_report")
+  @@schema("app")
+}
+
+/// A traveler's exception report (custody spec §2.1, §6.5, OP-18; P6-03). `description_enc` AAD
+/// `cur_exception_report.description_enc:<id>`. Read by backoffice through `CustodyReports.getException` (P6-07).
+/// append-only
+model CurExceptionReport {
+  id               String   @id @db.Uuid
+  createdAt        DateTime @map("created_at") @db.Timestamptz
+  deliveryId       String   @map("delivery_id") @db.Uuid
+  cause            String
+  descriptionEnc   Bytes    @map("description_enc")
+  reportedByUserId String   @map("reported_by_user_id") @db.Uuid
+
+  delivery   CurDelivery @relation(fields: [deliveryId], references: [id])
+  reportedBy IdnUser     @relation("ExceptionReporter", fields: [reportedByUserId], references: [id])
+
+  @@index([deliveryId, createdAt])
+  @@index([reportedByUserId])
+  @@map("cur_exception_report")
   @@schema("app")
 }
 

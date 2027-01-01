@@ -280,6 +280,13 @@ function appendRow(table: string): [string, unknown[]] {
          SELECT gen_random_uuid(), $2, delivery_id, id, 'OTHER', gen_random_bytes(32) FROM se`,
         now,
       );
+    case 'cur_exception_report':
+      return deliveryRow(
+        `x AS (SELECT 1)
+         INSERT INTO app.cur_exception_report (id, created_at, delivery_id, cause, description_enc, reported_by_user_id)
+         SELECT gen_random_uuid(), $2, d.id, 'LOSS_REPORTED', gen_random_bytes(32), s.id FROM d, s`,
+        now,
+      );
     case 'ops_support_message':
       return deliveryRow(
         `c AS (INSERT INTO app.ops_support_case (id, updated_at, raised_by_type, delivery_id, category)
@@ -383,6 +390,7 @@ describe('database foundation (P1-05)', () => {
         'bkg_state_event',
         'cur_custody_event',
         'cur_evidence_access',
+        'cur_exception_report',
         'cur_handover_claim',
         'cur_recipient_report',
         'cur_sensitive_access',

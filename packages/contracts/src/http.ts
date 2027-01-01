@@ -21,6 +21,12 @@ import {
   STAFF_REASON_CODE,
   STAFF_ROLES,
 } from './permissions.js';
+import {
+  CASH_STAGES,
+  DELIVERY_STATUSES,
+  EXCEPTION_REPORT_CAUSES,
+  HANDOVER_STAGES,
+} from './custody.js';
 import { SIZE_CLASSES, TRAVEL_MODES } from './config.js';
 import { APP_STAGES } from './env.js';
 import { ERROR_CODES, type ErrorCode } from './errors.js';
@@ -2129,3 +2135,83 @@ export const codeRegeneratedSchema = z
   .meta({ id: 'CodeRegenerated' });
 
 export type CodeRegenerated = z.infer<typeof codeRegeneratedSchema>;
+
+// --- handovers (custody spec §5.2, §6, §14; P6-03) ----------------------------------------------------------------
+
+/** `GET /deliveries/{id}/codes/{stage}` (custody spec §5.2): the viewer's own code; `Cache-Control: no-store`. */
+export const handoverCodeDisplaySchema = z
+  .object({
+    code: z.string().regex(/^\d{6}$/),
+    stage: z.enum(HANDOVER_STAGES),
+    attemptsLeft: z.int().nonnegative(),
+    locked: z.boolean(),
+  })
+  .meta({ id: 'HandoverCodeDisplay' });
+
+export type HandoverCodeDisplay = z.infer<typeof handoverCodeDisplaySchema>;
+
+/** `POST /deliveries/{id}/cash-received` (custody spec §6.1, OP-3): the traveler confirms the cash of a stage. */
+export const cashReceivedSchema = z
+  .object({ stage: z.enum(CASH_STAGES) })
+  .strict()
+  .meta({ id: 'CashReceivedRequest' });
+
+export type CashReceivedRequest = z.infer<typeof cashReceivedSchema>;
+
+export const cashConfirmationSchema = z
+  .object({
+    deliveryId: z.uuid(),
+    stage: z.enum(CASH_STAGES),
+    amountPaise: z.int().positive(),
+    confirmedAt: z.iso.datetime(),
+  })
+  .meta({ id: 'CashConfirmation' });
+
+export type CashConfirmationResponse = z.infer<typeof cashConfirmationSchema>;
+
+/** `POST /deliveries/{id}/pickup | deliver | return-handover` (custody spec §6.2–§6.4): the other side's code. */
+export const handoverSubmitSchema = z
+  .object({
+    code: z.string().regex(/^\d{6}$/, { error: 'must be 6 digits' }),
+    /** Device time of the entry when it was queued offline (custody spec §5.4). */
+    claimedAt: z.iso.datetime().optional(),
+  })
+  .strict()
+  .meta({ id: 'HandoverSubmitRequest' });
+
+export type HandoverSubmitRequest = z.infer<typeof handoverSubmitSchema>;
+
+export const handoverResultSchema = z
+  .object({
+    bookingId: z.uuid(),
+    deliveryId: z.uuid(),
+    stage: z.enum(HANDOVER_STAGES),
+    verifiedAt: z.iso.datetime(),
+    status: z.enum(DELIVERY_STATUSES),
+  })
+  .meta({ id: 'HandoverResult' });
+
+export type HandoverResult = z.infer<typeof handoverResultSchema>;
+
+/** `POST /deliveries/{id}/exception-report` (custody spec §6.5, OP-18): lost or damaged while in transit. */
+export const exceptionReportSchema = z
+  .object({
+    type: z.enum(EXCEPTION_REPORT_CAUSES),
+    description: z.string().trim().min(10).max(500),
+    evidenceIds: z.array(z.uuid()).max(4).optional(),
+  })
+  .strict()
+  .meta({ id: 'ExceptionReportRequest' });
+
+export type ExceptionReportRequest = z.infer<typeof exceptionReportSchema>;
+
+export const exceptionReportResultSchema = z
+  .object({
+    deliveryId: z.uuid(),
+    reportId: z.uuid(),
+    status: z.literal('EXCEPTION'),
+    cause: z.enum(EXCEPTION_REPORT_CAUSES),
+  })
+  .meta({ id: 'ExceptionReportResult' });
+
+export type ExceptionReportResult = z.infer<typeof exceptionReportResultSchema>;

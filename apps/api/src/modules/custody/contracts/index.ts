@@ -1,10 +1,20 @@
 // Contracts `custody` offers to other modules (custody spec §19.1; architecture §6.2). The only file of this module
 // another module may import. Commands join the caller's transaction (`db.tx` joins). P4-04 created the skeleton with
 // stubs; P6-02 completes `createDelivery` and `tripDeliveriesTerminal` (custody spec §4.1, §4.6, §19.3) and adds the
-// reads `byBooking` / `get` and the recipient-link read for comms (§4.5).
-import type { PaymentMethod } from '@goparcel/contracts';
+// reads `byBooking` / `get` and the recipient-link read for comms (§4.5). P6-03 adds the handover commands
+// (`CustodyHandover`, §5.4, §6) and the exception-report read (`CustodyReports`, OP-18).
+import type { HandoverStage, PaymentMethod } from '@goparcel/contracts';
 import { Injectable } from '@nestjs/common';
 import { Deliveries, type DeliveryView } from '../application/deliveries.js';
+import {
+  type ExceptionInput,
+  type ExceptionReportView,
+  type HandoverLock,
+  Handovers,
+  type MarkInput,
+  type VerifyCodeInput,
+  type VerifyCodeResult,
+} from '../application/handover.js';
 
 export type { DeliveryView } from '../application/deliveries.js';
 
@@ -67,5 +77,68 @@ export class CustodyRecipient {
    */
   getRecipientLink(deliveryId: string, purpose: string): Promise<{ token: string } | null> {
     return this.deliveries.getRecipientLink(deliveryId, purpose);
+  }
+}
+
+export type {
+  ExceptionInput,
+  ExceptionReportView,
+  HandoverLock,
+  MarkInput,
+  VerifyCodeInput,
+  VerifyCodeResult,
+} from '../application/handover.js';
+
+/**
+ * `custody.handover.*` (custody spec §5.4, §6, §19.1; P6-03): what the marketplace handover use cases call, each on the
+ * caller's transaction and in the arch §7.2 order (the caller has locked users, shipment, booking and trip first).
+ */
+@Injectable()
+export class CustodyHandover {
+  constructor(private readonly handovers: Handovers) {}
+
+  /** Delivery (8) → the stage's latest round (9) → its codes (9.1), re-read under the locks. */
+  lockForHandover(deliveryId: string, stage: HandoverStage): Promise<HandoverLock> {
+    return this.handovers.lockForHandover(deliveryId, stage);
+  }
+
+  /**
+   * §5.4: `ALREADY_VERIFIED` (the caller returns the original success, nothing else changes) or `VERIFIED` (the
+   * round is verified; the caller runs the transitions and money). Errors: `CODE_INVALID` (`attemptsLeft`; counted
+   * after the 4xx rollback), `CODE_LOCKED` (`regenerationsLeft`), `STATE_CONFLICT` (`currentStatus`).
+   */
+  verifyCode(input: VerifyCodeInput): Promise<VerifyCodeResult> {
+    return this.handovers.verifyCode(input);
+  }
+
+  /** PENDING_PICKUP → IN_TRANSIT (§6.2 step 5). */
+  markPickedUp(input: MarkInput): Promise<void> {
+    return this.handovers.markPickedUp(input);
+  }
+
+  /** IN_TRANSIT → DELIVERED (§6.3 step 4); the early-delivery check of step 6 (flag + event), returned to the caller. */
+  markDelivered(input: MarkInput): Promise<{ early: boolean }> {
+    return this.handovers.markDelivered(input);
+  }
+
+  /** RETURN_IN_TRANSIT → RETURNED (§6.4). */
+  markReturned(input: MarkInput): Promise<void> {
+    return this.handovers.markReturned(input);
+  }
+
+  /** IN_TRANSIT → EXCEPTION with the encrypted report (§6.5, OP-18); locks the delivery (8). */
+  openException(input: ExceptionInput): Promise<{ reportId: string }> {
+    return this.handovers.openException(input);
+  }
+}
+
+/** `custody.reports.*` (custody spec §19.1): reports read by backoffice (support cases, P6-07) and trust (P8). */
+@Injectable()
+export class CustodyReports {
+  constructor(private readonly handovers: Handovers) {}
+
+  /** The traveler's exception report with its description decrypted (OP-18), or null. */
+  getException(reportId: string): Promise<ExceptionReportView | null> {
+    return this.handovers.getException(reportId);
   }
 }

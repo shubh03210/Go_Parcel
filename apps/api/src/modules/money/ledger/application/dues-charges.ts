@@ -11,6 +11,7 @@ import { Db } from '../../../../platform/db/index.js';
 import { Outbox } from '../../../../platform/outbox/index.js';
 import { credit, debit, InvalidPostingError, type LedgerLine } from '../domain/lines.js';
 import { Money } from '../domain/money.js';
+import { FyGross } from '../../tax/application/fy-gross.js';
 import { insertContingentCredit, insertDuesItem } from '../infrastructure/ledger.sql.js';
 import { Ledger } from './ledger.js';
 
@@ -47,6 +48,12 @@ export interface DuesChargeInput {
   readonly contingent?: { readonly travelerId: string; readonly amountPaise: number };
   readonly cause: { readonly type: string; readonly id: string | null };
   readonly actor: { readonly type: ActorType; readonly id: string | null };
+  /**
+   * An earning event of the charged traveler (E8 cash pickup, E9 COD delivery; money spec §4.6, custody spec OP-6):
+   * `amountPaise` (the earning E) is added to `pay_person_fy_gross` of `personId` for the FY of `at`, inside the
+   * journal's window (rank 17.5, before the party balances).
+   */
+  readonly grossEarning?: { readonly amountPaise: number; readonly at: Date };
 }
 
 export interface DuesChargeResult {
@@ -67,6 +74,7 @@ export class DuesCharges {
     private readonly clock: Clock,
     private readonly ledger: Ledger,
     private readonly outbox: Outbox,
+    private readonly fyGross: FyGross,
   ) {}
 
   async post(input: DuesChargeInput): Promise<DuesChargeResult> {
@@ -126,6 +134,13 @@ export class DuesCharges {
                 duesItemId,
                 input.bookingId ?? null,
                 input.contingent.amountPaise,
+              );
+            }
+            if (input.grossEarning !== undefined) {
+              await this.fyGross.add(
+                input.personId,
+                input.grossEarning.amountPaise,
+                input.grossEarning.at,
               );
             }
           },

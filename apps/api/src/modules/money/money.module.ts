@@ -4,6 +4,7 @@ import { ScheduledJobRegistry } from '../../platform/sweep/index.js';
 import { BeneficiaryReads } from './beneficiaries/application/beneficiary-reads.js';
 import {
   MoneyBeneficiaries,
+  MoneyCash,
   MoneyCheckout,
   MoneyDues,
   MoneyHolds,
@@ -13,7 +14,11 @@ import {
   MoneyRefunds,
   MoneyReleases,
   MoneyReserve,
+  MoneyTax,
 } from './contracts/index.js';
+import { CashConfirmations } from './cash/application/cash-confirmations.js';
+import { OnlineEarnings } from './ledger/application/online-earning.js';
+import { FyGross } from './tax/application/fy-gross.js';
 import { DuesAgeJob, WriteOffCandidates } from './dues/application/dues-jobs.js';
 import { DuesReads } from './dues/application/dues-reads.js';
 import { WriteOffs } from './dues/application/write-off.js';
@@ -42,10 +47,16 @@ import { Reserve } from './reconciliation/application/reserve.js';
  * P5-08 adds `MoneyBeneficiaries` (§12.2 `getVerified`, §19 `anonymiseSubject`); the `/me/beneficiaries` routes live
  * in `BeneficiariesModule` (they need the HTTP access instance). P5-09 adds `MoneyReconciliation` (§13.1 items,
  * `RECONCILIATION_RESOLVE`) and `MoneyReserve` (§13.2, the `RESERVE_FUND` / `RESERVE_TOP_UP` approval handlers); the
- * job `money.reconcile` needs the payment port and lives in `PaymentsModule`.
+ * job `money.reconcile` needs the payment port and lives in `PaymentsModule`. P6-03 adds `MoneyCash` (cash
+ * confirmations), `MoneyLedger.postOnlineEarning` (E2 + ESCROW item) and `MoneyTax` (`pay_person_fy_gross`, §4.6).
  */
 @Module({
   providers: [
+    MoneyCash,
+    MoneyTax,
+    CashConfirmations,
+    OnlineEarnings,
+    FyGross,
     MoneyBeneficiaries,
     BeneficiaryReads,
     MoneyDues,
@@ -72,6 +83,8 @@ import { Reserve } from './reconciliation/application/reserve.js';
     MoneyReserve,
   ],
   exports: [
+    MoneyCash,
+    MoneyTax,
     MoneyReconciliation,
     MoneyReserve,
     MoneyBeneficiaries,

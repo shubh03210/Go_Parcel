@@ -821,6 +821,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/deliveries/{id}/cash-received': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The traveler confirms the cash of a cash-at-pickup (PICKUP) or COD (DELIVERY) booking before the code is entered */
+    post: operations['confirmCashReceived'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/deliveries/{id}/codes/{stage}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The viewer's own handover code of a stage, from the seat reveal until the handover is verified (never stored) */
+    get: operations['getHandoverCode'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/deliveries/{id}/codes/{stage}/regenerate': {
     parameters: {
       query?: never;
@@ -832,6 +866,74 @@ export interface paths {
     put?: never;
     /** The sender asks for new codes of a locked-out PICKUP or RETURN handover: {} sends a WhatsApp code (202); the code replaces both handover codes (200) */
     post: operations['regenerateHandoverCodes'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/deliveries/{id}/deliver': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Delivery: the traveler enters the recipient's code; the parcel is delivered */
+    post: operations['recordDelivery'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/deliveries/{id}/exception-report': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The traveler reports the parcel lost or damaged in transit; ops investigates */
+    post: operations['reportDeliveryException'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/deliveries/{id}/pickup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Pickup: the traveler enters the sender's code or the sender the traveler's; custody moves to the traveler */
+    post: operations['recordPickup'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/deliveries/{id}/return-handover': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Return: the parcel handed back to the sender with the return code */
+    post: operations['recordReturn'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1708,6 +1810,19 @@ export interface components {
       /** @description Optional note; not read or stored before P7-02. */
       reason?: string;
     };
+    CashConfirmation: {
+      amountPaise: number;
+      /** Format: date-time */
+      confirmedAt: string;
+      /** Format: uuid */
+      deliveryId: string;
+      /** @enum {string} */
+      stage: 'PICKUP' | 'DELIVERY';
+    };
+    CashReceivedRequest: {
+      /** @enum {string} */
+      stage: 'PICKUP' | 'DELIVERY';
+    };
     Checkout: {
       amountPaise: number;
       /** Format: uuid */
@@ -1808,6 +1923,22 @@ export interface components {
       travelerPaise: number;
       writtenOffPaise: number;
     };
+    ExceptionReportRequest: {
+      description: string;
+      evidenceIds?: string[];
+      /** @enum {string} */
+      type: 'LOSS_REPORTED' | 'DAMAGE_REPORTED';
+    };
+    ExceptionReportResult: {
+      /** @enum {string} */
+      cause: 'LOSS_REPORTED' | 'DAMAGE_REPORTED';
+      /** Format: uuid */
+      deliveryId: string;
+      /** Format: uuid */
+      reportId: string;
+      /** @enum {string} */
+      status: 'EXCEPTION';
+    };
     FallbackSegment: {
       /** @description The city-pair distance used, metres. */
       distanceM: number;
@@ -1817,6 +1948,39 @@ export interface components {
       /** Format: uuid */
       toPlaceId: string;
       toSeq: number;
+    };
+    HandoverCodeDisplay: {
+      attemptsLeft: number;
+      code: string;
+      locked: boolean;
+      /** @enum {string} */
+      stage: 'PICKUP' | 'DELIVERY' | 'RETURN';
+    };
+    HandoverResult: {
+      /** Format: uuid */
+      bookingId: string;
+      /** Format: uuid */
+      deliveryId: string;
+      /** @enum {string} */
+      stage: 'PICKUP' | 'DELIVERY' | 'RETURN';
+      /** @enum {string} */
+      status:
+        | 'PENDING_PICKUP'
+        | 'IN_TRANSIT'
+        | 'DELIVERED'
+        | 'EXCEPTION'
+        | 'RETURN_IN_TRANSIT'
+        | 'RETURNED'
+        | 'LOST'
+        | 'ABANDONED'
+        | 'CANCELLED';
+      /** Format: date-time */
+      verifiedAt: string;
+    };
+    HandoverSubmitRequest: {
+      /** Format: date-time */
+      claimedAt?: string;
+      code: string;
     };
     KycApproveRequest: {
       /** Format: date */
@@ -2422,7 +2586,11 @@ export interface components {
         | 'NO_DUES_OWED'
         | 'BENEFICIARY_INVALID'
         | 'REGENERATE_NOT_ALLOWED'
-        | 'REGEN_LIMIT_REACHED';
+        | 'REGEN_LIMIT_REACHED'
+        | 'CODE_INVALID'
+        | 'CODE_LOCKED'
+        | 'PICKUP_BLOCKED_ACCOUNT'
+        | 'CASH_NOT_CONFIRMED';
       errors?: {
         code: string;
         path: string;
@@ -4933,6 +5101,71 @@ export interface operations {
       };
     };
   };
+  confirmCashReceived: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CashReceivedRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CashConfirmation'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getHandoverCode: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        stage: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HandoverCodeDisplay'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
   regenerateHandoverCodes: {
     parameters: {
       query?: never;
@@ -4965,6 +5198,142 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CodeRegenerateOtpSent'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  recordDelivery: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HandoverSubmitRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HandoverResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  reportDeliveryException: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ExceptionReportRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ExceptionReportResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  recordPickup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HandoverSubmitRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HandoverResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  recordReturn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HandoverSubmitRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HandoverResult'];
         };
       };
       /** @description Error (problem+json) */

@@ -62,7 +62,7 @@ describe('booking rules (P4-03)', () => {
     expect(isBookingTransition('REJECTED', 'REQUESTED')).toBe(false);
   });
 
-  it('T-BKG-14 (Unit): isBookingTransition is exactly the BOOKING_TRANSITIONS table over every pair of statuses; only REQUESTED, OFFERED and ACCEPTED_AWAITING_PAYMENT have successors in P4', () => {
+  it('T-BKG-14 (Unit): isBookingTransition is exactly the BOOKING_TRANSITIONS table over every pair of statuses; only REQUESTED, OFFERED, ACCEPTED_AWAITING_PAYMENT and (from P6-03, the pickup) CONFIRMED have successors', () => {
     const table = BOOKING_TRANSITIONS as Partial<Record<string, readonly string[]>>;
     for (const from of BOOKING_STATUSES) {
       for (const to of BOOKING_STATUSES) {
@@ -73,9 +73,11 @@ describe('booking rules (P4-03)', () => {
     }
     expect(Object.keys(table).sort()).toEqual([
       'ACCEPTED_AWAITING_PAYMENT',
+      'CONFIRMED',
       'OFFERED',
       'REQUESTED',
     ]);
+    expect(BOOKING_TRANSITIONS.CONFIRMED).toEqual(['IN_FULFILMENT']);
   });
 
   it('cancel while awaiting payment (P4-08, §7): the sender without a mark, the traveler with one; any other status → null', () => {
