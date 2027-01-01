@@ -821,6 +821,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/deliveries/{id}/codes/{stage}/regenerate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The sender asks for new codes of a locked-out PICKUP or RETURN handover: {} sends a WhatsApp code (202); the code replaces both handover codes (200) */
+    post: operations['regenerateHandoverCodes'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/kyc/rematch/{id}/stub-result': {
     parameters: {
       query?: never;
@@ -1717,6 +1734,22 @@ export interface components {
     CityList: {
       items: components['schemas']['City'][];
     };
+    CodeRegenerateOtpSent: {
+      /** Format: uuid */
+      otpId: string;
+      /** @enum {boolean} */
+      otpSent: true;
+      resendAfterSeconds: number;
+    };
+    CodeRegenerateRequest: {
+      otpCode?: string;
+      /** Format: uuid */
+      otpId?: string;
+    };
+    CodeRegenerated: {
+      regeneratedCount: number;
+      regenerationsLeft: number;
+    };
     /** @description A legal text and the version accepted. */
     ConsentAcceptance: {
       /** @enum {string} */
@@ -2387,7 +2420,9 @@ export interface components {
         | 'PAYMENT_WINDOW_CLOSED'
         | 'PAYMENT_UNAVAILABLE'
         | 'NO_DUES_OWED'
-        | 'BENEFICIARY_INVALID';
+        | 'BENEFICIARY_INVALID'
+        | 'REGENERATE_NOT_ALLOWED'
+        | 'REGEN_LIMIT_REACHED';
       errors?: {
         code: string;
         path: string;
@@ -4885,6 +4920,51 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CityList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  regenerateHandoverCodes: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        stage: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CodeRegenerateRequest'];
+      };
+    };
+    responses: {
+      /** @description Both codes were replaced. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CodeRegenerated'];
+        };
+      };
+      /** @description A WhatsApp code was sent to the sender. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CodeRegenerateOtpSent'];
         };
       };
       /** @description Error (problem+json) */
