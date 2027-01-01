@@ -252,7 +252,10 @@ describe('phase 2 security sweeps (P2-12)', () => {
       });
       statuses[label(r)] = res.status;
     }
-    expect(statuses).toEqual(Object.fromEntries(mutations.map((r) => [label(r), 401])));
+    // Recipient routes (P6-07, arch §9.3): the path token is the credential; an unknown token is the generic 404.
+    const expected = (r: (typeof mutations)[number]): number =>
+      r.rule?.kind === 'ACTOR' && r.rule.type === 'RECIPIENT' ? 404 : 401;
+    expect(statuses).toEqual(Object.fromEntries(mutations.map((r) => [label(r), expected(r)])));
     expect(await sessionRows()).toEqual(before);
   });
 
