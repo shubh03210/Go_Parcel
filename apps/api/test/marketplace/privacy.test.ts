@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LEGAL_DOCUMENTS, SHORT_CODE_ALPHABET } from '@goparcel/contracts';
 import { applyConfig } from '../../scripts/config-apply.mts';
 import { codeAad } from '../../src/modules/custody/application/handover-codes.js';
-import { CustodyDeliveries } from '../../src/modules/custody/contracts/index.js';
+import { CustodyDeliveries, CustodyRecipient } from '../../src/modules/custody/contracts/index.js';
 import { kycContext } from '../../src/modules/access/application/kyc.js';
 import { profileContext } from '../../src/modules/access/application/profile.js';
 import { shipmentContext } from '../../src/modules/shipments/shipments/application/shipment-records.js';
@@ -670,6 +670,59 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
     await call('get', '/deliveries/{id}/evidence', { id: h5.deliveryId }, sender, {
       custody: true,
     });
+    // P6-07 recipient routes (marketplace): the page view with a recipient session (before the seat reveal) and the
+    // recipient's delivery with the traveler's code. The recipient has no bearer token; the session is the cookie.
+    const h6 = await confirmedDelivery(bus, sender, a, b, 'ONLINE');
+    const link = await app
+      .get(CustodyRecipient, { strict: false })
+      .getRecipientLink(h6.deliveryId, 'test');
+    const token = link?.token ?? '';
+    const recipientCall = async (
+      method: 'get' | 'post',
+      template: string,
+      cookie: string,
+      body?: Body,
+    ): Promise<request.Response> => {
+      const path = template.replace('{token}', token);
+      let req = request(server)[method](`/api/v1${path}`).set('Cookie', cookie);
+      if (method === 'post') req = req.set('Idempotency-Key', randomUUID()).send(body ?? {});
+      const res = await req;
+      if (template.startsWith('/recipient/{token}/otp')) return res;
+      const route = `${method.toUpperCase()} /api/v1${template}`;
+      exercised.add(route);
+      scanned.push({ route, as: 'recipient', status: res.status, leaks: leaks(res.body) });
+      return res;
+    };
+    clock.advance(31_000);
+    expect((await recipientCall('post', '/recipient/{token}/otp', '')).status).toBe(202);
+    const otp = messaging.sends.filter((m) => m.to === RECIPIENT_PHONE).at(-1)?.code ?? '';
+    const verified = await recipientCall('post', '/recipient/{token}/otp', '', { code: otp });
+    expect(verified.status, JSON.stringify(verified.body)).toBe(200);
+    const cookie =
+      ([] as string[]).concat(verified.headers['set-cookie'] ?? [])[0]?.split(';')[0] ?? '';
+    const view = await recipientCall('get', '/recipient/{token}', cookie);
+    expect(view.body).toMatchObject({ state: 'READY' });
+    await pickup(h6.deliveryId);
+    await owner.query(`UPDATE app.cur_delivery SET expected_arrival_at = $2 WHERE id = $1`, [
+      h6.deliveryId,
+      at(-HOUR),
+    ]);
+    const travelerCode = await (async () => {
+      const found = await owner.query<{ id: string; code_enc: Buffer }>(
+        `SELECT c.id::text, c.code_enc FROM app.cur_handover_code c
+           JOIN app.cur_handover_stage s ON s.id = c.handover_stage_id
+          WHERE s.delivery_id = $1 AND s.stage = 'DELIVERY' AND c.side = 'TRAVELER'
+          ORDER BY s.round DESC LIMIT 1`,
+        [h6.deliveryId],
+      );
+      const row = found.rows[0];
+      if (row === undefined) throw new Error('no DELIVERY traveler code');
+      return (await crypto.decrypt(row.code_enc, codeAad(row.id))).toString('utf8');
+    })();
+    const delivered = await recipientCall('post', '/recipient/{token}/deliver', cookie, {
+      code: travelerCode,
+    });
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
     const statuses = await owner.query<{ id: string; status: string }>(
       `SELECT id::text, status FROM app.bkg_booking WHERE shipment_id = ANY($1::uuid[])`,
       [[p1, p2, p3, p4]],

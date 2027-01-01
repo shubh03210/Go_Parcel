@@ -15,3 +15,14 @@ export class NoActorResolver extends ActorResolver {
     return Promise.resolve(null);
   }
 }
+
+/**
+ * Port through which the kernel learns which delivery a recipient request is for (platform spec §7.4; custody spec
+ * §10, §10.1; arch §9.3). `custody` implements it (`RecipientLinkResolver`, P6-07): the `{token}` of
+ * `/api/v1/recipient/{token}/…` → the RECIPIENT actor (id = the delivery id), or null for an unknown or expired link.
+ * Routes with `@Recipient()` use it instead of `ActorResolver`; the recipient session is checked by the route's own
+ * guard (custody `RecipientSessionGuard`).
+ */
+export abstract class RecipientResolver {
+  abstract resolve(req: IncomingMessage): Promise<Actor | null>;
+}

@@ -2,7 +2,8 @@
 // another module may import. Commands join the caller's transaction (`db.tx` joins). P4-04 created the skeleton with
 // stubs; P6-02 completes `createDelivery` and `tripDeliveriesTerminal` (custody spec §4.1, §4.6, §19.3) and adds the
 // reads `byBooking` / `get` and the recipient-link read for comms (§4.5). P6-03 adds the handover commands
-// (`CustodyHandover`, §5.4, §6) and the exception-report read (`CustodyReports`, OP-18).
+// (`CustodyHandover`, §5.4, §6) and the exception-report read (`CustodyReports`, OP-18). P6-07 adds recipient access
+// (`RecipientAccess`, `RecipientSessionGuard`, §10.1) and the recipient-report read (`CustodyReports.get`, OP-7).
 import type {
   Actor,
   EvidenceAccessReason,
@@ -18,6 +19,12 @@ import {
   type StageStatus,
 } from '../application/offline.js';
 import { Approaches } from '../application/reveal-alerts.js';
+import {
+  RecipientReports,
+  type RecipientReportView,
+  type RecipientSession,
+  RecipientSessions,
+} from '../application/recipient-access.js';
 import { Evidence, type EvidencePhoto } from '../application/evidence.js';
 import { EvidenceExport, type ExportResult } from '../application/evidence-export.js';
 import {
@@ -195,7 +202,15 @@ export class CustodyHandover {
 /** `custody.reports.*` (custody spec §19.1): reports read by backoffice (support cases, P6-07) and trust (P8). */
 @Injectable()
 export class CustodyReports {
-  constructor(private readonly handovers: Handovers) {}
+  constructor(
+    private readonly handovers: Handovers,
+    private readonly recipientReports: RecipientReports,
+  ) {}
+
+  /** The recipient's report with its description decrypted (OP-7), or null. */
+  get(reportId: string): Promise<RecipientReportView | null> {
+    return this.recipientReports.get(reportId);
+  }
 
   /** The traveler's exception report with its description decrypted (OP-18), or null. */
   getException(reportId: string): Promise<ExceptionReportView | null> {
@@ -252,3 +267,22 @@ export class CustodyEvidenceExport {
     return this.exporter.export({ deliveryId, staff, reasonCode }, record);
   }
 }
+
+export type { RecipientReportView, RecipientSession } from '../application/recipient-access.js';
+export { recipientActor } from '../application/recipient-access.js';
+export { RecipientSessionGuard, recipientSessionOf } from '../http/recipient.controller.js';
+
+/**
+ * `RecipientAccess.resolve(token, sessionCookie)` (custody spec §10.1, §19.1; P6-07): the guard contract of the
+ * marketplace recipient routes (`GET /recipient/{token}`, `POST /recipient/{token}/deliver`). The session only when the
+ * link is live and the cookie names a live session of that link's delivery; null otherwise (HAND-006 AC 1).
+ */
+@Injectable()
+export class RecipientAccess {
+  constructor(private readonly sessions: RecipientSessions) {}
+
+  resolve(token: string, sessionCookie: string | undefined): Promise<RecipientSession | null> {
+    return this.sessions.resolve(token, sessionCookie);
+  }
+}
+export { cookieOf as recipientSessionCookie } from '../application/recipient-access.js';

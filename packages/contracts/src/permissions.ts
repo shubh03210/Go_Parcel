@@ -138,6 +138,14 @@ export const STAFF_COMMANDS = {
     mode: 'AUDITED',
     prd: 'Export evidence (signed)',
   },
+  // Support cases (custody spec §11.3, OP-17, OP-29; backoffice spec §2.4; P6-07; PRD §3.5 "View support cases"): the
+  // read-only staff list and detail (`GET /admin/support-cases[/{id}]`); the detail decrypts the messages and is
+  // audited. Commands (start, reply, resolve, close) are P9-07.
+  SUPPORT_CASE_VIEW: {
+    roles: ['SUPPORT', 'OPS', 'SENIOR_ADMIN'],
+    mode: 'AUDITED',
+    prd: 'View support cases',
+  },
 } as const satisfies Record<string, StaffCommand>;
 
 export type StaffCommandName = keyof typeof STAFF_COMMANDS;

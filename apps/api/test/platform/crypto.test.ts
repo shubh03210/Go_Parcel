@@ -160,6 +160,7 @@ describe('kernel crypto (P1-13)', () => {
       'PHONE',
       'PSEUDONYM',
       'RATE_LIMIT',
+      'RECIPIENT_SESSION',
       'REGISTRATION',
       'SESSION',
     ]);

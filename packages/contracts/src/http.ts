@@ -31,6 +31,9 @@ import {
   EVIDENCE_STATUSES,
   HANDOVER_CLAIM_PARTIES,
   HANDOVER_STAGES,
+  RECIPIENT_REPORT_DESCRIPTION_LENGTH,
+  RECIPIENT_REPORT_TYPES,
+  RECIPIENT_VIEW_STATES,
   UPLOADABLE_EVIDENCE_STAGES,
 } from './custody.js';
 import { SIZE_CLASSES, TRAVEL_MODES } from './config.js';
@@ -2354,3 +2357,110 @@ export const evidenceListSchema = z
   .meta({ id: 'EvidenceList' });
 
 export type EvidenceList = z.infer<typeof evidenceListSchema>;
+
+// --- Recipient access (custody spec §10; arch §9.3; HAND-006, PD-12; P6-07) --------------------------------------
+
+/**
+ * `POST /recipient/{token}/otp` (custody spec §10.2): `{}` sends a WhatsApp code to the recipient phone (202);
+ * `{ code }` verifies it and sets the recipient session cookie (200).
+ */
+export const recipientOtpSchema = z
+  .object({
+    code: z
+      .string()
+      .regex(/^\d{6}$/, { error: 'must be 6 digits' })
+      .optional(),
+  })
+  .strict()
+  .meta({ id: 'RecipientOtpRequest' });
+
+export type RecipientOtpRequest = z.infer<typeof recipientOtpSchema>;
+
+/** `202` of the first call: the code went to the recipient's WhatsApp; the number itself is never returned. */
+export const recipientOtpSentSchema = z
+  .object({
+    sent: z.literal(true),
+    resendAfterSeconds: z.int().nonnegative(),
+    /** The last four digits only, e.g. `••••1234`. */
+    maskedPhone: z.string(),
+  })
+  .meta({ id: 'RecipientOtpSent' });
+
+export type RecipientOtpSent = z.infer<typeof recipientOtpSentSchema>;
+
+/** `200` of the second call; the session is the `gp_rs` cookie (never in the body). */
+export const recipientOtpVerifiedSchema = z
+  .object({ state: z.literal('READY') })
+  .meta({ id: 'RecipientOtpVerified' });
+
+export type RecipientOtpVerified = z.infer<typeof recipientOtpVerifiedSchema>;
+
+/**
+ * `GET /recipient/{token}` (custody spec §10.3): `UNAVAILABLE` (unknown or expired link), `OTP_REQUIRED` (with the
+ * privacy notice version) or `READY` with the delivery. Never the sender's phone or surname, the traveler's surname,
+ * the PNR or a code.
+ */
+export const recipientViewSchema = z
+  .object({
+    state: z.enum(RECIPIENT_VIEW_STATES),
+    privacyNoticeVersion: z.string().optional(),
+    delivery: z
+      .object({
+        status: z.enum(DELIVERY_STATUSES),
+        stage: z.object({
+          revealed: z.boolean(),
+          expectedArrivalAt: z.iso.datetime(),
+          stopName: z.string(),
+          stopTime: z.iso.datetime().nullable(),
+        }),
+        seat: z
+          .object({
+            coach: z.string().nullable(),
+            seat: z.string().nullable(),
+            seatPosition: z.string().nullable(),
+          })
+          .optional(),
+        meetingPoint: z.object({ placeName: z.string() }).optional(),
+        codAmountPaise: z.int().positive().optional(),
+        cashConfirmedAt: z.iso.datetime().nullable().optional(),
+        deliveredAt: z.iso.datetime().nullable(),
+        deliveryPhotoUrl: z.string().optional(),
+        /** When a `NOT_DELIVERED` report is accepted (delivery deadline + `CFG-LOST-CLAIM-GRACE`). */
+        lostClaimFrom: z.iso.datetime(),
+      })
+      .optional(),
+    sender: z.object({ firstName: z.string().nullable() }).optional(),
+  })
+  .meta({ id: 'RecipientView' });
+
+export type RecipientView = z.infer<typeof recipientViewSchema>;
+
+/** `POST /recipient/{token}/handover-claim` (custody spec §7.2, §14; PD-27): the DELIVERY stage only. */
+export const recipientHandoverClaimSchema = z
+  .object({ claimedAt: z.iso.datetime().optional() })
+  .strict()
+  .meta({ id: 'RecipientHandoverClaimRequest' });
+
+export type RecipientHandoverClaimRequest = z.infer<typeof recipientHandoverClaimSchema>;
+
+/** `POST /recipient/{token}/report` (custody spec §10.6; DISP-001, SUP-001). */
+export const recipientReportSchema = z
+  .object({
+    type: z.enum(RECIPIENT_REPORT_TYPES),
+    description: z
+      .string()
+      .trim()
+      .min(RECIPIENT_REPORT_DESCRIPTION_LENGTH.min)
+      .max(RECIPIENT_REPORT_DESCRIPTION_LENGTH.max),
+    claimedAmountPaise: z.int().positive().max(100_000_000).optional(),
+  })
+  .strict()
+  .meta({ id: 'RecipientReportRequest' });
+
+export type RecipientReportRequest = z.infer<typeof recipientReportSchema>;
+
+export const recipientReportResultSchema = z
+  .object({ reportId: z.uuid() })
+  .meta({ id: 'RecipientReportResult' });
+
+export type RecipientReportResult = z.infer<typeof recipientReportResultSchema>;

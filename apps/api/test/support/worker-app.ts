@@ -103,7 +103,7 @@ export async function startTestWorker(options: TestWorkerOptions): Promise<TestW
   const network = NetworkModule.forRoot({ ...options.network, access, worker: true });
   const shipments = ShipmentsModule.forRoot({ access, network, money: MoneyModule, worker: true });
   // One instance: its contracts are imported by marketplace and (worker) comms.
-  const custody = CustodyModule.forRoot({ access, network, worker: true });
+  const custody = CustodyModule.forRoot({ access, network, shipments, worker: true });
   const builder = Test.createTestingModule({
     imports: [
       TestMetricsModule,

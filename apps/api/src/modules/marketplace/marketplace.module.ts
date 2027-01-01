@@ -4,6 +4,11 @@ import { AccountStatusGuard } from '../access/contracts/index.js';
 import { BookingAcceptance } from './booking/application/accept.js';
 import { HandoverUseCases } from './booking/application/handovers.js';
 import { PendingReports, PendingReportSweeper } from './booking/application/pending-reports.js';
+import { RecipientViews } from './booking/application/recipient-view.js';
+import {
+  RecipientDeliverRateLimit,
+  RecipientViewController,
+} from './booking/http/recipient.controller.js';
 import {
   HandoverSubmitRateLimit,
   HandoversController,
@@ -104,6 +109,7 @@ export class MarketplaceModule implements OnModuleInit {
             TripChangesController,
             ShipmentChangesController,
             HandoversController,
+            RecipientViewController,
           ]
         : [],
       providers: [
@@ -131,7 +137,14 @@ export class MarketplaceModule implements OnModuleInit {
         PendingReports,
         PendingReportSweeper,
         ...(http
-          ? [AccountStatusGuard, MatchRateLimit, CheckoutRateLimit, HandoverSubmitRateLimit]
+          ? [
+              AccountStatusGuard,
+              MatchRateLimit,
+              CheckoutRateLimit,
+              HandoverSubmitRateLimit,
+              RecipientViews,
+              RecipientDeliverRateLimit,
+            ]
           : []),
         ...(options.worker === true
           ? [MatchAlerts, RestrictionCascade, ReliabilityCheckHandler]

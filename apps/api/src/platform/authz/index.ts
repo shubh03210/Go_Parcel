@@ -8,6 +8,6 @@ export {
   System,
   User,
 } from './access.decorators.js';
-export { ActorResolver, NoActorResolver } from './actor-resolver.js';
+export { ActorResolver, NoActorResolver, RecipientResolver } from './actor-resolver.js';
 export { AuthzGuard } from './authz.guard.js';
 export { AuthzModule } from './authz.module.js';

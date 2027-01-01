@@ -175,6 +175,11 @@ export class MoneyCash {
     return this.confirmations.record(input);
   }
 
+  /** The confirmation read without a lock (the recipient page, custody spec §10.3; P6-07), or null. */
+  getConfirmation(deliveryId: string, stage: CashStage): Promise<CashConfirmationView | null> {
+    return this.confirmations.get(deliveryId, stage);
+  }
+
   /** The confirmation locked at rank 10.1 (pickup / delivery transactions), or null when none exists. */
   lockConfirmation(deliveryId: string, stage: CashStage): Promise<CashConfirmationView | null> {
     return this.confirmations.lock(deliveryId, stage);

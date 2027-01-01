@@ -429,6 +429,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/support-cases': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Support cases by delivery, user and status, newest first (ids and codes only) */
+    get: operations['listSupportCases'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/support-cases/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** A support case with its messages and history; the read is audited */
+    get: operations['getSupportCase'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/tickets': {
     parameters: {
       query?: never;
@@ -1313,6 +1347,125 @@ export interface paths {
     get: operations['listPlaces'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/recipient/{token}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The recipient page: link unavailable, OTP required on this device, or the delivery (stop, seat after reveal, COD amount, status) */
+    get: operations['getRecipientView'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/recipient/{token}/codes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The recipient's DELIVERY code, fetched only after a tap (never pre-fetched); logged */
+    get: operations['recipientCodes'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/recipient/{token}/codes/regenerate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** New DELIVERY codes after code entry locked out: {} sends a WhatsApp code to the recipient (202); { otpId, otpCode } replaces both codes (200) */
+    post: operations['recipientRegenerateCodes'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/recipient/{token}/deliver': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Delivery from the recipient's side: the recipient enters the traveler's code */
+    post: operations['recordRecipientDelivery'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/recipient/{token}/handover-claim': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** "Received — waiting for network": the recipient claims the DELIVERY handover (not custody) */
+    post: operations['recipientClaimHandover'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/recipient/{token}/otp': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Recipient OTP: {} sends a WhatsApp code to the recipient phone (202); { code } verifies it and opens a session on this device */
+    post: operations['recipientOtp'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/recipient/{token}/report': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The recipient reports a problem; a NOT_DELIVERED report only after the delivery deadline + grace (LOST_CLAIM_TOO_EARLY) */
+    post: operations['recipientReport'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2915,7 +3068,8 @@ export interface components {
         | 'CODE_LOCKED'
         | 'PICKUP_BLOCKED_ACCOUNT'
         | 'CASH_NOT_CONFIRMED'
-        | 'CHECKSUM_MISMATCH';
+        | 'CHECKSUM_MISMATCH'
+        | 'LOST_CLAIM_TOO_EARLY';
       errors?: {
         code: string;
         path: string;
@@ -2925,6 +3079,87 @@ export interface components {
       title: string;
       /** @example urn:goparcel:problem:NOT_FOUND */
       type: string;
+    };
+    RecipientHandoverClaimRequest: {
+      /** Format: date-time */
+      claimedAt?: string;
+    };
+    RecipientOtpRequest: {
+      code?: string;
+    };
+    RecipientOtpSent: {
+      maskedPhone: string;
+      resendAfterSeconds: number;
+      /** @enum {boolean} */
+      sent: true;
+    };
+    RecipientOtpVerified: {
+      /** @enum {string} */
+      state: 'READY';
+    };
+    RecipientReportRequest: {
+      claimedAmountPaise?: number;
+      description: string;
+      /** @enum {string} */
+      type:
+        | 'DAMAGED'
+        | 'MISSING_CONTENTS'
+        | 'NOT_DELIVERED'
+        | 'WRONG_PARCEL'
+        | 'CASH'
+        | 'MISDECLARED'
+        | 'BEHAVIOUR_SAFETY'
+        | 'CANNOT_FIND_TRAVELER'
+        | 'OTHER';
+    };
+    RecipientReportResult: {
+      /** Format: uuid */
+      reportId: string;
+    };
+    RecipientView: {
+      delivery?: {
+        /** Format: date-time */
+        cashConfirmedAt?: string | null;
+        codAmountPaise?: number;
+        /** Format: date-time */
+        deliveredAt: string | null;
+        deliveryPhotoUrl?: string;
+        /** Format: date-time */
+        lostClaimFrom: string;
+        meetingPoint?: {
+          placeName: string;
+        };
+        seat?: {
+          coach: string | null;
+          seat: string | null;
+          seatPosition: string | null;
+        };
+        stage: {
+          /** Format: date-time */
+          expectedArrivalAt: string;
+          revealed: boolean;
+          stopName: string;
+          /** Format: date-time */
+          stopTime: string | null;
+        };
+        /** @enum {string} */
+        status:
+          | 'PENDING_PICKUP'
+          | 'IN_TRANSIT'
+          | 'DELIVERED'
+          | 'EXCEPTION'
+          | 'RETURN_IN_TRANSIT'
+          | 'RETURNED'
+          | 'LOST'
+          | 'ABANDONED'
+          | 'CANCELLED';
+      };
+      privacyNoticeVersion?: string;
+      sender?: {
+        firstName: string | null;
+      };
+      /** @enum {string} */
+      state: 'UNAVAILABLE' | 'OTP_REQUIRED' | 'READY';
     };
     /** @description Start the selfie, or submit its result. */
     RecoverySelfieRequest: {
@@ -3375,6 +3610,93 @@ export interface components {
       code: string;
       /** @description The authenticator code. Required once TOTP is enrolled; omitted at the first sign-in. */
       totp?: string;
+    };
+    SupportCaseDetail: {
+      /** Format: uuid */
+      assignedStaffId: string | null;
+      /** Format: uuid */
+      bookingId: string | null;
+      /** @enum {string} */
+      category:
+        | 'RECIPIENT_REPORT'
+        | 'ACCOUNT_RECOVERY'
+        | 'CUSTODY'
+        | 'BOOKING'
+        | 'PAYMENT'
+        | 'PRIVACY_CORRECTION'
+        | 'OTHER';
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: uuid */
+      deliveryId: string | null;
+      history: {
+        actorType: string;
+        /** Format: date-time */
+        at: string;
+        cause: string;
+        /** @enum {string|null} */
+        fromStatus: 'OPEN' | 'IN_PROGRESS' | 'WAITING_ON_USER' | 'RESOLVED' | 'CLOSED' | null;
+        /** @enum {string} */
+        toStatus: 'OPEN' | 'IN_PROGRESS' | 'WAITING_ON_USER' | 'RESOLVED' | 'CLOSED';
+      }[];
+      /** Format: uuid */
+      id: string;
+      messages: {
+        /** Format: uuid */
+        authorId: string | null;
+        /** @enum {string} */
+        authorType: 'USER' | 'RECIPIENT' | 'STAFF' | 'SYSTEM';
+        body: string;
+        /** Format: date-time */
+        createdAt: string;
+        /** Format: uuid */
+        id: string;
+      }[];
+      /** @enum {string} */
+      raisedByType: 'USER' | 'RECIPIENT' | 'STAFF';
+      /** Format: date-time */
+      resolvedAt: string | null;
+      /** @enum {string} */
+      status: 'OPEN' | 'IN_PROGRESS' | 'WAITING_ON_USER' | 'RESOLVED' | 'CLOSED';
+      /** Format: uuid */
+      tripId: string | null;
+      /** Format: uuid */
+      userId: string | null;
+    };
+    SupportCaseList: {
+      items: components['schemas']['SupportCaseSummary'][];
+      nextCursor: string | null;
+    };
+    SupportCaseSummary: {
+      /** Format: uuid */
+      assignedStaffId: string | null;
+      /** Format: uuid */
+      bookingId: string | null;
+      /** @enum {string} */
+      category:
+        | 'RECIPIENT_REPORT'
+        | 'ACCOUNT_RECOVERY'
+        | 'CUSTODY'
+        | 'BOOKING'
+        | 'PAYMENT'
+        | 'PRIVACY_CORRECTION'
+        | 'OTHER';
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: uuid */
+      deliveryId: string | null;
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      raisedByType: 'USER' | 'RECIPIENT' | 'STAFF';
+      /** Format: date-time */
+      resolvedAt: string | null;
+      /** @enum {string} */
+      status: 'OPEN' | 'IN_PROGRESS' | 'WAITING_ON_USER' | 'RESOLVED' | 'CLOSED';
+      /** Format: uuid */
+      tripId: string | null;
+      /** Format: uuid */
+      userId: string | null;
     };
     /** @description We'll help you through support. */
     SupportNeeded: {
@@ -4666,6 +4988,71 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ApprovalRequired'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  listSupportCases: {
+    parameters: {
+      query?: {
+        deliveryId?: string;
+        userId?: string;
+        /** @description Comma-separated statuses; default every status. */
+        status?: string;
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SupportCaseList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getSupportCase: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SupportCaseDetail'];
         };
       };
       /** @description Error (problem+json) */
@@ -6553,6 +6940,259 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PlaceList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getRecipientView: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The recipient link token (43 characters) */
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RecipientView'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  recipientCodes: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The recipient link token (never logged) */
+        token: unknown;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HandoverCodeDisplay'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  recipientRegenerateCodes: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The recipient link token (never logged) */
+        token: unknown;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CodeRegenerateRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CodeRegenerated'];
+        };
+      };
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CodeRegenerateOtpSent'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  recordRecipientDelivery: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The recipient link token (43 characters) */
+        token: unknown;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HandoverSubmitRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HandoverResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  recipientClaimHandover: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The recipient link token (never logged) */
+        token: unknown;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RecipientHandoverClaimRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HandoverClaimResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  recipientOtp: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The recipient link token (never logged) */
+        token: unknown;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RecipientOtpRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RecipientOtpVerified'];
+        };
+      };
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RecipientOtpSent'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  recipientReport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The recipient link token (never logged) */
+        token: unknown;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RecipientReportRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RecipientReportResult'];
         };
       };
       /** @description Error (problem+json) */

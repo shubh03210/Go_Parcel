@@ -172,7 +172,8 @@ export const MONEY_ERRORS = {
  * Codes raised by `custody` (custody spec §15, OP-2; architecture §9.1). P6-02: the counterparty regenerate
  * (`POST /deliveries/{id}/codes/{stage}/regenerate`, HAND-004). P6-03: the handover submissions
  * (`POST /deliveries/{id}/pickup | deliver | return-handover`). Safe extension members: `CODE_INVALID` carries
- * `attemptsLeft`; `CODE_LOCKED` carries `regenerationsLeft`; `CHECKSUM_MISMATCH` carries `reason` (P6-06).
+ * `attemptsLeft`; `CODE_LOCKED` carries `regenerationsLeft`; `CHECKSUM_MISMATCH` carries `reason` (P6-06);
+ * `LOST_CLAIM_TOO_EARLY` carries `reportableFrom` (P6-07).
  */
 export const CUSTODY_ERRORS = {
   /** A regenerate before code entry for that stage locked out (HAND-004; arch §8.9): no OTP is sent. */
@@ -198,6 +199,14 @@ export const CUSTODY_ERRORS = {
    * (`EVIDENCE_UPLOAD_FAILURES`). The photo stays PENDING and the client retries with a new upload URL.
    */
   CHECKSUM_MISMATCH: { status: 422, title: 'The uploaded photo could not be verified' },
+  /**
+   * A `NOT_DELIVERED` recipient report before the delivery deadline + `CFG-LOST-CLAIM-GRACE` (custody spec §10.6, OP-9;
+   * arch §8.11; DISP-001; P6-07, disputes from P8-03): safe extra `reportableFrom` (ISO time). Nothing is stored.
+   */
+  LOST_CLAIM_TOO_EARLY: {
+    status: 409,
+    title: 'A missing parcel can be reported only after the delivery deadline',
+  },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export const ERROR_CODES = {

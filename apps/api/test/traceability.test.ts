@@ -153,7 +153,7 @@ const P6_DELIVERY_SCOPE =
  * Custody spec §21 rows of P6-03 (code display, verification either side, attempts and lockout, idempotent and
  * concurrent success, the PD-26 account check, offline entry, cash confirmation and E8, COD E9 and online E2,
  * `pay_person_fy_gross`, early delivery, return verification). T-HND-12 (outbound scan over a full journey with the
- * recipient's delivery) stays on the later list for P6-07.
+ * recipient's delivery) came with P6-07 (`test/custody/recipient.test.ts`).
  */
 const P6_HANDOVER_SCOPE =
   /^(Code display rules$|HAND-004 verification either side|HAND-004 AC [12]\b|Idempotent success; both sides at once$|PD-26 account check$|Offline entry, LATE_SYNC flag$|Cash confirmation and E8|COD and E9; online E2|`pay_person_fy_gross` once per earning event$|Early delivery|Return verification$)/;
@@ -169,20 +169,19 @@ const P6_ALERT_SCOPE =
 /** P6-06: the custody §21 evidence rows (T-EVD-01 … 05, 07). */
 const P6_EVIDENCE_SCOPE =
   /^(P6-06 evidence upload$|HAND-004 AC 4, BR-29$|HAND-007 access$|Integrity$|Packing session$|Export signature \(arch §8\.10 step 7\)$)/;
+/**
+ * P6-07: the custody §21 rows of recipient access (T-RCP-01 … 05), the support-case subscribers and staff reads
+ * (T-SUP-01 … 03) and the privacy scan (T-PRV-CUS-01).
+ */
+const P6_RECIPIENT_SCOPE =
+  /^(P6-07 recipient OTP and session|Recipient scope \(HAND-006 AC 1\)$|Recipient codes after tap; recipient deliver$|Recipient regenerate$|Lost-claim timing|Recipient report → support case$|`rematch_failed` → support case|Support-case model$|Privacy$)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
 /**
  * Ids in scope rows that a later task owns: the P3 and P4 exit demos on staging (network OP-23, staging deploys paused)
  * and the P5 vendor-sandbox exit (money OP-1, staging deploys paused).
  */
-const LATER = new Set<string>([
-  'T-E2E-TRP-02',
-  'T-E2E-SHP-03',
-  'T-E2E-MKT-04',
-  'T-E2E-MON-05',
-  // Custody spec §21: the outbound-message scan over a full handover journey (needs pickup and delivery, P6-03/P6-07).
-  'T-HND-12',
-]);
+const LATER = new Set<string>(['T-E2E-TRP-02', 'T-E2E-SHP-03', 'T-E2E-MKT-04', 'T-E2E-MON-05']);
 /** Each specification with the requirement pattern of its in-scope rows. */
 const spec = (file: string, scope: RegExp): [string, RegExp] => [
   join(ROOT, 'docs/approved/modules', file),
@@ -234,6 +233,7 @@ const SPECS = [
   spec('custody.md', P6_OFFLINE_SCOPE),
   spec('custody.md', P6_ALERT_SCOPE),
   spec('custody.md', P6_EVIDENCE_SCOPE),
+  spec('custody.md', P6_RECIPIENT_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -344,7 +344,7 @@ describe('phase 2 traceability (P2-12)', () => {
       expect(required.get(id)).toMatch(/custody\.md$/);
     for (const id of ['T-DLV-01', 'T-DLV-02', 'T-DLV-03', 'T-DLV-04', 'T-DLV-05', 'T-HND-08'])
       expect(required.get(id)).toMatch(/custody\.md$/);
-    expect(required.has('T-HND-12')).toBe(false);
+    expect(required.get('T-HND-12')).toMatch(/custody\.md$/);
     for (let n = 1; n <= 11; n++) {
       if (n === 8) continue;
       expect(required.get(`T-HND-${String(n).padStart(2, '0')}`)).toMatch(/custody\.md$/);
@@ -359,6 +359,12 @@ describe('phase 2 traceability (P2-12)', () => {
     for (const n of [1, 2, 3, 4, 5, 7])
       expect(required.get(`T-EVD-0${String(n)}`)).toMatch(/custody\.md$/);
     expect(required.has('T-EVD-06')).toBe(false);
+    // P6-07
+    for (let n = 1; n <= 5; n++)
+      expect(required.get(`T-RCP-0${String(n)}`)).toMatch(/custody\.md$/);
+    for (let n = 1; n <= 3; n++)
+      expect(required.get(`T-SUP-0${String(n)}`)).toMatch(/custody\.md$/);
+    expect(required.get('T-PRV-CUS-01')).toMatch(/custody\.md$/);
     // Also named in money spec §22 (the handover postings row), which comes first in SPECS.
     for (const id of ['T-CSH-01', 'T-CSH-02', 'T-FYG-01']) expect(required.get(id)).toBeDefined();
     for (const id of ['T-LDG-01', 'T-LDG-02', 'T-LDG-03', 'T-LDG-04', 'T-LDG-05', 'T-LDG-06']) {

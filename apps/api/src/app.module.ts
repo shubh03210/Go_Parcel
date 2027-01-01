@@ -3,6 +3,7 @@ import type { AppStage } from '@goparcel/contracts';
 import { AccessModule } from './modules/access/access.module.js';
 import { BackofficeModule, PendingApprovalStore } from './modules/backoffice/backoffice.module.js';
 import { AccessActorResolver } from './modules/access/application/access-actor-resolver.js';
+import { RecipientLinkResolver } from './modules/custody/application/recipient-access.js';
 import type { KycProvider } from './modules/access/application/kyc-provider.js';
 import type { JwtKeysConfig } from './modules/access/application/tokens.js';
 import { NetworkModule } from './modules/network/network.module.js';
@@ -90,7 +91,7 @@ export class AppModule {
       serveHttp: true,
     });
     // One instance: its contracts are imported by marketplace and (worker) comms.
-    const custody = CustodyModule.forRoot({ access, network, serveHttp: true });
+    const custody = CustodyModule.forRoot({ access, network, shipments, serveHttp: true });
     return {
       module: AppModule,
       imports: [
@@ -109,7 +110,11 @@ export class AppModule {
         RateLimitModule,
         FilesModule.forRoot(config.files),
         StageModule.forRoot({ stage: config.appStage, env: config.env, serveMeta: true }),
-        AuthzModule.forRoot({ imports: [access], resolverClass: AccessActorResolver }),
+        AuthzModule.forRoot({
+          imports: [access, custody],
+          resolverClass: AccessActorResolver,
+          recipientResolverClass: RecipientLinkResolver,
+        }),
         IdempotencyModule,
         SweepModule,
         MaintenanceModule,

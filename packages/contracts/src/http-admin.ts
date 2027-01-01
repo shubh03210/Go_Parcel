@@ -18,6 +18,10 @@ import {
   REVIEW_NOTE_MAX,
   REVIEW_PAGE_SIZE_MAX,
   SEGMENT_OVERRIDE_MAX_M,
+  SUPPORT_AUTHOR_TYPES,
+  SUPPORT_CASE_CATEGORIES,
+  SUPPORT_CASE_RAISED_BY_TYPES,
+  SUPPORT_CASE_STATUSES,
 } from './backoffice.js';
 import { TRAVEL_MODES } from './config.js';
 import {
@@ -509,3 +513,78 @@ export const evidenceExportSchema = z
   .meta({ id: 'EvidenceExport' });
 
 export type EvidenceExportResponse = z.infer<typeof evidenceExportSchema>;
+
+/**
+ * `GET /admin/support-cases` (custody spec §11.3, OP-29; backoffice spec §2.4; P6-07): support cases filtered by
+ * delivery, user and status (one status or a comma list; default every status), newest first. S, O, SA
+ * (`SUPPORT_CASE_VIEW`). The list carries ids, codes and times only; message text only in the audited detail.
+ */
+export const supportCaseListQuerySchema = z
+  .object({
+    deliveryId: z.uuid().optional(),
+    userId: z.uuid().optional(),
+    status: z
+      .string()
+      .max(80)
+      .optional()
+      .meta({ description: 'Comma-separated statuses; default every status.' }),
+    cursor: z.string().max(200).optional(),
+    limit: z.coerce.number().int().min(1).max(REVIEW_PAGE_SIZE_MAX).optional(),
+  })
+  .strict()
+  .meta({ id: 'SupportCaseListQuery' });
+
+export type SupportCaseListQuery = z.infer<typeof supportCaseListQuerySchema>;
+
+export const supportCaseSummarySchema = z
+  .object({
+    id: z.uuid(),
+    createdAt: z.iso.datetime(),
+    raisedByType: z.enum(SUPPORT_CASE_RAISED_BY_TYPES),
+    userId: z.uuid().nullable(),
+    deliveryId: z.uuid().nullable(),
+    bookingId: z.uuid().nullable(),
+    tripId: z.uuid().nullable(),
+    category: z.enum(SUPPORT_CASE_CATEGORIES),
+    status: z.enum(SUPPORT_CASE_STATUSES),
+    assignedStaffId: z.uuid().nullable(),
+    resolvedAt: z.iso.datetime().nullable(),
+  })
+  .meta({ id: 'SupportCaseSummary' });
+
+export type SupportCaseSummary = z.infer<typeof supportCaseSummarySchema>;
+
+export const supportCaseListSchema = z
+  .object({
+    items: z.array(supportCaseSummarySchema),
+    nextCursor: z.string().nullable(),
+  })
+  .meta({ id: 'SupportCaseList' });
+
+export type SupportCaseListResponse = z.infer<typeof supportCaseListSchema>;
+
+/** `GET /admin/support-cases/{id}`: the case with its messages decrypted for staff; each read is audited. */
+export const supportCaseDetailSchema = supportCaseSummarySchema
+  .extend({
+    messages: z.array(
+      z.object({
+        id: z.uuid(),
+        createdAt: z.iso.datetime(),
+        authorType: z.enum(SUPPORT_AUTHOR_TYPES),
+        authorId: z.uuid().nullable(),
+        body: z.string(),
+      }),
+    ),
+    history: z.array(
+      z.object({
+        fromStatus: z.enum(SUPPORT_CASE_STATUSES).nullable(),
+        toStatus: z.enum(SUPPORT_CASE_STATUSES),
+        cause: z.string(),
+        actorType: z.string(),
+        at: z.iso.datetime(),
+      }),
+    ),
+  })
+  .meta({ id: 'SupportCaseDetail' });
+
+export type SupportCaseDetailResponse = z.infer<typeof supportCaseDetailSchema>;

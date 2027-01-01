@@ -5,7 +5,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Master PRD |
-| Version | **2.19 — APPROVED** by the product owner with the P6-06 pull request (custody specification OP-13): §3.5 role matrix — new row "Export evidence (signed)" (ops, senior admin; with a reason). v2.18 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.18.md`; v2.18 was approved with the P6-03 pull request |
+| Version | **2.20 — APPROVED** by the product owner with the P6-07 pull request (custody specification OP-9, OP-29): §3.5 role matrix — new row "View support cases" (support, ops, senior admin; read-only in P6, the detail read audited); DISP-001 — the delivery deadline of a lost-parcel claim defined. v2.19 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.19.md`; v2.19 was approved with the P6-06 pull request |
 | Status | Approved. In force from `docs/approved/product/` (see `docs/README.md`). |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
@@ -43,6 +43,7 @@
 | **2.17** | 31 Dec 2026 | **APPROVED by the product owner with the P5-09 pull request** (money specification §13.1, OP-8): §3.5 role matrix — new row "Resolve reconciliation item": FINANCE ⚠ (reason code, audited; command `RECONCILIATION_RESOLVE`, endpoint P9-05) |
 | **2.18** | 1 Jan 2027 | **APPROVED by the product owner with the P6-03 pull request** (custody specification OP-4): HAND-004 step 2, AUTH-005 effects and PD-26 — for a traveler whose only open restriction reason is `DUES`, pickups of bookings CONFIRMED before the restriction opened are allowed, and the restriction does not route CONFIRMED / IN_FULFILMENT bookings to ops for custody resolution (it still withdraws PUBLISHED trips, cancels bookings awaiting payment and blocks new requests, offers and publishing) |
 | **2.19** | 1 Jan 2027 | **APPROVED by the product owner with the P6-06 pull request** (custody specification OP-13): §3.5 role matrix — new row "Export evidence (signed)": ops and senior admin, ⚠ with a reason (the signed evidence ZIP of one delivery, HAND-007, architecture §8.10 step 7) |
+| **2.20** | 1 Jan 2027 | **APPROVED by the product owner with the P6-07 pull request** (custody specification OP-9, OP-29): §3.5 role matrix — new row "View support cases": support, ops and senior admin ✅ (the P6 read-only list and detail for the delivery monitor; the detail read is audited; finance not allowed); DISP-001 "When" — the delivery deadline of a lost-parcel claim is the delivery's expected arrival at the delivery stop at the time of the report (the latest estimate, never earlier than the schedule) |
 
 ---
 
@@ -369,6 +370,7 @@ Legend: ✅ allowed · 🔒 own records only · 👁 view only (masked) · ⚠ a
 | Reopen custody of a DELIVERED delivery (PD-28) | — | — | — | — | ✋ | — | ✋ |
 | View evidence photos | 🔒 | 🔒 own handovers | 🔒 delivery photo | ⚠ investigation only | ⚠ | — | ⚠ |
 | Export evidence (signed) | — | — | — | — | ⚠ | — | ⚠ |
+| View support cases | — | — | — | ✅ | ✅ | — | ✅ |
 | Raise dispute / claim | 🔒 | 🔒 | 🔒 (via link) | ⚠ on behalf | ⚠ | — | — |
 | Missed-delivery choice (PD-51) | 🔒 | — | 🔒 (via link) | — | — | — | — |
 | Report a traveler-caused miss (PD-52) | — | 🔒 | — | — | — | — | — |
@@ -1453,7 +1455,7 @@ In-booking quick messages from a fixed list ("Running 10 minutes late", "I am at
 Disputes · A (minimal), P · [CONFIRMED] PRD v1.0 FR-ADM-01/02, D-17
 
 - Who: sender, recipient (via link), traveler.
-- When: within `CFG-DISPUTE-WINDOW` after DELIVERED; for a lost parcel ("not delivered"), only after the delivery deadline + `CFG-LOST-CLAIM-GRACE` (earlier → `LOST_CLAIM_TOO_EARLY`; the page shows when it can be reported); cash disputes within `CFG-CASH-DISPUTE-MINUTES`.
+- When: within `CFG-DISPUTE-WINDOW` after DELIVERED; for a lost parcel ("not delivered"), only after the delivery deadline (the delivery's expected arrival at the delivery stop at the time of the report — the latest estimate, never earlier than the schedule; custody OP-9) + `CFG-LOST-CLAIM-GRACE` (earlier → `LOST_CLAIM_TOO_EARLY`; the page shows when it can be reported); cash disputes within `CFG-CASH-DISPUTE-MINUTES`.
 - Types: damaged, missing contents, not delivered, wrong parcel, cash dispute, misdeclared contents, behaviour/safety, other.
 - Inputs: type*, description*, photos (in-page camera), amount claimed (≤ declared value).
 - Effect: payout hold placed automatically on the related booking (DISP-003).
