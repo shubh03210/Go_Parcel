@@ -178,6 +178,8 @@ const P6_RECIPIENT_SCOPE =
   /^(P6-07 recipient OTP and session|Recipient scope \(HAND-006 AC 1\)$|Recipient codes after tap; recipient deliver$|Recipient regenerate$|Lost-claim timing|Recipient report → support case$|`rematch_failed` → support case|Support-case model$|Privacy$)/;
 /** P6-08: the custody §21 row of the camera pipeline and the offline queue (T-UI-CUS-01, packages/ui/test). */
 const P6_CAMERA_OFFLINE_SCOPE = /^P6-08 offline queue$/;
+/** P6-09a: the custody §21 rows of the delivery monitor (T-DMN-01) and the party delivery view (T-DLV-06). */
+const P6_MONITOR_SCOPE = /^P6-09a (monitor$|delivery view)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
 /**
@@ -238,6 +240,7 @@ const SPECS = [
   spec('custody.md', P6_EVIDENCE_SCOPE),
   spec('custody.md', P6_RECIPIENT_SCOPE),
   spec('custody.md', P6_CAMERA_OFFLINE_SCOPE),
+  spec('custody.md', P6_MONITOR_SCOPE),
 ];
 const TEST_DIRS = [
   'apps/api/test',
@@ -373,6 +376,8 @@ describe('phase 2 traceability (P2-12)', () => {
     for (let n = 1; n <= 3; n++)
       expect(required.get(`T-SUP-0${String(n)}`)).toMatch(/custody\.md$/);
     expect(required.get('T-PRV-CUS-01')).toMatch(/custody\.md$/);
+    // P6-09a
+    for (const id of ['T-DMN-01', 'T-DLV-06']) expect(required.get(id)).toMatch(/custody\.md$/);
     // Also named in money spec §22 (the handover postings row), which comes first in SPECS.
     for (const id of ['T-CSH-01', 'T-CSH-02', 'T-FYG-01']) expect(required.get(id)).toBeDefined();
     for (const id of ['T-LDG-01', 'T-LDG-02', 'T-LDG-03', 'T-LDG-04', 'T-LDG-05', 'T-LDG-06']) {
