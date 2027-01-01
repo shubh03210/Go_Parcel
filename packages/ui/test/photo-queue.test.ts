@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { CONFIG } from '@goparcel/contracts';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CapturedPhoto } from '../src/camera/index.js';
@@ -8,9 +9,11 @@ import {
   HandoverQueue,
   openOfflineDb,
   type PhotoJob,
+  PHOTO_MAX_KB_DEFAULT,
   PhotoQueue,
   type ServerAnswer,
   STORES,
+  UPLOAD_RETRY_MINUTES_DEFAULT,
 } from '../src/offline/index.js';
 
 const D1 = '11111111-1111-4111-8111-111111111111';
@@ -221,5 +224,10 @@ describe('evidence upload queue (custody spec §9.2, §12.1; arch §8.10 steps 1
     expect(await photos.run(fake.api)).toMatchObject({ stored: 1 });
     const raw = await db.all<PhotoJob>(STORES.photos);
     expect(raw).toEqual([]);
+  });
+
+  it('T-UI-CUS-01 the client defaults are the approved CFG-PHOTO-MAX-KB and CFG-UPLOAD-RETRY-MINUTES', () => {
+    expect(PHOTO_MAX_KB_DEFAULT).toBe(CONFIG['CFG-PHOTO-MAX-KB'].proposed);
+    expect(UPLOAD_RETRY_MINUTES_DEFAULT).toBe(CONFIG['CFG-UPLOAD-RETRY-MINUTES'].proposed);
   });
 });

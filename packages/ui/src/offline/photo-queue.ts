@@ -130,12 +130,20 @@ export function createEvidenceApi(
   };
 }
 
+/**
+ * The approved values of `CFG-PHOTO-MAX-KB` (800, PROPOSED) and `CFG-UPLOAD-RETRY-MINUTES` (10, CONFIRMED), custody
+ * spec §22 (checked against the contracts config in the tests). The API does not publish these keys yet; the server
+ * checks the size at `POST …/evidence` and keeps its own upload deadline, so a changed value is still enforced.
+ */
+export const PHOTO_MAX_KB_DEFAULT = 800;
+export const UPLOAD_RETRY_MINUTES_DEFAULT = 10;
+
 export interface PhotoQueueOptions {
   readonly db: OfflineDb;
-  /** `CFG-PHOTO-MAX-KB` × 1024. */
-  readonly maxBytes: number;
-  /** `CFG-UPLOAD-RETRY-MINUTES` in milliseconds. */
-  readonly retryWindowMs: number;
+  /** `CFG-PHOTO-MAX-KB` × 1024 (default `PHOTO_MAX_KB_DEFAULT`). */
+  readonly maxBytes?: number;
+  /** `CFG-UPLOAD-RETRY-MINUTES` in milliseconds (default `UPLOAD_RETRY_MINUTES_DEFAULT`). */
+  readonly retryWindowMs?: number;
   readonly locks?: QueueLocks | undefined;
   readonly now?: () => number;
   readonly randomUUID?: () => string;
@@ -183,8 +191,8 @@ export class PhotoQueue {
 
   constructor(options: PhotoQueueOptions) {
     this.db = options.db;
-    this.maxBytes = options.maxBytes;
-    this.retryWindowMs = options.retryWindowMs;
+    this.maxBytes = options.maxBytes ?? PHOTO_MAX_KB_DEFAULT * 1024;
+    this.retryWindowMs = options.retryWindowMs ?? UPLOAD_RETRY_MINUTES_DEFAULT * 60_000;
     this.locks = options.locks;
     this.now = options.now ?? Date.now;
     this.uuid = options.randomUUID ?? (() => globalThis.crypto.randomUUID());

@@ -35,12 +35,14 @@ export {
   type EvidenceApi,
   type EvidenceStage,
   PHOTO_LOCK,
+  PHOTO_MAX_KB_DEFAULT,
   type PhotoFailure,
   type PhotoJob,
   type PhotoJobView,
   PhotoQueue,
   type PhotoQueueOptions,
   type PhotoRunReport,
+  UPLOAD_RETRY_MINUTES_DEFAULT,
 } from './photo-queue.js';
 export { createHandoverSender, SEND_TIMEOUT_MS, toAnswer } from './sender.js';
 export {
