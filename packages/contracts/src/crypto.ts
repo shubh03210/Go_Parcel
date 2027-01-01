@@ -8,6 +8,8 @@
  * Blind-index kinds; each has its own HMAC key. PHONE is the one shared phone key (schema §1.3a). SESSION hashes
  * refresh tokens into `idn_session.refresh_token_hmac` (access spec OP-8; platform spec §7.1). HANDOVER_CODE hashes
  * `<stageId>:<code>` into `cur_handover_code.code_hmac` with its own key (custody spec §2.1, §20; P6-02).
+ * RECIPIENT_SESSION hashes the 256-bit recipient session secret into `cur_recipient_session.session_hmac` (custody spec
+ * §2.1, §10.2, §20; P6-07).
  */
 export const BLIND_INDEX_KINDS = [
   'PHONE',
@@ -18,6 +20,7 @@ export const BLIND_INDEX_KINDS = [
   'RATE_LIMIT',
   'SESSION',
   'HANDOVER_CODE',
+  'RECIPIENT_SESSION',
 ] as const;
 export type BlindIndexKind = (typeof BLIND_INDEX_KINDS)[number];
 
@@ -96,6 +99,7 @@ export const LOCAL_TEST_BLIND_INDEX_KEYS = [
   'RATE_LIMIT:ohPoVc5aN5ZVi8/+odZi+JWvGy38zknw5ARNCCMfrAU=',
   'SESSION:JAcQgrz76VEoi3vcGpfpjOS+HXBtBSTu2kNZSJwGWwE=',
   'HANDOVER_CODE:4CdHsevwpE+JOTfLuP7SCEBG7/zREU3uzp06wkcgHo0=',
+  'RECIPIENT_SESSION:fDc9tgQwEyaDiwfalrzQJfYmnkQvEn50SBHH5gV8Oj0=',
 ].join(',');
 export const LOCAL_TEST_OTP_PEPPER = 'goSLeQJ7PlKrabQxLJv3IcNsdAroVUlTl6Eibh4xEyQ=';
 

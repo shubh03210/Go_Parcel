@@ -35,6 +35,7 @@ import {
   CustodyHandover,
   type DeliveryView,
   type HandoverLock,
+  recipientActor,
   type VerifyCodeResult,
 } from '../../../custody/contracts/index.js';
 import {
@@ -159,7 +160,7 @@ export class HandoverUseCases {
             booking,
             delivery.id,
             'PICKUP',
-            await this.verify(lock, submittedBy, userId, body),
+            await this.verify(lock, submittedBy, user(userId), body),
           );
         }
         // 1
@@ -177,7 +178,7 @@ export class HandoverUseCases {
           if (confirmation === null) throw new DomainError('CASH_NOT_CONFIRMED');
         }
         // 4
-        const result = await this.verify(lock, submittedBy, userId, body);
+        const result = await this.verify(lock, submittedBy, user(userId), body);
         if (result.outcome === 'ALREADY_VERIFIED')
           return this.replay(booking, delivery.id, 'PICKUP', result);
         // 5
@@ -210,7 +211,6 @@ export class HandoverUseCases {
 
   /**
    * `POST /deliveries/{id}/deliver` (HAND-006): the traveler enters the recipient's code. No account check (BR-41).
-   * The recipient's own route (`POST /recipient/{token}/deliver`) joins with the recipient session in P6-07.
    */
   async recordDelivery(
     userId: string,
@@ -221,87 +221,102 @@ export class HandoverUseCases {
       this.db.tx(async () => {
         const delivery = await this.delivery(deliveryId);
         const submittedBy = this.submitter(delivery, userId, 'DELIVERY');
-        const unlocked = await this.records.row(delivery.bookingId);
-        await this.db.lockSet([
-          { table: 'shp_shipment', keys: [unlocked.shipment_id] },
-          { table: 'bkg_booking', keys: [unlocked.id] },
-        ]);
-        const booking = await this.records.row(unlocked.id);
-        const lock = await this.custody.lockForHandover(delivery.id, 'DELIVERY');
-        const round = this.requireRound(lock);
-        if (round.verifiedAt !== null) {
-          return this.replay(
-            booking,
-            delivery.id,
-            'DELIVERY',
-            await this.verify(lock, submittedBy, userId, body),
-          );
-        }
-        // 1
-        if (booking.status !== 'IN_FULFILMENT') {
-          throw new DomainError('STATE_CONFLICT', { currentStatus: booking.status });
-        }
-        if (lock.status !== 'IN_TRANSIT') {
-          throw new DomainError('STATE_CONFLICT', { currentStatus: lock.status });
-        }
-        // 2
-        if (booking.payment_method === 'COD') {
-          const confirmation = await this.cash.lockConfirmation(delivery.id, 'DELIVERY');
-          if (confirmation === null) throw new DomainError('CASH_NOT_CONFIRMED');
-        }
-        // 3
-        const result = await this.verify(lock, submittedBy, userId, body);
-        if (result.outcome === 'ALREADY_VERIFIED')
-          return this.replay(booking, delivery.id, 'DELIVERY', result);
-        // 4 (and the early-delivery check of 6, done by custody with the transition)
-        const actor = user(userId);
-        const { early } = await this.custody.markDelivered({
-          deliveryId: delivery.id,
-          verifiedAt: result.verifiedAt,
-          claimedAt: result.claimedAt,
-          flags: result.flags,
-          actor,
-        });
-        await this.shipments.close(booking.shipment_id, 'DELIVERED', actor);
-        const windowHours = await this.config.get('CFG-DISPUTE-WINDOW');
-        const endsAt = new Date(result.verifiedAt.getTime() + windowHours * HOUR_MS);
-        const [started] = await this.db.query(
-          startDisputeWindow,
-          booking.id,
-          endsAt,
-          this.clock.now(),
-        );
-        if (started === undefined) throw new Error(`booking ${booking.id} changed under its lock`);
-        await this.records.stateEvent(
-          booking.id,
-          booking.status,
-          booking.status,
-          'DELIVERED',
-          actor,
-        );
-        // 6 the hold before the payable item, so the item is created ON_HOLD (ranks 12 → 13 before the ledger)
-        if (early) await this.placeEarlyHold(booking, delivery.id);
-        // 5
-        if (booking.payment_method === 'ONLINE') {
-          await this.ledger.postOnlineEarning({
-            bookingId: booking.id,
-            travelerId: booking.traveler_id,
-            pricePaise: booking.price_paise,
-            commissionPaise: booking.commission_paise,
-            gstPaise: booking.gst_paise,
-            earningPaise: booking.earning_paise,
-            cause: { type: 'DELIVERY', id: delivery.id },
-            actor: { type: actor.type, id: actor.id },
-            grossEarningAt: result.verifiedAt,
-          });
-        } else if (booking.payment_method === 'COD') {
-          await this.postCashCommission(booking, delivery.id, 'E9', result.verifiedAt, actor);
-        }
-        // 7
-        await this.records.emit('marketplace.booking.delivered', booking.id, bookingFacts(booking));
-        return this.body(booking, delivery.id, 'DELIVERY', result.verifiedAt);
+        return this.deliver(delivery, submittedBy, user(userId), body);
       }),
     );
+  }
+
+  /**
+   * `POST /recipient/{token}/deliver` (custody spec §6.3, §10.1, §14; HAND-006; P6-07): the recipient — session checked
+   * by the custody guard — enters the traveler's code; the same use case with submitter COUNTERPARTY and actor
+   * RECIPIENT (id = the delivery id).
+   */
+  async recordDeliveryByRecipient(
+    deliveryId: string,
+    body: HandoverSubmitRequest,
+  ): Promise<HandoverResult> {
+    return this.counted('DELIVERY', () =>
+      this.db.tx(async () => {
+        const delivery = await this.delivery(deliveryId);
+        return this.deliver(delivery, 'COUNTERPARTY', recipientActor(delivery.id), body);
+      }),
+    );
+  }
+
+  /** §6.3 steps 1–7 on the request's transaction, for the submitter and actor the route decided. */
+  private async deliver(
+    delivery: DeliveryView,
+    submittedBy: HandoverSubmitter,
+    actor: Actor,
+    body: HandoverSubmitRequest,
+  ): Promise<HandoverResult> {
+    const unlocked = await this.records.row(delivery.bookingId);
+    await this.db.lockSet([
+      { table: 'shp_shipment', keys: [unlocked.shipment_id] },
+      { table: 'bkg_booking', keys: [unlocked.id] },
+    ]);
+    const booking = await this.records.row(unlocked.id);
+    const lock = await this.custody.lockForHandover(delivery.id, 'DELIVERY');
+    const round = this.requireRound(lock);
+    if (round.verifiedAt !== null) {
+      return this.replay(
+        booking,
+        delivery.id,
+        'DELIVERY',
+        await this.verify(lock, submittedBy, actor, body),
+      );
+    }
+    // 1
+    if (booking.status !== 'IN_FULFILMENT') {
+      throw new DomainError('STATE_CONFLICT', { currentStatus: booking.status });
+    }
+    if (lock.status !== 'IN_TRANSIT') {
+      throw new DomainError('STATE_CONFLICT', { currentStatus: lock.status });
+    }
+    // 2
+    if (booking.payment_method === 'COD') {
+      const confirmation = await this.cash.lockConfirmation(delivery.id, 'DELIVERY');
+      if (confirmation === null) throw new DomainError('CASH_NOT_CONFIRMED');
+    }
+    // 3
+    const result = await this.verify(lock, submittedBy, actor, body);
+    if (result.outcome === 'ALREADY_VERIFIED')
+      return this.replay(booking, delivery.id, 'DELIVERY', result);
+    // 4 (and the early-delivery check of 6, done by custody with the transition)
+    const { early } = await this.custody.markDelivered({
+      deliveryId: delivery.id,
+      verifiedAt: result.verifiedAt,
+      claimedAt: result.claimedAt,
+      flags: result.flags,
+      actor,
+    });
+    await this.shipments.close(booking.shipment_id, 'DELIVERED', actor);
+    const windowHours = await this.config.get('CFG-DISPUTE-WINDOW');
+    const endsAt = new Date(result.verifiedAt.getTime() + windowHours * HOUR_MS);
+    const [started] = await this.db.query(startDisputeWindow, booking.id, endsAt, this.clock.now());
+    if (started === undefined) throw new Error(`booking ${booking.id} changed under its lock`);
+    await this.records.stateEvent(booking.id, booking.status, booking.status, 'DELIVERED', actor);
+    // 6 the hold before the payable item, so the item is created ON_HOLD (ranks 12 → 13 before the ledger)
+    if (early) await this.placeEarlyHold(booking, delivery.id);
+    // 5
+    if (booking.payment_method === 'ONLINE') {
+      await this.ledger.postOnlineEarning({
+        bookingId: booking.id,
+        travelerId: booking.traveler_id,
+        pricePaise: booking.price_paise,
+        commissionPaise: booking.commission_paise,
+        gstPaise: booking.gst_paise,
+        earningPaise: booking.earning_paise,
+        cause: { type: 'DELIVERY', id: delivery.id },
+        actor: { type: actor.type, id: actor.id },
+        grossEarningAt: result.verifiedAt,
+      });
+    } else if (booking.payment_method === 'COD') {
+      await this.postCashCommission(booking, delivery.id, 'E9', result.verifiedAt, actor);
+    }
+    // 7
+    await this.records.emit('marketplace.booking.delivered', booking.id, bookingFacts(booking));
+    return this.body(booking, delivery.id, 'DELIVERY', result.verifiedAt);
   }
 
   // --- §6.4 return ------------------------------------------------------------------------------------------------
@@ -333,13 +348,13 @@ export class HandoverUseCases {
             booking,
             delivery.id,
             'RETURN',
-            await this.verify(lock, submittedBy, userId, body),
+            await this.verify(lock, submittedBy, user(userId), body),
           );
         }
         if (lock.status !== 'RETURN_IN_TRANSIT') {
           throw new DomainError('STATE_CONFLICT', { currentStatus: lock.status });
         }
-        const result = await this.verify(lock, submittedBy, userId, body);
+        const result = await this.verify(lock, submittedBy, user(userId), body);
         if (result.outcome === 'ALREADY_VERIFIED')
           return this.replay(booking, delivery.id, 'RETURN', result);
         const actor = user(userId);
@@ -431,7 +446,7 @@ export class HandoverUseCases {
   private verify(
     lock: HandoverLock,
     submittedBy: HandoverSubmitter,
-    userId: string,
+    actor: Actor,
     body: HandoverSubmitRequest,
   ): Promise<VerifyCodeResult> {
     return this.custody.verifyCode({
@@ -440,7 +455,7 @@ export class HandoverUseCases {
       submittedBy,
       code: body.code,
       ...(body.claimedAt === undefined ? {} : { claimedAt: new Date(body.claimedAt) }),
-      actor: user(userId),
+      actor,
     });
   }
 

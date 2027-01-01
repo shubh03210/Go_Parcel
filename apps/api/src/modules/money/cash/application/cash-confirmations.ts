@@ -70,6 +70,12 @@ export class CashConfirmations {
   }
 
   /** The confirmation locked at rank 10.1 and re-read, or null when the traveler has not confirmed. */
+  /** The confirmation of a delivery stage without a lock (the recipient page, custody spec §10.3), or null. */
+  async get(deliveryId: string, stage: CashStage): Promise<CashConfirmationView | null> {
+    const [found] = await this.db.query(cashConfirmationOf, deliveryId, stage);
+    return found === undefined ? null : view(found);
+  }
+
   async lock(deliveryId: string, stage: CashStage): Promise<CashConfirmationView | null> {
     return this.db.tx(async () => {
       const [found] = await this.db.query(cashConfirmationOf, deliveryId, stage);

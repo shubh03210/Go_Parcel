@@ -120,3 +120,16 @@ export const CODE_DISPLAY_RATE_LIMIT = per(30, HOUR_SECONDS);
  * delivery per hour on `POST /deliveries/{id}/evidence`.
  */
 export const EVIDENCE_RATE_LIMIT = per(20, HOUR_SECONDS);
+
+/**
+ * `recipient-token:ip:<blindIndex(RATE_LIMIT, ip)>` (custody spec §10, §14, §20 [PROPOSED]; arch §9.3 step 6; P6-07):
+ * 30 recipient-token resolutions per client IP per minute on every `/recipient/{token}` route, before the token is
+ * looked up (token enumeration).
+ */
+export const RECIPIENT_TOKEN_RATE_LIMIT = per(30, 60);
+
+/**
+ * `recipient-report:delivery:<delivery_id>` (custody spec §10.6, §14, §20 [PROPOSED]; P6-07): 5 recipient reports per
+ * delivery per day on `POST /recipient/{token}/report`.
+ */
+export const RECIPIENT_REPORT_RATE_LIMIT = per(5, DAY_SECONDS);

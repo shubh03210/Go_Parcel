@@ -22,6 +22,7 @@ import {
   HANDOVER_CLAIM_PARTIES,
   EVIDENCE_STAGES,
   HANDOVER_STAGES,
+  RECIPIENT_REPORT_TYPES,
   SYNC_OVERDUE_CAUSES,
 } from './custody.js';
 import {
@@ -666,6 +667,22 @@ export const EVENTS = {
       bookingId: z.uuid(),
       cause: z.enum(EXCEPTION_REPORT_CAUSES),
       reportId: z.uuid(),
+    })
+    .strict(),
+  /**
+   * A recipient's report (custody spec §10.6, OP-7, OP-8; arch §7.5, §8.11; DISP-001, SUP-001; P6-07), stored in
+   * `cur_recipient_report` (the text stays there: read through `CustodyReports.get(reportId)`). `isClaimType`: one of
+   * the DISP-001 claim types; `withinClaimWindow`: inside the DISP-001 windows at the time of the report (custody spec
+   * §10.6). Subscribers: backoffice (support case for every report until P8-03, OP-8); trust (P8-03).
+   */
+  'custody.recipient.report_submitted': z
+    .object({
+      reportId: z.uuid(),
+      deliveryId: z.uuid(),
+      bookingId: z.uuid(),
+      type: z.enum(RECIPIENT_REPORT_TYPES),
+      isClaimType: z.boolean(),
+      withinClaimWindow: z.boolean(),
     })
     .strict(),
   /**

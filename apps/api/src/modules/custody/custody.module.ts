@@ -23,12 +23,28 @@ import { EvidenceExport } from './application/evidence-export.js';
 import { FileIntegrity } from '../../platform/files/index.js';
 import { HandoverClaimsController } from './http/claims.controller.js';
 import {
+  RecipientLinkResolver,
+  RecipientLinks,
+  RecipientOtpDelivery,
+  RecipientOtps,
+  RecipientReports,
+  RecipientSessions,
+} from './application/recipient-access.js';
+import {
+  RecipientCodeDisplayRateLimit,
+  RecipientController,
+  RecipientOtpVerifyRateLimit,
+  RecipientReportRateLimit,
+  RecipientSessionGuard,
+} from './http/recipient.controller.js';
+import {
   CustodyDeliveries,
   CustodyEvidence,
   CustodyEvidenceExport,
   CustodyHandover,
   CustodyRecipient,
   CustodyReports,
+  RecipientAccess,
 } from './contracts/index.js';
 import {
   CodeDisplayRateLimit,
@@ -42,6 +58,8 @@ export interface CustodyModuleOptions {
   readonly access: DynamicModule;
   /** The process's single NetworkModule instance (trip facts for stage times). */
   readonly network: DynamicModule;
+  /** The process's single ShipmentsModule instance (the recipient phone for the recipient OTP, §10.2; P6-07). */
+  readonly shipments: DynamicModule;
   /** The HTTP process: the code routes (§14). */
   readonly serveHttp?: boolean;
   /**
@@ -64,7 +82,9 @@ const MODULE_OPTIONS = Symbol('CUSTODY_MODULE_OPTIONS');
  * pending-report marker for marketplace, and the handover-claim route (HTTP). P6-05: the reveal, sync and overdue
  * sweepers (worker), the approach route (HTTP), the seat gate (`CustodyHandover.seatFor`) and the packing-gap check
  * (called by the evidence upload, P6-06). P6-06: evidence upload, reads, staff view, signed export (HTTP), the photo
- * sweeper and the integrity-sweep source (worker). Needs the global kernel providers (Db, Clock, Config, Crypto, Metrics, Outbox, Audit).
+ * sweeper and the integrity-sweep source (worker). P6-07: recipient access — the kernel `RecipientResolver`, OTP,
+ * session, codes, regenerate, claim and report routes (HTTP), the recipient-report read and the OTP delivery-report
+ * handler (worker). Needs the global kernel providers (Db, Clock, Config, Crypto, Metrics, Outbox, Audit).
  */
 @Module({})
 export class CustodyModule implements OnModuleInit {
@@ -84,13 +104,14 @@ export class CustodyModule implements OnModuleInit {
     const http = options.serveHttp === true;
     return {
       module: CustodyModule,
-      imports: [options.access, options.network],
+      imports: [options.access, options.network, options.shipments],
       controllers: http
         ? [
             HandoverCodesController,
             HandoverClaimsController,
             ApproachController,
             EvidenceController,
+            RecipientController,
           ]
         : [],
       providers: [
@@ -113,8 +134,18 @@ export class CustodyModule implements OnModuleInit {
         CustodyRecipient,
         CustodyHandover,
         CustodyReports,
+        RecipientLinks,
+        RecipientSessions,
+        RecipientOtps,
+        RecipientReports,
+        RecipientAccess,
         ...(http
           ? [
+              RecipientLinkResolver,
+              RecipientSessionGuard,
+              RecipientOtpVerifyRateLimit,
+              RecipientCodeDisplayRateLimit,
+              RecipientReportRateLimit,
               AccountStatusGuard,
               RegenerateVerifyRateLimit,
               CodeDisplay,
@@ -124,7 +155,7 @@ export class CustodyModule implements OnModuleInit {
               CustodyEvidenceExport,
             ]
           : []),
-        ...(options.worker === true ? [TripDelayHandler] : []),
+        ...(options.worker === true ? [TripDelayHandler, RecipientOtpDelivery] : []),
       ],
       exports: [
         CustodyDeliveries,
@@ -132,7 +163,10 @@ export class CustodyModule implements OnModuleInit {
         CustodyHandover,
         CustodyReports,
         CustodyEvidence,
-        ...(http ? [CustodyEvidenceExport] : []),
+        RecipientAccess,
+        ...(http
+          ? [CustodyEvidenceExport, RecipientLinkResolver, RecipientSessionGuard, RecipientSessions]
+          : []),
       ],
     };
   }

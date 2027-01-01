@@ -81,7 +81,7 @@ export class WorkerModule {
       worker: true,
     });
     // One instance: its contracts are imported by marketplace and (worker) comms.
-    const custody = CustodyModule.forRoot({ access, network, worker: true });
+    const custody = CustodyModule.forRoot({ access, network, shipments, worker: true });
     return {
       module: WorkerModule,
       imports: [

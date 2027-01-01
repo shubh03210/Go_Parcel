@@ -271,3 +271,27 @@ export const INTEGRITY_FAILED_CAUSE = 'INTEGRITY_MISMATCH';
 
 /** The export's manifest format (§9.6, OP-13): bumped only with a new verifier. */
 export const EVIDENCE_MANIFEST_FORMAT = 'goparcel-evidence-export/1';
+
+/**
+ * `state` of the recipient page (custody spec §10.2, §10.3; P6-07): `UNAVAILABLE` for an unknown or expired link (the
+ * generic answer: never "expired" vs "unknown", arch §9.3), `OTP_REQUIRED` without a recipient session on this device,
+ * `READY` with one.
+ */
+export const RECIPIENT_VIEW_STATES = ['UNAVAILABLE', 'OTP_REQUIRED', 'READY'] as const;
+export type RecipientViewState = (typeof RECIPIENT_VIEW_STATES)[number];
+
+/**
+ * The recipient session cookie (custody spec §10.2; arch §9.3 step 3): `gp_rs`, HttpOnly, Secure, SameSite=Strict, path
+ * `/api/v1/recipient/{token}` (bound to one link), holding 32 random bytes in base64url; only its blind index
+ * (`RECIPIENT_SESSION`) is stored.
+ */
+export const RECIPIENT_SESSION_COOKIE = 'gp_rs';
+
+/** Length of a recipient report description (custody spec §10.6). */
+export const RECIPIENT_REPORT_DESCRIPTION_LENGTH = { min: 10, max: 1000 } as const;
+
+/**
+ * Version of the recipient privacy notice shown above the OTP step (App Flow §7, `/legal/recipient-privacy`; custody
+ * spec §10.3; PRIV-001). The notice text itself comes from the team (legal review); bump this when it changes.
+ */
+export const RECIPIENT_PRIVACY_NOTICE_VERSION = '2027-01-01';

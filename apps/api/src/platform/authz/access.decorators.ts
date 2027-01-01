@@ -10,7 +10,12 @@ import {
 
 export type AccessRule =
   | { readonly kind: 'PUBLIC' }
-  | { readonly kind: 'ACTOR'; readonly type: Exclude<ActorType, 'STAFF' | 'PROVIDER'> }
+  | {
+      readonly kind: 'ACTOR';
+      readonly type: Exclude<ActorType, 'STAFF' | 'PROVIDER'>;
+      /** RECIPIENT only: an unresolved link reaches the handler with no actor (the generic `GET` page). */
+      readonly optional?: boolean;
+    }
   | { readonly kind: 'STAFF_SESSION' }
   | {
       readonly kind: 'STAFF';
@@ -32,9 +37,17 @@ export const Public = (): MethodDecorator & ClassDecorator => rule({ kind: 'PUBL
 /** A signed-in user (sender or traveler). */
 export const User = (): MethodDecorator & ClassDecorator => rule({ kind: 'ACTOR', type: 'USER' });
 
-/** A recipient holding a valid delivery link. */
-export const Recipient = (): MethodDecorator & ClassDecorator =>
-  rule({ kind: 'ACTOR', type: 'RECIPIENT' });
+/**
+ * A recipient holding a valid delivery link (custody spec §10; arch §9.3), resolved by the `RecipientResolver` port
+ * when one is installed: an unknown or expired link → `404 NOT_FOUND` (the generic answer), or, with
+ * `{ optional: true }`, the handler runs with no actor (`GET /recipient/{token}` answers `UNAVAILABLE`).
+ */
+export const Recipient = (options: { optional?: boolean } = {}): MethodDecorator & ClassDecorator =>
+  rule({
+    kind: 'ACTOR',
+    type: 'RECIPIENT',
+    ...(options.optional === true ? { optional: true } : {}),
+  });
 
 /** Internal system calls. */
 export const System = (): MethodDecorator & ClassDecorator =>
