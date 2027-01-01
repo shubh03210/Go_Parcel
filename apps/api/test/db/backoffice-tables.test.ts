@@ -153,21 +153,23 @@ describe('review-item tables (P3-08)', () => {
       await review();
     });
 
-    it('partial indexes: the SLA due index (open, not alerted), the open route item per trip, the open reliability review per traveler and the open name review per person', async () => {
+    it('partial indexes: the SLA due index (open, not alerted), the open route item per trip, the open reliability review per traveler, the open name review per person and (P6-01) the open item per type and delivery', async () => {
       const { rows: defs } = await owner.query<{ name: string; def: string }>(
         `SELECT indexname AS name, indexdef AS def FROM pg_indexes
           WHERE schemaname = 'app' AND tablename = 'ops_review_item' AND indexdef LIKE '% WHERE %' ORDER BY 1`,
       );
       expect(defs.map((d) => d.name)).toEqual([
         'ops_review_item_open_beneficiary_user_key',
+        'ops_review_item_open_delivery_key',
         'ops_review_item_open_reliability_user_key',
         'ops_review_item_open_route_trip_key',
         'ops_review_item_sla_due_idx',
       ]);
       expect(defs[0]?.def).toMatch(/CREATE UNIQUE INDEX .* \(type, user_id\) WHERE/);
-      expect(defs[1]?.def).toMatch(/CREATE UNIQUE INDEX .* \(type, user_id\) WHERE/);
-      expect(defs[2]?.def).toMatch(/CREATE UNIQUE INDEX .* \(type, trip_id\) WHERE/);
-      expect(defs[3]?.def).toMatch(
+      expect(defs[1]?.def).toMatch(/CREATE UNIQUE INDEX .* \(type, delivery_id\) WHERE/);
+      expect(defs[2]?.def).toMatch(/CREATE UNIQUE INDEX .* \(type, user_id\) WHERE/);
+      expect(defs[3]?.def).toMatch(/CREATE UNIQUE INDEX .* \(type, trip_id\) WHERE/);
+      expect(defs[4]?.def).toMatch(
         /\(sla_due_at\) WHERE \(\(sla_alerted_at IS NULL\) AND \(status = ANY \(ARRAY\['OPEN'::text, 'IN_PROGRESS'::text\]\)\)\)/,
       );
     });

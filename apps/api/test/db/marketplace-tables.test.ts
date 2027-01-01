@@ -1,10 +1,10 @@
 // Marketplace tables (Plan P4-01; schema §8.2, §1.3, §11; docs/approved/modules/marketplace.md §2): T-DB-MKT-01 —
 // CHECK lists equal the contracts, each §2.1 CHECK and index rejects a bad row by direct SQL, the partial unique
 // indexes (one live booking per shipment, one pending request/offer per leg), the foreign keys (incl.
-// `ops_review_item.booking_id`; none yet on `delivery_id`), the §2.2 views and the grants (no DELETE). The registry
+// `ops_review_item.booking_id`; `delivery_id` → `cur_delivery` since P6-01), the §2.2 views and the grants (no DELETE). The registry
 // (T-DB-05), the grant rule for every table (T-DB-03) and append-only `bkg_state_event` / `mtc_alert_log` (T-DB-04)
 // are also checked in database.test.ts.
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import {
   ACTOR_TYPES,
   ALERT_DIRECTIONS,
@@ -360,7 +360,7 @@ describe('marketplace tables (P4-01)', () => {
   });
 
   describe('T-DB-MKT-01 foreign keys', () => {
-    it('bkg_booking references shipment, trip, parties, stops, quote and the return columns; delivery_id has no FK until P6-01', async () => {
+    it('bkg_booking references shipment, trip, parties, stops, quote, the return columns and (P6-01, T-DB-CUS-01) its delivery', async () => {
       const { rows: fks } = await owner.query<{ column: string; target: string }>(
         `SELECT a.attname AS column, (SELECT relname FROM pg_class WHERE oid = c.confrelid) AS target
            FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
@@ -368,6 +368,7 @@ describe('marketplace tables (P4-01)', () => {
       );
       expect(Object.fromEntries(fks.map((f) => [f.column, f.target]))).toEqual({
         confirmed_attempt_id: 'pay_payment_attempt',
+        delivery_id: 'cur_delivery',
         delivery_stop_id: 'rte_trip_stop',
         pickup_stop_id: 'rte_trip_stop',
         quote_id: 'prc_quote',
@@ -385,8 +386,27 @@ describe('marketplace tables (P4-01)', () => {
       expect(await sqlState(booking(l, { shipment_id: randomUUID() }))).toBe(FOREIGN_KEY);
       expect(await sqlState(booking(l, { quote_id: randomUUID() }))).toBe(FOREIGN_KEY);
       expect(await sqlState(booking(l, { return_trip_id: randomUUID() }))).toBe(FOREIGN_KEY);
-      // No cur_delivery yet: any id is accepted, and it is unique.
-      const deliveryId = randomUUID();
+      // P6-01 (T-DB-CUS-01): delivery_id → cur_delivery, and it is unique.
+      expect(
+        await sqlState(
+          booking(l, { status: 'CONFIRMED', confirmed_at: NOW, delivery_id: randomUUID() }),
+        ),
+      ).toBe(FOREIGN_KEY);
+      const deliveryId = await insertRow(worker, 'cur_delivery', {
+        id: randomUUID(),
+        updated_at: NOW,
+        booking_id: randomUUID(),
+        shipment_id: l.shipmentId,
+        trip_id: l.tripId,
+        sender_id: l.senderId,
+        traveler_id: l.travelerId,
+        status: 'PENDING_PICKUP',
+        pickup_stop_id: l.pickupStopId,
+        delivery_stop_id: l.deliveryStopId,
+        expected_arrival_at: LATER,
+        recipient_token_hash: randomBytes(32),
+        recipient_token_enc: randomBytes(32),
+      });
       await booking(l, { status: 'CONFIRMED', confirmed_at: NOW, delivery_id: deliveryId });
       expect(
         await sqlState(booking(await leg(), { status: 'CONFIRMED', delivery_id: deliveryId })),

@@ -56,6 +56,8 @@
 // §22 is in scope (so also the ledger property row T-LDG-10, the capture-vs-expiry concurrency row T-PAY-22, the
 // integration exit row T-PAY-40 and the notification row T-NTF-MON-01, which no other P5 task owned), except the
 // vendor-sandbox exit on staging (T-E2E-MON-05: the vendor, money OP-1, and staging deploys), on the later list.
+// P6-01 adds the custody schema rows of custody spec §21 (tables, CHECKs, uniques, FKs, grants, triggers: T-DB-CUS-01;
+// orphan checks: T-DB-CUS-02); every other custody row belongs to a later P6 task, which adds its own pattern.
 // The root turbo.json lists docs/approved/modules, apps/web/e2e and packages/contracts/test as inputs of this
 // package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -138,6 +140,8 @@ const P5_SCREENS_SCOPE = /^P5-10 screens$/;
 const P5_PHASE_SCOPE = /./;
 const P5_LEDGER_SCOPE =
   /^(P5-02 balanced journals|Party balance in the posting transaction|Sub-ledger rules, chart seed|Rule builders \(P5 set\)|`ledger\.balance-proof`$)/;
+/** Custody spec §21 rows of P6-01 (custody and support-case tables, forward FKs, orphan checks). */
+const P6_SCHEMA_SCOPE = /^(P6-01 schema|Orphan checks$)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
 /**
@@ -190,6 +194,7 @@ const SPECS = [
   spec('money.md', P5_RECONCILIATION_SCOPE),
   spec('money.md', P5_SCREENS_SCOPE),
   spec('money.md', P5_PHASE_SCOPE),
+  spec('custody.md', P6_SCHEMA_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -296,6 +301,8 @@ describe('phase 2 traceability (P2-12)', () => {
       expect(required.get(id)).toMatch(/marketplace\.md$/);
     }
     for (const id of ['T-DB-MON-01', 'T-DB-MON-02']) expect(required.get(id)).toMatch(/money\.md$/);
+    for (const id of ['T-DB-CUS-01', 'T-DB-CUS-02'])
+      expect(required.get(id)).toMatch(/custody\.md$/);
     for (const id of ['T-LDG-01', 'T-LDG-02', 'T-LDG-03', 'T-LDG-04', 'T-LDG-05', 'T-LDG-06']) {
       expect(required.get(id)).toMatch(/money\.md$/);
     }

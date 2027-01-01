@@ -8,6 +8,7 @@ export * from './actors.js';
 export * from './backoffice.js';
 export * from './config.js';
 export * from './crypto.js';
+export * from './custody.js';
 export * from './env.js';
 export * from './errors.js';
 export * from './events.js';
