@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel App Flow (navigation, screens, button destinations, journeys, phase mapping) |
-| Version | **1.15 — APPROVED** by the product owner with the P6-03 pull request (custody specification OP-2, OP-3): §9 copy row `CASH_NOT_CONFIRMED`; §5.4 cash-at-pickup code entry waits for the Travel Partner's "Cash received" tap. v1.14 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.14.md` |
+| Version | **1.16 — APPROVED** by the product owner with the P6-06 pull request (custody specification OP-13): §11.2 Deliveries rows "View evidence" (S, O, SA) and "Export evidence (signed)" (O, SA), both with a reason. v1.15 archived unchanged at `docs/archive/ux/GOPARCEL_APP_FLOW_v1.15.md`; v1.15 was approved with the P6-03 pull request |
 | Date | 1 January 2027 |
 | Product owner | Shubham |
 | Builds on | `GOPARCEL_MASTER_PRD.md` v2.4 · `GOPARCEL_ARCHITECTURE.md` v1.2 · `GOPARCEL_TECHNICAL_REQUIREMENTS.md` v1.1 (approved together with this one, in `docs/approved/`) |
@@ -723,6 +723,8 @@ Pattern: open item → evidence and history → command (reason required) → �
 | Vehicle documents (KYC-005; Vehicles tab of `/admin/kyc`) | Approve (confirm the name when it does not match KYC) · Reject | O, SA |
 | Route distance | Accept fallback · Override segment distance | O, SA |
 | Deliveries | Regenerate codes | O, SA |
+| | View evidence (reason; each view logged) | S, O, SA |
+| | Export evidence (signed ZIP; reason) | O, SA |
 | | Change delivery stop · Extend final-destination window (PD-05) · **Start return** with a return plan: collection at destination or the Travel Partner's return trip (PD-53) · **Set missed-handover fault = Travel Partner** (reverses the fee, adds a mark, PD-52) · Correct return fault | O, SA |
 | | Review early delivery: no issue / follow up (releases the hold) | O, SA |
 | | Open messaging incident · Close messaging incident (PD-29; the system also opens one when both OTP channels fail) | O, SA |
@@ -865,3 +867,4 @@ For v1.1, the cross-document audit fixes are made in parallel drafts of all seve
 | **1.13** | 31 Dec 2026 | **APPROVED by the product owner with the P5-07 pull request** (money specification OP-2, OP-13, part): §9 — copy row `NO_DUES_OWED` (back to `/money/dues`); §10 — rows "Dues paid" (payer → `/money/dues`) and "Credit lapsed" (Travel Partner → `/money`). The "Payout account changed" row comes with P5-08 |
 | **1.14** | 31 Dec 2026 | **APPROVED by the product owner with the P5-08 pull request** (money specification OP-13): §10 — row "Payout account changed" (the account holder → `/money/payout-account`; only when a verified account was replaced). The `BENEFICIARY_INVALID` copy row of §9 already exists |
 | **1.15** | 1 Jan 2027 | **APPROVED by the product owner with the P6-03 pull request** (custody specification OP-2, OP-3): §9 — copy row `CASH_NOT_CONFIRMED` "Waiting for {name} to confirm the cash" (stay); §5.4 — for a cash-at-pickup booking the sender's code entry waits for the Travel Partner's "Cash ₹X received" tap (`CASH_NOT_CONFIRMED` until then; the offline queue sends the tap before the code) |
+| **1.16** | 1 Jan 2027 | **APPROVED by the product owner with the P6-06 pull request** (custody specification OP-13, §9.4, §9.6): §11.2 Deliveries — "View evidence" (S, O, SA) and "Export evidence (signed ZIP)" (O, SA), each with a reason (PRD §3.5 rows "View evidence photos" and "Export evidence (signed)") |
