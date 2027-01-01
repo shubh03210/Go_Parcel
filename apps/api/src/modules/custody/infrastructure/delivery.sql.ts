@@ -86,11 +86,13 @@ export interface StageRow {
   attempts: number;
   locked_at: Date | null;
   regenerated_count: number;
+  claimed_at: Date | null;
+  report_pending_at: Date | null;
 }
 
 const STAGE_COLUMNS = `
   id::text, delivery_id::text, stage, round, seat_reveal_at, window_starts_at, sync_due_at, verified_at, attempts,
-  locked_at, regenerated_count`;
+  locked_at, regenerated_count, claimed_at, report_pending_at`;
 
 /** Every stage round of a delivery, in stage then round order. */
 export const stagesOfDelivery = defineSql<[string], StageRow>(`

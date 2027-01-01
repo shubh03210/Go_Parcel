@@ -158,7 +158,7 @@ describe('catalogue (§3.4, §7.1)', () => {
     }
   });
 
-  it('comms handlers are exactly the names of comms spec §12, the P3-10a ticket-review handlers (backoffice spec §11.1) the P4-06 / P4-07 marketplace handlers (marketplace spec §16) and the P5-04 payment handlers (money spec §18)', () => {
+  it('comms handlers are exactly the names of comms spec §12, the P3-10a ticket-review handlers (backoffice spec §11.1) the P4-06 / P4-07 marketplace handlers (marketplace spec §16), the P5-04 payment handlers (money spec §18) and the P6-04 report handlers (custody spec §17)', () => {
     expect(comms.map((s) => s.handler).sort()).toEqual(
       [
         'comms.notify-kyc-verified',
@@ -189,6 +189,9 @@ describe('catalogue (§3.4, §7.1)', () => {
         'comms.notify-credit-lapsed',
         'comms.notify-payout-account-changed',
         'comms.notify-payment-due',
+        // P6-04 (custody spec §17): pending-sync reports held / superseded.
+        'comms.notify-report-held',
+        'comms.notify-report-superseded',
         'comms.send-whatsapp',
         'comms.record-delivery-report',
       ].sort(),

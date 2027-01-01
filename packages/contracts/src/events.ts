@@ -18,6 +18,7 @@ import {
   CASH_STAGES,
   CODE_REGENERATED_BY,
   EXCEPTION_REPORT_CAUSES,
+  HANDOVER_CLAIM_PARTIES,
   HANDOVER_STAGES,
   SYNC_OVERDUE_CAUSES,
 } from './custody.js';
@@ -28,6 +29,7 @@ import {
   BOOKING_STATUSES,
   CASCADE_KINDS,
   CASCADE_TRIGGERS,
+  PENDING_REPORT_TYPES,
 } from './marketplace.js';
 import { DUES_ROLES, DUES_SOURCES, REFUND_KINDS } from './money.js';
 import { FILE_PURPOSE_NAMES, parseObjectKey, SHA256_HEX } from './files.js';
@@ -370,6 +372,35 @@ export const EVENTS = {
     })
     .strict(),
   /**
+   * A report was held until the handover's sync deadline (custody spec §7.1, §16.1, OP-16; PD-27; P6-04): `202
+   * PENDING_SYNC`. The party ids let comms tell both parties (`REPORT_HELD`) without a read, as
+   * `marketplace.cash.confirmed` does. Emitted once per held report (a repeat returns the same report, no event).
+   */
+  'marketplace.pending_report.held': z
+    .object({
+      pendingReportId: z.uuid(),
+      bookingId: z.uuid(),
+      type: z.enum(PENDING_REPORT_TYPES),
+      applyAt: z.iso.datetime(),
+      senderId: z.uuid(),
+      travelerId: z.uuid(),
+    })
+    .strict(),
+  /**
+   * A held report was discarded because the handover was verified (custody spec §7.3, §16.1; PRD HAND-004 AC
+   * "report discarded"; P6-04), by `marketplace.sweep-pending-reports`. comms tells both parties (`REPORT_SUPERSEDED`).
+   */
+  'marketplace.pending_report.superseded': z
+    .object({
+      pendingReportId: z.uuid(),
+      bookingId: z.uuid(),
+      type: z.enum(PENDING_REPORT_TYPES),
+      applyAt: z.iso.datetime(),
+      senderId: z.uuid(),
+      travelerId: z.uuid(),
+    })
+    .strict(),
+  /**
    * A booking reached a CANCELLED_* state (marketplace spec §5.4, later §6, §7, §9, §12), with the state it left and
    * the reason. comms notifies the party that did not cancel.
    */
@@ -584,6 +615,18 @@ export const EVENTS = {
       bookingId: z.uuid(),
       stage: z.enum(HANDOVER_STAGES),
       round: z.int().min(1),
+    })
+    .strict(),
+  /**
+   * A party tapped "Handed over — waiting for network" (custody spec §7.2, §16.1; arch §8.9 offline step 4; PD-27;
+   * P6-04). Not custody: no transition, no money. No subscriber in P6 (monitor, timelines).
+   */
+  'custody.delivery.handover_claimed': z
+    .object({
+      deliveryId: z.uuid(),
+      bookingId: z.uuid(),
+      stage: z.enum(HANDOVER_STAGES),
+      party: z.enum(HANDOVER_CLAIM_PARTIES),
     })
     .strict(),
   /**

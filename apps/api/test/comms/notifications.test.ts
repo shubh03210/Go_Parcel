@@ -604,6 +604,17 @@ describe('comms notification core (P2-09)', () => {
         status: 'ACCEPTED_AWAITING_PAYMENT',
         paymentMethod: 'ONLINE',
       });
+      // P6-04: a pending-sync report held, then superseded (custody spec §7.1, §7.3, §17).
+      const report = {
+        pendingReportId: randomUUID(),
+        bookingId: facts.bookingId,
+        type: 'SENDER_CANCEL' as const,
+        applyAt: '2027-01-01T00:30:00.000Z',
+        senderId: user.userId,
+        travelerId: user.userId,
+      };
+      await emit('marketplace.pending_report.held', report);
+      await emit('marketplace.pending_report.superseded', report);
       await worker.drain();
       const rows = await rowsOf(user.userId);
       expect(rows.every((r) => r.channel === 'IN_APP' && r.status === 'DELIVERED')).toBe(true);
@@ -645,8 +656,8 @@ describe('comms notification core (P2-09)', () => {
         reuploadAllowed: false,
       });
       await worker.drain();
-      // P2 (6), P3-10a (2), P4-06 (10), P4-07 (1), P5-04 (2), P5-05 (2), P5-07 (3), P5-08 (1), P5-10 (1)
-      expect(Object.keys(CATALOGUE)).toHaveLength(28);
+      // P2 (6), P3-10a (2), P4-06 (10), P4-07 (1), P5-04 (2), P5-05 (2), P5-07 (3), P5-08 (1), P5-10 (1), P6-04 (2)
+      expect(Object.keys(CATALOGUE)).toHaveLength(30);
       const links = Object.fromEntries(
         (await rowsOf(user.userId)).map((r) => [r.template_code, r.deep_link_path]),
       );

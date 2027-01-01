@@ -1682,3 +1682,8 @@
   name: ldg_dues_item_cash_commission_booking_key
   table: ldg_dues_item
   migration: 20270101120000_handover_verification
+# 20270101140000_pending_reports (P6-04; custody spec §7.1; schema §8.2)
+- kind: partial_index
+  name: bkg_pending_report_pending_key
+  table: bkg_pending_report
+  migration: 20270101140000_pending_reports

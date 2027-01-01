@@ -1182,6 +1182,51 @@
         "required": ["fromSeq", "toSeq", "fromPlaceId", "toPlaceId", "distanceM"],
         "type": "object"
       },
+      "HandoverClaimRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "claimedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "stage": {
+            "enum": ["PICKUP", "DELIVERY", "RETURN"],
+            "type": "string"
+          }
+        },
+        "required": ["stage"],
+        "type": "object"
+      },
+      "HandoverClaimResult": {
+        "properties": {
+          "claimId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "claimedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "deliveryId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "party": {
+            "enum": ["SENDER", "TRAVELER", "RECIPIENT"],
+            "type": "string"
+          },
+          "stage": {
+            "enum": ["PICKUP", "DELIVERY", "RETURN"],
+            "type": "string"
+          }
+        },
+        "required": ["claimId", "deliveryId", "stage", "party", "claimedAt"],
+        "type": "object"
+      },
       "HandoverCodeDisplay": {
         "properties": {
           "attemptsLeft": {
@@ -2606,6 +2651,42 @@
           }
         },
         "required": ["items"],
+        "type": "object"
+      },
+      "PendingSync": {
+        "properties": {
+          "applyAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "bookingId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "pendingReportId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "status": {
+            "enum": ["PENDING_SYNC"],
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "SENDER_CANCEL",
+              "TRAVELER_CANCEL",
+              "TRAVELER_NO_SHOW",
+              "SENDER_NO_SHOW",
+              "RECIPIENT_MISSED",
+              "TRIP_CANCEL"
+            ],
+            "type": "string"
+          }
+        },
+        "required": ["status", "pendingReportId", "bookingId", "type", "applyAt"],
         "type": "object"
       },
       "PendingTicket": {
@@ -7633,6 +7714,16 @@
             },
             "description": ""
           },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingSync"
+                }
+              }
+            },
+            "description": "A CONFIRMED booking inside the pickup sync window: held until the handover check."
+          },
           "default": {
             "content": {
               "application/problem+json": {
@@ -7644,7 +7735,7 @@
             "description": "Error (problem+json)"
           }
         },
-        "summary": "Either party cancels a booking awaiting payment: the sender (no money effect before P5) or the traveler (one reliability mark); capacity released, parcel open again. CONFIRMED → CANCEL_NOT_ALLOWED until P7-02",
+        "summary": "Either party cancels a booking awaiting payment: the sender (no money effect before P5) or the traveler (one reliability mark); capacity released, parcel open again. CONFIRMED inside the pickup sync window → 202 PENDING_SYNC (held until the handover check); otherwise CANCEL_NOT_ALLOWED until P7-02",
         "tags": ["marketplace"]
       }
     },
@@ -8077,6 +8168,55 @@
         "tags": ["marketplace"]
       }
     },
+    "/api/v1/deliveries/{id}/handover-claim": {
+      "post": {
+        "operationId": "claimHandover",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandoverClaimRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverClaimResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "\"Handed over — waiting for network\": records a claim for an unverified handover (not custody; no transition)",
+        "tags": ["custody"]
+      }
+    },
     "/api/v1/deliveries/{id}/pickup": {
       "post": {
         "operationId": "recordPickup",
@@ -8126,6 +8266,45 @@
         "tags": ["marketplace"]
       }
     },
+    "/api/v1/deliveries/{id}/recipient-missed": {
+      "post": {
+        "operationId": "reportRecipientMissed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingSync"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The traveler reports the recipient missed the delivery; held until the handover check (PENDING_SYNC)",
+        "tags": ["marketplace"]
+      }
+    },
     "/api/v1/deliveries/{id}/return-handover": {
       "post": {
         "operationId": "recordReturn",
@@ -8172,6 +8351,84 @@
           }
         },
         "summary": "Return: the parcel handed back to the sender with the return code",
+        "tags": ["marketplace"]
+      }
+    },
+    "/api/v1/deliveries/{id}/sender-no-show": {
+      "post": {
+        "operationId": "reportSenderNoShow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingSync"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The traveler reports the sender did not come to the pickup; held until the handover check (PENDING_SYNC)",
+        "tags": ["marketplace"]
+      }
+    },
+    "/api/v1/deliveries/{id}/traveler-no-show": {
+      "post": {
+        "operationId": "reportTravelerNoShow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingSync"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The sender reports the Travel Partner didn't come to the pickup; held until the handover check (PENDING_SYNC)",
         "tags": ["marketplace"]
       }
     },

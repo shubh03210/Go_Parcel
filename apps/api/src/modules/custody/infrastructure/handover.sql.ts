@@ -45,7 +45,7 @@ export const verifyStage = defineSql<
   { verified_at: Date }
 >(`
   UPDATE app.cur_handover_stage
-     SET verified_at = $2::timestamptz, verified_by_side = $3, claimed_at = COALESCE(claimed_at, $4::timestamptz),
+     SET verified_at = $2::timestamptz, verified_by_side = $3, claimed_at = LEAST(claimed_at, $4::timestamptz),
          updated_at = $2::timestamptz, version = version + 1
    WHERE id = $1::uuid AND verified_at IS NULL AND locked_at IS NULL
   RETURNING verified_at`);

@@ -162,6 +162,13 @@ export type PendingReportStatus = (typeof PENDING_REPORT_STATUSES)[number];
 export const PENDING_REPORT_STAGES = ['PICKUP', 'DELIVERY', 'RETURN'] as const;
 export type PendingReportStage = (typeof PENDING_REPORT_STAGES)[number];
 
+/**
+ * `PENDING_REPORT_RECHECK` (custody spec §7.3, §20 [PROPOSED]; P6-04): while applying an unverified report is a stub
+ * (until P7-02/P7-03), `marketplace.sweep-pending-reports` keeps its claim on a due, unverified report this long, so the
+ * row is re-checked hourly instead of every minute.
+ */
+export const PENDING_REPORT_RECHECK_MS = 60 * 60 * 1000;
+
 /** `mtc_alert_log.direction` (schema §8.2; MATCH-005): who a match alert went to. */
 export const ALERT_DIRECTIONS = ['TO_SENDER', 'TO_TRAVELER'] as const;
 export type AlertDirection = (typeof ALERT_DIRECTIONS)[number];
