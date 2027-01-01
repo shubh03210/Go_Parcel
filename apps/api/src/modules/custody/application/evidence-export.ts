@@ -221,7 +221,7 @@ export class EvidenceExport {
     row: EvidenceRow,
   ): Promise<{ bytes: Uint8Array; copy: 'primary' | 'replica' }> {
     const key = row.object_key ?? '';
-    const sha = row.sha256?.toString('hex') ?? '';
+    const sha = row.sha256 === null ? '' : Buffer.from(row.sha256).toString('hex');
     if (row.status === 'STORED') {
       const primary = await this.files.read(key, sha, 'primary');
       if (primary !== null) return { bytes: primary, copy: 'primary' };

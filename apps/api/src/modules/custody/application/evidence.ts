@@ -24,7 +24,6 @@ import {
   INTEGRITY_FAILED_CAUSE,
   DELIVERY_AGGREGATE,
   EVIDENCE_INTEGRITY_SAMPLE,
-  EVIDENCE_RATE_LIMIT,
   SYSTEM_ACTOR_ID,
   TRAVELER_EVIDENCE_STAGES,
   type UploadableEvidenceStage,
@@ -44,7 +43,6 @@ import {
 } from '../../../platform/files/index.js';
 import { Metrics } from '../../../platform/metrics/index.js';
 import { Outbox } from '../../../platform/outbox/index.js';
-import { RateLimiter } from '../../../platform/rate-limit/index.js';
 import type { SweeperSpec } from '../../../platform/sweep/index.js';
 import {
   type DeliveryRow,
@@ -133,7 +131,6 @@ export class Evidence {
     private readonly files: Files,
     private readonly outbox: Outbox,
     private readonly metrics: Metrics,
-    private readonly rateLimiter: RateLimiter,
     private readonly deliveries: Deliveries,
     private readonly packingGap: PackingGap,
   ) {}
@@ -151,10 +148,6 @@ export class Evidence {
     if (!isUuid(deliveryId)) throw new DomainError('NOT_FOUND');
     const [unlocked] = await this.db.query(deliveryById, deliveryId);
     partyOf(unlocked, userId);
-    await this.rateLimiter.take(
-      `evidence:delivery:${deliveryId.toLowerCase()}`,
-      EVIDENCE_RATE_LIMIT,
-    );
     const [maxKb, retryMinutes] = await Promise.all([
       this.config.get('CFG-PHOTO-MAX-KB'),
       this.config.get('CFG-UPLOAD-RETRY-MINUTES'),
@@ -291,8 +284,9 @@ export class Evidence {
     if (row.object_key === null || row.sha256 === null) this.failed('MISSING');
     const objectKey = row.object_key;
     const sha256 = row.sha256;
+    const sha256hex = Buffer.from(sha256).toString('hex');
     const maxKb = await this.config.get('CFG-PHOTO-MAX-KB');
-    const verification = await this.files.verifyUpload(objectKey, sha256.toString('hex'), {
+    const verification = await this.files.verifyUpload(objectKey, sha256hex, {
       maxBytes: maxKb * 1024,
       refuseMetadata: true,
     });
@@ -309,7 +303,7 @@ export class Evidence {
         // A new upload URL was asked for meanwhile: this object is not the row's any more.
         return this.failed('MISSING');
       }
-      await this.files.scheduleReplication(objectKey, sha256.toString('hex'));
+      await this.files.scheduleReplication(objectKey, sha256hex);
       await this.outbox.emit({
         name: 'custody.evidence.stored',
         aggregateType: DELIVERY_AGGREGATE,
@@ -535,7 +529,10 @@ export class EvidenceIntegritySource implements FileReferenceSource {
     const today = Math.floor(this.clock.now().getTime() / DAY_MS) % buckets;
     const min = Math.max(limit, EVIDENCE_INTEGRITY_SAMPLE.min);
     const rows = await this.db.query(integritySample, today, buckets, min);
-    return rows.map((r) => ({ objectKey: r.object_key, sha256: r.sha256.toString('hex') }));
+    return rows.map((r) => ({
+      objectKey: r.object_key,
+      sha256: Buffer.from(r.sha256).toString('hex'),
+    }));
   }
 
   async onProblem(reference: FileReference, problem: IntegrityProblem): Promise<void> {

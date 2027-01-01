@@ -12,7 +12,7 @@ export interface EvidenceRow {
   uploaded_by_actor_type: string;
   uploaded_by_actor_id: string | null;
   object_key: string | null;
-  sha256: Buffer | null;
+  sha256: Uint8Array | null;
   size_bytes: number | null;
   captured_at: Date | null;
   uploaded_at: Date | null;
@@ -29,9 +29,10 @@ const EVIDENCE_COLUMNS = `
 export const evidenceById = defineSql<[string], EvidenceRow>(`
   SELECT ${EVIDENCE_COLUMNS} FROM app.cur_evidence WHERE id = $1::uuid`);
 
-/** Every row of a delivery, oldest first (uuidv7 ids order by creation). */
+/** Every row of a delivery in evidence order: stored photos by server receipt time, then the pending rows. */
 export const evidenceOfDelivery = defineSql<[string], EvidenceRow>(`
-  SELECT ${EVIDENCE_COLUMNS} FROM app.cur_evidence WHERE delivery_id = $1::uuid ORDER BY id`);
+  SELECT ${EVIDENCE_COLUMNS} FROM app.cur_evidence WHERE delivery_id = $1::uuid
+   ORDER BY uploaded_at NULLS LAST, created_at, id`);
 
 /** §9.1: rows of a delivery and stage (index `(delivery_id, stage)`), for the per-stage maximum. */
 export const evidenceCountOfStage = defineSql<[string, EvidenceStage], { n: number }>(`
@@ -72,7 +73,7 @@ export const setUploadRequest = defineSql<
  * §9.2 step 3: PENDING → STORED with the server receipt time, only for the object and checksum that were verified.
  * No row back = completed meanwhile (or the client asked for a new URL). $1 id, $2 now, $3 object key, $4 sha256.
  */
-export const markStored = defineSql<[string, Date, string, Buffer], { uploaded_at: Date }>(`
+export const markStored = defineSql<[string, Date, string, Uint8Array], { uploaded_at: Date }>(`
   UPDATE app.cur_evidence
      SET status = 'STORED', uploaded_at = $2::timestamptz, updated_at = $2::timestamptz, version = version + 1
    WHERE id = $1::uuid AND status = 'PENDING' AND object_key = $3 AND sha256 = $4
@@ -111,7 +112,7 @@ export const evidenceByObjectKey = defineSql<[string], { id: string; status: Evi
  */
 export const integritySample = defineSql<
   [number, number, number],
-  { object_key: string; sha256: Buffer }
+  { object_key: string; sha256: Uint8Array }
 >(`
   WITH stored AS (
     SELECT e.id, e.object_key, e.sha256, e.legal_hold, d.status AS delivery_status

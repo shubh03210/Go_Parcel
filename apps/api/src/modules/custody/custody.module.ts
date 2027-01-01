@@ -17,7 +17,7 @@ import {
   SyncSweeper,
 } from './application/reveal-alerts.js';
 import { ApproachController } from './http/approach.controller.js';
-import { EvidenceController } from './http/evidence.controller.js';
+import { EvidenceController, EvidenceRateLimit } from './http/evidence.controller.js';
 import { Evidence, EvidenceIntegritySource, PhotoSweeper } from './application/evidence.js';
 import { EvidenceExport } from './application/evidence-export.js';
 import { FileIntegrity } from '../../platform/files/index.js';
@@ -119,6 +119,7 @@ export class CustodyModule implements OnModuleInit {
               RegenerateVerifyRateLimit,
               CodeDisplay,
               CodeDisplayRateLimit,
+              EvidenceRateLimit,
               EvidenceExport,
               CustodyEvidenceExport,
             ]

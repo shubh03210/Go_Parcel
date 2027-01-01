@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LOCAL_TEST_BLIND_INDEX_KEYS,
   LOCAL_TEST_CRYPTO_LOCAL_KEKS,
+  LOCAL_TEST_EVIDENCE_EXPORT_SIGNING_KEY,
   LOCAL_TEST_JWT_ACTIVE_KID,
   LOCAL_TEST_JWT_SIGNING_KEYS,
   LOCAL_TEST_OTP_PEPPER,
@@ -13,6 +14,7 @@ import {
   ENV_KEYS,
   EnvError,
   apiEnvSchema,
+  evidenceExportSigningKeyOf,
   jwtSigningKeysOf,
   kycAdapterOf,
   messagingAdapterOf,
@@ -67,6 +69,7 @@ const REAL_KEYS = {
   OTP_PEPPER: key(20),
   JWT_SIGNING_KEYS: JSON.stringify([jwk('2026-12-12-a')]),
   JWT_ACTIVE_KID: '2026-12-12-a',
+  EVIDENCE_EXPORT_SIGNING_KEY: JSON.stringify(jwk('evidence-2027-01-a', 'e'.repeat(43))),
 };
 /** Object storage, required outside local and ci (platform spec §8). */
 const STORAGE_KEY = `sb_secret_${'k'.repeat(32)}`;
@@ -348,6 +351,59 @@ describe('JWT signing keys (access spec §5.1)', () => {
     expect(
       problems(() => parseEnv(apiEnvSchema, { ...local, JWT_ACTIVE_KID: 'a' }, 'api')),
     ).toEqual(['JWT_ACTIVE_KID: set only together with JWT_SIGNING_KEYS']);
+  });
+});
+
+describe('evidence export signing key (custody spec §9.6, OP-13; P6-06)', () => {
+  const dev = {
+    APP_ENV: 'dev',
+    APP_STAGE: 'alpha',
+    DATABASE_URL: `${REMOTE_DB}?sslmode=verify-full`,
+    ...REAL_KEYS,
+    ...STORAGE,
+    ...WHATSAPP,
+  };
+  const withoutKey = Object.fromEntries(
+    Object.entries(dev).filter(([k]) => k !== 'EVIDENCE_EXPORT_SIGNING_KEY'),
+  );
+
+  it('T-EVD-07 (env): local and ci fall back to the published test key; elsewhere the api requires its own key and refuses the test key, without quoting key material', () => {
+    expect(evidenceExportSigningKeyOf(parseEnv(apiEnvSchema, local, 'api'))).toBe(
+      LOCAL_TEST_EVIDENCE_EXPORT_SIGNING_KEY,
+    );
+    expect(problems(() => parseEnv(apiEnvSchema, withoutKey, 'api'))).toEqual([
+      'EVIDENCE_EXPORT_SIGNING_KEY: required',
+    ]);
+    expect(() => evidenceExportSigningKeyOf({ APP_ENV: 'dev' })).toThrow(/required/);
+    expect(parseEnv(workerEnvSchema, withoutKey, 'worker').APP_ENV).toBe('dev'); // api only
+    expect(evidenceExportSigningKeyOf(parseEnv(apiEnvSchema, dev, 'api'))).toBe(
+      REAL_KEYS.EVIDENCE_EXPORT_SIGNING_KEY,
+    );
+    expect(
+      problems(() =>
+        parseEnv(
+          apiEnvSchema,
+          { ...dev, EVIDENCE_EXPORT_SIGNING_KEY: LOCAL_TEST_EVIDENCE_EXPORT_SIGNING_KEY },
+          'api',
+        ),
+      ),
+    ).toEqual([
+      'EVIDENCE_EXPORT_SIGNING_KEY: APP_ENV=dev must not use the published local test keys',
+    ]);
+    const secret = 'q'.repeat(43);
+    const found = problems(() =>
+      parseEnv(
+        apiEnvSchema,
+        {
+          ...local,
+          EVIDENCE_EXPORT_SIGNING_KEY: JSON.stringify({ ...jwk('a', secret), crv: 'X25519' }),
+        },
+        'api',
+      ),
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/^EVIDENCE_EXPORT_SIGNING_KEY: /);
+    expect(found.join('\n')).not.toContain(secret);
   });
 });
 

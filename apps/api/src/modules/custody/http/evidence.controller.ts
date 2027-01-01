@@ -8,6 +8,7 @@
 //   GET  /api/v1/deliveries/{id}/evidence                  party per §9.4 → { items } with signed URLs (≤ 5 min)
 // Mutations need an Idempotency-Key (kernel).
 import {
+  EVIDENCE_RATE_LIMIT,
   type EvidenceList,
   evidenceListSchema,
   type EvidenceStored,
@@ -16,11 +17,24 @@ import {
   evidenceUploadRequestSchema,
   evidenceUploadSchema,
 } from '@goparcel/contracts';
-import { Body, Controller, Get, Header, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  type CanActivate,
+  Controller,
+  type ExecutionContext,
+  Get,
+  Header,
+  HttpCode,
+  Injectable,
+  Param,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import { User } from '../../../platform/authz/index.js';
 import { DomainError } from '../../../platform/errors/index.js';
+import { RateLimiter } from '../../../platform/rate-limit/index.js';
 import { RequestContext } from '../../../platform/request/index.js';
 import { AccountStatusGuard, ServesAccountStatus } from '../../access/contracts/index.js';
 import { Evidence } from '../application/evidence.js';
@@ -36,6 +50,19 @@ function userId(): string {
   return actor.id;
 }
 
+/** `evidence:delivery:<id>` (custody spec §9.2, §20; `EVIDENCE_RATE_LIMIT`), taken before the command. */
+@Injectable()
+export class EvidenceRateLimit implements CanActivate {
+  constructor(private readonly rateLimiter: RateLimiter) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const req = context.switchToHttp().getRequest<{ params?: { id?: unknown } }>();
+    const id = typeof req.params?.id === 'string' ? req.params.id : 'unknown';
+    await this.rateLimiter.take(`evidence:delivery:${id.toLowerCase()}`, EVIDENCE_RATE_LIMIT);
+    return true;
+  }
+}
+
 @ApiTags('custody')
 @Controller('api/v1/deliveries')
 @UseGuards(AccountStatusGuard)
@@ -45,6 +72,7 @@ export class EvidenceController {
   @Post(':id/evidence')
   @User()
   @ServesAccountStatus('SUSPENDED')
+  @UseGuards(EvidenceRateLimit)
   @HttpCode(201)
   @Header('Cache-Control', 'no-store')
   @ApiOperation({

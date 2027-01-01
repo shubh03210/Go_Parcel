@@ -8,6 +8,7 @@ import {
   FileIntegrity,
   type FileReferenceSource,
   Files,
+  hasEmbeddedMetadata,
   ObjectExistsError,
   sha256Hex,
   sniffContentType,
@@ -231,5 +232,86 @@ describe('kernel files (P1-15)', () => {
       ],
     });
     expect(await new FileIntegrity(files).run()).toEqual({ checked: 0, problems: [] });
+  });
+
+  it('T-EVD-01 (kernel, P6-06): verifyUpload with refuseMetadata deletes a photo carrying EXIF/XMP (reason METADATA); read returns the bytes only when the SHA-256 matches, per copy; discardUnverified removes an unverified object', async () => {
+    const withExif = jpegBytes(1024);
+    withExif.set([0xff, 0xd8, 0xff, 0xe1, 0x00, 0x10], 0); // SOI, then an APP1 (EXIF) segment
+    expect(hasEmbeddedMetadata(withExif)).toBe(true);
+    expect(hasEmbeddedMetadata(jpegBytes())).toBe(false);
+    const webpExif = new Uint8Array(32);
+    webpExif.set(new TextEncoder().encode('RIFF'), 0);
+    webpExif.set(new TextEncoder().encode('WEBP'), 8);
+    webpExif.set(new TextEncoder().encode('EXIF'), 12);
+    expect(hasEmbeddedMetadata(webpExif)).toBe(true);
+
+    const tagged = await upload(withExif);
+    // Without the option the kernel keeps its P1 behaviour (vehicle and ticket uploads).
+    expect((await files.verifyUpload(tagged.objectKey, sha256Hex(withExif))).ok).toBe(true);
+    const again = await upload(withExif);
+    expect(
+      await files.verifyUpload(again.objectKey, sha256Hex(withExif), { refuseMetadata: true }),
+    ).toEqual({ ok: false, reason: 'METADATA' });
+    expect(await storage.download('evidence', again.objectKey)).toBeNull();
+
+    const photo = jpegBytes(3000);
+    const { objectKey } = await upload(photo);
+    expect(await files.read(objectKey, sha256Hex(photo))).toEqual(photo);
+    expect(await files.read(objectKey, sha256Hex(jpegBytes(16)))).toBeNull(); // wrong recorded hash
+    expect(await files.read(objectKey, sha256Hex(photo), 'replica')).toBeNull(); // not replicated yet
+    await files.replicate(objectKey, sha256Hex(photo));
+    storage.corrupt('evidence', objectKey);
+    expect(await files.read(objectKey, sha256Hex(photo))).toBeNull();
+    expect(await files.read(objectKey, sha256Hex(photo), 'replica')).toEqual(photo);
+    const replicaLink = storage.get(await files.createDownloadUrl(objectKey, 300, 'replica'));
+    expect(replicaLink).toEqual({ status: 200, bytes: photo }); // the replica link serves the good copy
+
+    const stale = await upload(jpegBytes(500));
+    await files.discardUnverified(stale.objectKey);
+    expect(await storage.download('evidence', stale.objectKey)).toBeNull();
+  });
+
+  it('T-EVD-07 (kernel, P6-06): evidence_export is server-written — no upload URL; putObject writes once, checks the real type and refuses client purposes', async () => {
+    const key = files.objectKeyFor('evidence_export', ENTITY, 'application/zip');
+    await expect(
+      files.createUploadUrl({
+        purpose: 'evidence_export',
+        objectKey: key,
+        contentType: 'application/zip',
+      }),
+    ).rejects.toThrow(/server only/);
+    const zip = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4]);
+    await files.putObject(key, zip);
+    expect((await storage.download('evidence-export', key))?.bytes).toEqual(zip);
+    await expect(files.putObject(key, zip)).rejects.toBeInstanceOf(ObjectExistsError);
+    const other = files.objectKeyFor('evidence_export', ENTITY, 'application/zip');
+    await expect(files.putObject(other, jpegBytes())).rejects.toThrow(/not application\/zip/);
+    const photoKey = files.objectKeyFor('evidence', ENTITY, 'image/jpeg');
+    await expect(files.putObject(photoKey, jpegBytes())).rejects.toThrow(/uploaded by clients/);
+  });
+
+  it('T-EVD-05 (kernel, P6-06): the integrity sweep tells the owning source about each problem; a failing onProblem does not stop the sweep', async () => {
+    const photo = jpegBytes(900);
+    const a = await upload(photo);
+    await files.replicate(a.objectKey, sha256Hex(photo));
+    storage.corrupt('evidence', a.objectKey);
+    const told: string[] = [];
+    const integrity = new FileIntegrity(files);
+    integrity.register({
+      name: 'test.failing',
+      sample: () => Promise.resolve([{ objectKey: a.objectKey, sha256: sha256Hex(photo) }]),
+      onProblem: () => Promise.reject(new Error('down')),
+    });
+    integrity.register({
+      name: 'test.owner',
+      sample: () => Promise.resolve([{ objectKey: a.objectKey, sha256: sha256Hex(photo) }]),
+      onProblem: (ref, problem) => {
+        told.push(`${ref.objectKey}:${problem}`);
+        return Promise.resolve();
+      },
+    });
+    const result = await integrity.run();
+    expect(result.problems).toHaveLength(2);
+    expect(told).toEqual([`${a.objectKey}:PRIMARY_MISMATCH`]);
   });
 });
