@@ -1,6 +1,8 @@
 // Handover routes hosted by marketplace (custody spec §6, §14, OP-15; HAND-004, HAND-006, HAND-010, HAND-012,
 // PAY-003/004; P6-03). User routes behind the access route guard; each mutation takes the kernel write limit and an
 // Idempotency-Key (a 4xx is stored and replayed; a wrong code still counts, afterRollback). Not a party → NOT_FOUND.
+//   GET  /api/v1/deliveries/{id}                    party (serves SUSPENDED; P6-09a): the delivery view with the
+//                                                   live client config; no-store. NOT_FOUND
 //   POST /api/v1/deliveries/{id}/cash-received      traveler; { stage } → 200. STATE_CONFLICT, NOT_FOUND
 //   POST /api/v1/deliveries/{id}/pickup             traveler or sender; { code, claimedAt? } → 200
 //   POST /api/v1/deliveries/{id}/deliver            traveler (serves SUSPENDED); the recipient route is P6-07
@@ -15,6 +17,8 @@
 import {
   type CashConfirmationResponse,
   cashConfirmationSchema,
+  type DeliveryViewResponse,
+  deliveryViewSchema,
   cashReceivedSchema,
   exceptionReportResultSchema,
   type ExceptionReportResult,
@@ -31,6 +35,7 @@ import {
   type CanActivate,
   Controller,
   type ExecutionContext,
+  Get,
   Header,
   HttpCode,
   Injectable,
@@ -45,6 +50,7 @@ import { DomainError } from '../../../../platform/errors/index.js';
 import { RateLimiter } from '../../../../platform/rate-limit/index.js';
 import { RequestContext } from '../../../../platform/request/index.js';
 import { AccountStatusGuard, ServesAccountStatus } from '../../../access/contracts/index.js';
+import { DeliveryViews } from '../application/delivery-view.js';
 import { HandoverUseCases } from '../application/handovers.js';
 import { type DeliveryReportType, PendingReports } from '../application/pending-reports.js';
 
@@ -55,6 +61,7 @@ class HandoverResultDto extends createZodDto(handoverResultSchema) {}
 class ExceptionReportDto extends createZodDto(exceptionReportSchema) {}
 class ExceptionReportResultDto extends createZodDto(exceptionReportResultSchema) {}
 class PendingSyncDto extends createZodDto(pendingSyncSchema) {}
+class DeliveryViewDto extends createZodDto(deliveryViewSchema) {}
 
 function userId(): string {
   const actor = RequestContext.actor();
@@ -85,7 +92,22 @@ export class HandoversController {
   constructor(
     private readonly handovers: HandoverUseCases,
     private readonly reports: PendingReports,
+    private readonly views: DeliveryViews,
   ) {}
+
+  @Get(':id')
+  @User()
+  @ServesAccountStatus('SUSPENDED')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    operationId: 'getDelivery',
+    summary:
+      'The delivery as a party sees it: stages, reveal, code state, claims, pending reports, cash confirmation, evidence summary, seat after reveal, client config',
+  })
+  @ApiOkResponse({ type: DeliveryViewDto })
+  get(@Param('id') id: string): Promise<DeliveryViewResponse> {
+    return this.views.get(userId(), id);
+  }
 
   @Post(':id/cash-received')
   @User()

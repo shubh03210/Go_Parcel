@@ -46,6 +46,7 @@ import {
   deleteStopsById,
   dueCompleteTrips,
   tripIdsByTraveler,
+  tripModesOf,
   dueTrips,
   insertStop,
   insertTravelerDelay,
@@ -454,6 +455,15 @@ export class Trips {
   /** `trips.listIdsByTraveler` (§5; marketplace OP-7): the traveler's trip ids in `statuses` (cascade, resume). */
   async listIdsByTraveler(travelerId: string, statuses: readonly TripStatus[]): Promise<string[]> {
     return (await this.db.query(tripIdsByTraveler, travelerId, [...statuses])).map((r) => r.id);
+  }
+
+  /** `trips.modesOf` (P6-09a monitor rows): the travel mode per listed trip id (lower-case keys); unknown ids absent. */
+  async modesOf(tripIds: readonly string[]): Promise<ReadonlyMap<string, TravelMode>> {
+    if (tripIds.length === 0) return new Map();
+    const rows = await this.db.query(tripModesOf, [
+      ...new Set(tripIds.map((t) => t.toLowerCase())),
+    ]);
+    return new Map(rows.map((r) => [r.id.toLowerCase(), r.mode]));
   }
 
   async listDueComplete(now: Date, limit = 100): Promise<string[]> {

@@ -295,3 +295,35 @@ export const RECIPIENT_REPORT_DESCRIPTION_LENGTH = { min: 10, max: 1000 } as con
  * spec §10.3; PRIV-001). The notice text itself comes from the team (legal review); bump this when it changes.
  */
 export const RECIPIENT_PRIVACY_NOTICE_VERSION = '2027-01-01';
+
+/**
+ * `GET /admin/deliveries?view=` (custody spec §13, App Flow §11.1; P6-09a): the delivery monitor's views. Custody
+ * answers every view but `early`, which backoffice drives from its open `EARLY_DELIVERY` review items.
+ */
+export const DELIVERY_MONITOR_VIEWS = [
+  'today',
+  'overdue',
+  'pending-sync',
+  'claims',
+  'exceptions',
+  'early',
+] as const;
+export type DeliveryMonitorView = (typeof DELIVERY_MONITOR_VIEWS)[number];
+
+/**
+ * Flags of a delivery monitor row (custody spec §13), derived from the delivery and the latest round of each stage:
+ * `EARLY` early-delivery flag; `OVERDUE` IN_TRANSIT past `expected_arrival_at` + `CFG-DELIVERY-OVERDUE-GRACE`;
+ * `SYNC_OVERDUE` a live stage past `sync_due_at` unverified; `PENDING_REPORT` a stage holds a pending-sync report
+ * (OP-11); `CLAIMED` a live stage has a handover claim and no verification; `LOCKED` a live stage's code entry is
+ * locked out; `EXCEPTION` status EXCEPTION.
+ */
+export const DELIVERY_MONITOR_FLAGS = [
+  'EARLY',
+  'OVERDUE',
+  'SYNC_OVERDUE',
+  'PENDING_REPORT',
+  'CLAIMED',
+  'LOCKED',
+  'EXCEPTION',
+] as const;
+export type DeliveryMonitorFlag = (typeof DELIVERY_MONITOR_FLAGS)[number];

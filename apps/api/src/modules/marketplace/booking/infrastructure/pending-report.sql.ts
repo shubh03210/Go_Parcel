@@ -68,3 +68,12 @@ export const rebasePendingReport = defineSql<[string, Date, Date]>(`
 export const pendingCountOnStage = defineSql<[string, PendingReportStage], { n: number }>(`
   SELECT count(*)::int AS n FROM app.bkg_pending_report
    WHERE booking_id = $1::uuid AND stage = $2 AND status = 'PENDING'`);
+
+/**
+ * The delivery monitor (custody spec §13, P6-09a; `pendingReports.listForMonitor`): the reports of the listed bookings,
+ * only PENDING ones when $2 is true; oldest first. $1 booking ids, $2 pending only.
+ */
+export const pendingReportsForMonitor = defineSql<[string[], boolean], PendingReportRow>(`
+  SELECT ${COLUMNS} FROM app.bkg_pending_report
+   WHERE booking_id = ANY($1::uuid[]) AND (NOT $2::boolean OR status = 'PENDING')
+   ORDER BY reported_at, id`);

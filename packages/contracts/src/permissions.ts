@@ -146,6 +146,13 @@ export const STAFF_COMMANDS = {
     mode: 'AUDITED',
     prd: 'View support cases',
   },
+  // Delivery monitor (custody spec §13, OP-33; P6-09a; PRD §3.5 "View delivery details" 👁 S, O, F, SA):
+  // `GET /admin/deliveries[/{id}]`. Rows carry ids, statuses, times and counts only; the detail read is audited.
+  DELIVERY_VIEW: {
+    roles: ['SUPPORT', 'OPS', 'FINANCE', 'SENIOR_ADMIN'],
+    mode: 'AUDITED',
+    prd: 'View delivery details',
+  },
 } as const satisfies Record<string, StaffCommand>;
 
 export type StaffCommandName = keyof typeof STAFF_COMMANDS;

@@ -582,6 +582,9 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
       body: { code: await counterpartyCode(h1.deliveryId, 'DELIVERY') },
     });
     await reads(h1.bookingId);
+    // P6-09a: the party delivery view (first names only; no seat before the reveal, never a code).
+    await call('get', '/deliveries/{id}', { id: h1.deliveryId }, sender);
+    await call('get', '/deliveries/{id}', { id: h1.deliveryId }, offerer, { ownTrip: true });
     const h2 = await confirmedDelivery(bus, sender, a, b, 'ONLINE');
     await pickup(h2.deliveryId);
     await call('post', '/deliveries/{id}/exception-report', { id: h2.deliveryId }, offerer, {

@@ -92,6 +92,15 @@ export class AppModule {
     });
     // One instance: its contracts are imported by marketplace and (worker) comms.
     const custody = CustodyModule.forRoot({ access, network, shipments, serveHttp: true });
+    // One instance: its contracts are imported by backoffice (delivery monitor facts, P6-09a).
+    const marketplace = MarketplaceModule.forRoot({
+      access,
+      network,
+      shipments,
+      money: MoneyModule,
+      custody,
+      serveHttp: true,
+    });
     return {
       module: AppModule,
       imports: [
@@ -125,15 +134,8 @@ export class AppModule {
         MoneyModule,
         shipments,
         custody,
-        MarketplaceModule.forRoot({
-          access,
-          network,
-          shipments,
-          money: MoneyModule,
-          custody,
-          serveHttp: true,
-        }),
-        BackofficeModule.forRoot({ network, access, custody, serveHttp: true }),
+        marketplace,
+        BackofficeModule.forRoot({ network, access, custody, marketplace, serveHttp: true }),
         // After MessagingModule: `/webhooks/whatsapp` must match before `/webhooks/:provider` (money spec §5.5).
         PaymentsModule.forRoot({
           provider: config.payments ?? new UnconfiguredPaymentProvider(),

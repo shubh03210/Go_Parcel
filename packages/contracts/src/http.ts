@@ -94,6 +94,8 @@ import {
   BOOKING_VIEWER_ROLES,
   DECLARED_VALUE_BAND_CODES,
   MATCH_SORTS,
+  PENDING_REPORT_STAGES,
+  PENDING_REPORT_STATUSES,
   PENDING_REPORT_TYPES,
   RESULT_KEY_PATTERN,
 } from './marketplace.js';
@@ -2464,3 +2466,86 @@ export const recipientReportResultSchema = z
   .meta({ id: 'RecipientReportResult' });
 
 export type RecipientReportResult = z.infer<typeof recipientReportResultSchema>;
+
+/**
+ * `GET /deliveries/{id}` (custody spec §12.2, §14; HAND-001/005; P6-09a, for the P6-09 handover screens): the delivery
+ * as a party (sender or traveler) sees it; not a party → `NOT_FOUND`; serves SUSPENDED accounts. Parties by first
+ * name only; the seat (coach, seat, position) only for the counterparty after the stage's reveal (logged
+ * `SEAT_REVEAL`); never a code (codes: `GET …/codes/{stage}`), phone, surname or PNR. `clientConfig` carries the live
+ * values the camera and the photo queue use (`CFG-PHOTO-MAX-KB`, `CFG-UPLOAD-RETRY-MINUTES`; the server still
+ * enforces its own).
+ */
+export const deliveryViewSchema = z
+  .object({
+    deliveryId: z.uuid(),
+    bookingId: z.uuid(),
+    shortCode: z.string(),
+    role: z.enum(['SENDER', 'TRAVELER']),
+    status: z.enum(DELIVERY_STATUSES),
+    paymentMethod: z.enum(PAYMENT_METHODS),
+    tripId: z.uuid(),
+    tripMode: z.enum(TRAVEL_MODES),
+    expectedArrivalAt: z.iso.datetime(),
+    terminalAt: z.iso.datetime().nullable(),
+    sender: z.object({ firstName: z.string().nullable() }),
+    traveler: z.object({ firstName: z.string().nullable() }),
+    stages: z.array(
+      z.object({
+        stage: z.enum(HANDOVER_STAGES),
+        round: z.int(),
+        stopId: z.uuid(),
+        stopName: z.string(),
+        /** The stop's estimated, else scheduled, time. */
+        stopTime: z.iso.datetime().nullable(),
+        windowStartsAt: z.iso.datetime(),
+        syncDueAt: z.iso.datetime(),
+        seatRevealAt: z.iso.datetime(),
+        revealed: z.boolean(),
+        approach30At: z.iso.datetime().nullable(),
+        arrivedAt: z.iso.datetime().nullable(),
+        verifiedAt: z.iso.datetime().nullable(),
+        /** The earliest handover claim ("Handed over — waiting for network"), PD-27. */
+        claimedAt: z.iso.datetime().nullable(),
+        locked: z.boolean(),
+        attemptsLeft: z.int().min(0),
+        regenerationsLeft: z.int().min(0),
+        /** A pending-sync report holds the stage (custody OP-11). */
+        reportPending: z.boolean(),
+      }),
+    ),
+    seat: z
+      .object({
+        stage: z.enum(HANDOVER_STAGES),
+        coach: z.string().nullable(),
+        seat: z.string().nullable(),
+        seatPosition: z.string().nullable(),
+      })
+      .nullable(),
+    pendingReports: z.array(
+      z.object({
+        id: z.uuid(),
+        stage: z.enum(PENDING_REPORT_STAGES),
+        type: z.enum(PENDING_REPORT_TYPES),
+        status: z.enum(PENDING_REPORT_STATUSES),
+        reportedAt: z.iso.datetime(),
+        applyAt: z.iso.datetime(),
+      }),
+    ),
+    cashConfirmation: z
+      .object({ stage: z.enum(['PICKUP', 'DELIVERY']), confirmedAt: z.iso.datetime().nullable() })
+      .nullable(),
+    evidence: z.array(
+      z.object({
+        stage: z.enum(EVIDENCE_STAGES),
+        status: z.enum(EVIDENCE_STATUSES),
+        count: z.int().min(0),
+      }),
+    ),
+    clientConfig: z.object({
+      photoMaxKb: z.int().positive(),
+      uploadRetryMinutes: z.int().positive(),
+    }),
+  })
+  .meta({ id: 'DeliveryView' });
+
+export type DeliveryViewResponse = z.infer<typeof deliveryViewSchema>;

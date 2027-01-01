@@ -250,3 +250,10 @@ export const setBookingDelivery = defineSql<[string, string, Date], { id: string
 export const confirmedWithoutDelivery = defineSql<[number], { id: string }>(`
   SELECT id::text FROM app.bkg_booking
    WHERE status = 'CONFIRMED' AND delivery_id IS NULL ORDER BY confirmed_at NULLS FIRST, id LIMIT $1`);
+
+/** The delivery monitor's booking facts (custody spec §13, P6-09a): short code, payment method, status. $1 ids. */
+export const bookingFactsForMonitor = defineSql<
+  [string[]],
+  { id: string; short_code: string; payment_method: PaymentMethod; status: BookingStatus }
+>(`
+  SELECT id::text, short_code, payment_method, status FROM app.bkg_booking WHERE id = ANY($1::uuid[])`);

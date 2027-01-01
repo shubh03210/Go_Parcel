@@ -9,6 +9,7 @@ import { TripDelayHandler } from './application/trip-delay.js';
 import { CodeDisplay } from './application/code-display.js';
 import { Handovers } from './application/handover.js';
 import { OfflineHandovers } from './application/offline.js';
+import { DeliveryMonitor } from './application/monitor.js';
 import {
   Approaches,
   OverdueSweeper,
@@ -43,6 +44,7 @@ import {
   CustodyEvidenceExport,
   CustodyHandover,
   CustodyRecipient,
+  CustodyMonitor,
   CustodyReports,
   RecipientAccess,
 } from './contracts/index.js';
@@ -134,6 +136,8 @@ export class CustodyModule implements OnModuleInit {
         CustodyRecipient,
         CustodyHandover,
         CustodyReports,
+        DeliveryMonitor,
+        CustodyMonitor,
         RecipientLinks,
         RecipientSessions,
         RecipientOtps,
@@ -163,6 +167,7 @@ export class CustodyModule implements OnModuleInit {
         CustodyHandover,
         CustodyReports,
         CustodyEvidence,
+        CustodyMonitor,
         RecipientAccess,
         ...(http
           ? [CustodyEvidenceExport, RecipientLinkResolver, RecipientSessionGuard, RecipientSessions]

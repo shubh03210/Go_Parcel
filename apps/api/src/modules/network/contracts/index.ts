@@ -6,6 +6,7 @@ import type {
   SizeClass,
   TicketDecision,
   TicketRejectReason,
+  TravelMode,
   TripCancelReason,
   TripResponse,
   TripStatus,
@@ -125,6 +126,11 @@ export class NetworkTrips {
   /** The traveler's trip ids in `statuses` (marketplace P4-07 cascade and resume publish; marketplace OP-7). */
   listIdsByTraveler(travelerId: string, statuses: readonly TripStatus[]): Promise<string[]> {
     return this.trips.listIdsByTraveler(travelerId, statuses);
+  }
+
+  /** The travel mode of each listed trip in one query (custody spec §13: delivery monitor rows, P6-09a). */
+  modesOf(tripIds: readonly string[]): Promise<ReadonlyMap<string, TravelMode>> {
+    return this.trips.modesOf(tripIds);
   }
 
   getFacts(tripId: string): Promise<TripFacts> {

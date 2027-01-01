@@ -3,6 +3,11 @@
 // tasks (P4-03 onward).
 import { Injectable } from '@nestjs/common';
 import { type Reputation, Reputations } from '../reputation/application/reputation.js';
+import {
+  type MonitorBookingFacts,
+  MonitorFacts,
+  type MonitorPendingReport,
+} from '../booking/application/monitor-facts.js';
 
 export type { Reputation } from '../reputation/application/reputation.js';
 
@@ -17,5 +22,32 @@ export class MarketplaceReputation {
    */
   list(userIds: readonly string[], now: Date): Promise<ReadonlyMap<string, Reputation>> {
     return this.reputations.list(userIds, now);
+  }
+}
+
+export type {
+  MonitorBookingFacts,
+  MonitorPendingReport,
+} from '../booking/application/monitor-facts.js';
+
+/**
+ * Delivery-monitor reads (custody spec §13, §19; P6-09a), called by backoffice for a page of monitor rows: the booking
+ * short code, payment method and status, and `pendingReports.listForMonitor`. One query per call.
+ */
+@Injectable()
+export class MarketplaceMonitor {
+  constructor(private readonly facts: MonitorFacts) {}
+
+  /** Booking facts per booking id (lower-case keys). */
+  bookingFacts(bookingIds: readonly string[]): Promise<ReadonlyMap<string, MonitorBookingFacts>> {
+    return this.facts.bookings(bookingIds);
+  }
+
+  /** `pendingReports.listForMonitor`: the bookings' reports, only PENDING ones (deferred included) by default. */
+  listPendingReports(
+    bookingIds: readonly string[],
+    options: { pendingOnly: boolean } = { pendingOnly: true },
+  ): Promise<MonitorPendingReport[]> {
+    return this.facts.pendingReports(bookingIds, options.pendingOnly);
   }
 }

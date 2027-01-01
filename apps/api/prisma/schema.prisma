@@ -1797,7 +1797,8 @@ model CurDelivery {
 /// One row per handover stage round (schema §8.1; custody spec §2.1, §3.2). Attempts and lockout count per stage
 /// across both codes. `report_pending_at` is set while marketplace holds a pending-sync report (custody spec OP-11).
 /// Due indexes `(seat_reveal_at) WHERE seat_revealed_at IS NULL` and `(sync_due_at) WHERE verified_at IS NULL AND
-/// sync_alerted_at IS NULL` (migration SQL).
+/// sync_alerted_at IS NULL` (migration SQL). P6-09a delivery monitor: `(window_starts_at)` (the `today` view) and the
+/// partial `cur_handover_stage_unverified_idx (sync_due_at) WHERE verified_at IS NULL` (migration SQL).
 model CurHandoverStage {
   id               String    @id @db.Uuid
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
@@ -1827,6 +1828,7 @@ model CurHandoverStage {
   claims CurHandoverClaim[]
 
   @@unique([deliveryId, stage, round])
+  @@index([windowStartsAt])
   @@map("cur_handover_stage")
   @@schema("app")
 }

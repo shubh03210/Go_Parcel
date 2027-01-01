@@ -37,7 +37,9 @@ import {
   ShipmentChangesController,
   TripChangesController,
 } from './booking/http/changes.controller.js';
-import { MarketplaceReputation } from './contracts/index.js';
+import { MarketplaceMonitor, MarketplaceReputation } from './contracts/index.js';
+import { MonitorFacts } from './booking/application/monitor-facts.js';
+import { DeliveryViews } from './booking/application/delivery-view.js';
 import { MatchAlerts } from './matching/application/alerts.js';
 import { MatchFinder } from './matching/application/matching.js';
 import {
@@ -116,6 +118,8 @@ export class MarketplaceModule implements OnModuleInit {
         { provide: MODULE_OPTIONS, useValue: options },
         Reputations,
         MarketplaceReputation,
+        MonitorFacts,
+        MarketplaceMonitor,
         MatchFinder,
         BookingRecords,
         BookingViews,
@@ -144,13 +148,14 @@ export class MarketplaceModule implements OnModuleInit {
               HandoverSubmitRateLimit,
               RecipientViews,
               RecipientDeliverRateLimit,
+              DeliveryViews,
             ]
           : []),
         ...(options.worker === true
           ? [MatchAlerts, RestrictionCascade, ReliabilityCheckHandler]
           : []),
       ],
-      exports: [MarketplaceReputation],
+      exports: [MarketplaceReputation, MarketplaceMonitor],
     };
   }
 

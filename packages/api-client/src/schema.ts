@@ -140,6 +140,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/deliveries': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Delivery monitor: today, overdue, pending sync, handover claims, exceptions and lockouts, early deliveries */
+    get: operations['listMonitorDeliveries'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/deliveries/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** A delivery with its custody timeline, review items and support cases; the read is audited */
+    get: operations['getMonitorDelivery'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/deliveries/{id}/evidence-export': {
     parameters: {
       query?: never;
@@ -881,6 +915,23 @@ export interface paths {
     };
     /** Active cities of the master list */
     get: operations['listCities'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/deliveries/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The delivery as a party sees it: stages, reveal, code state, claims, pending reports, cash confirmation, evidence summary, seat after reveal, client config */
+    get: operations['getDelivery'];
     put?: never;
     post?: never;
     delete?: never;
@@ -2194,6 +2245,363 @@ export interface components {
       kind: 'TERMS' | 'PRIVACY' | 'WHATSAPP' | 'KYC_PURPOSE';
       /** @description The version shown (`LEGAL_DOCUMENTS[kind].current`); at least `minimumAccepted` and at most `current`. */
       version: string;
+    };
+    DeliveryMonitorDetail: {
+      claims: {
+        /** Format: date-time */
+        claimedAt: string | null;
+        /** Format: uuid */
+        id: string;
+        /** @enum {string} */
+        party: 'SENDER' | 'TRAVELER' | 'RECIPIENT';
+        /** Format: date-time */
+        receivedAt: string;
+        round: number;
+        /** @enum {string} */
+        stage: 'PICKUP' | 'DELIVERY' | 'RETURN';
+      }[];
+      custodyEvents: {
+        actorType: string;
+        /** Format: date-time */
+        at: string;
+        /** Format: date-time */
+        claimedAt: string | null;
+        flags: string[];
+        type: string;
+        /** Format: date-time */
+        verifiedAt: string | null;
+      }[];
+      delivery: components['schemas']['DeliveryMonitorRow'];
+      evidence: {
+        /** Format: date-time */
+        capturedAt: string | null;
+        /** Format: date-time */
+        dueAt: string | null;
+        /** Format: date-time */
+        flaggedAt: string | null;
+        /** Format: uuid */
+        id: string;
+        legalHold: boolean;
+        sizeBytes: number | null;
+        /** @enum {string} */
+        stage:
+          | 'PACK_CONTENTS'
+          | 'PACK_SEALED'
+          | 'PICKUP'
+          | 'DELIVERY'
+          | 'RETURN'
+          | 'MISMATCH'
+          | 'EXCEPTION'
+          | 'DISPUTE';
+        /** @enum {string} */
+        status: 'PENDING' | 'STORED' | 'INTEGRITY_FAILED';
+        /** Format: date-time */
+        uploadedAt: string | null;
+        uploadedByActorType: string;
+      }[];
+      pendingReports: components['schemas']['DeliveryMonitorPendingReport'][];
+      reports: {
+        /** Format: date-time */
+        createdAt: string;
+        /** Format: uuid */
+        id: string;
+        /** @enum {string} */
+        kind: 'EXCEPTION' | 'RECIPIENT';
+        type: string;
+      }[];
+      reviewItems: {
+        /** Format: date-time */
+        createdAt: string;
+        /** Format: uuid */
+        id: string;
+        /** Format: date-time */
+        slaDueAt: string;
+        /** @enum {string} */
+        status: 'OPEN' | 'IN_PROGRESS' | 'DECIDED' | 'CLOSED';
+        /** @enum {string} */
+        type:
+          | 'ROUTE_DISTANCE_FALLBACK'
+          | 'RELIABILITY_REVIEW'
+          | 'BENEFICIARY_NAME_REVIEW'
+          | 'EARLY_DELIVERY'
+          | 'DELIVERY_OVERDUE'
+          | 'PHOTO_MISSING'
+          | 'HANDOVER_SYNC_OVERDUE'
+          | 'PACKING_GAP';
+      }[];
+      rounds: components['schemas']['DeliveryMonitorStage'][];
+      stateEvents: {
+        actorType: string;
+        /** Format: date-time */
+        at: string;
+        cause: string;
+        fromStatus: string | null;
+        toStatus: string;
+      }[];
+      supportCases: components['schemas']['SupportCaseSummary'][];
+    };
+    DeliveryMonitorList: {
+      /** Format: date-time */
+      asOf: string;
+      items: components['schemas']['DeliveryMonitorRow'][];
+      nextCursor: string | null;
+      /** @enum {string} */
+      view: 'today' | 'overdue' | 'pending-sync' | 'claims' | 'exceptions' | 'early';
+    };
+    DeliveryMonitorPendingReport: {
+      /** Format: date-time */
+      applyAt: string;
+      deferred: boolean;
+      /** Format: uuid */
+      id: string;
+      /** Format: date-time */
+      reportedAt: string;
+      reporterActorType: string;
+      /** @enum {string} */
+      stage: 'PICKUP' | 'DELIVERY' | 'RETURN';
+      /** @enum {string} */
+      status: 'PENDING' | 'APPLIED' | 'SUPERSEDED';
+      /** @enum {string} */
+      type:
+        | 'SENDER_CANCEL'
+        | 'TRAVELER_CANCEL'
+        | 'TRAVELER_NO_SHOW'
+        | 'SENDER_NO_SHOW'
+        | 'RECIPIENT_MISSED'
+        | 'TRIP_CANCEL';
+    };
+    DeliveryMonitorRow: {
+      /** Format: uuid */
+      bookingId: string;
+      /** @enum {string|null} */
+      bookingStatus:
+        | 'REQUESTED'
+        | 'OFFERED'
+        | 'REJECTED'
+        | 'EXPIRED'
+        | 'ACCEPTED_AWAITING_PAYMENT'
+        | 'PAYMENT_EXPIRED'
+        | 'CONFIRMED'
+        | 'IN_FULFILMENT'
+        | 'COMPLETED'
+        | 'CANCELLED_BY_SENDER'
+        | 'CANCELLED_BY_TRAVELER'
+        | 'CANCELLED_BY_SYSTEM'
+        | 'CANCELLED_AT_PICKUP'
+        | 'CLOSED_RETURNED'
+        | 'CLOSED_LOST'
+        | 'CLOSED_ABANDONED'
+        | null;
+      /** Format: uuid */
+      deliveryId: string;
+      /** @enum {string|null} */
+      exceptionCause:
+        | 'RECIPIENT_MISSED'
+        | 'RECIPIENT_REFUSED'
+        | 'COD_REFUSED'
+        | 'DAMAGE_REPORTED'
+        | 'LOSS_REPORTED'
+        | 'TRAVELER_MISSED'
+        | 'CUSTODY_RESOLUTION'
+        | 'CUSTODY_DISPUTED'
+        | null;
+      /** Format: date-time */
+      expectedArrivalAt: string;
+      flags: (
+        'EARLY' | 'OVERDUE' | 'SYNC_OVERDUE' | 'PENDING_REPORT' | 'CLAIMED' | 'LOCKED' | 'EXCEPTION'
+      )[];
+      openReviewItems: {
+        /** Format: uuid */
+        id: string;
+        /** @enum {string} */
+        status: 'OPEN' | 'IN_PROGRESS' | 'DECIDED' | 'CLOSED';
+        /** @enum {string} */
+        type:
+          | 'ROUTE_DISTANCE_FALLBACK'
+          | 'RELIABILITY_REVIEW'
+          | 'BENEFICIARY_NAME_REVIEW'
+          | 'EARLY_DELIVERY'
+          | 'DELIVERY_OVERDUE'
+          | 'PHOTO_MISSING'
+          | 'HANDOVER_SYNC_OVERDUE'
+          | 'PACKING_GAP';
+      }[];
+      /** Format: date-time */
+      overdueAlertedAt: string | null;
+      /** @enum {string|null} */
+      paymentMethod: 'ONLINE' | 'CASH_PICKUP' | 'COD' | null;
+      pendingReports: components['schemas']['DeliveryMonitorPendingReport'][];
+      shortCode: string | null;
+      stages: components['schemas']['DeliveryMonitorStage'][];
+      /** @enum {string} */
+      status:
+        | 'PENDING_PICKUP'
+        | 'IN_TRANSIT'
+        | 'DELIVERED'
+        | 'EXCEPTION'
+        | 'RETURN_IN_TRANSIT'
+        | 'RETURNED'
+        | 'LOST'
+        | 'ABANDONED'
+        | 'CANCELLED';
+      supportCases: {
+        open: number;
+        total: number;
+      };
+      /** Format: date-time */
+      terminalAt: string | null;
+      /** Format: uuid */
+      tripId: string;
+      /** @enum {string|null} */
+      tripMode: 'TRAIN' | 'BUS' | 'CAR' | null;
+    };
+    DeliveryMonitorStage: {
+      /** Format: date-time */
+      approach30At: string | null;
+      /** Format: date-time */
+      arrivedAt: string | null;
+      attempts: number;
+      /** Format: date-time */
+      claimedAt: string | null;
+      /** Format: date-time */
+      lockedAt: string | null;
+      regeneratedCount: number;
+      /** Format: date-time */
+      reportPendingAt: string | null;
+      round: number;
+      /** Format: date-time */
+      seatRevealAt: string;
+      /** Format: date-time */
+      seatRevealedAt: string | null;
+      /** @enum {string} */
+      stage: 'PICKUP' | 'DELIVERY' | 'RETURN';
+      /** Format: date-time */
+      syncAlertedAt: string | null;
+      /** Format: date-time */
+      syncDueAt: string;
+      /** Format: date-time */
+      verifiedAt: string | null;
+      /** @enum {string|null} */
+      verifiedBySide: 'COUNTERPARTY' | 'TRAVELER' | 'OPS_CODE' | null;
+      /** Format: date-time */
+      windowStartsAt: string;
+    };
+    DeliveryView: {
+      /** Format: uuid */
+      bookingId: string;
+      cashConfirmation: {
+        /** Format: date-time */
+        confirmedAt: string | null;
+        /** @enum {string} */
+        stage: 'PICKUP' | 'DELIVERY';
+      } | null;
+      clientConfig: {
+        photoMaxKb: number;
+        uploadRetryMinutes: number;
+      };
+      /** Format: uuid */
+      deliveryId: string;
+      evidence: {
+        count: number;
+        /** @enum {string} */
+        stage:
+          | 'PACK_CONTENTS'
+          | 'PACK_SEALED'
+          | 'PICKUP'
+          | 'DELIVERY'
+          | 'RETURN'
+          | 'MISMATCH'
+          | 'EXCEPTION'
+          | 'DISPUTE';
+        /** @enum {string} */
+        status: 'PENDING' | 'STORED' | 'INTEGRITY_FAILED';
+      }[];
+      /** Format: date-time */
+      expectedArrivalAt: string;
+      /** @enum {string} */
+      paymentMethod: 'ONLINE' | 'CASH_PICKUP' | 'COD';
+      pendingReports: {
+        /** Format: date-time */
+        applyAt: string;
+        /** Format: uuid */
+        id: string;
+        /** Format: date-time */
+        reportedAt: string;
+        /** @enum {string} */
+        stage: 'PICKUP' | 'DELIVERY' | 'RETURN';
+        /** @enum {string} */
+        status: 'PENDING' | 'APPLIED' | 'SUPERSEDED';
+        /** @enum {string} */
+        type:
+          | 'SENDER_CANCEL'
+          | 'TRAVELER_CANCEL'
+          | 'TRAVELER_NO_SHOW'
+          | 'SENDER_NO_SHOW'
+          | 'RECIPIENT_MISSED'
+          | 'TRIP_CANCEL';
+      }[];
+      /** @enum {string} */
+      role: 'SENDER' | 'TRAVELER';
+      seat: {
+        coach: string | null;
+        seat: string | null;
+        seatPosition: string | null;
+        /** @enum {string} */
+        stage: 'PICKUP' | 'DELIVERY' | 'RETURN';
+      } | null;
+      sender: {
+        firstName: string | null;
+      };
+      shortCode: string;
+      stages: {
+        /** Format: date-time */
+        approach30At: string | null;
+        /** Format: date-time */
+        arrivedAt: string | null;
+        attemptsLeft: number;
+        /** Format: date-time */
+        claimedAt: string | null;
+        locked: boolean;
+        regenerationsLeft: number;
+        reportPending: boolean;
+        revealed: boolean;
+        round: number;
+        /** Format: date-time */
+        seatRevealAt: string;
+        /** @enum {string} */
+        stage: 'PICKUP' | 'DELIVERY' | 'RETURN';
+        /** Format: uuid */
+        stopId: string;
+        stopName: string;
+        /** Format: date-time */
+        stopTime: string | null;
+        /** Format: date-time */
+        syncDueAt: string;
+        /** Format: date-time */
+        verifiedAt: string | null;
+        /** Format: date-time */
+        windowStartsAt: string;
+      }[];
+      /** @enum {string} */
+      status:
+        | 'PENDING_PICKUP'
+        | 'IN_TRANSIT'
+        | 'DELIVERED'
+        | 'EXCEPTION'
+        | 'RETURN_IN_TRANSIT'
+        | 'RETURNED'
+        | 'LOST'
+        | 'ABANDONED'
+        | 'CANCELLED';
+      /** Format: date-time */
+      terminalAt: string | null;
+      traveler: {
+        firstName: string | null;
+      };
+      /** Format: uuid */
+      tripId: string;
+      /** @enum {string} */
+      tripMode: 'TRAIN' | 'BUS' | 'CAR';
     };
     DuesItem: {
       amountPaise: number;
@@ -4436,6 +4844,68 @@ export interface operations {
       };
     };
   };
+  listMonitorDeliveries: {
+    parameters: {
+      query: {
+        view: 'today' | 'overdue' | 'pending-sync' | 'claims' | 'exceptions' | 'early';
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeliveryMonitorList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getMonitorDelivery: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeliveryMonitorDetail'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
   exportDeliveryEvidence: {
     parameters: {
       query?: never;
@@ -5902,6 +6372,36 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CityList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  getDelivery: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeliveryView'];
         };
       };
       /** @description Error (problem+json) */
