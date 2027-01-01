@@ -745,7 +745,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Either party cancels a booking awaiting payment: the sender (no money effect before P5) or the traveler (one reliability mark); capacity released, parcel open again. CONFIRMED → CANCEL_NOT_ALLOWED until P7-02 */
+    /** Either party cancels a booking awaiting payment: the sender (no money effect before P5) or the traveler (one reliability mark); capacity released, parcel open again. CONFIRMED inside the pickup sync window → 202 PENDING_SYNC (held until the handover check); otherwise CANCEL_NOT_ALLOWED until P7-02 */
     post: operations['cancelBooking'];
     delete?: never;
     options?: never;
@@ -906,6 +906,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/deliveries/{id}/handover-claim': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** "Handed over — waiting for network": records a claim for an unverified handover (not custody; no transition) */
+    post: operations['claimHandover'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/deliveries/{id}/pickup': {
     parameters: {
       query?: never;
@@ -923,6 +940,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/deliveries/{id}/recipient-missed': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The traveler reports the recipient missed the delivery; held until the handover check (PENDING_SYNC) */
+    post: operations['reportRecipientMissed'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/deliveries/{id}/return-handover': {
     parameters: {
       query?: never;
@@ -934,6 +968,40 @@ export interface paths {
     put?: never;
     /** Return: the parcel handed back to the sender with the return code */
     post: operations['recordReturn'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/deliveries/{id}/sender-no-show': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The traveler reports the sender did not come to the pickup; held until the handover check (PENDING_SYNC) */
+    post: operations['reportSenderNoShow'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/deliveries/{id}/traveler-no-show': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The sender reports the Travel Partner didn't come to the pickup; held until the handover check (PENDING_SYNC) */
+    post: operations['reportTravelerNoShow'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1949,6 +2017,24 @@ export interface components {
       toPlaceId: string;
       toSeq: number;
     };
+    HandoverClaimRequest: {
+      /** Format: date-time */
+      claimedAt?: string;
+      /** @enum {string} */
+      stage: 'PICKUP' | 'DELIVERY' | 'RETURN';
+    };
+    HandoverClaimResult: {
+      /** Format: uuid */
+      claimId: string;
+      /** Format: date-time */
+      claimedAt: string;
+      /** Format: uuid */
+      deliveryId: string;
+      /** @enum {string} */
+      party: 'SENDER' | 'TRAVELER' | 'RECIPIENT';
+      /** @enum {string} */
+      stage: 'PICKUP' | 'DELIVERY' | 'RETURN';
+    };
     HandoverCodeDisplay: {
       attemptsLeft: number;
       code: string;
@@ -2420,6 +2506,24 @@ export interface components {
     /** @description Pending approvals, oldest first. */
     PendingApprovalList: {
       items: components['schemas']['PendingApproval'][];
+    };
+    PendingSync: {
+      /** Format: date-time */
+      applyAt: string;
+      /** Format: uuid */
+      bookingId: string;
+      /** Format: uuid */
+      pendingReportId: string;
+      /** @enum {string} */
+      status: 'PENDING_SYNC';
+      /** @enum {string} */
+      type:
+        | 'SENDER_CANCEL'
+        | 'TRAVELER_CANCEL'
+        | 'TRAVELER_NO_SHOW'
+        | 'SENDER_NO_SHOW'
+        | 'RECIPIENT_MISSED'
+        | 'TRIP_CANCEL';
     };
     PendingTicket: {
       ageSeconds: number;
@@ -4959,6 +5063,15 @@ export interface operations {
           'application/json': components['schemas']['Booking'];
         };
       };
+      /** @description A CONFIRMED booking inside the pickup sync window: held until the handover check. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PendingSync'];
+        };
+      };
       /** @description Error (problem+json) */
       default: {
         headers: {
@@ -5279,6 +5392,40 @@ export interface operations {
       };
     };
   };
+  claimHandover: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HandoverClaimRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HandoverClaimResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
   recordPickup: {
     parameters: {
       query?: never;
@@ -5313,6 +5460,36 @@ export interface operations {
       };
     };
   };
+  reportRecipientMissed: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PendingSync'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
   recordReturn: {
     parameters: {
       query?: never;
@@ -5334,6 +5511,66 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HandoverResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  reportSenderNoShow: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PendingSync'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  reportTravelerNoShow: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PendingSync'];
         };
       };
       /** @description Error (problem+json) */

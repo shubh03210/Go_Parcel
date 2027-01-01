@@ -7,6 +7,12 @@ import type { HandoverStage, PaymentMethod } from '@goparcel/contracts';
 import { Injectable } from '@nestjs/common';
 import { Deliveries, type DeliveryView } from '../application/deliveries.js';
 import {
+  type ClaimInput,
+  type ClaimResult,
+  OfflineHandovers,
+  type StageStatus,
+} from '../application/offline.js';
+import {
   type ExceptionInput,
   type ExceptionReportView,
   type HandoverLock,
@@ -80,6 +86,8 @@ export class CustodyRecipient {
   }
 }
 
+export type { ClaimInput, ClaimResult, StageStatus } from '../application/offline.js';
+
 export type {
   ExceptionInput,
   ExceptionReportView,
@@ -95,7 +103,10 @@ export type {
  */
 @Injectable()
 export class CustodyHandover {
-  constructor(private readonly handovers: Handovers) {}
+  constructor(
+    private readonly handovers: Handovers,
+    private readonly offline: OfflineHandovers,
+  ) {}
 
   /** Delivery (8) → the stage's latest round (9) → its codes (9.1), re-read under the locks. */
   lockForHandover(deliveryId: string, stage: HandoverStage): Promise<HandoverLock> {
@@ -129,6 +140,32 @@ export class CustodyHandover {
   /** IN_TRANSIT → EXCEPTION with the encrypted report (§6.5, OP-18); locks the delivery (8). */
   openException(input: ExceptionInput): Promise<{ reportId: string }> {
     return this.handovers.openException(input);
+  }
+
+  /**
+   * §7.1, §7.3 (P6-04): the delivery (8) and the stage's latest round (9) under their locks — window, sync deadline,
+   * verification, lockout and `report_pending_at`. Unknown delivery → `NOT_FOUND`.
+   */
+  stageStatus(deliveryId: string, stage: HandoverStage): Promise<StageStatus> {
+    return this.offline.stageStatus(deliveryId, stage);
+  }
+
+  /** OP-11: the round holds a pending-sync report (`report_pending_at`, kept at the first); after `stageStatus`. */
+  noteStageReport(deliveryId: string, stage: HandoverStage, at: Date): Promise<void> {
+    return this.offline.noteStageReport(deliveryId, stage, at);
+  }
+
+  /** OP-11: the stage's last pending report was resolved; after `stageStatus`. */
+  clearStageReport(deliveryId: string, stage: HandoverStage): Promise<void> {
+    return this.offline.clearStageReport(deliveryId, stage);
+  }
+
+  /**
+   * §7.2 (P6-04): a handover claim by `party` (the caller decided who it is: the custody route for sender and
+   * traveler, the recipient route with the recipient session in P6-07). Not custody: no transition, no money.
+   */
+  claim(input: ClaimInput): Promise<ClaimResult> {
+    return this.offline.claim(input);
   }
 }
 

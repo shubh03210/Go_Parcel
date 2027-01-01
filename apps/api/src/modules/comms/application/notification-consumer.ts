@@ -241,6 +241,23 @@ export class NotificationConsumer {
     return this.notify(CATALOGUE['comms.notify-booking-ops-attention'], payload, meta);
   }
 
+  // P6-04 (custody spec §7.1, §7.3, §17).
+  @OnEvent('marketplace.pending_report.held', { handler: 'comms.notify-report-held' })
+  onReportHeld(
+    payload: EventPayload<'marketplace.pending_report.held'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-report-held'], payload, meta);
+  }
+
+  @OnEvent('marketplace.pending_report.superseded', { handler: 'comms.notify-report-superseded' })
+  onReportSuperseded(
+    payload: EventPayload<'marketplace.pending_report.superseded'>,
+    meta: EventMeta,
+  ): Promise<void> {
+    return this.notify(CATALOGUE['comms.notify-report-superseded'], payload, meta);
+  }
+
   /** §5.1 steps 1–3 for one event. Runs in the handler transaction. */
   async notify<E extends EventName, C extends NotificationTemplateCode>(
     entry: CatalogueEntry<E, C>,

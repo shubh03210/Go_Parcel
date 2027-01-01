@@ -8,7 +8,9 @@
 //                                           so that dues are reported first, OP-4)
 //   POST /api/v1/bookings/{id}/reject       the receiving party rejects a request / declines an offer
 //   POST /api/v1/bookings/{id}/withdraw     the initiator withdraws a request / an offer
-//   POST /api/v1/bookings/{id}/cancel       either party cancels while ACCEPTED_AWAITING_PAYMENT (P4-08, spec §7)
+//   POST /api/v1/bookings/{id}/cancel       either party cancels while ACCEPTED_AWAITING_PAYMENT (P4-08, spec §7);
+//                                           CONFIRMED inside the PICKUP sync window → 202 PENDING_SYNC (P6-04, custody
+//                                           spec §7.1, OP-10), otherwise CANCEL_NOT_ALLOWED until P7-02
 //   POST /api/v1/bookings/{id}/payments     the sender starts or resumes the online checkout of an AAP booking (P5-04,
 //                                           money spec §6.1, OP-3): 201 new attempt, 200 the open one; serves
 //                                           SUSPENDED (no account check, BR-44)
@@ -17,6 +19,8 @@
 // The reads serve SUSPENDED users (App Flow §3.3) and carry no Idempotency-Key.
 import {
   acceptBookingSchema,
+  type PendingSync,
+  pendingSyncSchema,
   type BookingListResponse,
   bookingListQuerySchema,
   bookingListSchema,
@@ -43,7 +47,14 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBody, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiAcceptedResponse,
+  ApiBody,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import { User } from '../../../../platform/authz/index.js';
 import { DomainError } from '../../../../platform/errors/index.js';
@@ -66,6 +77,7 @@ class BookingDto extends createZodDto(bookingSchema) {}
 class BookingListQueryDto extends createZodDto(bookingListQuerySchema) {}
 class BookingListDto extends createZodDto(bookingListSchema) {}
 class CheckoutDto extends createZodDto(checkoutResponseSchema) {}
+class PendingSyncDto extends createZodDto(pendingSyncSchema) {}
 
 function userId(): string {
   const actor = RequestContext.actor();
@@ -189,12 +201,17 @@ export class BookingsController {
   @ApiOperation({
     operationId: 'cancelBooking',
     summary:
-      'Either party cancels a booking awaiting payment: the sender (no money effect before P5) or the traveler (one reliability mark); capacity released, parcel open again. CONFIRMED → CANCEL_NOT_ALLOWED until P7-02',
+      'Either party cancels a booking awaiting payment: the sender (no money effect before P5) or the traveler (one reliability mark); capacity released, parcel open again. CONFIRMED inside the pickup sync window → 202 PENDING_SYNC (held until the handover check); otherwise CANCEL_NOT_ALLOWED until P7-02',
   })
   // The optional `reason` note is documented but not read: P4 stores no note (P7-02 decides its use).
   @ApiBody({ type: CancelBookingDto, required: false })
   @ApiOkResponse({ type: BookingDto })
-  cancel(@Param('id') id: string): Promise<BookingResponse> {
+  @ApiAcceptedResponse({
+    type: PendingSyncDto,
+    description:
+      'A CONFIRMED booking inside the pickup sync window: held until the handover check.',
+  })
+  cancel(@Param('id') id: string): Promise<BookingResponse | PendingSync> {
     return this.cancellation.cancel(userId(), id);
   }
 

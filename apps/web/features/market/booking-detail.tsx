@@ -165,6 +165,12 @@ function BookingView({
     setBusy(false);
     setOpen(false);
     if (result.ok) {
+      // P6-04: a CONFIRMED cancel inside the pickup sync window is held (202 PENDING_SYNC); the booking is unchanged
+      // until the handover check, so stay on it (the pending-sync badge comes with the handover screens, P6-09).
+      if (result.data.status === 'PENDING_SYNC') {
+        router.refresh();
+        return;
+      }
       const next = after[command];
       if (next === null) onChange(result.data);
       else router.push(next);

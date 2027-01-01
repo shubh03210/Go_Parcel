@@ -251,6 +251,11 @@ export const NOTIFICATION_TEMPLATES = {
     whatsappParams: [],
     deepLink: (p) => `/bookings/${p.bookingId}/pay`,
   }),
+  // P6-04 (custody spec §7.1, §7.3, §17; App Flow §10 "Report held for the handover check", "Report applied or
+  // superseded"): both parties of a booking whose report waits for the sync deadline, and when it was discarded
+  // because the handover was verified. Both open the booking.
+  REPORT_HELD: bookingTemplate('REPORT_HELD'),
+  REPORT_SUPERSEDED: bookingTemplate('REPORT_SUPERSEDED'),
   // P6-02 (custody spec §4.5, §17, OP-24; comms spec §6.2): the recipient's link, WhatsApp only (no account, no in-app
   // list). No params: the row's `deep_link_path` is `recipient:<deliveryId>`, resolved to `r/<token>` at send time.
   RECIPIENT_LINK: template({

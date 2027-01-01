@@ -8,6 +8,10 @@
 //        (submissions also take `HANDOVER_SUBMIT_RATE_LIMIT` per delivery) CODE_INVALID, CODE_LOCKED,
 //        PICKUP_BLOCKED_ACCOUNT, CASH_NOT_CONFIRMED, STATE_CONFLICT, NOT_FOUND
 //   POST /api/v1/deliveries/{id}/exception-report   traveler (serves SUSPENDED) → 200. STATE_CONFLICT, VALIDATION_FAILED
+//   POST /api/v1/deliveries/{id}/traveler-no-show   sender  } (P6-04, custody spec §7.1, OP-10; serve SUSPENDED; no body)
+//   POST /api/v1/deliveries/{id}/sender-no-show     traveler} → 202 PENDING_SYNC inside the stage's sync window;
+//   POST /api/v1/deliveries/{id}/recipient-missed   traveler} before it STATE_CONFLICT NOT_YET; at/after the deadline
+//                                                              CANCEL_NOT_ALLOWED until P7-02/P7-03
 import {
   type CashConfirmationResponse,
   cashConfirmationSchema,
@@ -19,6 +23,8 @@ import {
   type HandoverResult,
   handoverResultSchema,
   handoverSubmitSchema,
+  type PendingSync,
+  pendingSyncSchema,
 } from '@goparcel/contracts';
 import {
   Body,
@@ -32,7 +38,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiAcceptedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import { User } from '../../../../platform/authz/index.js';
 import { DomainError } from '../../../../platform/errors/index.js';
@@ -40,6 +46,7 @@ import { RateLimiter } from '../../../../platform/rate-limit/index.js';
 import { RequestContext } from '../../../../platform/request/index.js';
 import { AccountStatusGuard, ServesAccountStatus } from '../../../access/contracts/index.js';
 import { HandoverUseCases } from '../application/handovers.js';
+import { type DeliveryReportType, PendingReports } from '../application/pending-reports.js';
 
 class CashReceivedDto extends createZodDto(cashReceivedSchema) {}
 class CashConfirmationDto extends createZodDto(cashConfirmationSchema) {}
@@ -47,6 +54,7 @@ class HandoverSubmitDto extends createZodDto(handoverSubmitSchema) {}
 class HandoverResultDto extends createZodDto(handoverResultSchema) {}
 class ExceptionReportDto extends createZodDto(exceptionReportSchema) {}
 class ExceptionReportResultDto extends createZodDto(exceptionReportResultSchema) {}
+class PendingSyncDto extends createZodDto(pendingSyncSchema) {}
 
 function userId(): string {
   const actor = RequestContext.actor();
@@ -74,7 +82,10 @@ export class HandoverSubmitRateLimit implements CanActivate {
 @Controller('api/v1/deliveries')
 @UseGuards(AccountStatusGuard)
 export class HandoversController {
-  constructor(private readonly handovers: HandoverUseCases) {}
+  constructor(
+    private readonly handovers: HandoverUseCases,
+    private readonly reports: PendingReports,
+  ) {}
 
   @Post(':id/cash-received')
   @User()
@@ -154,5 +165,51 @@ export class HandoversController {
     @Body() body: ExceptionReportDto,
   ): Promise<ExceptionReportResult> {
     return this.handovers.reportException(userId(), id, body);
+  }
+
+  @Post(':id/traveler-no-show')
+  @User()
+  @ServesAccountStatus('SUSPENDED')
+  @HttpCode(202)
+  @ApiOperation({
+    operationId: 'reportTravelerNoShow',
+    summary:
+      "The sender reports the Travel Partner didn't come to the pickup; held until the handover check (PENDING_SYNC)",
+  })
+  @ApiAcceptedResponse({ type: PendingSyncDto })
+  travelerNoShow(@Param('id') id: string): Promise<PendingSync> {
+    return this.report(id, 'TRAVELER_NO_SHOW');
+  }
+
+  @Post(':id/sender-no-show')
+  @User()
+  @ServesAccountStatus('SUSPENDED')
+  @HttpCode(202)
+  @ApiOperation({
+    operationId: 'reportSenderNoShow',
+    summary:
+      'The traveler reports the sender did not come to the pickup; held until the handover check (PENDING_SYNC)',
+  })
+  @ApiAcceptedResponse({ type: PendingSyncDto })
+  senderNoShow(@Param('id') id: string): Promise<PendingSync> {
+    return this.report(id, 'SENDER_NO_SHOW');
+  }
+
+  @Post(':id/recipient-missed')
+  @User()
+  @ServesAccountStatus('SUSPENDED')
+  @HttpCode(202)
+  @ApiOperation({
+    operationId: 'reportRecipientMissed',
+    summary:
+      'The traveler reports the recipient missed the delivery; held until the handover check (PENDING_SYNC)',
+  })
+  @ApiAcceptedResponse({ type: PendingSyncDto })
+  recipientMissed(@Param('id') id: string): Promise<PendingSync> {
+    return this.report(id, 'RECIPIENT_MISSED');
+  }
+
+  private report(id: string, type: DeliveryReportType): Promise<PendingSync> {
+    return this.reports.reportForDelivery(userId(), id, type);
   }
 }

@@ -295,6 +295,22 @@ export const CATALOGUE = {
     recipients: (payload) => (payload.replaced ? [user(payload.personId)] : []),
     params: () => ({}),
   }),
+  // P6-04 (custody spec §7.1, §7.3, §17; App Flow §10): a report held until the handover check, and one discarded
+  // because the handover was verified — both parties.
+  'comms.notify-report-held': entry({
+    event: 'marketplace.pending_report.held',
+    handler: 'comms.notify-report-held',
+    template: 'REPORT_HELD',
+    recipients: (payload) => [user(payload.senderId), user(payload.travelerId)],
+    params: booking,
+  }),
+  'comms.notify-report-superseded': entry({
+    event: 'marketplace.pending_report.superseded',
+    handler: 'comms.notify-report-superseded',
+    template: 'REPORT_SUPERSEDED',
+    recipients: (payload) => [user(payload.senderId), user(payload.travelerId)],
+    params: booking,
+  }),
 } as const;
 
 export type CatalogueHandler = keyof typeof CATALOGUE;

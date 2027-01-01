@@ -4,8 +4,10 @@
 // reliability mark and `marketplace.reliability.mark_recorded` in the same transaction. Both release the capacity and
 // put the parcel back to OPEN (MATCH-004). Any other status → `CANCEL_NOT_ALLOWED` (`currentStatus`): CONFIRMED until
 // P7-02 (OP-15), REQUESTED/OFFERED use withdraw (§5.4). No account check (a restricted party may still cancel).
+// P6-04 (custody spec §7.1, OP-10): a CONFIRMED booking inside the PICKUP sync window → the cancel is held as a
+// pending-sync report (`202 PENDING_SYNC`, `PendingReports.cancelConfirmed`); outside it still `CANCEL_NOT_ALLOWED`.
 // Locks shipment (3) → booking (4) → trip FOR SHARE (6) → trip_weight / trip_capacity (7, inside `capacity.release`).
-import type { Actor, BookingResponse } from '@goparcel/contracts';
+import type { Actor, BookingResponse, PendingSync } from '@goparcel/contracts';
 import { Injectable } from '@nestjs/common';
 import { Db } from '../../../../platform/db/index.js';
 import { DomainError } from '../../../../platform/errors/index.js';
@@ -13,8 +15,10 @@ import { NetworkCapacity, NetworkTrips } from '../../../network/contracts/index.
 import { ShipmentCommands } from '../../../shipments/contracts/index.js';
 import { ReliabilityMarks } from '../../reputation/application/reliability-marks.js';
 import { awaitingPaymentCancelOf } from '../domain/booking-rules.js';
+import type { BookingRow } from '../infrastructure/booking.sql.js';
 import { bookingFacts, BookingRecords } from './booking-records.js';
 import { BookingViews, viewerRoleOf } from './booking-views.js';
+import { PendingReports } from './pending-reports.js';
 
 @Injectable()
 export class BookingCancellation {
@@ -26,11 +30,12 @@ export class BookingCancellation {
     private readonly capacity: NetworkCapacity,
     private readonly shipments: ShipmentCommands,
     private readonly marks: ReliabilityMarks,
+    private readonly pending: PendingReports,
   ) {}
 
   /** `POST /bookings/{id}/cancel` (§7, §13.1). Not a party → `NOT_FOUND`. */
-  async cancel(userId: string, bookingId: string): Promise<BookingResponse> {
-    const row = await this.db.tx(async () => {
+  async cancel(userId: string, bookingId: string): Promise<BookingResponse | PendingSync> {
+    const row = await this.db.tx(async (): Promise<BookingRow | PendingSync> => {
       const unlocked = await this.records.row(bookingId);
       const role = viewerRoleOf(unlocked, userId);
       if (role === null) throw new DomainError('NOT_FOUND');
@@ -39,6 +44,8 @@ export class BookingCancellation {
         { table: 'bkg_booking', keys: [unlocked.id] },
       ]);
       const booking = await this.records.row(bookingId);
+      if (booking.status === 'CONFIRMED')
+        return this.pending.cancelConfirmed(booking, role, userId);
       const step = awaitingPaymentCancelOf(booking.status, role);
       if (step === null) {
         throw new DomainError('CANCEL_NOT_ALLOWED', { currentStatus: booking.status });
@@ -61,6 +68,7 @@ export class BookingCancellation {
       await this.shipments.unlock(booking.shipment_id, 'BOOKING_CANCELLED', by);
       return this.records.row(booking.id);
     });
+    if (row.status === 'PENDING_SYNC') return row;
     return this.views.view(row, userId);
   }
 }

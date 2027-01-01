@@ -598,6 +598,30 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
     await call('post', '/deliveries/{id}/return-handover', { id: h3.deliveryId }, offerer, {
       body: { code: '246810' },
     });
+    // P6-04 pending-sync reports inside the stage's sync window (202 PENDING_SYNC): the sender's cancel of a CONFIRMED
+    // booking and traveler-no-show, the traveler's sender-no-show; recipient-missed on a fourth, in transit.
+    const openWindow = (deliveryId: string, stage: string) =>
+      owner.query(
+        `UPDATE app.cur_handover_stage SET window_starts_at = $3, sync_due_at = $4
+          WHERE delivery_id = $1 AND stage = $2`,
+        [deliveryId, stage, at(-5 * 60_000), at(HOUR)],
+      );
+    const h4 = await confirmedDelivery(bus, sender, a, b, 'ONLINE');
+    await openWindow(h4.deliveryId, 'PICKUP');
+    await call('post', '/bookings/{id}/cancel', { id: h4.bookingId }, sender, { expect: 202 });
+    await call('post', '/deliveries/{id}/traveler-no-show', { id: h4.deliveryId }, sender, {
+      expect: 202,
+    });
+    await call('post', '/deliveries/{id}/sender-no-show', { id: h4.deliveryId }, offerer, {
+      expect: 202,
+    });
+    await reads(h4.bookingId);
+    const h5 = await confirmedDelivery(bus, sender, a, b, 'ONLINE');
+    await pickup(h5.deliveryId);
+    await openWindow(h5.deliveryId, 'DELIVERY');
+    await call('post', '/deliveries/{id}/recipient-missed', { id: h5.deliveryId }, offerer, {
+      expect: 202,
+    });
     const statuses = await owner.query<{ id: string; status: string }>(
       `SELECT id::text, status FROM app.bkg_booking WHERE shipment_id = ANY($1::uuid[])`,
       [[p1, p2, p3, p4]],

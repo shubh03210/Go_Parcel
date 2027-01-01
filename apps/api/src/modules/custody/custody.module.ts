@@ -7,6 +7,8 @@ import { CodeRegeneration } from './application/regenerate.js';
 import { TripDelayHandler } from './application/trip-delay.js';
 import { CodeDisplay } from './application/code-display.js';
 import { Handovers } from './application/handover.js';
+import { OfflineHandovers } from './application/offline.js';
+import { HandoverClaimsController } from './http/claims.controller.js';
 import {
   CustodyDeliveries,
   CustodyHandover,
@@ -37,7 +39,8 @@ export interface CustodyModuleOptions {
  * `cur_delivery.booking_id`. P6-02: delivery creation with stage rounds, codes and the recipient token (§4), the
  * trip-completion read, the recipient-link read for comms, the delay handler (worker) and the counterparty
  * regenerate route (HTTP, §5.3). P6-03: the handover commands (`CustodyHandover`, §5.4, §6), the exception-report
- * read and the code display route (§5.2). Needs the global kernel providers (Db, Clock, Config, Crypto, Metrics, Outbox, Audit).
+ * read and the code display route (§5.2). P6-04: the offline support (`OfflineHandovers`, §7): stage status and the OP-11
+ * pending-report marker for marketplace, and the handover-claim route (HTTP). Needs the global kernel providers (Db, Clock, Config, Crypto, Metrics, Outbox, Audit).
  */
 @Module({})
 export class CustodyModule implements OnModuleInit {
@@ -48,12 +51,13 @@ export class CustodyModule implements OnModuleInit {
     return {
       module: CustodyModule,
       imports: [options.access, options.network],
-      controllers: http ? [HandoverCodesController] : [],
+      controllers: http ? [HandoverCodesController, HandoverClaimsController] : [],
       providers: [
         Deliveries,
         HandoverCodes,
         CodeRegeneration,
         Handovers,
+        OfflineHandovers,
         CustodyDeliveries,
         CustodyRecipient,
         CustodyHandover,

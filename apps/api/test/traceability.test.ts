@@ -153,6 +153,9 @@ const P6_DELIVERY_SCOPE =
  */
 const P6_HANDOVER_SCOPE =
   /^(Code display rules$|HAND-004 verification either side|HAND-004 AC [12]\b|Idempotent success; both sides at once$|PD-26 account check$|Offline entry, LATE_SYNC flag$|Cash confirmation and E8|COD and E9; online E2|`pay_person_fy_gross` once per earning event$|Early delivery|Return verification$)/;
+/** P6-04: the custody §21 rows of pending-sync reports and handover claims (T-PND-01 … 06). */
+const P6_OFFLINE_SCOPE =
+  /^(P6-04 pending reports$|HAND-004 AC 6; pickup vs sender cancel|Offline entry after a pending report$|Unverified report at the deadline|Handover claims$)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
 /**
@@ -215,6 +218,7 @@ const SPECS = [
   spec('custody.md', P6_SCHEMA_SCOPE),
   spec('custody.md', P6_DELIVERY_SCOPE),
   spec('custody.md', P6_HANDOVER_SCOPE),
+  spec('custody.md', P6_OFFLINE_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -330,6 +334,8 @@ describe('phase 2 traceability (P2-12)', () => {
       if (n === 8) continue;
       expect(required.get(`T-HND-${String(n).padStart(2, '0')}`)).toMatch(/custody\.md$/);
     }
+    for (let n = 1; n <= 6; n++)
+      expect(required.get(`T-PND-0${String(n)}`)).toMatch(/custody\.md$/);
     // Also named in money spec §22 (the handover postings row), which comes first in SPECS.
     for (const id of ['T-CSH-01', 'T-CSH-02', 'T-FYG-01']) expect(required.get(id)).toBeDefined();
     for (const id of ['T-LDG-01', 'T-LDG-02', 'T-LDG-03', 'T-LDG-04', 'T-LDG-05', 'T-LDG-06']) {

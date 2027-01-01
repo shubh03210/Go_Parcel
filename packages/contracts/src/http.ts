@@ -25,6 +25,7 @@ import {
   CASH_STAGES,
   DELIVERY_STATUSES,
   EXCEPTION_REPORT_CAUSES,
+  HANDOVER_CLAIM_PARTIES,
   HANDOVER_STAGES,
 } from './custody.js';
 import { SIZE_CLASSES, TRAVEL_MODES } from './config.js';
@@ -85,6 +86,7 @@ import {
   BOOKING_VIEWER_ROLES,
   DECLARED_VALUE_BAND_CODES,
   MATCH_SORTS,
+  PENDING_REPORT_TYPES,
   RESULT_KEY_PATTERN,
 } from './marketplace.js';
 
@@ -2215,3 +2217,46 @@ export const exceptionReportResultSchema = z
   .meta({ id: 'ExceptionReportResult' });
 
 export type ExceptionReportResult = z.infer<typeof exceptionReportResultSchema>;
+
+/**
+ * `202 PENDING_SYNC` (custody spec §7.1, §15; arch §8.9, §9.1; PD-27; P6-04): a report made inside a handover's sync
+ * window is held until `applyAt` (the stage's sync deadline) and applied or superseded then. A success body, not an
+ * error. Returned by `POST /bookings/{id}/cancel` (CONFIRMED), `/deliveries/{id}/traveler-no-show`, `/sender-no-show`
+ * and `/recipient-missed`; a repeat of the same report returns the same `pendingReportId`.
+ */
+export const pendingSyncSchema = z
+  .object({
+    status: z.literal('PENDING_SYNC'),
+    pendingReportId: z.uuid(),
+    bookingId: z.uuid(),
+    type: z.enum(PENDING_REPORT_TYPES),
+    applyAt: z.iso.datetime(),
+  })
+  .meta({ id: 'PendingSync' });
+
+export type PendingSync = z.infer<typeof pendingSyncSchema>;
+
+/** `POST /deliveries/{id}/handover-claim` (custody spec §7.2; PD-27): "Handed over — waiting for network". */
+export const handoverClaimSchema = z
+  .object({
+    stage: z.enum(HANDOVER_STAGES),
+    /** Device time of the tap when it was queued offline; later than server time is clamped. */
+    claimedAt: z.iso.datetime().optional(),
+  })
+  .strict()
+  .meta({ id: 'HandoverClaimRequest' });
+
+export type HandoverClaimRequest = z.infer<typeof handoverClaimSchema>;
+
+/** A recorded claim (not custody: no transition, no money; arch §8.9 offline step 4). */
+export const handoverClaimResultSchema = z
+  .object({
+    claimId: z.uuid(),
+    deliveryId: z.uuid(),
+    stage: z.enum(HANDOVER_STAGES),
+    party: z.enum(HANDOVER_CLAIM_PARTIES),
+    claimedAt: z.iso.datetime(),
+  })
+  .meta({ id: 'HandoverClaimResult' });
+
+export type HandoverClaimResult = z.infer<typeof handoverClaimResultSchema>;

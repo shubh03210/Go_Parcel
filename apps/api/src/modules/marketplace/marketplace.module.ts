@@ -3,6 +3,7 @@ import { SweeperRegistry } from '../../platform/sweep/index.js';
 import { AccountStatusGuard } from '../access/contracts/index.js';
 import { BookingAcceptance } from './booking/application/accept.js';
 import { HandoverUseCases } from './booking/application/handovers.js';
+import { PendingReports, PendingReportSweeper } from './booking/application/pending-reports.js';
 import {
   HandoverSubmitRateLimit,
   HandoversController,
@@ -61,7 +62,8 @@ export interface MarketplaceModuleOptions {
   readonly serveHttp?: boolean;
   /**
    * The worker process: the sweepers `sweep-requests`, `sweep-shipment-expiry`, `sweep-trip-progress` (§10) and the
-   * match-alert handlers (§11), the restriction cascade and resume publish (§12), the reliability check (§8).
+   * match-alert handlers (§11), the restriction cascade and resume publish (§12), the reliability check (§8), and
+   * `sweep-pending-reports` (custody spec §7.3, P6-04).
    */
   readonly worker?: boolean;
 }
@@ -84,6 +86,7 @@ export class MarketplaceModule implements OnModuleInit {
     private readonly shipmentSweeper: ShipmentExpirySweeper,
     private readonly tripSweeper: TripProgressSweeper,
     private readonly paymentDueSweeper: PaymentDueSweeper,
+    private readonly pendingReportSweeper: PendingReportSweeper,
     @Inject(MODULE_OPTIONS) private readonly options: MarketplaceModuleOptions,
   ) {}
 
@@ -125,6 +128,8 @@ export class MarketplaceModule implements OnModuleInit {
         PaymentDueSweeper,
         DeliveryBackfill,
         HandoverUseCases,
+        PendingReports,
+        PendingReportSweeper,
         ...(http
           ? [AccountStatusGuard, MatchRateLimit, CheckoutRateLimit, HandoverSubmitRateLimit]
           : []),
@@ -142,5 +147,6 @@ export class MarketplaceModule implements OnModuleInit {
     this.sweepers.register(this.shipmentSweeper);
     this.sweepers.register(this.tripSweeper);
     this.sweepers.register(this.paymentDueSweeper);
+    this.sweepers.register(this.pendingReportSweeper);
   }
 }
