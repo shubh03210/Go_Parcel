@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Architecture and Technical Design |
-| Version | **1.41 — APPROVED** by the product owner with the P6-02 pull request (custody specification OP-2, OP-16, OP-27): §9.1 custody codes `REGENERATE_NOT_ALLOWED`, `REGEN_LIMIT_REACHED`; §7.5 `custody.handover.codes_regenerated` and custody as a subscriber of `network.trip.delay_reported`; §8.9 car-trip seat reveal at confirmation. v1.40 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.40.md` |
+| Version | **1.42 — APPROVED** by the product owner with the P6-03 pull request (custody specification OP-2, OP-3, OP-4, OP-6, OP-16, OP-18, OP-23): §7.2 rank 17.5 `pay_person_fy_gross`, "Cash received", "Pickup" and "Delivery" rows; §7.5 `custody.handover.locked_out`, `custody.delivery.exception_opened`, `marketplace.cash.confirmed`; §8.1 and §6.3 row 2 `DUES`-only exception; §8.9 lockout and late-sync clauses; §8.15 amount and FY; §9.1 custody codes `CODE_INVALID`, `CODE_LOCKED`, `PICKUP_BLOCKED_ACCOUNT`, `CASH_NOT_CONFIRMED`; §9.5 `cash-received`. v1.41 archived unchanged at `docs/archive/architecture/GOPARCEL_ARCHITECTURE_v1.41.md` |
 | Status | Approved. In force from `docs/approved/architecture/` (see `docs/README.md`). |
 | Date | 1 January 2027 |
 | Product owner | Shubham |
@@ -385,7 +385,7 @@ The rule is checked by:
 | # | Flow | Resolution |
 |---|---|---|
 | 1 | Recovery / phone change needs the KYC face re-match | Identity and KYC are both in **access**: internal call |
-| 2 | Dues restriction (PD-58) | `money.dues-policy` (on money's own `money.dues.changed`, and the daily `money.dues-age` job) calls `access.restrict(userId, 'DUES', SYSTEM)` or `access.liftRestriction(userId, 'DUES', SYSTEM)` (downward) |
+| 2 | Dues restriction (PD-58) | `money.dues-policy` (on money's own `money.dues.changed`, and the daily `money.dues-age` job) calls `access.restrict(userId, 'DUES', SYSTEM)` or `access.liftRestriction(userId, 'DUES', SYSTEM)` (downward). v1.42 (custody specification OP-4): a traveler whose **only** open reason is `DUES` may still pick up bookings CONFIRMED before the restriction opened, and a `DUES` trigger does not flag live bookings in cascade step 4 (§8.1) |
 | 3 | Missed collection → return | `marketplace.sweep-missed-collection` reads custody deadlines and runs the return flow |
 | 4 | Shipment expiry cancels pending requests and offers | `marketplace.sweep-shipment-expiry` |
 | 5 | Trip progress, completion, expiry | `marketplace.sweep-trip-progress` calls network commands |
@@ -547,7 +547,7 @@ All flows run at `READ COMMITTED` with explicit row locks and conditional update
 | 7 | `rte_trip_weight`, then `rte_trip_capacity` (S, M, L) | FOR UPDATE |
 | 8 | `cur_delivery` | FOR UPDATE |
 | 9 | `cur_handover_stage` (delivery, stage, round), then its `cur_handover_code` rows (side) | FOR UPDATE (attempts, lockout and regeneration live on the stage, §8.9) |
-| 10 | `pay_payment_attempt`, then `pay_cash_confirmation` | FOR UPDATE |
+| 10 | `pay_payment_attempt`, then `pay_cash_confirmation` (10.1 in `lock-order.ts`) | FOR UPDATE |
 | 11 | `pay_refund` | FOR UPDATE |
 | 12 | `pay_payable_item` | FOR UPDATE |
 | 13 | `pay_hold` | FOR UPDATE |
@@ -555,6 +555,7 @@ All flows run at `READ COMMITTED` with explicit row locks and conditional update
 | 15 | `pay_dues_payment_link` | FOR UPDATE |
 | 16 | `ldg_dues_item`, then its `ldg_dues_allocation` rows | FOR UPDATE |
 | 17 | `ldg_contingent_credit` | FOR UPDATE |
+| 17.5 | `pay_person_fy_gross` (v1.42, custody specification OP-6) | FOR UPDATE (upsert of the `(person, fy)` row at an earning event, §8.15) |
 | 18 | `ldg_party_balance` (ascending account ID) | FOR UPDATE, always last |
 
 Inserts of new rows are not locks, but a unique-index wait follows the same order because inserts happen at their rank. Sweeper leases (`plt_sweep_lease`) are claimed in their own short transaction before the work transaction (§7.6), so they never take part in this order.
@@ -579,10 +580,11 @@ Inserts of new rows are not locks, but a unique-index wait follows the same orde
 | Apply pending report at sync deadline | shipment → booking → pending_report → … as the cancel flow |
 | Trip edit, cancel, withdraw (TRIP-003/004, ops trip cancel PD-48, cascade) | shipments(all affected) → bookings → trip(update) → trip_weight → trip_capacity → deliveries → payment_attempts → refunds → [ledger] |
 | Trip progress / completion / expiry sweep | trip(update) only; completion re-checks deliveries through the custody read contract |
-| Pickup (HAND-004) | users(traveler and sender, share) → shipment → booking → pending_report → trip(share) → delivery → handover_stage → handover_code → cash_confirmation insert → [ledger: E8] |
+| Cash received (PAY-003/004; v1.42, custody specification OP-3) | booking → delivery → cash_confirmation insert (its own transaction, before code entry) |
+| Pickup (HAND-004) | users(traveler and sender, share) → shipment → booking → pending_report → trip(share) → delivery → handover_stage → handover_code → cash_confirmation (lock; cash at pickup; inserted earlier by `POST /deliveries/{id}/cash-received`, custody specification OP-3) → [ledger: E8] → pay_person_fy_gross (17.5, custody specification OP-6) → party balances |
 | Mismatch decline | shipment → booking → trip_weight → trip_capacity → delivery → payment_attempt → refund insert → review insert |
 | Cancellation review decision / SLA auto-close | review(0) → shipment → booking → [ledger: E13] |
-| Delivery (HAND-006) | shipment → booking → delivery → handover_stage → handover_code → cash_confirmation insert (COD) → payable_item insert → hold insert (early delivery) → [ledger: E2 or E9] |
+| Delivery (HAND-006) | shipment → booking → delivery → handover_stage → handover_code → cash_confirmation (lock, COD; custody specification OP-3) → hold insert (early delivery; placed before the ESCROW payable item so the new item is created ON_HOLD — `MoneyHolds.place` locks the booking's items at rank 12 before the ledger locks party balances) → payable_item insert (online) → [ledger: E2 or E9] → pay_person_fy_gross (17.5, custody specification OP-6) → party balances |
 | Missed delivery, choice, resume | shipment → booking → delivery → [ledger: E23] |
 | Recipient refused, exception report | shipment → booking → delivery |
 | Address meeting propose / agree / decline / withdraw | booking |
@@ -691,10 +693,13 @@ sequenceDiagram
 | `network.trip.distance_fallback` | network | backoffice (`ROUTE_DISTANCE_FALLBACK` review item, §8.2) |
 | `backoffice.review_item.sla_breached` (v1.21; backoffice specification §5.2, §13, OP-5): `{ reviewItemId, type, overdueSeconds }`, emitted once per SLA period by `backoffice.sweep-review-item-sla` (§7.6) | backoffice | none yet (metric `backoffice.review_item.sla_breached_total` and the ops alert; a staff alert channel can subscribe later) |
 | `shipments.shipment.published` (v1.19, shipments specification §13, OP-18): `{ shipmentId, originCityId, destinationCityId, sizeClass }` — ids and non-personal facts only | shipments | marketplace (alerts to travelers) |
-| `custody.delivery.seat_revealed` / `.overdue` / `.photo_missing` / `.handover_claimed` / `.sync_overdue` / `.early_delivered` / `.packing_gap` | custody (`.overdue` by `custody.sweep-overdue`, `.photo_missing` by `custody.sweep-photos`, `.sync_overdue` by `custody.sweep-sync`, `.early_delivered` from the delivery plausibility check §8.9, `.packing_gap` from the packing-gap check §8.10) | comms, backoffice (opens the review item, §6.3 row 15), trust (fraud rules) |
+| `custody.delivery.seat_revealed` / `.overdue` / `.photo_missing` / `.handover_claimed` / `.sync_overdue` / `.early_delivered` / `.packing_gap` (v1.42, custody specification §16.1, OP-16, OP-23: every payload carries `deliveryId` and `bookingId`; `.sync_overdue` is `{ deliveryId, bookingId, stage, cause }` with `cause` = `DEADLINE_PASSED` \| `LATE_VERIFICATION`; `.early_delivered` is `{ deliveryId, bookingId, expectedArrivalAt, verifiedAt }`) | custody (`.overdue` by `custody.sweep-overdue`, `.photo_missing` by `custody.sweep-photos`, `.sync_overdue` by `custody.sweep-sync` (`DEADLINE_PASSED`) and by a late offline verification (`LATE_VERIFICATION`, §8.9), `.early_delivered` from the delivery plausibility check §8.9, `.packing_gap` from the packing-gap check §8.10) | comms, backoffice (opens the review item, §6.3 row 15), trust (fraud rules) |
 | `custody.handover.codes_regenerated` (v1.41, custody specification §5.3, §16.1, OP-16): `{ deliveryId, stage, round, by }` (`by` = `COUNTERPARTY`; `OPS` from P9-03), emitted in the regenerate transaction | custody | none in P6 (audit trail, monitor) |
+| `custody.handover.locked_out` (v1.42, custody specification §5.4, §16.1, OP-16, OP-23): `{ deliveryId, bookingId, stage, round }`, emitted when a stage round reaches `CFG-HANDOVER-CODE-MAX-ATTEMPTS` (written after the 4xx rollback, §8.9) | custody | none in P6 (metric, ops alert, monitor "exceptions"); trust (repeated-lockout flag, P8) |
+| `custody.delivery.exception_opened` (v1.42, custody specification §6.5, §16.1, OP-16, OP-18): `{ deliveryId, bookingId, cause, reportId }` (`cause` = `LOSS_REPORTED` \| `DAMAGE_REPORTED`; `reportId` = the `cur_exception_report` row holding the encrypted description), emitted by custody in the marketplace exception-report transaction | custody | backoffice (`backoffice.open-support-case-exception`, from P6-07: opens a `CUSTODY` support case and reads the description through `CustodyReports.getException(reportId)`) |
 | `custody.recipient.report_submitted` | custody | backoffice (opens a support case for a report that is not a claim), trust (a claim-type report inside the DISP-001 windows becomes a dispute, §8.11); one report never creates both (§9.5) |
 | `marketplace.booking.*` (requested, offered, accepted, confirmed, cancelled, picked_up, delivered, completed, closed; v1.26, marketplace specification OP-23: also rejected and expired). Payload (v1.26): ids and non-personal facts `{ bookingId, shipmentId, tripId, senderId, travelerId, initiator, status }`, plus `{ fromStatus, cancelReason }` for cancelled, `{ paymentMethod, paymentDueAt? }` for accepted (`paymentDueAt` online only) and `{ paymentMethod }` for confirmed; the events built so far are `marketplace.booking.requested`, `marketplace.booking.offered`, `marketplace.booking.rejected` and `marketplace.booking.cancelled` (P4-03), `marketplace.booking.accepted` and `marketplace.booking.confirmed` (P4-04; confirmed from a cash accept, from capture in P5), `marketplace.booking.expired` (P4-05, `marketplace.sweep-requests`; v1.35, money specification OP-11: also `marketplace.sweep-payment-due` with `status: PAYMENT_EXPIRED` and `fromStatus`) | marketplace | trust (fraud), comms, backoffice |
+| `marketplace.cash.confirmed` (v1.42, custody specification §6.1, §16.1, OP-3, OP-16): `{ bookingId, deliveryId, stage, amountPaise, senderId, travelerId }`, emitted by `POST /deliveries/{id}/cash-received` in its own transaction | marketplace | comms (`CASH_CONFIRMED` to the sender at pickup or the recipient for COD; template added with the P6 notification work) |
 | `marketplace.shipment.expired` (v1.28, marketplace specification §10.2, OP-23): `{ shipmentId, senderId }`, emitted by `marketplace.sweep-shipment-expiry` when an OPEN parcel expires (SHIP-005 "the sender is notified"; shipments emits no event for expiry) | marketplace | comms (sender's "parcel expired" message, P4-06) |
 | `marketplace.booking.custody_resolution_required` (v1.29, marketplace specification §12.2, §15.1): the booking payload `{ bookingId, shipmentId, tripId, senderId, travelerId, initiator, status }` plus `{ userId, trigger }` — the restricted, suspended or re-verifying party and the cascade trigger (restriction reason, `SUSPENDED` or `KYC_REVERIFY`) | marketplace | trust (opens case, P8); comms (tells the other party, `BOOKING_OPS_ATTENTION`) |
 | `marketplace.cascade.item_due` (v1.29, marketplace specification §12.2, OP-29): `{ userId, trigger, kind, aggregateId }`, one per aggregate of a restriction cascade, so each is handled in its own transaction | marketplace | marketplace (`marketplace.cascade-item`; its own event) |
@@ -791,11 +796,11 @@ Rules:
   1. Each ACCEPTED_AWAITING_PAYMENT booking where the user is a party → CANCELLED_BY_SYSTEM (`ACCOUNT_RESTRICTED`); any later capture is refunded automatically. When the user is the sender, the unlocked parcel then goes to DRAFT as in step 3 (v1.29, marketplace specification OP-30: this step runs first).
   2. Each PUBLISHED trip of the user → WITHDRAWN (trip flow, §7.2), and its REQUESTED/OFFERED bookings → CANCELLED_BY_SYSTEM (`ACCOUNT_RESTRICTED`).
   3. Each OPEN shipment of the user → DRAFT (withdraw flow), cancelling its REQUESTED/OFFERED bookings.
-  4. Each CONFIRMED or IN_FULFILMENT booking → `ops_attention = CUSTODY_RESOLUTION` and `marketplace.booking.custody_resolution_required`. **Not cancelled.**
+  4. Each CONFIRMED or IN_FULFILMENT booking → `ops_attention = CUSTODY_RESOLUTION` and `marketplace.booking.custody_resolution_required`. **Not cancelled.** v1.42 (custody specification OP-4): not when the trigger is a `DUES` restriction — live bookings are then left unflagged (steps 1–3 and the blocks on new requests, offers and publish still apply).
   - Each step re-reads the booking. If its state changed since enumeration (for example AAP became CONFIRMED by payment), it is handled by the rule for its new state.
   - Accept and request take the user row `FOR SHARE`, so an accept either commits before the restriction (and the cascade sees it) or fails with `ACCOUNT_RESTRICTED` (restricted; the response lists the open reasons) or `ACCOUNT_SUSPENDED` (suspended).
   - `GET /me` returns `restrictionReasons[]`: every open `idn_restriction` reason.
-- **Pickup block (PD-26).** Pickup locks both users `FOR SHARE`. It fails with `PICKUP_BLOCKED_ACCOUNT` unless the traveler is ACTIVE with KYC VERIFIED and the sender is not SUSPENDED. Delivery and return handovers never check account status (BR-41).
+- **Pickup block (PD-26).** Pickup locks both users `FOR SHARE`. It fails with `PICKUP_BLOCKED_ACCOUNT` unless the traveler is ACTIVE with KYC VERIFIED and the sender is not SUSPENDED (a sender who is only RESTRICTED may still hand over). v1.42 (custody specification OP-4): a traveler whose **only** open restriction reason is `DUES` may still pick up a booking CONFIRMED before that restriction opened (`idn_v_user_status.dues_restricted_since` > `bkg_booking.confirmed_at`). Delivery and return handovers never check account status (BR-41).
 - **Deletion (AUTH-006).** `backoffice.privacy.requestDeletion` calls every module's `deletionBlockers(userId)` and then `access.markPendingDeletion` (sets `deletion_requested_at`, `deletion_due_at = now + CFG-DELETION-GRACE-DAYS`). Open `idn_restriction` rows are kept.
   - **While PENDING_DELETION** a logged-in session stays valid but the guard allows only `/settings/privacy` (its reads), cancel deletion and log-out; every other user endpoint is refused with `FORBIDDEN`.
   - **Cancel deletion:** `DELETE /me/deletion`, allowed only while PENDING_DELETION and before `deletion_due_at`; otherwise `DELETION_NOT_PENDING`. It sets the account back to ACTIVE, or to RESTRICTED if `idn_restriction` rows are open, nulls `deletion_requested_at`/`deletion_due_at`, and writes an `idn_state_event` row.
@@ -1115,7 +1120,7 @@ The fault on LOST and damage is decided in a dispute (§8.11). The fault on RETU
 - **counterparty code:** shown to the sender (pickup, return) or the recipient (delivery); entered by the traveler
 - **traveler code:** shown to the traveler; entered by the counterparty
 
-Codes are stored AES-GCM encrypted (for display) plus HMAC (for verification); never plain text. A code is decrypted only for its authorised viewer through `custody.getCodeForDisplay(deliveryId, stage, viewer)`, and each call is logged. **Codes never appear in WhatsApp or SMS messages** (BR-42). Attempts are counted per stage across both codes (`cur_handover_stage.attempts`); at `CFG-HANDOVER-CODE-MAX-ATTEMPTS` entry locks (`locked_at`). The stage row is locked at rank 9 before its codes (§7.2), and attempt writes survive the 4xx rollback (§7.4).
+Codes are stored AES-GCM encrypted (for display) plus HMAC (for verification); never plain text. A code is decrypted only for its authorised viewer through `custody.getCodeForDisplay(deliveryId, stage, viewer)`, and each call is logged. **Codes never appear in WhatsApp or SMS messages** (BR-42). Attempts are counted per stage across both codes (`cur_handover_stage.attempts`); at `CFG-HANDOVER-CODE-MAX-ATTEMPTS` entry locks (`locked_at`) and custody emits `custody.handover.locked_out` (ops alert, delivery monitor "exceptions"; v1.42, custody specification OP-23). The stage row is locked at rank 9 before its codes (§7.2), and attempt writes survive the 4xx rollback (§7.4).
 
 **Verification (either phone; PD-11).** `marketplace.recordPickup | recordDelivery | recordReturn` accepts the traveler submitting the counterparty code, or the counterparty (sender, or recipient via the recipient session) submitting the traveler code. It checks the actor is the booked party and the stage's account rule (PD-26: pickup only), calls `custody.verifyCode` inside the transaction, and makes the transitions. Custody transfers on verification, not on photo upload (BR-29). **A correct submission for a stage that is already verified returns the original success** (idempotent), never `CODE_INVALID`.
 
@@ -1128,7 +1133,7 @@ Codes are stored AES-GCM encrypted (for display) plus HMAC (for verification); n
 **Offline queue.**
 1. No network: the web app stores `{deliveryId, stage, code, claimed_at, idempotencyKey}` in **IndexedDB** and shows "Saved — will verify when you're back online". It never says the code is correct; nothing is verified on the device.
 2. It retries on reconnect, on app open, and through Background Sync where the browser supports it. The entry is deleted when the server acknowledges it, or after 24 h.
-3. The server verifies with the same attempt limits. Custody is recorded at server time; `claimed_at` is kept as evidence. If `verified_at − claimed_at > CFG-HANDOVER-SYNC-MINUTES`, the delivery is flagged for review.
+3. The server verifies with the same attempt limits. Custody is recorded at server time; `claimed_at` is kept as evidence (a `claimed_at` later than server time is clamped to server time). If `verified_at − claimed_at > CFG-HANDOVER-SYNC-MINUTES`, the verification is flagged `LATE_SYNC` and custody emits `custody.delivery.sync_overdue` with `cause: LATE_VERIFICATION`, which opens the `HANDOVER_SYNC_OVERDUE` review item (v1.42, custody specification OP-23).
 4. **Handover claims.** Either party may tap "Handed over — waiting for network". When that phone (or the other one) reaches the server, `cur_handover_claim(stage, claimed_by, claimed_at)` is recorded. It is not custody; it shows in the ops delivery monitor and in the parties' timelines.
 5. A stage still unverified at `sync_due_at` raises an ops alert (`custody.sweep-sync`).
 
@@ -1200,7 +1205,7 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
 ### 8.15 money: tax withholding hook
 
 - `WithholdingPolicy(person, financial_year, item)` → W in paise. It is a pure function; while `CFG-TDS-ENABLED = false` it returns 0.
-- `pay_person_fy_gross(person, fy, gross_paise)` is updated by marketplace calls at every earning event (online delivery, cash pickup, COD delivery, outcomes), so thresholds can be applied without reading marketplace data.
+- `pay_person_fy_gross(person, fy, gross_paise)` is updated by marketplace calls at every earning event (online delivery, cash pickup, COD delivery, outcomes), so thresholds can be applied without reading marketplace data. v1.42 (custody specification OP-6): the amount added is the traveler's earning E of the event (the CA confirms before Stage P; if the CA chooses the price P instead, the column is recomputed from the ledger); the FY comes from the server verification time in IST (`2026-27` = 1 Apr 2026–31 Mar 2027); the row is upserted at rank 17.5 inside the posting transaction (after contingent credits, before party balances, §7.2), exactly once, from the winning stage transition. P6-03 writes the cash pickup, online delivery and COD delivery events; outcomes follow in P7.
 - Rules, rates and PAN requirements come from the CA [EXTERNAL]; the data needed is already captured.
 
 ---
@@ -1289,12 +1294,16 @@ The in-page camera is a client-side control; photos are user-supplied evidence (
   | `NO_DUES_OWED` | 409 | dues link (`POST /me/dues/payment-link`): the person's outstanding dues are 0 (PAY-009) (v1.38) |
   | `BENEFICIARY_INVALID` | 409 | beneficiary verify (`POST /me/beneficiaries/{id}/verify`): the provider rejected the payout account, which is FAILED; safe extra `reason` (`ACCOUNT_INVALID`, `ACCOUNT_CLOSED`, `UNSUPPORTED`) (KYC-004) (v1.39) |
 
-  Custody codes (custody specification §15, OP-2; v1.41). `CODE_INVALID` (422), `CODE_LOCKED` (423), `PICKUP_BLOCKED_ACCOUNT` (403), `CHECKSUM_MISMATCH` (422), `CASH_NOT_CONFIRMED` (409) and `LOST_CLAIM_TOO_EARLY` (409) join with the tasks that raise them (P6-03 onwards):
+  Custody codes (custody specification §15, OP-2; v1.41, v1.42). `CHECKSUM_MISMATCH` (422, P6-06) and `LOST_CLAIM_TOO_EARLY` (409, P6-07/P8) join with the tasks that raise them:
 
   | Code | Status | When |
   |---|---|---|
   | `REGENERATE_NOT_ALLOWED` | 409 | code regenerate (`POST /deliveries/{id}/codes/{stage}/regenerate`) of a stage round that is not locked out (HAND-004, §8.9); no OTP is sent (v1.41) |
   | `REGEN_LIMIT_REACHED` | 409 | code regenerate of a stage round already regenerated `CFG-CODE-REGEN-MAX` times (v1.41) |
+  | `CODE_INVALID` | 422 | handover submissions (`POST /deliveries/{id}/pickup` \| `/deliver` \| `/return-handover`): wrong code; safe extra `attemptsLeft`; the attempt counts after the 4xx rollback (§7.4, §8.9) (v1.42) |
+  | `CODE_LOCKED` | 423 | handover submissions for a stage round locked out at `CFG-HANDOVER-CODE-MAX-ATTEMPTS`; safe extra `regenerationsLeft` (v1.42) |
+  | `PICKUP_BLOCKED_ACCOUNT` | 403 | pickup: the traveler is not ACTIVE with KYC VERIFIED (except the `DUES`-only case of §8.1, custody specification OP-4) or the sender is SUSPENDED (PD-26); never lists the other party's reasons (v1.42) |
+  | `CASH_NOT_CONFIRMED` | 409 | pickup or delivery of a `CASH_PICKUP` / `COD` booking before the traveler's "Cash received" tap (`POST /deliveries/{id}/cash-received`); checked before the code, so no attempt is used (custody specification OP-3) (v1.42) |
 - Cursor pagination on lists.
 - No personal data in URLs. The recipient token is the only path secret; URLs carrying it are redacted in logs.
 - Every mutation requires `Idempotency-Key` (§7.4). `202 PENDING_SYNC` is returned for reports held under PD-27.
@@ -1355,8 +1364,8 @@ All mutations require `Idempotency-Key`. "Own" = the use case checks ownership. 
 | POST /bookings/{id}/payments | sender (own) | PAY-001 | PAYMENT_WINDOW_CLOSED, PAYMENT_UNAVAILABLE (v1.35), STATE_CONFLICT |
 | GET /bookings/{id}; GET /bookings?role= | party (own) | — | — |
 | GET /deliveries/{id}; GET /deliveries/{id}/codes/{stage} | party (own) | HAND-001/004 | — |
-| POST /deliveries/{id}/cash-received | traveler (own) | PAY-003/004 | — |
-| POST /deliveries/{id}/pickup \| /deliver \| /return-handover (code, claimed_at) | traveler or counterparty (own) | HAND-004/006/010 | CODE_INVALID, CODE_LOCKED, PICKUP_BLOCKED_ACCOUNT |
+| POST /deliveries/{id}/cash-received | traveler (own) | PAY-003/004. v1.42 (custody specification OP-3): body `{ stage }`; inserts the cash confirmation in its own transaction and notifies the payer (`marketplace.cash.confirmed`); required before code entry for a cash-at-pickup or COD booking (pickup and delivery answer `CASH_NOT_CONFIRMED` until then) | — |
+| POST /deliveries/{id}/pickup \| /deliver \| /return-handover (code, claimed_at) | traveler or counterparty (own) | HAND-004/006/010 | CODE_INVALID, CODE_LOCKED, PICKUP_BLOCKED_ACCOUNT, CASH_NOT_CONFIRMED |
 | POST /deliveries/{id}/handover-claim | party (own) | PD-27 | — |
 | POST /deliveries/{id}/decline-pickup (reason `INSPECTION_REFUSED` \| `MISMATCH` \| `CASH_NOT_PAID`) | traveler (own) | HAND-004, PAY-003. Applies immediately (both people are present; no pending sync). `INSPECTION_REFUSED` and `CASH_NOT_PAID` end as sender cancellation (`cancel_reason` `INSPECTION_REFUSED` / `SENDER_NO_SHOW`); `MISMATCH` → CANCELLED_AT_PICKUP | — |
 | POST /deliveries/{id}/sender-no-show \| /recipient-missed | traveler (own) | HAND-008/009. Accepted only from the handover's scheduled time and held until the sync deadline (PD-27) | 202 PENDING_SYNC |
@@ -1919,6 +1928,7 @@ None of these change module boundaries, states or tables. Each changes a value, 
 | **1.39** | 31 Dec 2026 | **APPROVED by the product owner with the P5-08 pull request** (money specification OP-2, OP-11, OP-14, part): §9.1 — `BENEFICIARY_INVALID` 409 row (safe extra `reason`); §9.5 — the beneficiary row lists `GET /me/beneficiaries` and `POST /me/beneficiaries/{id}/verify` (OTP + selfie need a second step, OP-14); §7.5 — rows `money.beneficiary.verified` (comms `PAYOUT_ACCOUNT_CHANGED` when replaced) and `money.beneficiary.name_review_needed` (backoffice `BENEFICIARY_NAME_REVIEW`); §8.1 — a name mismatch goes to ops review |
 | **1.40** | 31 Dec 2026 | **APPROVED by the product owner with the P6-01 pull request** (custody specification OP-1, OP-11): §11.6 — `cur_delivery` adds shipment_id, trip_id, sender_id, traveler_id (copied once from the booking; custody needs the parties, the shipment and the trip without reading `bkg_booking`); `cur_handover_stage` lists sync_alerted_at and report_pending_at. Database Schema v1.19 |
 | **1.41** | 1 Jan 2027 | **APPROVED by the product owner with the P6-02 pull request** (custody specification OP-2, OP-16, OP-27): §9.1 — custody code table with `REGENERATE_NOT_ALLOWED` and `REGEN_LIMIT_REACHED` (409; the other custody codes join with P6-03 onwards); §7.5 — row `custody.handover.codes_regenerated` `{ deliveryId, stage, round, by }`; custody (`custody.on-trip-delay`) added as a subscriber of `network.trip.delay_reported`; §8.9 — car trips reveal at confirmation, a delay never postpones a reveal |
+| **1.42** | 1 Jan 2027 | **APPROVED by the product owner with the P6-03 pull request** (custody specification OP-2, OP-3, OP-4, OP-6, OP-16, OP-18, OP-23): §7.2 — new rank 17.5 `pay_person_fy_gross` (OP-6); new flow row "Cash received" (booking → delivery → cash_confirmation insert, OP-3); "Pickup" and "Delivery" rows lock the cash confirmation instead of inserting it (OP-3) and end with `pay_person_fy_gross` (17.5) → party balances (OP-6); in "Delivery" the early-delivery hold comes before the ESCROW payable item, which is then created ON_HOLD; §7.5 — rows `custody.handover.locked_out` `{ deliveryId, bookingId, stage, round }` (OP-16, OP-23), `custody.delivery.exception_opened` `{ deliveryId, bookingId, cause, reportId }` (OP-16, OP-18), `marketplace.cash.confirmed` `{ bookingId, deliveryId, stage, amountPaise, senderId, travelerId }` (OP-16); custody delivery payloads carry `bookingId`, `.sync_overdue` adds `cause` (`DEADLINE_PASSED` \| `LATE_VERIFICATION`) (OP-16, OP-23); §6.3 row 2, §8.1 cascade step 4 and pickup block — `DUES`-only exception (OP-4); §8.9 — lockout emits `custody.handover.locked_out`, a late offline verification is flagged `LATE_SYNC` and emits `custody.delivery.sync_overdue` (`LATE_VERIFICATION`), future `claimed_at` clamped (OP-23); §8.15 — amount E, FY in IST, rank 17.5, exactly once (OP-6); §9.1 — custody codes `CODE_INVALID` 422, `CODE_LOCKED` 423, `PICKUP_BLOCKED_ACCOUNT` 403, `CASH_NOT_CONFIRMED` 409 (OP-2, OP-3); §9.5 — `cash-received` row (body `{ stage }`, own transaction, required before code entry; OP-3) and `CASH_NOT_CONFIRMED` on the handover row |
 ---
 
 **End of GoParcel Architecture and Technical Design v1.4 (Approved, 9 December 2026).**
