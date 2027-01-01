@@ -25,7 +25,8 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/docs/approved/modules/*.md",
         "$TURBO_ROOT$/apps/web/e2e/**",
-        "$TURBO_ROOT$/packages/contracts/test/**"
+        "$TURBO_ROOT$/packages/contracts/test/**",
+        "$TURBO_ROOT$/packages/ui/test/**"
       ]
     },
     "dev": {

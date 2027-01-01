@@ -1,6 +1,16 @@
 /// <reference lib="webworker" />
 // Service worker (TD-11, architecture §13.1): caches static assets ONLY. API responses and pages are never
 // cached, so no personal data (codes, addresses, phone numbers) is ever stored by the worker.
+import { createSessionClient } from '@goparcel/api-client';
+import {
+  createEvidenceApi,
+  createHandoverSender,
+  flushOffline,
+  HandoverQueue,
+  offlineSyncListener,
+  openOfflineDb,
+  PhotoQueue,
+} from '@goparcel/ui/offline';
 import type { PrecacheEntry, RuntimeCaching, SerwistGlobalConfig } from 'serwist';
 import { CacheFirst, ExpirationPlugin, Serwist } from 'serwist';
 
@@ -38,3 +48,27 @@ const serwist = new Serwist({
 });
 
 serwist.addEventListeners();
+
+// Background Sync (custody spec §12.1, Chromium only): sends the offline handover queue and the photo uploads after the
+// tab is closed. The worker keeps no token: it gets an access token from the refresh cookie under the same Web Lock
+// as the tabs (access spec §5.2) and holds it in memory for this run only. Recipient entries need the link token, which
+// the device does not store, so only the recipient page sends them. Safari and Firefox rely on the page's own flush.
+const onSync = offlineSyncListener(async () => {
+  const db = await openOfflineDb(self.indexedDB);
+  const queue = new HandoverQueue({ db, locks: self.navigator.locks });
+  try {
+    const { api } = createSessionClient({ locks: self.navigator.locks });
+    return await flushOffline({
+      queue,
+      photos: new PhotoQueue({ db, locks: self.navigator.locks }),
+      evidence: createEvidenceApi(api, (input, init) => self.fetch(input, init)),
+      send: createHandoverSender(api),
+    });
+  } finally {
+    queue.close();
+    db.close();
+  }
+});
+self.addEventListener('sync', (event) => {
+  onSync(event);
+});

@@ -62,8 +62,9 @@
 // P6-06 adds the evidence rows: upload and checksum, missing photo, access, integrity, packing session and the signed
 // export (T-EVD-01 … 05, 07; the spec has no T-EVD-06). The privacy row T-PRV-CUS-01 spans the recipient flow and
 // stays with P6-07; P6-06 already has an evidence part of it.
-// The root turbo.json lists docs/approved/modules, apps/web/e2e and packages/contracts/test as inputs of this
-// package's test task.
+// P6-08 adds the camera and offline-queue row (T-UI-CUS-01), whose unit tests live in packages/ui/test.
+// The root turbo.json lists docs/approved/modules, apps/web/e2e, packages/contracts/test and packages/ui/test as inputs
+// of this package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -175,6 +176,8 @@ const P6_EVIDENCE_SCOPE =
  */
 const P6_RECIPIENT_SCOPE =
   /^(P6-07 recipient OTP and session|Recipient scope \(HAND-006 AC 1\)$|Recipient codes after tap; recipient deliver$|Recipient regenerate$|Lost-claim timing|Recipient report → support case$|`rematch_failed` → support case|Support-case model$|Privacy$)/;
+/** P6-08: the custody §21 row of the camera pipeline and the offline queue (T-UI-CUS-01, packages/ui/test). */
+const P6_CAMERA_OFFLINE_SCOPE = /^P6-08 offline queue$/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
 /**
@@ -234,10 +237,15 @@ const SPECS = [
   spec('custody.md', P6_ALERT_SCOPE),
   spec('custody.md', P6_EVIDENCE_SCOPE),
   spec('custody.md', P6_RECIPIENT_SCOPE),
+  spec('custody.md', P6_CAMERA_OFFLINE_SCOPE),
 ];
-const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
-  (d) => join(ROOT, d),
-);
+const TEST_DIRS = [
+  'apps/api/test',
+  'apps/api/src',
+  'apps/web/e2e',
+  'packages/contracts/test',
+  'packages/ui/test',
+].map((d) => join(ROOT, d));
 const TEST_ID = /\bT-[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\d+\b/g;
 
 function filesUnder(dir: string): string[] {
