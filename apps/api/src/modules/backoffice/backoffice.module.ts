@@ -20,6 +20,9 @@ import { TicketsController } from './http/tickets.controller.js';
 import { VehicleDocumentsController } from './http/vehicle-documents.controller.js';
 import { DeliveryEvidenceController } from './http/delivery-evidence.controller.js';
 import { EvidenceAccessCommands } from './application/evidence-access.js';
+import { SupportCaseSubscriber } from './application/support-case-subscriber.js';
+import { SupportCases } from './application/support-cases.js';
+import { SupportCasesController } from './http/support-cases.controller.js';
 import { ReviewItemSubscriber } from './review-items/application/review-item-subscriber.js';
 import { ReviewItems } from './review-items/application/review-items.js';
 import { ReviewItemSlaSweeper } from './review-items/application/sla-sweeper.js';
@@ -81,7 +84,8 @@ export const APPROVAL_ORPHAN_CHECKS = [
  * `ReviewItems` (state machine), the subscriber `network.trip.distance_fallback` → `ROUTE_DISTANCE_FALLBACK` and the
  * SLA sweeper `backoffice.sweep-review-item-sla` (worker only). P3-10a (§6 … §11): the staff queues and their
  * decisions (HTTP only) over network's and access's contracts. Needs the global kernel providers (Db, Clock,
- * Outbox, Metrics, SweeperRegistry) and network's contracts.
+ * Outbox, Metrics, SweeperRegistry) and network's contracts. P6-07 (custody spec §11): the support-case core
+ * (`SupportCases.openCase`), its three subscribers (worker only) and the staff reads `/admin/support-cases` (HTTP).
  */
 @Module({})
 export class BackofficeModule implements OnModuleInit {
@@ -104,7 +108,8 @@ export class BackofficeModule implements OnModuleInit {
       { provide: MODULE_OPTIONS, useValue: options },
       ReviewItems,
       ReviewItemSlaSweeper,
-      ...(options.worker === true ? [ReviewItemSubscriber] : []),
+      SupportCases,
+      ...(options.worker === true ? [ReviewItemSubscriber, SupportCaseSubscriber] : []),
       ...(http
         ? [
             ApprovalQueue,
@@ -132,6 +137,7 @@ export class BackofficeModule implements OnModuleInit {
             KycReviewsController,
             VehicleDocumentsController,
             DeliveryEvidenceController,
+            SupportCasesController,
           ]
         : [],
       providers,

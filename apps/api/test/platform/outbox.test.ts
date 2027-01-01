@@ -55,6 +55,8 @@ import { WorkerModule } from '../../src/worker.module.js';
 import { RecipientLinks } from '../../src/modules/comms/application/recipient-links.js';
 import { DeliveryNotifications } from '../../src/modules/comms/application/delivery-notifications.js';
 import { TripDelayHandler } from '../../src/modules/custody/application/trip-delay.js';
+import { RecipientOtpDelivery } from '../../src/modules/custody/application/recipient-access.js';
+import { SupportCaseSubscriber } from '../../src/modules/backoffice/application/support-case-subscriber.js';
 import { FilesModule } from '../../src/platform/files/index.js';
 import { InMemoryObjectStorage, TEST_BUCKETS } from '../support/in-memory-storage';
 import { startMigratedDatabase, type MigratedDatabase } from '../support/database';
@@ -177,7 +179,8 @@ describe('kernel outbox and jobs (P1-09)', () => {
       // review-item subscriber, as a no-op stand-in; P4-06: the marketplace match-alert handlers, as a no-op stand-in;
       // P5-03: money's `money.apply-provider-event`; P5-04: marketplace's `marketplace.confirm-on-capture`; P5-05:
       // money's `money.submit-refund`; P5-06a: money's `money.submit-release`; P5-07: money's `money.cancel-link`; P5-07a:
-      // money's `money.dues-policy`, as no-op stand-ins).
+      // money's `money.dues-policy`; P6-07: custody's `custody.record-recipient-otp-delivery` and the backoffice
+      // support-case subscribers, as no-op stand-ins).
       providers: [
         TestHandlers,
         RecordOtpDelivery,
@@ -200,6 +203,8 @@ describe('kernel outbox and jobs (P1-09)', () => {
         stubHandlers(TripDelayHandler),
         stubHandlers(RecipientLinks),
         stubHandlers(DeliveryNotifications),
+        stubHandlers(RecipientOtpDelivery),
+        stubHandlers(SupportCaseSubscriber),
       ],
     })
     class TestWorkerModule {}
