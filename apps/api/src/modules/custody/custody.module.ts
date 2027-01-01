@@ -1,5 +1,6 @@
-import { type DynamicModule, Module, type OnModuleInit } from '@nestjs/common';
+import { type DynamicModule, Inject, Module, type OnModuleInit } from '@nestjs/common';
 import { OrphanChecks } from '../../platform/maintenance/index.js';
+import { SweeperRegistry } from '../../platform/sweep/index.js';
 import { AccountStatusGuard } from '../access/contracts/index.js';
 import { Deliveries } from './application/deliveries.js';
 import { HandoverCodes } from './application/handover-codes.js';
@@ -8,6 +9,14 @@ import { TripDelayHandler } from './application/trip-delay.js';
 import { CodeDisplay } from './application/code-display.js';
 import { Handovers } from './application/handover.js';
 import { OfflineHandovers } from './application/offline.js';
+import {
+  Approaches,
+  OverdueSweeper,
+  PackingGap,
+  RevealSweeper,
+  SyncSweeper,
+} from './application/reveal-alerts.js';
+import { ApproachController } from './http/approach.controller.js';
 import { HandoverClaimsController } from './http/claims.controller.js';
 import {
   CustodyDeliveries,
@@ -29,9 +38,14 @@ export interface CustodyModuleOptions {
   readonly network: DynamicModule;
   /** The HTTP process: the code routes (§14). */
   readonly serveHttp?: boolean;
-  /** The worker process: the handler `custody.on-trip-delay` (§4.2). */
+  /**
+   * The worker process: the handler `custody.on-trip-delay` (§4.2) and the sweepers `custody.sweep-reveal`,
+   * `custody.sweep-sync`, `custody.sweep-overdue` (§8, P6-05).
+   */
   readonly worker?: boolean;
 }
+
+const MODULE_OPTIONS = Symbol('CUSTODY_MODULE_OPTIONS');
 
 /**
  * `custody` (L5; architecture §6.1, custody specification). P4-04 created the skeleton with the `CustodyDeliveries`
@@ -40,20 +54,37 @@ export interface CustodyModuleOptions {
  * trip-completion read, the recipient-link read for comms, the delay handler (worker) and the counterparty
  * regenerate route (HTTP, §5.3). P6-03: the handover commands (`CustodyHandover`, §5.4, §6), the exception-report
  * read and the code display route (§5.2). P6-04: the offline support (`OfflineHandovers`, §7): stage status and the OP-11
- * pending-report marker for marketplace, and the handover-claim route (HTTP). Needs the global kernel providers (Db, Clock, Config, Crypto, Metrics, Outbox, Audit).
+ * pending-report marker for marketplace, and the handover-claim route (HTTP). P6-05: the reveal, sync and overdue
+ * sweepers (worker), the approach route (HTTP), the seat gate (`CustodyHandover.seatFor`) and the packing-gap check
+ * (called by the evidence upload, P6-06). Needs the global kernel providers (Db, Clock, Config, Crypto, Metrics, Outbox, Audit).
  */
 @Module({})
 export class CustodyModule implements OnModuleInit {
-  constructor(private readonly orphanChecks: OrphanChecks) {}
+  constructor(
+    private readonly orphanChecks: OrphanChecks,
+    private readonly sweepers: SweeperRegistry,
+    private readonly revealSweeper: RevealSweeper,
+    private readonly syncSweeper: SyncSweeper,
+    private readonly overdueSweeper: OverdueSweeper,
+    @Inject(MODULE_OPTIONS) private readonly options: CustodyModuleOptions,
+  ) {}
 
   static forRoot(options: CustodyModuleOptions): DynamicModule {
     const http = options.serveHttp === true;
     return {
       module: CustodyModule,
       imports: [options.access, options.network],
-      controllers: http ? [HandoverCodesController, HandoverClaimsController] : [],
+      controllers: http
+        ? [HandoverCodesController, HandoverClaimsController, ApproachController]
+        : [],
       providers: [
+        { provide: MODULE_OPTIONS, useValue: options },
         Deliveries,
+        Approaches,
+        PackingGap,
+        RevealSweeper,
+        SyncSweeper,
+        OverdueSweeper,
         HandoverCodes,
         CodeRegeneration,
         Handovers,
@@ -73,5 +104,9 @@ export class CustodyModule implements OnModuleInit {
 
   onModuleInit(): void {
     for (const check of CUSTODY_ORPHAN_CHECKS) this.orphanChecks.register(check);
+    if (this.options.worker !== true) return;
+    this.sweepers.register(this.revealSweeper);
+    this.sweepers.register(this.syncSweeper);
+    this.sweepers.register(this.overdueSweeper);
   }
 }

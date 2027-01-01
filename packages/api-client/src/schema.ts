@@ -821,6 +821,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/deliveries/{id}/approach': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** "30 min away" / "Arrived" (bus and car trips): tells the handover counterparty once */
+    post: operations['reportApproach'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/deliveries/{id}/cash-received': {
     parameters: {
       query?: never;
@@ -1609,6 +1626,22 @@ export interface components {
       accessToken: string;
       /** Format: date-time */
       expiresAt: string;
+    };
+    ApproachRequest: {
+      /** @enum {string} */
+      kind: 'THIRTY_MIN' | 'ARRIVED';
+      /** @enum {string} */
+      stage: 'PICKUP' | 'DELIVERY' | 'RETURN';
+    };
+    ApproachResult: {
+      /** Format: uuid */
+      deliveryId: string;
+      /** @enum {string} */
+      kind: 'THIRTY_MIN' | 'ARRIVED';
+      /** Format: date-time */
+      reportedAt: string;
+      /** @enum {string} */
+      stage: 'PICKUP' | 'DELIVERY' | 'RETURN';
     };
     /** @description Stored as a pending approval; a second staff member must approve it. */
     ApprovalRequired: {
@@ -2752,7 +2785,15 @@ export interface components {
         /** Format: uuid */
         tripId: string | null;
         /** @enum {string} */
-        type: 'ROUTE_DISTANCE_FALLBACK' | 'RELIABILITY_REVIEW' | 'BENEFICIARY_NAME_REVIEW';
+        type:
+          | 'ROUTE_DISTANCE_FALLBACK'
+          | 'RELIABILITY_REVIEW'
+          | 'BENEFICIARY_NAME_REVIEW'
+          | 'EARLY_DELIVERY'
+          | 'DELIVERY_OVERDUE'
+          | 'PHOTO_MISSING'
+          | 'HANDOVER_SYNC_OVERDUE'
+          | 'PACKING_GAP';
       };
       stateEvents: {
         /** Format: uuid */
@@ -2804,7 +2845,15 @@ export interface components {
       /** Format: uuid */
       tripId: string | null;
       /** @enum {string} */
-      type: 'ROUTE_DISTANCE_FALLBACK' | 'RELIABILITY_REVIEW' | 'BENEFICIARY_NAME_REVIEW';
+      type:
+        | 'ROUTE_DISTANCE_FALLBACK'
+        | 'RELIABILITY_REVIEW'
+        | 'BENEFICIARY_NAME_REVIEW'
+        | 'EARLY_DELIVERY'
+        | 'DELIVERY_OVERDUE'
+        | 'PHOTO_MISSING'
+        | 'HANDOVER_SYNC_OVERDUE'
+        | 'PACKING_GAP';
     };
     RouteReviewFacts: {
       /** Format: uuid */
@@ -4071,7 +4120,15 @@ export interface operations {
   listReviewItems: {
     parameters: {
       query?: {
-        type?: 'ROUTE_DISTANCE_FALLBACK' | 'RELIABILITY_REVIEW' | 'BENEFICIARY_NAME_REVIEW';
+        type?:
+          | 'ROUTE_DISTANCE_FALLBACK'
+          | 'RELIABILITY_REVIEW'
+          | 'BENEFICIARY_NAME_REVIEW'
+          | 'EARLY_DELIVERY'
+          | 'DELIVERY_OVERDUE'
+          | 'PHOTO_MISSING'
+          | 'HANDOVER_SYNC_OVERDUE'
+          | 'PACKING_GAP';
         /** @description Comma-separated statuses; default `OPEN,IN_PROGRESS`. */
         status?: string;
         cursor?: string;
@@ -5201,6 +5258,40 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CityList'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  reportApproach: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ApproachRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApproachResult'];
         };
       };
       /** @description Error (problem+json) */

@@ -3,7 +3,7 @@
 // stubs; P6-02 completes `createDelivery` and `tripDeliveriesTerminal` (custody spec §4.1, §4.6, §19.3) and adds the
 // reads `byBooking` / `get` and the recipient-link read for comms (§4.5). P6-03 adds the handover commands
 // (`CustodyHandover`, §5.4, §6) and the exception-report read (`CustodyReports`, OP-18).
-import type { HandoverStage, PaymentMethod } from '@goparcel/contracts';
+import type { Actor, HandoverStage, PaymentMethod } from '@goparcel/contracts';
 import { Injectable } from '@nestjs/common';
 import { Deliveries, type DeliveryView } from '../application/deliveries.js';
 import {
@@ -12,6 +12,7 @@ import {
   OfflineHandovers,
   type StageStatus,
 } from '../application/offline.js';
+import { Approaches } from '../application/reveal-alerts.js';
 import {
   type ExceptionInput,
   type ExceptionReportView,
@@ -106,7 +107,22 @@ export class CustodyHandover {
   constructor(
     private readonly handovers: Handovers,
     private readonly offline: OfflineHandovers,
+    private readonly approaches: Approaches,
   ) {}
+
+  /**
+   * §8.1 seat gate (P6-05): the trip's coach, seat and seat position for `viewer` (already authorised by the caller as
+   * the stage's counterparty) through `trips.revealSeat` — logged `SEAT_REVEAL` — only after the stage's
+   * `seat_revealed_at`; null before (nothing decrypted or logged) and for an unknown delivery. For the delivery view
+   * (`GET /deliveries/{id}`) and the recipient page (P6-07).
+   */
+  seatFor(
+    deliveryId: string,
+    stage: HandoverStage,
+    viewer: Actor,
+  ): Promise<{ coach: string | null; seat: string | null; seatPosition: string | null } | null> {
+    return this.approaches.seatFor(deliveryId, stage, viewer);
+  }
 
   /** Delivery (8) → the stage's latest round (9) → its codes (9.1), re-read under the locks. */
   lockForHandover(deliveryId: string, stage: HandoverStage): Promise<HandoverLock> {

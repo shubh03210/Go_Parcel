@@ -698,7 +698,7 @@ describe('custody handovers (P6-03)', () => {
     expect(await events('custody.delivery.sync_overdue', t.deliveryId)).toEqual([]);
   });
 
-  it('T-HND-10: online delivery before expected − tolerance → flag, early_delivered, EARLY_DELIVERY hold and the new ESCROW item ON_HOLD; cash/COD → RISK person hold (the EARLY_DELIVERY review item is P6-05)', async () => {
+  it('T-HND-10: online delivery before expected − tolerance → flag, early_delivered, EARLY_DELIVERY hold and the new ESCROW item ON_HOLD; cash/COD → RISK person hold; one EARLY_DELIVERY review item per delivery (backoffice, P6-05)', async () => {
     const s = await setup();
     await pickUp(s);
     const res = await deliver(s); // expected arrival is ~1 day away
@@ -744,6 +744,16 @@ describe('custody handovers (P6-03)', () => {
       [cod.travelerId],
     );
     expect(risk).toEqual({ type: 'RISK', target_type: 'PERSON' });
+
+    // P6-05 (custody spec §8.6): backoffice opens one EARLY_DELIVERY item per delivery, with delivery and booking.
+    await worker.drain(['backoffice']);
+    for (const x of [s, cod]) {
+      const { rows: items } = await owner.query<{ booking_id: string; status: string }>(
+        `SELECT booking_id::text, status FROM app.ops_review_item WHERE type = 'EARLY_DELIVERY' AND delivery_id = $1`,
+        [x.deliveryId],
+      );
+      expect(items).toEqual([{ booking_id: x.bookingId, status: 'OPEN' }]);
+    }
   });
 
   it('T-HND-11: seeded RETURN stage: the sender’s code entered by the traveler → RETURNED, shipment CLOSED, return plan DONE; account status not checked', async () => {

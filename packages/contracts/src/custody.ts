@@ -194,3 +194,19 @@ export const STAGE_LIVE_STATUS = {
   DELIVERY: 'IN_TRANSIT',
   RETURN: 'RETURN_IN_TRANSIT',
 } as const satisfies Record<HandoverStage, DeliveryStatus>;
+
+/**
+ * `POST /deliveries/{id}/approach` `kind` and `custody.delivery.approach_reported.kind` (custody spec §8.2, HAND-002):
+ * "30 min away" sets `approach_30_at`, "Arrived" sets `arrived_at`; each once per stage round.
+ */
+export const APPROACH_KINDS = ['THIRTY_MIN', 'ARRIVED'] as const;
+export type ApproachKind = (typeof APPROACH_KINDS)[number];
+
+/** Trip modes whose traveler sends approach taps (custody spec §8.2): trains use the running status instead. */
+export const APPROACH_TRIP_MODES = ['BUS', 'CAR'] as const;
+
+/**
+ * `cur_state_event.cause` of the packing-gap guard (custody spec §8.5): one `custody.delivery.packing_gap` per
+ * delivery — the state event on the delivery is written in the same transaction as the outbox row.
+ */
+export const PACKING_GAP_CAUSE = 'PACKING_GAP';

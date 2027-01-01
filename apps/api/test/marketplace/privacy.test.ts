@@ -23,6 +23,11 @@ import { shipmentContext } from '../../src/modules/shipments/shipments/applicati
 import { TestClock } from '../../src/platform/clock/index.js';
 import { Crypto } from '../../src/platform/crypto/index.js';
 import { Db } from '../../src/platform/db/index.js';
+import { Sweep } from '../../src/platform/sweep/index.js';
+import {
+  OverdueSweeper,
+  RevealSweeper,
+} from '../../src/modules/custody/application/reveal-alerts.js';
 import { buildOpenApiDocument } from '../../src/platform/http/index.js';
 import { captureLogs } from '../support/capture-logs';
 import { startMigratedDatabase, type MigratedDatabase } from '../support/database';
@@ -370,7 +375,14 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
     template: string,
     params: Record<string, string>,
     userId: string,
-    options: { body?: Body; query?: string; ownTrip?: boolean; expect?: number } = {},
+    options: {
+      body?: Body;
+      query?: string;
+      ownTrip?: boolean;
+      expect?: number;
+      /** A custody route (P6-05): scanned too, but not one of the marketplace routes counted below. */
+      custody?: boolean;
+    } = {},
   ): Promise<Body> => {
     const path = template.replace(/\{(\w+)\}/g, (_, k: string) => params[k] ?? `{${k}}`);
     let req = request(server)
@@ -382,7 +394,7 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
     const want = options.expect ?? (method === 'post' && created ? 201 : 200);
     expect(res.status, `${method.toUpperCase()} ${path}: ${JSON.stringify(res.body)}`).toBe(want);
     const route = `${method.toUpperCase()} /api/v1${template}`;
-    exercised.add(route);
+    if (options.custody !== true) exercised.add(route);
     const who = PEOPLE.find((p) => ids.get(p) === userId)?.first ?? userId;
     scanned.push({
       route,
@@ -622,6 +634,13 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
     await call('post', '/deliveries/{id}/recipient-missed', { id: h5.deliveryId }, offerer, {
       expect: 202,
     });
+    // P6-05 approach taps (custody route) on the bus trip: "30 min away" and "Arrived" at the delivery stop.
+    for (const kind of ['THIRTY_MIN', 'ARRIVED']) {
+      await call('post', '/deliveries/{id}/approach', { id: h5.deliveryId }, offerer, {
+        body: { stage: 'DELIVERY', kind },
+        custody: true,
+      });
+    }
     const statuses = await owner.query<{ id: string; status: string }>(
       `SELECT id::text, status FROM app.bkg_booking WHERE shipment_id = ANY($1::uuid[])`,
       [[p1, p2, p3, p4]],
@@ -661,6 +680,16 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
       metricLines: [],
     });
     try {
+      // P6-05: every stage due for its reveal and every in-transit delivery overdue, so the reveal and overdue events
+      // and their messages are scanned too.
+      await owner.query(`UPDATE app.cur_handover_stage SET seat_reveal_at = $1`, [at(-MINUTE)]);
+      await owner.query(
+        `UPDATE app.cur_delivery SET expected_arrival_at = $1 WHERE status = 'IN_TRANSIT'`,
+        [at(-DAY)],
+      );
+      const sweep = worker.app.get(Sweep);
+      await sweep.run(worker.app.get(RevealSweeper, { strict: false }));
+      await sweep.run(worker.app.get(OverdueSweeper, { strict: false }));
       await worker.drain(['marketplace', 'comms']);
     } finally {
       await worker.close();
@@ -682,6 +711,9 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
       'marketplace.booking.picked_up',
       'marketplace.booking.delivered',
       'custody.delivery.exception_opened',
+      'custody.delivery.approach_reported',
+      'custody.delivery.seat_revealed',
+      'custody.delivery.overdue',
     ]) {
       expect(names, name).toContain(name);
     }
@@ -690,7 +722,9 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
     const notifications = (
       await owner.query<{ template_code: string; params: unknown; deep_link_path: string | null }>(
         `SELECT template_code, params, deep_link_path FROM app.ntf_notification
-          WHERE template_code LIKE 'BOOKING\\_%' OR template_code LIKE 'MATCH\\_%'`,
+          WHERE template_code LIKE 'BOOKING\\_%' OR template_code LIKE 'MATCH\\_%'
+             OR template_code IN ('SEAT_REVEALED', 'TRAVELER_APPROACHING', 'TRAVELER_ARRIVED', 'CASH_CONFIRMED',
+                                  'PICKED_UP', 'DELIVERED', 'DELIVERY_OVERDUE')`,
       )
     ).rows;
     expect(notifications.length).toBeGreaterThan(0);

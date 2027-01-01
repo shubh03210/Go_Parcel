@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { RESTRICTION_REASONS } from './access.js';
 import { FORBIDDEN_PAYLOAD_WORDS } from './events.js';
 import { MESSAGE_FAILURES } from './messaging.js';
+import { CASH_STAGES, HANDOVER_STAGES } from './custody.js';
 import { TICKET_REJECT_REASONS } from './network.js';
 
 /** `ntf_notification.status` (schema §8.5; transitions in comms spec §4). DELIVERED and DEAD are final. */
@@ -85,6 +86,41 @@ const bookingTemplate = (code: string) =>
     params: bookingOnly,
     whatsappParams: [],
     deepLink: (p) => `/bookings/${p.bookingId}`,
+  });
+
+/**
+ * A delivery message to a signed-in party (custody spec §17; App Flow §10 "Picked up, delivered", "Delivery overdue"):
+ * the delivery id only; opens `/deliveries/:id`. The recipient's row of the same template opens `/r/:token` instead
+ * (`deep_link_path = recipient:<deliveryId>`, resolved at send time, comms spec §6.2).
+ */
+const deliveryTemplate = (code: string) =>
+  template({
+    code,
+    category: 'TRANSACTIONAL',
+    params: z.object({ deliveryId: z.uuid() }).strict(),
+    whatsappParams: [],
+    deepLink: (p) => `/deliveries/${p.deliveryId}`,
+  });
+
+/**
+ * A handover-stage message to the sender as the stage's counterparty (custody spec §17; App Flow §10 "Seat / meeting
+ * point revealed", "30 min away, arrived"): the PICKUP stage opens the pickup screen `/deliveries/:id/pickup`, the
+ * RETURN stage the return screen `/deliveries/:id/return` (P6-05 decision, custody spec v1.3 §17). The DELIVERY
+ * stage's counterparty is the recipient, whose row opens `/r/:token`; a user row of that stage opens the delivery.
+ */
+const stageDeepLink = (p: { deliveryId: string; stage: string }): string =>
+  p.stage === 'PICKUP'
+    ? `/deliveries/${p.deliveryId}/pickup`
+    : p.stage === 'RETURN'
+      ? `/deliveries/${p.deliveryId}/return`
+      : `/deliveries/${p.deliveryId}`;
+const stageTemplate = (code: string) =>
+  template({
+    code,
+    category: 'TRANSACTIONAL',
+    params: z.object({ deliveryId: z.uuid(), stage: z.enum(HANDOVER_STAGES) }).strict(),
+    whatsappParams: [],
+    deepLink: stageDeepLink,
   });
 
 /**
@@ -256,6 +292,25 @@ export const NOTIFICATION_TEMPLATES = {
   // because the handover was verified. Both open the booking.
   REPORT_HELD: bookingTemplate('REPORT_HELD'),
   REPORT_SUPERSEDED: bookingTemplate('REPORT_SUPERSEDED'),
+  // P6-05 (custody spec §8.1, §8.2, §8.4, §17; App Flow §10). No message names a person, a seat, an amount or a code
+  // (BR-42): the page shows them. Seat or meeting point revealed (sender for PICKUP/RETURN, recipient for DELIVERY);
+  // "30 min away" and "Arrived" as two templates (one approved Meta text each, no enum value rendered into a message;
+  // custody spec v1.3 §17); delivery overdue (sender and traveler).
+  SEAT_REVEALED: stageTemplate('SEAT_REVEALED'),
+  TRAVELER_APPROACHING: stageTemplate('TRAVELER_APPROACHING'),
+  TRAVELER_ARRIVED: stageTemplate('TRAVELER_ARRIVED'),
+  DELIVERY_OVERDUE: deliveryTemplate('DELIVERY_OVERDUE'),
+  // Left over from P6-03, built with P6-05 (custody spec §17): the traveler confirmed the cash (the payer: sender for
+  // PICKUP → the pickup screen, recipient for COD → `/r/:token`); picked up and delivered (sender, traveler, recipient).
+  CASH_CONFIRMED: template({
+    code: 'CASH_CONFIRMED',
+    category: 'TRANSACTIONAL',
+    params: z.object({ deliveryId: z.uuid(), stage: z.enum(CASH_STAGES) }).strict(),
+    whatsappParams: [],
+    deepLink: stageDeepLink,
+  }),
+  PICKED_UP: deliveryTemplate('PICKED_UP'),
+  DELIVERED: deliveryTemplate('DELIVERED'),
   // P6-02 (custody spec §4.5, §17, OP-24; comms spec §6.2): the recipient's link, WhatsApp only (no account, no in-app
   // list). No params: the row's `deep_link_path` is `recipient:<deliveryId>`, resolved to `r/<token>` at send time.
   RECIPIENT_LINK: template({

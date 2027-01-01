@@ -53,6 +53,7 @@ import { Metrics } from '../../src/platform/metrics/index.js';
 import { RequestContext } from '../../src/platform/request/index.js';
 import { WorkerModule } from '../../src/worker.module.js';
 import { RecipientLinks } from '../../src/modules/comms/application/recipient-links.js';
+import { DeliveryNotifications } from '../../src/modules/comms/application/delivery-notifications.js';
 import { TripDelayHandler } from '../../src/modules/custody/application/trip-delay.js';
 import { FilesModule } from '../../src/platform/files/index.js';
 import { InMemoryObjectStorage, TEST_BUCKETS } from '../support/in-memory-storage';
@@ -198,6 +199,7 @@ describe('kernel outbox and jobs (P1-09)', () => {
         stubHandlers(DuesPolicyHandler),
         stubHandlers(TripDelayHandler),
         stubHandlers(RecipientLinks),
+        stubHandlers(DeliveryNotifications),
       ],
     })
     class TestWorkerModule {}

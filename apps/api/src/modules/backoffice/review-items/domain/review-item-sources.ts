@@ -22,7 +22,18 @@ export interface ReviewItemSource<N extends EventName> {
 export interface ReviewItemKeys {
   readonly tripId: string | null;
   readonly userId: string | null;
+  /** The delivery and booking of a custody-raised item (P6-05, custody spec §8.6 "Keys"). */
+  readonly deliveryId?: string;
+  readonly bookingId?: string;
 }
+
+/** The keys of every custody-raised item: its delivery and booking, from the event (custody spec §8.6). */
+const deliveryKeys = (payload: { deliveryId: string; bookingId: string }): ReviewItemKeys => ({
+  tripId: null,
+  userId: null,
+  deliveryId: payload.deliveryId,
+  bookingId: payload.bookingId,
+});
 
 /** `network.trip.distance_fallback` → `ROUTE_DISTANCE_FALLBACK` with `trip_id = payload.tripId` (§4.1). */
 export const ROUTE_DISTANCE_FALLBACK_SOURCE: ReviewItemSource<'network.trip.distance_fallback'> = {
@@ -56,11 +67,59 @@ export const BENEFICIARY_NAME_REVIEW_SOURCE: ReviewItemSource<'money.beneficiary
     keys: (payload) => ({ tripId: null, userId: payload.personId }),
   };
 
+// P6-05 (custody spec §8.6, OP-17; architecture §6.3 row 15): the five custody facts, one open item per `(type,
+// delivery_id)`. `DELIVERY_OVERDUE` also names the trip (the subscriber reads it through `CustodyDeliveries.get`).
+
+/** `custody.delivery.early_delivered` → `EARLY_DELIVERY` (arch §8.9; SLA `CFG-DISPUTE-SLA-DAYS`; decision P9-02). */
+export const EARLY_DELIVERY_SOURCE: ReviewItemSource<'custody.delivery.early_delivered'> = {
+  event: 'custody.delivery.early_delivered',
+  type: 'EARLY_DELIVERY',
+  handler: 'backoffice.open-review-item-early-delivery',
+  keys: deliveryKeys,
+};
+
+/** `custody.delivery.overdue` → `DELIVERY_OVERDUE` (HAND-013; SLA 2 h [PROPOSED]). */
+export const DELIVERY_OVERDUE_SOURCE: ReviewItemSource<'custody.delivery.overdue'> = {
+  event: 'custody.delivery.overdue',
+  type: 'DELIVERY_OVERDUE',
+  handler: 'backoffice.open-review-item-delivery-overdue',
+  keys: deliveryKeys,
+};
+
+/** `custody.delivery.photo_missing` → `PHOTO_MISSING` (HAND-004 AC 4; emitted from P6-06; SLA 24 h [PROPOSED]). */
+export const PHOTO_MISSING_SOURCE: ReviewItemSource<'custody.delivery.photo_missing'> = {
+  event: 'custody.delivery.photo_missing',
+  type: 'PHOTO_MISSING',
+  handler: 'backoffice.open-review-item-photo-missing',
+  keys: deliveryKeys,
+};
+
+/** `custody.delivery.sync_overdue` (either cause) → `HANDOVER_SYNC_OVERDUE` (SLA 1 h [PROPOSED]). */
+export const HANDOVER_SYNC_OVERDUE_SOURCE: ReviewItemSource<'custody.delivery.sync_overdue'> = {
+  event: 'custody.delivery.sync_overdue',
+  type: 'HANDOVER_SYNC_OVERDUE',
+  handler: 'backoffice.open-review-item-handover-sync-overdue',
+  keys: deliveryKeys,
+};
+
+/** `custody.delivery.packing_gap` → `PACKING_GAP` (arch §8.10 step 4; SLA 24 h [PROPOSED]). */
+export const PACKING_GAP_SOURCE: ReviewItemSource<'custody.delivery.packing_gap'> = {
+  event: 'custody.delivery.packing_gap',
+  type: 'PACKING_GAP',
+  handler: 'backoffice.open-review-item-packing-gap',
+  keys: deliveryKeys,
+};
+
 /** Every source, by event (§4.1 `REVIEW_ITEM_SOURCES`). */
 export const REVIEW_ITEM_SOURCES = {
   'network.trip.distance_fallback': ROUTE_DISTANCE_FALLBACK_SOURCE,
   'marketplace.reliability.threshold_reached': RELIABILITY_REVIEW_SOURCE,
   'money.beneficiary.name_review_needed': BENEFICIARY_NAME_REVIEW_SOURCE,
+  'custody.delivery.early_delivered': EARLY_DELIVERY_SOURCE,
+  'custody.delivery.overdue': DELIVERY_OVERDUE_SOURCE,
+  'custody.delivery.photo_missing': PHOTO_MISSING_SOURCE,
+  'custody.delivery.sync_overdue': HANDOVER_SYNC_OVERDUE_SOURCE,
+  'custody.delivery.packing_gap': PACKING_GAP_SOURCE,
 } as const satisfies Partial<{ [N in EventName]: ReviewItemSource<N> }>;
 
 /**

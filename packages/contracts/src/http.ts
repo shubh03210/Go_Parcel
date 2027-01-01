@@ -25,6 +25,7 @@ import {
   CASH_STAGES,
   DELIVERY_STATUSES,
   EXCEPTION_REPORT_CAUSES,
+  APPROACH_KINDS,
   HANDOVER_CLAIM_PARTIES,
   HANDOVER_STAGES,
 } from './custody.js';
@@ -2260,3 +2261,23 @@ export const handoverClaimResultSchema = z
   .meta({ id: 'HandoverClaimResult' });
 
 export type HandoverClaimResult = z.infer<typeof handoverClaimResultSchema>;
+
+/** `POST /deliveries/{id}/approach` (custody spec §8.2; HAND-002; P6-05): "30 min away" or "Arrived" (bus, car). */
+export const approachSchema = z
+  .object({ stage: z.enum(HANDOVER_STAGES), kind: z.enum(APPROACH_KINDS) })
+  .strict()
+  .meta({ id: 'ApproachRequest' });
+
+export type ApproachRequest = z.infer<typeof approachSchema>;
+
+/** The recorded tap; a repeat returns the first time (`reportedAt`) and tells nobody again. */
+export const approachResultSchema = z
+  .object({
+    deliveryId: z.uuid(),
+    stage: z.enum(HANDOVER_STAGES),
+    kind: z.enum(APPROACH_KINDS),
+    reportedAt: z.iso.datetime(),
+  })
+  .meta({ id: 'ApproachResult' });
+
+export type ApproachResult = z.infer<typeof approachResultSchema>;

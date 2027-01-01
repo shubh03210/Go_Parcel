@@ -623,9 +623,21 @@ describe('comms notification core (P2-09)', () => {
         [...new Set(Object.values(CATALOGUE).map((e) => e.template))].sort(),
       );
       // RECIPIENT_LINK goes to a delivery's recipient, who has no account (WhatsApp only; custody spec §4.5, P6-02).
+      // The P6-05 delivery messages look up a real delivery through custody (custody spec §17); they are
+      // covered end to end by T-CSW-01/02/04/07 in test/custody/reveal-alerts.test.ts.
+      const deliveryDriven = new Set<string>([
+        'RECIPIENT_LINK',
+        'SEAT_REVEALED',
+        'TRAVELER_APPROACHING',
+        'TRAVELER_ARRIVED',
+        'DELIVERY_OVERDUE',
+        'CASH_CONFIRMED',
+        'PICKED_UP',
+        'DELIVERED',
+      ]);
       expect(
         NOTIFICATION_TEMPLATE_CODES.filter(
-          (c) => c !== 'RECIPIENT_LINK' && !rows.some((r) => r.template_code === c),
+          (c) => !deliveryDriven.has(c) && !rows.some((r) => r.template_code === c),
         ),
       ).toEqual([]);
       expect(adapter.templateCalls).toBe(0);

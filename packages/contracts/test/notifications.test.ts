@@ -102,6 +102,13 @@ describe('notification registry (comms spec §3.2)', () => {
         'PAYOUT_ACCOUNT_CHANGED',
         'PAYMENT_DUE',
         'RECIPIENT_LINK',
+        'SEAT_REVEALED',
+        'TRAVELER_APPROACHING',
+        'TRAVELER_ARRIVED',
+        'DELIVERY_OVERDUE',
+        'CASH_CONFIRMED',
+        'PICKED_UP',
+        'DELIVERED',
       ].sort(),
     );
   });

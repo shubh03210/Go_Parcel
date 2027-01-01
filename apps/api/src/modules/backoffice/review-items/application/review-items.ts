@@ -36,6 +36,11 @@ export interface OpenReviewItem {
   readonly tripId: string | null;
   /** The traveler of a `RELIABILITY_REVIEW` item (P4-08a); null for the other types. */
   readonly userId: string | null;
+  /** The delivery and booking of a custody-raised item (P6-05, custody spec §8.6); absent for the other types. */
+  readonly deliveryId?: string | null;
+  readonly bookingId?: string | null;
+  /** An SLA read from config instead of `REVIEW_ITEM_SLA` (`EARLY_DELIVERY`: `CFG-DISPUTE-SLA-DAYS`, arch §8.9). */
+  readonly slaMs?: number;
   /** The publishing module's event (`plt_outbox` id): the dedupe key. */
   readonly sourceEventId: string;
   /** The subject's facts the SLA needs (§5.1). */
@@ -75,9 +80,10 @@ export class ReviewItems {
   async open(input: OpenReviewItem): Promise<string | null> {
     return this.db.tx(async () => {
       const now = this.clock.now();
-      const slaDueAt = reviewItemSlaDue(input.type, now, {
-        firstDepartureAt: input.firstDepartureAt,
-      });
+      const slaDueAt =
+        input.slaMs === undefined
+          ? reviewItemSlaDue(input.type, now, { firstDepartureAt: input.firstDepartureAt })
+          : new Date(now.getTime() + input.slaMs);
       const [inserted] = await this.db.query(
         insertReviewItem,
         uuidv7(),
@@ -87,6 +93,8 @@ export class ReviewItems {
         input.userId,
         input.sourceEventId,
         slaDueAt,
+        input.deliveryId ?? null,
+        input.bookingId ?? null,
       );
       if (inserted === undefined) return null;
       await this.stateEvent(inserted.id, null, 'OPEN', input.cause, {

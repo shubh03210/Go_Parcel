@@ -16,6 +16,7 @@ import {
   retryBackoffMs,
 } from '../../src/modules/comms/application/rules.js';
 import { RecordDeliveryReport } from '../../src/modules/comms/application/delivery-report.js';
+import { DeliveryNotifications } from '../../src/modules/comms/application/delivery-notifications.js';
 import { WhatsAppSender } from '../../src/modules/comms/application/whatsapp-sender.js';
 import { CATALOGUE } from '../../src/modules/comms/notifications/catalogue.js';
 import { TestClock } from '../../src/platform/clock/index.js';
@@ -158,7 +159,8 @@ describe('catalogue (§3.4, §7.1)', () => {
     }
   });
 
-  it('comms handlers are exactly the names of comms spec §12, the P3-10a ticket-review handlers (backoffice spec §11.1) the P4-06 / P4-07 marketplace handlers (marketplace spec §16), the P5-04 payment handlers (money spec §18) and the P6-04 report handlers (custody spec §17)', () => {
+  it('comms handlers are exactly the names of comms spec §12, the P3-10a ticket-review handlers (backoffice spec §11.1) the P4-06 / P4-07 marketplace handlers (marketplace spec §16), the P5-04 payment handlers (money spec §18) and the P6-04 report handlers and the P6-05 delivery handlers (custody spec §17)', () => {
+    expect(DeliveryNotifications.name).toBe('DeliveryNotifications'); // registers its handlers
     expect(comms.map((s) => s.handler).sort()).toEqual(
       [
         'comms.notify-kyc-verified',
@@ -192,6 +194,13 @@ describe('catalogue (§3.4, §7.1)', () => {
         // P6-04 (custody spec §17): pending-sync reports held / superseded.
         'comms.notify-report-held',
         'comms.notify-report-superseded',
+        // P6-05 (custody spec §17): delivery messages to the parties and the recipient.
+        'comms.notify-seat-revealed',
+        'comms.notify-traveler-approaching',
+        'comms.notify-cash-confirmed',
+        'comms.notify-picked-up',
+        'comms.notify-delivered',
+        'comms.notify-delivery-overdue',
         'comms.send-whatsapp',
         'comms.record-delivery-report',
       ].sort(),

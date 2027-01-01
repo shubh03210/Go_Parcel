@@ -7,6 +7,7 @@ import { NotificationConsumer } from './application/notification-consumer.js';
 import { RetrySweeper } from './application/retry-sweeper.js';
 import { WhatsAppSender } from './application/whatsapp-sender.js';
 import { RecipientLinks } from './application/recipient-links.js';
+import { DeliveryNotifications } from './application/delivery-notifications.js';
 import { CommsRecipientLinks, CommsRetention } from './contracts/index.js';
 import { USER_ORPHAN_CHECK } from './infrastructure/notification.sql.js';
 
@@ -50,6 +51,7 @@ export class CommsModule implements OnModuleInit {
         RecordDeliveryReport,
         RetrySweeper,
         RecipientLinks,
+        DeliveryNotifications,
         CommsRetention,
         CommsRecipientLinks,
       ],
