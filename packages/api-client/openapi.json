@@ -27,6 +27,45 @@
         "required": ["accessToken", "expiresAt"],
         "type": "object"
       },
+      "ApproachRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": ["THIRTY_MIN", "ARRIVED"],
+            "type": "string"
+          },
+          "stage": {
+            "enum": ["PICKUP", "DELIVERY", "RETURN"],
+            "type": "string"
+          }
+        },
+        "required": ["stage", "kind"],
+        "type": "object"
+      },
+      "ApproachResult": {
+        "properties": {
+          "deliveryId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "kind": {
+            "enum": ["THIRTY_MIN", "ARRIVED"],
+            "type": "string"
+          },
+          "reportedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "stage": {
+            "enum": ["PICKUP", "DELIVERY", "RETURN"],
+            "type": "string"
+          }
+        },
+        "required": ["deliveryId", "stage", "kind", "reportedAt"],
+        "type": "object"
+      },
       "ApprovalRequired": {
         "description": "Stored as a pending approval; a second staff member must approve it.",
         "properties": {
@@ -3211,7 +3250,12 @@
                 "enum": [
                   "ROUTE_DISTANCE_FALLBACK",
                   "RELIABILITY_REVIEW",
-                  "BENEFICIARY_NAME_REVIEW"
+                  "BENEFICIARY_NAME_REVIEW",
+                  "EARLY_DELIVERY",
+                  "DELIVERY_OVERDUE",
+                  "PHOTO_MISSING",
+                  "HANDOVER_SYNC_OVERDUE",
+                  "PACKING_GAP"
                 ],
                 "type": "string"
               }
@@ -3387,7 +3431,16 @@
             "type": "string"
           },
           "type": {
-            "enum": ["ROUTE_DISTANCE_FALLBACK", "RELIABILITY_REVIEW", "BENEFICIARY_NAME_REVIEW"],
+            "enum": [
+              "ROUTE_DISTANCE_FALLBACK",
+              "RELIABILITY_REVIEW",
+              "BENEFICIARY_NAME_REVIEW",
+              "EARLY_DELIVERY",
+              "DELIVERY_OVERDUE",
+              "PHOTO_MISSING",
+              "HANDOVER_SYNC_OVERDUE",
+              "PACKING_GAP"
+            ],
             "type": "string"
           }
         },
@@ -6299,7 +6352,16 @@
             "name": "type",
             "required": false,
             "schema": {
-              "enum": ["ROUTE_DISTANCE_FALLBACK", "RELIABILITY_REVIEW", "BENEFICIARY_NAME_REVIEW"],
+              "enum": [
+                "ROUTE_DISTANCE_FALLBACK",
+                "RELIABILITY_REVIEW",
+                "BENEFICIARY_NAME_REVIEW",
+                "EARLY_DELIVERY",
+                "DELIVERY_OVERDUE",
+                "PHOTO_MISSING",
+                "HANDOVER_SYNC_OVERDUE",
+                "PACKING_GAP"
+              ],
               "type": "string"
             }
           },
@@ -7905,6 +7967,55 @@
         },
         "summary": "Active cities of the master list",
         "tags": ["network"]
+      }
+    },
+    "/api/v1/deliveries/{id}/approach": {
+      "post": {
+        "operationId": "reportApproach",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproachRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApproachResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "\"30 min away\" / \"Arrived\" (bus and car trips): tells the handover counterparty once",
+        "tags": ["custody"]
       }
     },
     "/api/v1/deliveries/{id}/cash-received": {

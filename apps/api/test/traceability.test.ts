@@ -58,6 +58,7 @@
 // vendor-sandbox exit on staging (T-E2E-MON-05: the vendor, money OP-1, and staging deploys), on the later list.
 // P6-01 adds the custody schema rows of custody spec §21 (tables, CHECKs, uniques, FKs, grants, triggers: T-DB-CUS-01;
 // orphan checks: T-DB-CUS-02); every other custody row belongs to a later P6 task, which adds its own pattern.
+// P6-05 adds the reveal, approach, alert, packing-gap, delivery-message and review-item rows (T-CSW-01 … T-CSW-07).
 // The root turbo.json lists docs/approved/modules, apps/web/e2e and packages/contracts/test as inputs of this
 // package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -156,6 +157,12 @@ const P6_HANDOVER_SCOPE =
 /** P6-04: the custody §21 rows of pending-sync reports and handover claims (T-PND-01 … 06). */
 const P6_OFFLINE_SCOPE =
   /^(P6-04 pending reports$|HAND-004 AC 6; pickup vs sender cancel|Offline entry after a pending report$|Unverified report at the deadline|Handover claims$)/;
+/**
+ * P6-05: the custody §21 rows of the seat reveal, approach taps, sync and overdue alerts, packing gap, the delivery
+ * messages and the review items (T-CSW-01 … 07).
+ */
+const P6_ALERT_SCOPE =
+  /^(P6-05 reveal$|Approach taps$|Sync alert \(HAND-004|HAND-013 overdue$|Packing gap$|Delivery messages \(§17|Review items exactly once)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
 /**
@@ -219,6 +226,7 @@ const SPECS = [
   spec('custody.md', P6_DELIVERY_SCOPE),
   spec('custody.md', P6_HANDOVER_SCOPE),
   spec('custody.md', P6_OFFLINE_SCOPE),
+  spec('custody.md', P6_ALERT_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -336,6 +344,10 @@ describe('phase 2 traceability (P2-12)', () => {
     }
     for (let n = 1; n <= 6; n++)
       expect(required.get(`T-PND-0${String(n)}`)).toMatch(/custody\.md$/);
+    // P6-05; T-CSW-06 is also named in backoffice spec §17, which comes first in SPECS.
+    for (const n of [1, 2, 3, 4, 5, 7])
+      expect(required.get(`T-CSW-0${String(n)}`)).toMatch(/custody\.md$/);
+    expect(required.get('T-CSW-06')).toBeDefined();
     // Also named in money spec §22 (the handover postings row), which comes first in SPECS.
     for (const id of ['T-CSH-01', 'T-CSH-02', 'T-FYG-01']) expect(required.get(id)).toBeDefined();
     for (const id of ['T-LDG-01', 'T-LDG-02', 'T-LDG-03', 'T-LDG-04', 'T-LDG-05', 'T-LDG-06']) {

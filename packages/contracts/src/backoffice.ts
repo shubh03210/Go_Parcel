@@ -6,14 +6,30 @@
 /**
  * `ops_review_item.type` (schema §8.4; backoffice spec §2.1): the types created so far — `ROUTE_DISTANCE_FALLBACK`
  * (P3-08), `RELIABILITY_REVIEW` (P4-08a, `user_id` = the traveler; marketplace spec §8.3, OP-21) and
- * `BENEFICIARY_NAME_REVIEW` (P5-08, `user_id` = the account holder; money spec §12.1, OP-14).
+ * `BENEFICIARY_NAME_REVIEW` (P5-08, `user_id` = the account holder; money spec §12.1, OP-14), and the five custody
+ * types of P6-05 (`delivery_id` and `booking_id` set; custody spec §8.6, OP-17): `EARLY_DELIVERY`, `DELIVERY_OVERDUE`,
+ * `PHOTO_MISSING`, `HANDOVER_SYNC_OVERDUE`, `PACKING_GAP`.
  */
 export const REVIEW_ITEM_TYPES = [
   'ROUTE_DISTANCE_FALLBACK',
   'RELIABILITY_REVIEW',
   'BENEFICIARY_NAME_REVIEW',
+  'EARLY_DELIVERY',
+  'DELIVERY_OVERDUE',
+  'PHOTO_MISSING',
+  'HANDOVER_SYNC_OVERDUE',
+  'PACKING_GAP',
 ] as const;
 export type ReviewItemType = (typeof REVIEW_ITEM_TYPES)[number];
+
+/** The custody-raised types (custody spec §8.6): each names its delivery, one open item per `(type, delivery_id)`. */
+export const DELIVERY_REVIEW_ITEM_TYPES = [
+  'EARLY_DELIVERY',
+  'DELIVERY_OVERDUE',
+  'PHOTO_MISSING',
+  'HANDOVER_SYNC_OVERDUE',
+  'PACKING_GAP',
+] as const satisfies readonly ReviewItemType[];
 
 /** `ops_review_item.status` (schema §8.4; backoffice spec §3). */
 export const REVIEW_ITEM_STATUSES = ['OPEN', 'IN_PROGRESS', 'DECIDED', 'CLOSED'] as const;
@@ -89,6 +105,13 @@ export const REVIEW_ITEM_SLA = {
   ROUTE_DISTANCE_FALLBACK: { maxMs: 24 * HOUR_MS, beforeDepartureMs: 2 * HOUR_MS },
   RELIABILITY_REVIEW: { maxMs: 24 * HOUR_MS },
   BENEFICIARY_NAME_REVIEW: { maxMs: 24 * HOUR_MS },
+  // P6-05 (custody spec §8.6, §22, OP-17) [PROPOSED]. EARLY_DELIVERY follows `CFG-DISPUTE-SLA-DAYS` (arch §8.9; the
+  // subscriber reads the key, this 5 d is its seed value and the fallback); the others are constants here.
+  EARLY_DELIVERY: { maxMs: 5 * 24 * HOUR_MS },
+  DELIVERY_OVERDUE: { maxMs: 2 * HOUR_MS },
+  PHOTO_MISSING: { maxMs: 24 * HOUR_MS },
+  HANDOVER_SYNC_OVERDUE: { maxMs: HOUR_MS },
+  PACKING_GAP: { maxMs: 24 * HOUR_MS },
 } as const satisfies Record<ReviewItemType, { maxMs: number; beforeDepartureMs?: number }>;
 
 // --- P3 review queues (backoffice spec §6 … §11, P3-10a) ----------------------------------------------------

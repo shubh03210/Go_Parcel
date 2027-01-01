@@ -15,6 +15,7 @@ import {
 } from './access.js';
 import { REVIEW_ITEM_TYPES } from './backoffice.js';
 import {
+  APPROACH_KINDS,
   CASH_STAGES,
   CODE_REGENERATED_BY,
   EXCEPTION_REPORT_CAUSES,
@@ -665,6 +666,50 @@ export const EVENTS = {
       cause: z.enum(EXCEPTION_REPORT_CAUSES),
       reportId: z.uuid(),
     })
+    .strict(),
+  /**
+   * A stage round's seat or meeting point became visible to the counterparty (custody spec §8.1; HAND-001; P6-05):
+   * `custody.sweep-reveal` set `seat_revealed_at`, once per round. Never carries the coach or seat (read on the page
+   * through `trips.revealSeat`, logged). Subscriber: comms (`SEAT_REVEALED`).
+   */
+  'custody.delivery.seat_revealed': z
+    .object({ deliveryId: z.uuid(), bookingId: z.uuid(), stage: z.enum(HANDOVER_STAGES) })
+    .strict(),
+  /**
+   * The traveler tapped "30 min away" or "Arrived" (custody spec §8.2, OP-16; HAND-002; P6-05), once per kind and
+   * stage round. Subscriber: comms (`TRAVELER_APPROACHING` / `TRAVELER_ARRIVED` to the counterparty).
+   */
+  'custody.delivery.approach_reported': z
+    .object({
+      deliveryId: z.uuid(),
+      bookingId: z.uuid(),
+      stage: z.enum(HANDOVER_STAGES),
+      kind: z.enum(APPROACH_KINDS),
+    })
+    .strict(),
+  /**
+   * An IN_TRANSIT delivery passed `expected_arrival_at + CFG-DELIVERY-OVERDUE-GRACE` (custody spec §8.4; HAND-013;
+   * P6-05), once per delivery (`overdue_alerted_at`). Never a state change. Subscribers: comms (`DELIVERY_OVERDUE` to
+   * sender and traveler), backoffice (`DELIVERY_OVERDUE` review item).
+   */
+  'custody.delivery.overdue': z
+    .object({ deliveryId: z.uuid(), bookingId: z.uuid(), expectedArrivalAt: z.iso.datetime() })
+    .strict(),
+  /**
+   * A handover photo slot stayed PENDING past `due_at` (custody spec §9.3; HAND-004 AC 4; emitted by
+   * `custody.sweep-photos` from P6-06). Custody is never reversed (BR-29). Subscriber: backoffice (`PHOTO_MISSING`,
+   * P6-05).
+   */
+  'custody.delivery.photo_missing': z
+    .object({ deliveryId: z.uuid(), bookingId: z.uuid(), stage: z.enum(HANDOVER_STAGES) })
+    .strict(),
+  /**
+   * The sealed-parcel photo was stored more than `CFG-PACKING-MAX-GAP-MINUTES` after the first contents photo (server
+   * times; custody spec §8.5; arch §8.10 step 4; P6-05), once per delivery. The sender is not blocked. Subscriber:
+   * backoffice (`PACKING_GAP`).
+   */
+  'custody.delivery.packing_gap': z
+    .object({ deliveryId: z.uuid(), bookingId: z.uuid(), gapSeconds: z.int().positive() })
     .strict(),
 } as const satisfies Record<string, z.ZodType>;
 

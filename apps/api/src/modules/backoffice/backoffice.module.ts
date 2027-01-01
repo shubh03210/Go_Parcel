@@ -37,6 +37,11 @@ export interface BackofficeModuleOptions {
   readonly serveHttp?: boolean;
   /** The worker: the review-item subscribers (§4) and the SLA sweeper (§5) (backoffice spec, P3-08). */
   readonly worker?: boolean;
+  /**
+   * The process's single CustodyModule instance; required with `worker` (its `CustodyDeliveries` contract names the trip
+   * of a `DELIVERY_OVERDUE` item; custody spec §8.6, P6-05).
+   */
+  readonly custody?: DynamicModule;
 }
 
 const MODULE_OPTIONS = Symbol('BACKOFFICE_MODULE_OPTIONS');
@@ -89,6 +94,9 @@ export class BackofficeModule implements OnModuleInit {
     if (http && options.access === undefined) {
       throw new Error('BackofficeModule: serveHttp needs the AccessModule instance');
     }
+    if (options.worker === true && options.custody === undefined) {
+      throw new Error('BackofficeModule: worker needs the CustodyModule instance');
+    }
     const providers: Provider[] = [
       { provide: MODULE_OPTIONS, useValue: options },
       ReviewItems,
@@ -102,6 +110,7 @@ export class BackofficeModule implements OnModuleInit {
         MaintenanceModule,
         options.network,
         ...(http && options.access !== undefined ? [options.access] : []),
+        ...(options.worker === true && options.custody !== undefined ? [options.custody] : []),
       ],
       controllers: http
         ? [

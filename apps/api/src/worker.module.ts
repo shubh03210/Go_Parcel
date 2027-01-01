@@ -121,7 +121,7 @@ export class WorkerModule {
           worker: true,
         }),
         // Review-item subscribers and the SLA sweeper (backoffice spec §4, §5).
-        BackofficeModule.forRoot({ network, worker: true }),
+        BackofficeModule.forRoot({ network, custody, worker: true }),
         // The notification consumer (comms spec, P2-09): event handlers, retry sweeper.
         CommsModule.forRoot({ access, custody, shipments }),
         // The payment port, provider truth and `money.apply-provider-event` (money spec §5.4, §5.5).

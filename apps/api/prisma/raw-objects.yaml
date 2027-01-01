@@ -1687,3 +1687,9 @@
   name: bkg_pending_report_pending_key
   table: bkg_pending_report
   migration: 20270101140000_pending_reports
+# 20270101160000_review_item_custody_types (P6-05; custody spec §8.6, OP-17; backoffice spec §2.1). It also re-creates
+# ops_review_item_type_chk (registered above with its first migration) with the five custody types.
+- kind: check
+  name: ops_review_item_delivery_chk
+  table: ops_review_item
+  migration: 20270101160000_review_item_custody_types
