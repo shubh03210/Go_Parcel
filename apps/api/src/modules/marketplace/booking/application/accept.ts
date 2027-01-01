@@ -4,7 +4,7 @@
 //   switches (direct re-read) → users (share): sender dues, accounts, KYC → traveler_profile: cash, custody cap →
 //   shipment: OPEN → the parcel's pending bookings: this one live and not expired → trip (share): PUBLISHED →
 //   still matches → time guard → short halt → capacity.reserve → AAP | CONFIRMED, the others CANCELLED_BY_SYSTEM
-//   (ANOTHER_ACCEPTED), shipment LOCKED → cash: custody.createDelivery (no-op until P6-02) → events.
+//   (ANOTHER_ACCEPTED), shipment LOCKED → cash: custody.createDelivery + delivery_id (P6-02) → events.
 // The quote is never re-priced (PD-15, PRICE-003): the booking keeps its `quote_id` and copied amounts.
 import {
   type Actor,
@@ -21,7 +21,6 @@ import { DomainError } from '../../../../platform/errors/index.js';
 import { Metrics } from '../../../../platform/metrics/index.js';
 import { Switches } from '../../../../platform/switches/index.js';
 import { AccessAccounts, AccessKyc } from '../../../access/contracts/index.js';
-import { CustodyDeliveries } from '../../../custody/contracts/index.js';
 import { MoneyDues } from '../../../money/contracts/index.js';
 import {
   NetworkCapacity,
@@ -59,7 +58,6 @@ export class BookingAcceptance {
     private readonly trips: NetworkTrips,
     private readonly capacity: NetworkCapacity,
     private readonly network: NetworkMatching,
-    private readonly custody: CustodyDeliveries,
     private readonly matcher: MatchFinder,
     private readonly records: BookingRecords,
     private readonly views: BookingViews,
@@ -195,17 +193,8 @@ export class BookingAcceptance {
     }
     await this.shipments.lock(booking.shipment_id, actor);
 
-    // 15: cash → the delivery record (no-op stub until P6-02; `delivery_id` stays NULL).
-    if (!online) {
-      await this.custody.createDelivery({
-        bookingId: current.id,
-        shipmentId: current.shipment_id,
-        tripId: current.trip_id,
-        senderId: current.sender_id,
-        travelerId: current.traveler_id,
-        paymentMethod: current.payment_method,
-      });
-    }
+    // 15: cash → the delivery record (custody spec §4.1; P6-02), `delivery_id` set.
+    if (!online) await this.records.createDelivery(current);
 
     // 16: events.
     await this.records.emit('marketplace.booking.accepted', current.id, {

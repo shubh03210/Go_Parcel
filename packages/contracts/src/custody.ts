@@ -139,3 +139,32 @@ export type RecipientReportType = (typeof RECIPIENT_REPORT_TYPES)[number];
 /** `cur_state_event.aggregate_type` (custody spec §2.1). */
 export const CUSTODY_STATE_AGGREGATES = ['delivery', 'handover_stage', 'evidence'] as const;
 export type CustodyStateAggregate = (typeof CUSTODY_STATE_AGGREGATES)[number];
+
+/** Outbox aggregate of custody events (custody spec §16.1). */
+export const DELIVERY_AGGREGATE = 'delivery';
+
+/** Who replaced a stage round's codes (`custody.handover.codes_regenerated.by`; custody spec §5.3, §10.5; P9-03). */
+export const CODE_REGENERATED_BY = ['COUNTERPARTY', 'RECIPIENT', 'STAFF'] as const;
+export type CodeRegeneratedBy = (typeof CODE_REGENERATED_BY)[number];
+
+/** Bytes of a recipient token from the CSPRNG, base64url (43 characters) (custody spec §4.4, §20 [PROPOSED]). */
+export const RECIPIENT_TOKEN_BYTES = 32;
+
+/** Digits of a handover code (custody spec §4.3, §20 [PROPOSED]). */
+export const HANDOVER_CODE_DIGITS = 6;
+
+/** Delivery statuses after which a trip may complete (custody spec §4.6, OP-26); every other status keeps it going. */
+export const TRIP_TERMINAL_DELIVERY_STATUSES = [
+  'DELIVERED',
+  'RETURNED',
+  'LOST',
+  'ABANDONED',
+  'CANCELLED',
+] as const satisfies readonly DeliveryStatus[];
+
+/** The delivery status in which each stage's codes are live (custody spec §3.2). */
+export const STAGE_LIVE_STATUS = {
+  PICKUP: 'PENDING_PICKUP',
+  DELIVERY: 'IN_TRANSIT',
+  RETURN: 'RETURN_IN_TRANSIT',
+} as const satisfies Record<HandoverStage, DeliveryStatus>;

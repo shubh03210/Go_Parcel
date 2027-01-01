@@ -168,6 +168,11 @@ describe('money properties, the P5 exit and the money notifications (P5-11)', ()
     });
     const shipmentId = await rows.shipment(owner, senderId, {
       ...publishedShipment(cityA, cityB, category),
+      // Sent to oneself: the P6-02 recipient link goes to the sender's own number (custody OP-14), no recipient data.
+      recipient_is_sender: true,
+      recipient_name_enc: null,
+      recipient_phone_enc: null,
+      recipient_phone_hmac: null,
       status: 'LOCKED',
       window_start: at(0),
       window_end: at(3 * DAY),

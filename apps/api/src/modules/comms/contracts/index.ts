@@ -2,6 +2,7 @@
 // another module may import. Comms emits no event for other modules (§7.3).
 import { NOTIF_RETENTION_MONTHS } from '@goparcel/contracts';
 import { Injectable } from '@nestjs/common';
+import { RecipientLinks } from '../application/recipient-links.js';
 import { Db } from '../../../platform/db/index.js';
 import { purgeNotifications } from '../infrastructure/notification.sql.js';
 
@@ -33,5 +34,19 @@ export class CommsRetention {
       total += n;
       if (n < batch) return total;
     }
+  }
+}
+
+/** `comms.sendRecipientLink(deliveryId)` (custody spec §4.7, OP-24; comms spec §6.2; P6-02). */
+@Injectable()
+export class CommsRecipientLinks {
+  constructor(private readonly links: RecipientLinks) {}
+
+  /**
+   * Queues a `RECIPIENT_LINK` WhatsApp message to the delivery's recipient without an event (the P6-02 delivery
+   * backfill; support resend in P9-03). Returns the notification id, or null for an unknown delivery.
+   */
+  sendRecipientLink(deliveryId: string): Promise<string | null> {
+    return this.links.sendRecipientLink(deliveryId);
   }
 }

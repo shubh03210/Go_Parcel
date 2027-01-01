@@ -6,6 +6,7 @@ export interface NotificationRow {
   readonly id: string;
   readonly recipient_type: string;
   readonly user_id: string | null;
+  readonly delivery_id: string | null;
   readonly event_id: string;
   readonly template_code: string;
   readonly params: unknown;
@@ -17,7 +18,7 @@ export interface NotificationRow {
   readonly updated_at: Date;
 }
 
-const COLUMNS = `id::text AS id, recipient_type, user_id::text AS user_id, event_id::text AS event_id, template_code,
+const COLUMNS = `id::text AS id, recipient_type, user_id::text AS user_id, delivery_id::text AS delivery_id, event_id::text AS event_id, template_code,
   params, channel, status, attempts, provider_message_id, deep_link_path, updated_at`;
 
 /**
@@ -46,6 +47,22 @@ export const insertNotification = defineSql<
      status, attempts, deep_link_path, sent_at)
   VALUES ($1::uuid, $2::timestamptz, $2::timestamptz, 'USER', $3, $4::uuid, $5::uuid, $6, $7::jsonb, $8, $9, 0, $10,
           $11::timestamptz)
+  ON CONFLICT (event_id, template_code, channel, recipient_key) DO NOTHING
+  RETURNING id::text AS id`);
+
+/**
+ * A recipient's WhatsApp row (§6.2; custody spec §4.5; P6-02): `recipient:<deliveryId>` as key and deep link, no user.
+ * $1 id, $2 now, $3 delivery_id, $4 event_id, $5 template_code, $6 params.
+ */
+export const insertRecipientNotification = defineSql<
+  [string, Date, string, string, string, string],
+  { id: string }
+>(`
+  INSERT INTO app.ntf_notification
+    (id, created_at, updated_at, recipient_type, recipient_key, delivery_id, event_id, template_code, params, channel,
+     status, attempts, deep_link_path)
+  VALUES ($1::uuid, $2::timestamptz, $2::timestamptz, 'RECIPIENT', 'recipient:' || $3::text, $3::uuid, $4::uuid, $5,
+          $6::jsonb, 'WHATSAPP', 'QUEUED', 0, 'recipient:' || $3::text)
   ON CONFLICT (event_id, template_code, channel, recipient_key) DO NOTHING
   RETURNING id::text AS id`);
 

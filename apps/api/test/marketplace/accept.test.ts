@@ -2,7 +2,7 @@
 // marketplace spec §6, §18.3, §20; BOOK-002, BOOK-008 4, PRICE-003; arch §7.3, §7.7; OP-4, OP-10, OP-11, OP-24):
 // T-ACC-01 … T-ACC-11; and the cancel while awaiting payment (P4-08, spec §7; BOOK-005, BOOK-006, PD-17, OP-14):
 // T-BKG-13 (sender), T-REL-01 (traveler, reliability mark). The route runs in the HTTP app (api_rw) with a fake `money` dues contract and a spy on the
-// `custody` skeleton. Bookings are created through the request and offer routes (P4-03) by signed-in users; trips,
+// real `custody` contract (P6-02) under a spy. Bookings are created through the request and offer routes (P4-03) by signed-in users; trips,
 // parcels and users are inserted as rows (owner) on a test clock, each test in its own new cities. The fixtures are
 // those of bookings.test.ts.
 import 'reflect-metadata';
@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type pg from 'pg';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { LEGAL_DOCUMENTS } from '@goparcel/contracts';
 import { applyConfig } from '../../scripts/config-apply.mts';
 import {
@@ -85,14 +85,8 @@ describe('accept (P4-04)', () => {
   let category: string;
   const clock = new TestClock('2026-12-29T00:00:00Z');
   const dues = new FakeMoneyDues();
-  /** Spy on the custody skeleton (spec §18.3): createDelivery stays a no-op. */
-  const createDelivery = vi.fn<(booking: DeliveryRequest) => Promise<void>>(() =>
-    Promise.resolve(),
-  );
-  const custody = {
-    createDelivery,
-    tripDeliveriesTerminal: new CustodyDeliveries().tripDeliveriesTerminal,
-  };
+  /** Spy on the real custody contract (custody spec §4.1; P6-02), set once the app is up. */
+  let createDelivery: MockInstance<(booking: DeliveryRequest) => Promise<{ deliveryId: string }>>;
   const messaging = new FakeMessagingAdapter();
   const tokens = new Map<string, string>();
   const metrics: string[] = [];
@@ -422,12 +416,10 @@ describe('accept (P4-04)', () => {
       clock,
       logs: captureLogs(),
       metricLines: metrics,
-      overrides: [
-        { provide: MoneyDues, useValue: dues },
-        { provide: CustodyDeliveries, useValue: custody },
-      ],
+      overrides: [{ provide: MoneyDues, useValue: dues }],
     });
     server = app.getHttpServer() as Parameters<typeof request>[0];
+    createDelivery = vi.spyOn(app.get(CustodyDeliveries, { strict: false }), 'createDelivery');
   }, 240_000);
 
   afterAll(async () => {
@@ -842,22 +834,7 @@ describe('accept (P4-04)', () => {
     }
   });
 
-  it('T-ACC-10: cash accept → CONFIRMED with confirmed_at, custody.createDelivery called once, delivery_id NULL; online → AAP with payment_due_at = now + CFG-PAY-WINDOW (BR-08 exception; P4-04 stub)', async () => {
-    // The skeleton itself (spec §18.3, until P6-02): a no-op, and trips are terminal only without live bookings.
-    const stub = new CustodyDeliveries();
-    await expect(
-      stub.createDelivery({
-        bookingId: randomUUID(),
-        shipmentId: randomUUID(),
-        tripId: randomUUID(),
-        senderId: randomUUID(),
-        travelerId: randomUUID(),
-        paymentMethod: 'COD',
-      }),
-    ).resolves.toBeUndefined();
-    expect(await stub.tripDeliveriesTerminal(randomUUID(), [])).toBe(true);
-    expect(await stub.tripDeliveriesTerminal(randomUUID(), [randomUUID()])).toBe(false);
-
+  it('T-ACC-10, T-DLV-01 (cash accept): cash accept → CONFIRMED with confirmed_at, custody.createDelivery once with the stops, delivery_id set (one delivery PENDING_PICKUP, two stages, four codes, token hash and ciphertext); online → AAP with payment_due_at = now + CFG-PAY-WINDOW (BR-08 exception)', async () => {
     const [a, b] = await corridor();
     const sender = await user({ signedIn: true });
     const p = await parcel(sender, a, b, { payment_method: 'COD' });
@@ -867,7 +844,28 @@ describe('accept (P4-04)', () => {
     const res = ok(await accept(t.traveler, r.id), 200);
     expect(res).toMatchObject({ status: 'CONFIRMED', viewerRole: 'TRAVELER' });
     const row = await acceptedRow(r.id);
-    expect(row).toMatchObject({ status: 'CONFIRMED', delivery_id: null, payment_due_at: null });
+    expect(row).toMatchObject({ status: 'CONFIRMED', payment_due_at: null });
+    const deliveries = (
+      await owner.query<{ id: string; status: string; hash: number; enc: number }>(
+        `SELECT id::text, status, octet_length(recipient_token_hash) AS hash, octet_length(recipient_token_enc) AS enc
+           FROM app.cur_delivery WHERE booking_id = $1`,
+        [r.id],
+      )
+    ).rows;
+    expect(deliveries).toHaveLength(1);
+    expect(deliveries[0]).toMatchObject({ status: 'PENDING_PICKUP', hash: 32 });
+    expect(deliveries[0]?.enc).toBeGreaterThan(43);
+    expect(row?.['delivery_id']).toBe(deliveries[0]?.id);
+    const codes = await owner.query<{ stage: string; n: number }>(
+      `SELECT s.stage, count(c.id)::int AS n FROM app.cur_handover_stage s
+         JOIN app.cur_handover_code c ON c.handover_stage_id = s.id
+        WHERE s.delivery_id = $1 GROUP BY s.stage ORDER BY s.stage`,
+      [deliveries[0]?.id],
+    );
+    expect(codes.rows).toEqual([
+      { stage: 'DELIVERY', n: 2 },
+      { stage: 'PICKUP', n: 2 },
+    ]);
     expect(row?.['confirmed_at']).toEqual(clock.now());
     expect(row?.['accepted_at']).toEqual(clock.now());
     expect(createDelivery).toHaveBeenCalledTimes(1);
@@ -877,6 +875,8 @@ describe('accept (P4-04)', () => {
       tripId: t.id,
       senderId: sender,
       travelerId: t.traveler,
+      pickupStopId: t.stops[0],
+      deliveryStopId: t.stops.at(-1),
       paymentMethod: 'COD',
     });
     const facts = {

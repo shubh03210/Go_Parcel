@@ -19,11 +19,13 @@ import { DomainError } from '../../../../platform/errors/index.js';
 import { Metrics } from '../../../../platform/metrics/index.js';
 import { Outbox } from '../../../../platform/outbox/index.js';
 import { RequestContext } from '../../../../platform/request/index.js';
+import { CustodyDeliveries } from '../../../custody/contracts/index.js';
 import {
   acceptBooking,
   bookingById,
   type BookingRow,
   insertBookingStateEvent,
+  setBookingDelivery,
   shortCodeTaken,
   transitionBooking,
 } from '../infrastructure/booking.sql.js';
@@ -48,6 +50,7 @@ export class BookingRecords {
     private readonly clock: Clock,
     private readonly outbox: Outbox,
     private readonly metrics: Metrics,
+    private readonly custody: CustodyDeliveries,
   ) {}
 
   /** The booking, unlocked; `NOT_FOUND` for an unknown id. */
@@ -132,6 +135,26 @@ export class BookingRecords {
       throw new DomainError('STATE_CONFLICT', { currentStatus: current.status });
     }
     await this.stateEvent(row.id, row.status, to, 'ACCEPTED', actor);
+  }
+
+  /**
+   * `custody.createDelivery` for a booking that is CONFIRMED in this transaction (custody spec §4.1, OP-1; P6-02) and
+   * `bkg_booking.delivery_id` set to its id. Replays keep the first delivery. Returns the delivery id.
+   */
+  async createDelivery(row: BookingRow): Promise<string> {
+    const { deliveryId } = await this.custody.createDelivery({
+      bookingId: row.id,
+      shipmentId: row.shipment_id,
+      tripId: row.trip_id,
+      senderId: row.sender_id,
+      travelerId: row.traveler_id,
+      pickupStopId: row.pickup_stop_id,
+      deliveryStopId: row.delivery_stop_id,
+      paymentMethod: row.payment_method,
+    });
+    const [set] = await this.db.query(setBookingDelivery, row.id, deliveryId, this.clock.now());
+    if (set === undefined) throw new Error(`booking ${row.id} already has another delivery`);
+    return deliveryId;
   }
 
   /** One `bkg_state_event` (§2.5) and the transition metric (§19). */

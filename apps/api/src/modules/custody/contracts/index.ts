@@ -1,39 +1,71 @@
-// Contracts `custody` offers to other modules (architecture §6.2; marketplace spec §18.3, OP-11). Before P6 the custody
-// module is only this skeleton, created by P4-04 the way P3 created the money skeleton (shipments OP-16): the
-// delivery creation that a cash accept calls and the trip-completion read that `sweep-trip-progress` (P4-05) calls.
-// P6-02 replaces the implementations (delivery, handover codes, recipient link); the contract does not change. No
-// `cur_*` tables exist before P6-01.
+// Contracts `custody` offers to other modules (custody spec §19.1; architecture §6.2). The only file of this module
+// another module may import. Commands join the caller's transaction (`db.tx` joins). P4-04 created the skeleton with
+// stubs; P6-02 completes `createDelivery` and `tripDeliveriesTerminal` (custody spec §4.1, §4.6, §19.3) and adds the
+// reads `byBooking` / `get` and the recipient-link read for comms (§4.5).
 import type { PaymentMethod } from '@goparcel/contracts';
 import { Injectable } from '@nestjs/common';
+import { Deliveries, type DeliveryView } from '../application/deliveries.js';
 
-/** What `createDelivery` needs from a CONFIRMED booking (ids and non-personal facts). */
+export type { DeliveryView } from '../application/deliveries.js';
+
+/** What `createDelivery` needs from a CONFIRMED booking (ids and non-personal facts; custody spec §4.1, OP-1). */
 export interface DeliveryRequest {
   readonly bookingId: string;
   readonly shipmentId: string;
   readonly tripId: string;
   readonly senderId: string;
   readonly travelerId: string;
+  readonly pickupStopId: string;
+  readonly deliveryStopId: string;
   readonly paymentMethod: PaymentMethod;
 }
 
-/** `custody.deliveries.*` (marketplace spec §18.3). */
+/** `custody.deliveries.*` (custody spec §19.1; marketplace spec §18.3). */
 @Injectable()
 export class CustodyDeliveries {
-  /**
-   * `custody.createDelivery(booking)`: the delivery record, handover codes and recipient link of a booking that has just
-   * become CONFIRMED, on the caller's transaction (arch §7.3, cash accept; P5 capture). Stub until P6-02: a no-op, so
-   * the booking's `delivery_id` stays NULL (P4-era CONFIRMED bookings get their delivery in a one-off, marketplace
-   * OP-33).
-   */
-  readonly createDelivery: (booking: DeliveryRequest) => Promise<void> = () => Promise.resolve();
+  constructor(private readonly deliveries: Deliveries) {}
 
   /**
-   * `custody.tripDeliveriesTerminal(tripId, liveBookingIds)`: true when every delivery of the trip's live bookings
-   * (AAP, CONFIRMED, IN_FULFILMENT) has ended, so the trip may complete (marketplace spec §10.3). Stub until P6-02:
-   * no deliveries exist, so true only when the trip has no live booking.
+   * `custody.createDelivery(booking)` (custody spec §4.1): the delivery PENDING_PICKUP, the PICKUP and DELIVERY stage
+   * rounds with their times, two codes per round and the recipient token, on the caller's transaction (cash accept,
+   * capture, backfill; the caller holds shipment → booking → trip share). Idempotent per booking; returns the delivery
+   * id, which the caller writes to `bkg_booking.delivery_id` in the same transaction.
    */
-  readonly tripDeliveriesTerminal: (
-    tripId: string,
-    liveBookingIds: readonly string[],
-  ) => Promise<boolean> = (_tripId, liveBookingIds) => Promise.resolve(liveBookingIds.length === 0);
+  createDelivery(booking: DeliveryRequest): Promise<{ deliveryId: string }> {
+    return this.deliveries.create(booking);
+  }
+
+  /**
+   * `custody.tripDeliveriesTerminal(tripId, liveBookingIds)` (custody spec §4.6, OP-26): true when every listed booking
+   * (the trip's AAP, CONFIRMED and IN_FULFILMENT bookings) has a delivery in DELIVERED, RETURNED, LOST, ABANDONED or
+   * CANCELLED; a booking without a delivery or with a live one → false. Read by `marketplace.sweep-trip-progress`.
+   */
+  tripDeliveriesTerminal(tripId: string, liveBookingIds: readonly string[]): Promise<boolean> {
+    return this.deliveries.tripDeliveriesTerminal(tripId, liveBookingIds);
+  }
+
+  /** The delivery of a booking (status, parties, stops, stage rounds, flags), or null. */
+  byBooking(bookingId: string): Promise<DeliveryView | null> {
+    return this.deliveries.byBooking(bookingId);
+  }
+
+  /** One delivery, or null. */
+  get(deliveryId: string): Promise<DeliveryView | null> {
+    return this.deliveries.get(deliveryId);
+  }
+}
+
+/** `custody.getRecipientLink` (custody spec §4.5, §19.1): read by comms when it sends a recipient message. */
+@Injectable()
+export class CustodyRecipient {
+  constructor(private readonly deliveries: Deliveries) {}
+
+  /**
+   * The recipient token of the delivery, logged in `cur_sensitive_access` (`RECIPIENT_LINK_READ`, viewer SYSTEM,
+   * `purpose`, e.g. `notification:<id>`) on the caller's transaction. Null for an unknown delivery or an expired link.
+   * The token goes only into the message's URL button (`r/<token>`); never into logs, rows or events.
+   */
+  getRecipientLink(deliveryId: string, purpose: string): Promise<{ token: string } | null> {
+    return this.deliveries.getRecipientLink(deliveryId, purpose);
+  }
 }

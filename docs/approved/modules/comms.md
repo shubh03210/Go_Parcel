@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Version | **1.1 — APPROVED** by the product owner with the P2-09 pull request: implementation notes of P2-09 (§16). v1.0 archived unchanged at `docs/archive/modules/comms_v1.0.md` |
+| Version | **1.2 — APPROVED** by the product owner with the P6-02 pull request: recipient links (custody spec §4.5, §4.7, OP-24) — §6.2 handler, template `RECIPIENT_LINK` and command `comms.sendRecipientLink(deliveryId)`; §9 the custody and shipments reads. v1.1 archived unchanged at `docs/archive/modules/comms_v1.1.md` |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-16 (§15) accepted as recommended; changes they make to other approved documents are written in the pull requests of the tasks that need them (architecture §19) |
-| Date | 11 Dec 2026 |
+| Date | 1 Jan 2027 |
 | Covers | Implementation Plan v1.4 task **P2-09** (notification core, M4); the comms side of **P2-02** (WhatsApp delivery reports, NOTIF-002) and of **P2-12** (tests); the detail of the in-app endpoints built in **P7-07**; the mechanism every later phase uses to add its templates |
 | Sources | PRD v2.5 §4.2 USER-001, USER-002; §4.13 NOTIF-001, NOTIF-002; MATCH-005; HAND-006 (acceptance criteria); §6 NFR-REL-02, NFR-PRIV-02, NFR-OBS-01; §12.1 Stage A; Appendix A `CFG-NOTIF-RETRIES`; PD-12, PD-29, PD-59. Architecture v1.6 §6.1, §6.3, §7.2, §7.5, §7.6, §8.13, §9.1, §9.3, §9.5, §11.3, §14.4, §14.5, §19, AD-38. Database Schema v1.3 §1.2, §1.3a, §5.2, §5.2a, §8.5, §9.2, §10, §12. App Flow v1.2 §2.1, §2.4, §2.5, §8, §10. Implementation Plan v1.4 §2, §5, P2-02, P2-09, P2-12, P7-07. Platform specification v1.4 §5, §6, §7.4, §7.5, §9. Decision `GOPARCEL_DECISION_WHATSAPP_ONLY_OTP.md` v1.0 (PD-59 / AD-38) |
 
@@ -300,7 +300,8 @@ The webhook `GET`/`POST /api/v1/webhooks/whatsapp` (signature check, store, outb
 
 - For a `RECIPIENT` row, `deep_link_path = recipient:<deliveryId>` (schema §8.5). The token is **never** stored.
 - At send time comms calls `custody.getRecipientLink(deliveryId)` (architecture §9.3 step 2; custody logs the read in `cur_sensitive_access` with `purpose = notification:<id>`) and uses `r/<token>` as the URL-button suffix.
-- Mapped in the custody/marketplace specification of P6-02 with its template.
+- (v1.2, custody spec §4.5, OP-24) Handler `comms.notify-recipient-link` on `marketplace.booking.confirmed`: reads `custody.byBooking(bookingId)` and, when the booking has a delivery, inserts one `RECIPIENT` row — template `RECIPIENT_LINK` (WhatsApp only; no in-app copy, the recipient has no account), `recipient_key` and `deep_link_path` `recipient:<deliveryId>` — and emits `comms.notification.queued`. At send time the phone comes from `shipments.getRecipientContact(shipmentId, SYSTEM, 'notification:<id>')` (for a parcel sent to oneself, the sender's phone) and the language is English (Hindi copy only from a native speaker).
+- (v1.2) Command `CommsRecipientLinks.sendRecipientLink(deliveryId)` (`comms.sendRecipientLink`): the same row under a fresh event id, for the one-off `marketplace.backfill-deliveries` (custody spec §4.7) and, from P9-03, the support "resend link".
 
 ---
 
@@ -362,7 +363,7 @@ Defined by architecture §9.5 (`GET /notifications; POST /notifications/read`, a
 | `access.getNotificationPreferences(userIds[])` | per user `{ status, language, whatsappOptIn, marketingOptIn }` from `idn_user` and `usr_profile` | No decryption; read-only |
 | `access.getContactForNotification(userId, notificationId)` | `{ phoneE164, language } \| null` | Named in architecture §8.13. Decrypts and writes `idn_sensitive_access` with `purpose = notification:<id>` in the caller's transaction (schema §5.2a) |
 
-Later: `custody.getRecipientLink(deliveryId)` (P6, architecture §9.3) and the recipient-phone contract of shipments (`shp_sensitive_access`, schema §7.2).
+From P6-02 (v1.2): `custody.byBooking(bookingId)`, `custody.get(deliveryId)` (shipment id), `custody.getRecipientLink(deliveryId, purpose)` (architecture §9.3; logged by custody) and `shipments.getRecipientContact(shipmentId, viewer, purpose)` (logged in `shp_sensitive_access`, schema §7.2).
 
 ### 9.2 `messaging` (platform; authoritative in platform spec §14)
 
@@ -520,3 +521,4 @@ Details decided while building P2-09. None changes a rule above; each fills a ga
 | 0.2 | 11 Dec 2026 | Aligned with platform specification v1.5 §14 before approval: messaging port and `SendResult`, `platform.message.delivery_reported`, webhook path, OTP budgets owned by platform, notification contracts with access |
 | **1.0** | 11 Dec 2026 | **Approved by the product owner**; every open point accepted as recommended |
 | **1.1** | 12 Dec 2026 | **Approved with the P2-09 pull request**: implementation notes IN-1 … IN-11 (§16) |
+| **1.2** | 1 Jan 2027 | **APPROVED by the product owner with the P6-02 pull request** (custody spec §4.5, §4.7, OP-24): §6.2 — recipient-link handler `comms.notify-recipient-link`, WhatsApp-only template `RECIPIENT_LINK`, command `comms.sendRecipientLink(deliveryId)`; §9 — the custody and shipments reads comms now calls |

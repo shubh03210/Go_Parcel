@@ -22,7 +22,6 @@ import { DomainError } from '../../../../platform/errors/index.js';
 import { Metrics } from '../../../../platform/metrics/index.js';
 import { OnEvent } from '../../../../platform/outbox/index.js';
 import { Sweep, type SweeperSpec } from '../../../../platform/sweep/index.js';
-import { CustodyDeliveries } from '../../../custody/contracts/index.js';
 import {
   type AttemptFacts,
   type CheckoutView,
@@ -70,7 +69,6 @@ export class BookingPayments {
     private readonly trips: NetworkTrips,
     private readonly capacity: NetworkCapacity,
     private readonly shipments: ShipmentCommands,
-    private readonly custody: CustodyDeliveries,
   ) {}
 
   /**
@@ -227,7 +225,7 @@ export class BookingPayments {
 
   /**
    * §6.3 row 1 (also §6.4 "confirm instead"): AAP → CONFIRMED with `confirmed_at` and `confirmed_attempt_id` (OP-4),
-   * the state event, `custody.createDelivery` (no-op until P6-02; the shipment stays LOCKED) and
+   * the state event, `custody.createDelivery` with `delivery_id` (P6-02; the shipment stays LOCKED) and
    * `marketplace.booking.confirmed` (ONLINE).
    */
   private async confirm(booking: BookingRow, attemptId: string): Promise<void> {
@@ -248,14 +246,7 @@ export class BookingPayments {
       'PAYMENT_CAPTURED',
       SYSTEM,
     );
-    await this.custody.createDelivery({
-      bookingId: booking.id,
-      shipmentId: booking.shipment_id,
-      tripId: booking.trip_id,
-      senderId: booking.sender_id,
-      travelerId: booking.traveler_id,
-      paymentMethod: booking.payment_method,
-    });
+    await this.records.createDelivery(booking);
     await this.records.emit('marketplace.booking.confirmed', booking.id, {
       ...bookingFacts(booking, 'CONFIRMED'),
       paymentMethod: 'ONLINE',

@@ -153,6 +153,7 @@ describe('kernel crypto (P1-13)', () => {
     expect(Object.keys(keys.blindIndexKeys).sort()).toEqual([
       'DOCUMENT',
       'EMAIL',
+      'HANDOVER_CODE',
       'PHONE',
       'PSEUDONYM',
       'RATE_LIMIT',

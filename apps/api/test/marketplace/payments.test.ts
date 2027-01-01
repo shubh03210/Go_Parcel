@@ -12,7 +12,16 @@ import type { INestApplication } from '@nestjs/common';
 import { LEGAL_DOCUMENTS, SHORT_CODE_ALPHABET } from '@goparcel/contracts';
 import type pg from 'pg';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type MockInstance,
+  vi,
+} from 'vitest';
 import { applyConfig } from '../../scripts/config-apply.mts';
 import {
   CustodyDeliveries,
@@ -23,6 +32,7 @@ import { BalanceProof } from '../../src/modules/money/ledger/application/balance
 import { PollPendingSweeper } from '../../src/modules/money/payments/application/poll-pending.js';
 import { ProviderTruth } from '../../src/modules/money/payments/application/provider-truth.js';
 import { TestClock } from '../../src/platform/clock/index.js';
+import { Db } from '../../src/platform/db/index.js';
 import { Sweep } from '../../src/platform/sweep/index.js';
 import { captureLogs } from '../support/capture-logs';
 import { startMigratedDatabase, type MigratedDatabase } from '../support/database';
@@ -80,13 +90,8 @@ describe('online payment of a booking (P5-04)', () => {
   const messaging = new FakeMessagingAdapter();
   const logs = captureLogs();
   const workerLogs = captureLogs();
-  const createDelivery = vi.fn<(booking: DeliveryRequest) => Promise<void>>(() =>
-    Promise.resolve(),
-  );
-  const custody = {
-    createDelivery,
-    tripDeliveriesTerminal: new CustodyDeliveries().tripDeliveriesTerminal,
-  };
+  /** Spy on the worker's real custody contract (custody spec §4.1; P6-02). */
+  let createDelivery: MockInstance<(booking: DeliveryRequest) => Promise<{ deliveryId: string }>>;
   const at = (offsetMs: number): Date => new Date(clock.now().getTime() + offsetMs);
 
   // --- HTTP ------------------------------------------------------------------------------------------------
@@ -176,6 +181,11 @@ describe('online payment of a booking (P5-04)', () => {
     });
     const shipmentId = await rows.shipment(owner, s.userId, {
       ...publishedShipment(cityA, cityB, category),
+      // Sent to oneself: the P6-02 recipient link goes to the sender's own number (custody OP-14), no recipient data.
+      recipient_is_sender: true,
+      recipient_name_enc: null,
+      recipient_phone_enc: null,
+      recipient_phone_hmac: null,
       status: 'LOCKED',
       window_start: at(0),
       window_end: at(3 * 24 * 60 * MINUTE),
@@ -352,8 +362,11 @@ describe('online payment of a booking (P5-04)', () => {
       logs: workerLogs,
       metricLines: [],
       payments: port,
-      overrides: [{ provide: CustodyDeliveries, useValue: custody }],
     });
+    createDelivery = vi.spyOn(
+      worker.app.get(CustodyDeliveries, { strict: false }),
+      'createDelivery',
+    );
     [cityA, cityB] = [await rows.city(owner), await rows.city(owner)];
     category = await rows.category(owner);
   }, 240_000);
@@ -479,7 +492,7 @@ describe('online payment of a booking (P5-04)', () => {
   });
 
   describe('provider truth and the capture handler (money spec §6.2, §6.3)', () => {
-    it('T-PAY-13: capture ≤ due → SUCCEEDED, E1, booking CONFIRMED with confirmed_attempt_id, custody.createDelivery once, marketplace.booking.confirmed (ONLINE), BOOKING_CONFIRMED to both', async () => {
+    it('T-PAY-13, T-DLV-01 (capture): capture ≤ due → SUCCEEDED, E1, booking CONFIRMED with confirmed_attempt_id, custody.createDelivery once (one delivery PENDING_PICKUP, delivery_id set; a replay keeps one), marketplace.booking.confirmed (ONLINE), BOOKING_CONFIRMED to both', async () => {
       const f = await fixture({}, await party());
       const { attemptId } = await checkout(f);
       await capture(attemptId, { capturedAt: at(MINUTE) });
@@ -514,6 +527,33 @@ describe('online payment of a booking (P5-04)', () => {
       // Applying again changes nothing: one E1, one capture event.
       expect(await apply(attemptId)).toMatchObject({ result: 'UNCHANGED' });
       expect(await journals(attemptId)).toEqual(['E1']);
+      // T-DLV-01: one delivery with its stages and codes; the booking points at it; a replayed capture event adds none.
+      const request = createDelivery.mock.calls[0]?.[0];
+      if (request === undefined) throw new Error('createDelivery was not called');
+      const custody = worker.app.get(CustodyDeliveries, { strict: false });
+      const again = await worker.app.get(Db).tx(() => custody.createDelivery(request));
+      const deliveries = (
+        await owner.query<{ id: string; status: string; stages: number; codes: number }>(
+          `SELECT d.id::text, d.status,
+                  (SELECT count(*)::int FROM app.cur_handover_stage s WHERE s.delivery_id = d.id) AS stages,
+                  (SELECT count(*)::int FROM app.cur_handover_code c JOIN app.cur_handover_stage s
+                      ON s.id = c.handover_stage_id WHERE s.delivery_id = d.id) AS codes
+             FROM app.cur_delivery d WHERE d.booking_id = $1`,
+          [f.bookingId],
+        )
+      ).rows;
+      expect(deliveries).toEqual([
+        { id: expect.any(String) as unknown, status: 'PENDING_PICKUP', stages: 2, codes: 4 },
+      ]);
+      expect(
+        (
+          await owner.query<{ delivery_id: string }>(
+            `SELECT delivery_id::text FROM app.bkg_booking WHERE id = $1`,
+            [f.bookingId],
+          )
+        ).rows[0]?.delivery_id,
+      ).toBe(deliveries[0]?.id);
+      expect(again.deliveryId).toBe(deliveries[0]?.id);
     });
 
     it('T-PAY-04: the webhook claims a capture but the fetch says pending → nothing changes; failed after captured (out of order) → stays SUCCEEDED', async () => {

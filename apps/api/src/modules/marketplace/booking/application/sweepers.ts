@@ -136,8 +136,8 @@ export class ShipmentExpirySweeper implements SweeperSpec {
  * arrival (`trips.listDueComplete`, OP-7). Locks the trip only (bookings read unlocked, §10.3):
  * - PENDING_VERIFICATION → EXPIRED (OP-9);
  * - PUBLISHED/WITHDRAWN with a live booking (AAP, CONFIRMED, IN_FULFILMENT; OP-25) → IN_PROGRESS, else → EXPIRED;
- * - IN_PROGRESS → COMPLETED only when `custody.tripDeliveriesTerminal` says so (stub until P6-02: only with no live
- *   booking); otherwise it stays and is re-checked every run (never completed by the timer alone).
+ * - IN_PROGRESS → COMPLETED only when `custody.tripDeliveriesTerminal` says so (custody spec §4.6, P6-02: every live
+ *   booking has a terminal delivery); otherwise it stays and is re-checked every run (never completed by the timer).
  */
 @Injectable()
 export class TripProgressSweeper implements SweeperSpec {
