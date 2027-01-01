@@ -59,6 +59,9 @@
 // P6-01 adds the custody schema rows of custody spec §21 (tables, CHECKs, uniques, FKs, grants, triggers: T-DB-CUS-01;
 // orphan checks: T-DB-CUS-02); every other custody row belongs to a later P6 task, which adds its own pattern.
 // P6-05 adds the reveal, approach, alert, packing-gap, delivery-message and review-item rows (T-CSW-01 … T-CSW-07).
+// P6-06 adds the evidence rows: upload and checksum, missing photo, access, integrity, packing session and the signed
+// export (T-EVD-01 … 05, 07; the spec has no T-EVD-06). The privacy row T-PRV-CUS-01 spans the recipient flow and
+// stays with P6-07; P6-06 already has an evidence part of it.
 // The root turbo.json lists docs/approved/modules, apps/web/e2e and packages/contracts/test as inputs of this
 // package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -163,6 +166,9 @@ const P6_OFFLINE_SCOPE =
  */
 const P6_ALERT_SCOPE =
   /^(P6-05 reveal$|Approach taps$|Sync alert \(HAND-004|HAND-013 overdue$|Packing gap$|Delivery messages \(§17|Review items exactly once)/;
+/** P6-06: the custody §21 evidence rows (T-EVD-01 … 05, 07). */
+const P6_EVIDENCE_SCOPE =
+  /^(P6-06 evidence upload$|HAND-004 AC 4, BR-29$|HAND-007 access$|Integrity$|Packing session$|Export signature \(arch §8\.10 step 7\)$)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
 /**
@@ -227,6 +233,7 @@ const SPECS = [
   spec('custody.md', P6_HANDOVER_SCOPE),
   spec('custody.md', P6_OFFLINE_SCOPE),
   spec('custody.md', P6_ALERT_SCOPE),
+  spec('custody.md', P6_EVIDENCE_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -348,6 +355,10 @@ describe('phase 2 traceability (P2-12)', () => {
     for (const n of [1, 2, 3, 4, 5, 7])
       expect(required.get(`T-CSW-0${String(n)}`)).toMatch(/custody\.md$/);
     expect(required.get('T-CSW-06')).toBeDefined();
+    // P6-06
+    for (const n of [1, 2, 3, 4, 5, 7])
+      expect(required.get(`T-EVD-0${String(n)}`)).toMatch(/custody\.md$/);
+    expect(required.has('T-EVD-06')).toBe(false);
     // Also named in money spec §22 (the handover postings row), which comes first in SPECS.
     for (const id of ['T-CSH-01', 'T-CSH-02', 'T-FYG-01']) expect(required.get(id)).toBeDefined();
     for (const id of ['T-LDG-01', 'T-LDG-02', 'T-LDG-03', 'T-LDG-04', 'T-LDG-05', 'T-LDG-06']) {

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | **1.3 — APPROVED** by the product owner with the P6-05 pull request (reveal, approach and alert details found while building §8: the seat gate, approach taps on a locked-out round and for a suspended traveler, the packing-gap check as a callable step, the `DELIVERY_OVERDUE` trip key, the §17 delivery messages carried by P6-05 incl. the split `TRAVELER_ARRIVED` template and the RETURN deep link; v1.2 archived unchanged at `docs/archive/modules/custody_v1.2.md`). v1.2 was approved with the P6-04 pull request, v1.1 with the P6-03 pull request; v1.0 on 31 Dec 2026 at the P6 spec gate (pull request #84). |
+| Version | **1.4 — APPROVED** by the product owner with the P6-06 pull request (evidence details found while building §9: handover slots at verification, retry and stale-object rules, embedded-metadata refusal, the rate limit, the integrity-sample mechanism and its custody-owned case proxy, the export format, the local Ed25519 signing key and the verifier; v1.3 archived unchanged at `docs/archive/modules/custody_v1.3.md`). v1.3 was approved with the P6-05 pull request, v1.2 with the P6-04 pull request, v1.1 with the P6-03 pull request; v1.0 on 31 Dec 2026 at the P6 spec gate (pull request #84). |
 | Status | Approved; in force from `docs/approved/modules/`. OP-1 … OP-36 (§23) accepted as recommended (incl. OP-3: a separate cash-received tap before code entry; OP-4: a DUES-only restriction does not block pickups of bookings confirmed earlier and does not flag live bookings; OP-13: signed evidence export with a local Ed25519 key). [PROPOSED] values in §22 apply until the product owner changes them. Changes the open points make to other approved documents are written in the pull request of the task that needs them |
 | Date | 1 Jan 2027 |
 | Covers | Implementation Plan v1.19 tasks **P6-01** (custody tables, FKs `bkg_booking.delivery_id` and `ops_review_item.delivery_id`, `ops_support_case`, `ops_support_message`), **P6-02** (delivery creation on CONFIRMED — completes the P4/P5 stubs — stage times, codes, recipient token and link, counterparty regenerate), **P6-03** (marketplace use cases `recordPickup` / `recordDelivery` / `recordReturn`, `custody.verifyCode`, pickup account check, cash confirmation, E8, E9, E2, `pay_person_fy_gross`), **P6-04** (pending-sync reports, handover claims, `marketplace.sweep-pending-reports`), **P6-05** (seat reveal, approach taps, `custody.sweep-reveal` / `-sync` / `-overdue`, plausibility, early-delivery hold, five review-item types and their backoffice subscribers; v1.3: also the §17 delivery messages `SEAT_REVEALED`, `TRAVELER_APPROACHING` / `TRAVELER_ARRIVED`, `DELIVERY_OVERDUE` and the P6-03 events' `CASH_CONFIRMED`, `PICKED_UP`, `DELIVERED`), **P6-06** (evidence, `custody.sweep-photos`, integrity-sweep source, staff access log, signed evidence export), **P6-07** (recipient access: link, OTP, session, codes, regenerate, report; backoffice support-case subscriber for the recipient report and for `access.recovery.rematch_failed`), **P6-08** (camera pipeline and offline queue in `packages/ui`), **P6-09** (screens), **P6-09a** (delivery monitor backend), **P6-10** (tests and the P6 exit) |
@@ -402,11 +402,20 @@ Custody events carry `bookingId` (non-personal id; custody stores it) so backoff
 
 At most `EVIDENCE_PER_STAGE_MAX` [PROPOSED 4] rows per delivery and stage (`VALIDATION_FAILED`). Account status never blocks a handover-photo upload (BR-41).
 
+(v1.4) Built as follows. The handover slot is opened by `custody.verifyCode` in its own transaction, right after the round's VERIFIED state event (`Evidence.openHandoverSlot`; a repeated verification opens nothing). A handover photo is accepted only once the stage's latest round is verified (`STATE_CONFLICT`, `currentStatus` `NOT_VERIFIED` / `NONE`): App Flow "photo after verification", and the due time counts from the verification. Extra photos of a verified round (up to the maximum) get **no `due_at`**, so only the first slot can be flagged missing. `EXCEPTION` photos need the delivery IN_TRANSIT or EXCEPTION. Evidence rows change only under the delivery lock (rank 8 ✓); no new lock rank. Anyone who is not a party gets `NOT_FOUND`.
+
 ### 9.2 Upload (arch §8.10 steps 1–3)
 
 1. `POST /deliveries/{id}/evidence { stage, sha256 (hex), sizeBytes (≤ CFG-PHOTO-MAX-KB × 1024), contentType (image/jpeg | image/webp), capturedAt }` (custody): authorisation and stage per §9.1; for handover stages the open PENDING slot is reused. `files.createUploadUrl({ purpose: 'evidence', objectKey: 'evidence/<deliveryId>/<evidenceId>.<ext>', contentType, maxBytes })` ✓; stores `object_key`, `sha256`, `size_bytes`, `captured_at`, `uploaded_by_actor_*`. → `201 { evidenceId, uploadUrl, expiresAt }`.
 2. The client uploads directly to storage.
 3. `POST …/evidence/{eid}/complete` → `files.verifyUpload(objectKey, sha256, { maxBytes })` ✓; ok → `status = STORED`, `uploaded_at = now` (server receipt time ✓), `files.scheduleReplication(objectKey, sha256)` ✓ in the same transaction (emits `platform.file.verified` ✓ → `files.replicate`), outbox `custody.evidence.stored { evidenceId, deliveryId, stage }` (named in arch §8.10 ✓, catalogue **OP-16**), packing-gap check (§8.5). `CHECKSUM_MISMATCH` ✓ / `TOO_LARGE` / `WRONG_TYPE` / `MISSING` → `422 CHECKSUM_MISMATCH` (`reason`); the row stays PENDING and the client retries with a new URL (step 1 reuses the row) until `CFG-UPLOAD-RETRY-MINUTES` ✓.
+
+(v1.4) Details:
+- **Retry.** Step 1 reuses the stage's oldest PENDING row of the caller. The earlier unverified object at that row's key (if any) is deleted (`files.discardUnverified`) before a new write-once URL is issued, so a half-finished upload never blocks the retry and never lingers as an unrecorded file.
+- **Embedded metadata.** `complete` calls `files.verifyUpload(…, { maxBytes, refuseMetadata: true })`: a photo with a JPEG APP1 (EXIF/XMP) segment or a WebP `EXIF` / `XMP ` chunk is deleted and refused, `reason: 'METADATA'`. The camera pipeline's canvas re-encode (arch §8.10 step 1) writes none, so such a file did not come through the in-page camera and may carry a location. The server never rewrites an original (that would break the checksum chain); it refuses it.
+- **Only the uploader** completes. A `complete` of a row that is already STORED returns the stored photo (idempotent, no second event).
+- **Rate limit** `EVIDENCE_RATE_LIMIT` [PROPOSED 20 per delivery per hour] on step 1, checked in a guard before the command's transaction (`429 RATE_LIMITED`).
+- On `complete` the delivery gets an `UPLOAD_VERIFIED` state event (aggregate `evidence`), and the metric `custody.evidence.stored_total` is counted.
 
 ### 9.3 `custody.sweep-photos` (5 min [PROPOSED])
 
@@ -424,9 +433,16 @@ At most `EVIDENCE_PER_STAGE_MAX` [PROPOSED 4] rows per delivery and stage (`VALI
 
 Responses carry metadata (stage, `captured_at`, `uploaded_at`, status, `integrityFailed`) and a signed URL from `files.createDownloadUrl(key, 300)` ✓ (≤ 5 min). An `INTEGRITY_FAILED` object is served from the replica.
 
+(v1.4) The list is in upload order (`uploaded_at`, PENDING rows last). The staff view writes `cur_evidence_access` and the backoffice audit entry (`EVIDENCE_VIEW`) in one transaction. P6-06 offers `CustodyEvidence.recipientDeliveryPhoto(deliveryId)` for the P6-07 recipient view.
+
 ### 9.5 Integrity sweep source (arch §8.10 step 6)
 
 Custody registers a source with the kernel `files.integrity-sweep` ✓ (daily 04:00 IST ✓): a daily rolling sample of STORED evidence (`EVIDENCE_INTEGRITY_SAMPLE` [PROPOSED 2 %, min 20]) plus every object with `legal_hold = true` or under an open review item or support case of the delivery (disputes join in P8). A mismatch → `custody.markIntegrityFailed(evidenceId)` (STORED → INTEGRITY_FAILED, `cur_state_event`) and the kernel alert.
+
+(v1.4) Built as source `custody.evidence`:
+- **Rolling sample.** Each day takes the STORED rows whose id hash falls in that day's bucket (`hashtextextended(id) mod ⌈100 / percent⌉` = the day number mod the same value). So 2 % a day covers every photo once in 50 days, instead of a random draw that may never reach some files. If the bucket holds fewer than the minimum, random STORED rows fill up to it.
+- **Always checked.** Rows with `legal_hold = true`, and every STORED row of a delivery in **EXCEPTION**. The EXCEPTION status is a custody-owned stand-in for "under an open review item or support case": custody may not read backoffice tables (arch §6.3). The link to review items, support cases and disputes comes with P8 (disputes), through a contract.
+- **What marks a row failed.** The kernel tells the source about each problem (`FileReferenceSource.onProblem`, platform spec §8). A primary that mismatches or is missing marks the row INTEGRITY_FAILED (served from the replica from then on, metric `custody.evidence.integrity_failed_total`). A replica problem only alerts: the kernel re-copies it on the next replication.
 
 ### 9.6 Evidence export (arch §8.10 step 7; **OP-13**)
 
@@ -436,6 +452,16 @@ Custody registers a source with the kernel `files.integrity-sweep` ✓ (daily 04
 3. Signs the canonical JSON bytes with the export signing key through the kernel signing port (`crypto.sign('EVIDENCE_EXPORT', bytes)` → Ed25519 signature + key id) → `manifest.sig` (detached).
 4. ZIP = originals + `manifest.json` + `manifest.sig` + `PUBLIC_KEY.txt` (key id and public key); stored at `evidence_export/<deliveryId>/<exportId>.zip` in a private bucket; `cur_evidence_access` row per file (reason `EXPORT`); audit entry. → `201 { exportId, downloadUrl (≤ 5 min) }`.
 5. Verification: `pnpm --filter @goparcel/api evidence:verify <zip>` checks the signature against the key id's public key and every file hash (test **T-EVD-07**).
+
+(v1.4) Format and key, as built:
+- **`manifest.json`** is canonical JSON (RFC 8785 style: sorted keys, no spaces, UTF-8). It also carries `format: 'goparcel-evidence-export/1'`, `deliveryStatus`, `signing: { algorithm: 'Ed25519', keyId }`, each file's `copy` (`primary` / `replica`) and `status`, and each custody event's `recordedAt`. File names are `files/<evidenceId>.<ext>`.
+- **`manifest.sig`** is canonical JSON `{ algorithm, keyId, signedFile: 'manifest.json', signature (base64) }`: a detached signature over the exact bytes of `manifest.json`. Because the manifest names every file's SHA-256, one signature covers the whole bundle (the detached-signature model of JWS / sigstore).
+- **`PUBLIC_KEY.txt`** holds the key id, the SubjectPublicKeyInfo PEM and the OpenSSL commands to check the signature without GoParcel software.
+- **The ZIP** is STORED (no compression: the photos are already JPEG/WebP, and the originals stay byte-identical). Each entry's time is the export time. The file type is `application/zip`, kernel purpose `evidence_export` (server-written only, no upload URL, platform spec §8), bucket pair `evidence-export` / `evidence-export-replica`.
+- **The export file is not replicated.** It can be rebuilt from the replicated originals. The audit entry (`EVIDENCE_EXPORT`, entity `cur_delivery`) records `exportId`, `fileCount`, `keyId` and the SHA-256 of the manifest and of the ZIP, so a copy handed out can be matched later. The access rows (`EXPORT`, note `export:<exportId>`) and the audit entry commit together. The ZIP is written before that transaction; if the transaction fails, an unreferenced ZIP stays in the private bucket and is never linked.
+- **Reading the originals.** Each original is read with `files.read(key, sha256)`, which returns the bytes only if they match. A STORED primary that fails is marked INTEGRITY_FAILED and the replica is used. No intact copy → `409 STATE_CONFLICT` (`INTEGRITY_FAILED`), and no export with a missing file. A delivery with no stored photo → `STATE_CONFLICT` (`NO_EVIDENCE`).
+- **Key.** `EVIDENCE_EXPORT_SIGNING_KEY` (API process only): one Ed25519 private JWK with a `kid`. It is required outside local and ci, and the published local test key is refused there (startup fails closed, like the JWT keys). Generate it with `pnpm --filter @goparcel/api keys:generate --evidence-export`, which also prints the public key to publish to verifiers. It is behind the kernel signing port (`Signer`, platform spec §7.1), so a managed key service can replace the environment key without changing callers. Rotation = a new key with a new `kid`; keep the old public keys to verify older exports.
+- **Trust anchor.** `evidence:verify --public-key <pem>` checks the signature against a key the verifier already trusts. Without it the tool uses the bundle's own `PUBLIC_KEY.txt` and warns that this proves integrity only, not origin.
 
 ---
 
@@ -687,7 +713,7 @@ Each template needs a registry entry and a seed (`WHATSAPP`, `IN_APP` × `en`; `
 | `CustodyReports.get(reportId)` | read | backoffice P6-07, trust P8-03 |
 | `CustodyReports.getException(reportId)` (v1.1, **OP-18**) → `{ deliveryId, cause, description, reportedByUserId, createdAt }` (decrypted for the support case) | read | backoffice P6-07 |
 | `CustodyMonitor.list(view, cursor)`, `detail(deliveryId)` | read | backoffice P6-09a |
-| `CustodyEvidence.exportEvidence`, `viewForStaff` | command | backoffice P6-06 |
+| `CustodyEvidence.exportEvidence`, `viewForStaff` | command | backoffice P6-06. (v1.4) Built as `CustodyEvidence.viewForStaff` and `recipientDeliveryPhoto` (P6-07) in every process, and `CustodyEvidenceExport.exportEvidence(deliveryId, staff, reasonCode, record)` in the HTTP process only (the signing key is an API-process secret); `record` runs in the export's transaction so the caller's audit entry commits with the access rows |
 | `CustodyDeliveries.listDueCollection` (§7.6 ✓) | read | marketplace P7-03 |
 | `CustodyOps.regenerateByStaff`, `issueOpsDeliveryCode`, `rotateRecipientLink` | command | P9-03 (**OP-30**) |
 | `deletionBlockers(userId)` | read | backoffice P9 |
@@ -717,7 +743,7 @@ Marketplace calls in P6 (not custody's): `MoneyCash.recordConfirmation` / `lockC
 | Ops interventions (ops code, staff regenerate, rotate/resend link) | **P9-03** |
 | Calls, messages, location | **P7-06** |
 | Messaging | console adapter locally and in CI; real WhatsApp needs Meta (staging deploy paused) |
-| Storage | Supabase Storage test setup as T-FILE-01 ✓ (files are unavailable where `SUPABASE_*` is unset; evidence tests run where it is set) |
+| Storage | Supabase Storage test setup as T-FILE-01 ✓ (files are unavailable where `SUPABASE_*` is unset). (v1.4) The evidence tests run on the kernel's in-memory object store (T-EVD-01 … 07); the kernel's own Supabase test (T-FILE-01) covers the real adapter |
 
 ---
 
@@ -738,7 +764,8 @@ Marketplace calls in P6 (not custody's): `MoneyCash.recordConfirmation` / `lockC
 | Constants [PROPOSED] | `HANDOVER_SUBMIT_RATE_LIMIT` (20 per delivery per 10 min), `CODE_DISPLAY_RATE_LIMIT` (30 per viewer per hour), `RECIPIENT_TOKEN_RATE_LIMIT` (30 per IP per minute), `RECIPIENT_REPORT_RATE_LIMIT` (5 per delivery per day), `EVIDENCE_RATE_LIMIT` (20 per delivery per hour), `EVIDENCE_PER_STAGE_MAX` (4), `EVIDENCE_INTEGRITY_SAMPLE` (2 %, min 20), `PENDING_REPORT_RECHECK` (1 h), `EVIDENCE_URL_TTL_SECONDS` (300), `RECIPIENT_TOKEN_BYTES` (32), `HANDOVER_CODE_DIGITS` (6) |
 | Staff commands | `EVIDENCE_VIEW` ⚠ (S, O, SA), `EVIDENCE_EXPORT` ⚠ (O, SA) |
 | Templates | §17 codes (**OP-24**) |
-| Env | `EVIDENCE_EXPORT_SIGNING_KEY` (local adapter; **OP-13**), bucket `evidence_export` (+ `storage:setup`) |
+| Env | `EVIDENCE_EXPORT_SIGNING_KEY` (local adapter; **OP-13**), bucket `evidence_export` (+ `storage:setup`); (v1.4) kernel purpose `evidence_export`, buckets `evidence-export` / `evidence-export-replica` (§9.6) |
+| Upload failure reasons (v1.4) | `EVIDENCE_UPLOAD_FAILURES` = the kernel's `CHECKSUM_MISMATCH`, `TOO_LARGE`, `WRONG_TYPE`, `MISSING`, `METADATA` (§9.2) |
 
 **Metrics:** `custody.handover.verified_total{stage,side,offline}`, `custody.handover.code_invalid_total{stage}`, `custody.handover.locked_out_total{stage}`, `custody.handover.regenerated_total{stage,by}`, `custody.handover.sync_lag_seconds{stage}` (verified − claimed), `custody.delivery.overdue_total`, `custody.delivery.early_total{payment_method}`, `custody.evidence.stored_total{stage}`, `custody.evidence.missing_total{stage}`, `custody.evidence.integrity_failed_total`, `custody.recipient.otp_sent_total{outcome}`, `custody.recipient.report_total{type}`, `marketplace.pending_report.total{type,outcome}`, `marketplace.pending_report.deferred_total{type}`, `backoffice.support_case.open{category}`; sweeper backlog per sweeper (kernel). **Alerts:** any lockout (warning, ops channel, **OP-23**); `custody.delivery.overdue_total` increase; integrity failure; sweeper not run for 15 min.
 
@@ -832,7 +859,7 @@ Values P6 reads or shows that are PROPOSED in PRD Appendix A, or new here.
 | Sweeper intervals (new) | sync 1 min, overdue 5 min, photos 5 min (reveal 1 min and pending reports 1 min are ✓ arch) | PROPOSED here | P6-04, P6-05, P6-06 |
 | Rate limits and constants of §20 | as §20 | PROPOSED here | P6 |
 | `pay_person_fy_gross` amount | traveler earning E per event | PROPOSED here; CA to confirm (**OP-6**) | P6-03 |
-| Evidence export key | Ed25519 local key; KMS later | Open (PRD UD-36 "export key TBD", **OP-13**) | P6-06 |
+| Evidence export key | Ed25519 local key behind the kernel signing port; a managed key service later | accepted (P6 spec gate, **OP-13**); built in P6-06 (§9.6). Where the real key is kept and who holds it is for the product owner | P6-06 |
 | DUES restriction during a trip | `DUES`-only: pickups of bookings confirmed earlier allowed; live bookings not flagged | accepted (P6 spec gate) (**OP-4**) | P6-03 |
 | Cash confirmation before code | required | accepted (P6 spec gate) (**OP-3**) | P6-03 |
 | Counsel: abandoned-parcel disposal (HAND-011) | — | External | not P6 |
@@ -903,3 +930,4 @@ Values P6 reads or shows that are PROPOSED in PRD Appendix A, or new here.
 | 1.0 | 31 Dec 2026 | **APPROVED by the product owner** (P6 spec gate, pull request #84): all open points OP-1 … OP-36 accepted as recommended; [PROPOSED] values apply until changed. No content change from 0.1 |
 | 0.1 | 31 Dec 2026 | First draft for product-owner review (P6 spec gate), against PRD v2.17, Architecture v1.39, Database Schema v1.18, App Flow v1.14, Implementation Plan v1.19, TRD v1.6, platform v1.13, access v1.14, network v1.5, shipments v1.6, marketplace v1.2, money v1.8, backoffice v1.4, comms v1.1 |
 | 1.3 | 1 Jan 2027 | **APPROVED by the product owner with the P6-05 pull request**: §1.1 P6-05 also builds the §17 delivery messages; §8.1 the seat gate `CustodyHandover.seatFor` (null before the reveal, nothing decrypted) and the DELIVERY round revealed after the pickup; §8.2 approach taps serve SUSPENDED, LOCKED → `STATE_CONFLICT`, response body; §8.3 a cleared report re-arms the sync alert; §8.5 the packing-gap check as `PackingGap.check`, called by the P6-06 `complete`; §8.6 `DELIVERY_OVERDUE` reads its trip through `CustodyDeliveries.get`, CHECK `ops_review_item_delivery_chk` (**OP-17**, backoffice spec v1.6); §14 approach row; §16.1 approach subscriber; §17 `TRAVELER_ARRIVED` split from `TRAVELER_APPROACHING`, RETURN deep link `/deliveries/:id/return`, the Meta template names; §21 new row T-CSW-07 |
+| 1.4 | 1 Jan 2027 | **APPROVED by the product owner with the P6-06 pull request**: §9.1 handover slot opened by `verifyCode` (**OP-12**), photo only after verification, extra photos without `due_at`, EXCEPTION states, no new lock rank; §9.2 retry reuses the oldest PENDING row and discards its unverified object, embedded-metadata refusal (`METADATA`), uploader-only and idempotent `complete`, `EVIDENCE_RATE_LIMIT` in a guard, `UPLOAD_VERIFIED` state event; §9.4 upload order, view and audit in one transaction, `CustodyEvidence.recipientDeliveryPhoto` for P6-07; §9.5 rolling hash-bucket sample, EXCEPTION deliveries as the custody-owned case proxy until P8 (deviation: custody cannot read review items or support cases), `onProblem` marks a failed primary; §9.6 manifest and signature format, STORED ZIP, purpose and buckets, export not replicated (audit keeps the hashes), original reads verified with replica fallback, `EVIDENCE_EXPORT_SIGNING_KEY` rules, verifier trust anchor (**OP-13**); §19.3 storage row; §20 env and failure-reason rows; §22 export-key row |

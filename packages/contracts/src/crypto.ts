@@ -168,10 +168,55 @@ export const LOCAL_TEST_JWT_SIGNING_KEYS = JSON.stringify([
   },
 ]);
 
+/**
+ * Named asymmetric signing keys of the kernel signing port (`crypto.sign(keyName, bytes)`, platform spec §7.1; custody
+ * spec §9.6, OP-13; P6-06). `EVIDENCE_EXPORT` signs the manifest of an evidence export. Each name has its own key.
+ */
+export const SIGNING_KEY_NAMES = ['EVIDENCE_EXPORT'] as const;
+export type SigningKeyName = (typeof SIGNING_KEY_NAMES)[number];
+
+/**
+ * Parses one Ed25519 private JWK with a `kid` (`EVIDENCE_EXPORT_SIGNING_KEY`, OP-13): `{"kty":"OKP","crv":"Ed25519",
+ * "x":…,"d":…,"kid":…}`. Returns the problems instead when malformed (never quoting key material).
+ */
+export function parseEd25519SigningKey(
+  value: string,
+): { key: Ed25519PrivateJwk } | { problems: string[] } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return { problems: ['must be one Ed25519 private JWK (JSON object) with a kid'] };
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { problems: ['must be one Ed25519 private JWK (JSON object) with a kid'] };
+  }
+  const result = parseJwtSigningKeys(JSON.stringify([parsed]));
+  if ('problems' in result) {
+    return { problems: result.problems.map((p) => p.replace(/^key 1 /, 'key ')) };
+  }
+  const [key] = result.keys;
+  return key === undefined ? { problems: ['missing key'] } : { key };
+}
+
+/**
+ * Fixed evidence-export signing key for APP_ENV local and ci only (also in .env.example): used when
+ * EVIDENCE_EXPORT_SIGNING_KEY is empty there; refused anywhere else.
+ */
+export const LOCAL_TEST_EVIDENCE_EXPORT_KID = 'local-evidence-export-1';
+export const LOCAL_TEST_EVIDENCE_EXPORT_SIGNING_KEY = JSON.stringify({
+  kty: 'OKP',
+  crv: 'Ed25519',
+  x: 'sO0Tn_4KL9bcbxPI4Hh7q3OZWqrZaQ-7OnD0mTMYM2g',
+  d: 'OqxgE5kvG8gBE4ATMTfjHpWl1h7dMZwF1dszNhP04os',
+  kid: LOCAL_TEST_EVIDENCE_EXPORT_KID,
+});
+
 /** Every base64 key published above; none may appear outside local and ci. */
 export const LOCAL_TEST_KEY_MATERIAL: readonly string[] = [
   ...LOCAL_TEST_CRYPTO_LOCAL_KEKS.split(',').map((p) => p.split(':')[1] ?? ''),
   ...LOCAL_TEST_BLIND_INDEX_KEYS.split(',').map((p) => p.split(':')[1] ?? ''),
   LOCAL_TEST_OTP_PEPPER,
   'lZqgurJo7vRkSPlrKELXuQitAs94vTvp5cgloyp22zo',
+  'OqxgE5kvG8gBE4ATMTfjHpWl1h7dMZwF1dszNhP04os',
 ];

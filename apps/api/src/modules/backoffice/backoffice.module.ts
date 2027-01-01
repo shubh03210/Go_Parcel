@@ -18,6 +18,8 @@ import { KycReviewsController } from './http/kyc-reviews.controller.js';
 import { ReviewItemsController } from './http/review-items.controller.js';
 import { TicketsController } from './http/tickets.controller.js';
 import { VehicleDocumentsController } from './http/vehicle-documents.controller.js';
+import { DeliveryEvidenceController } from './http/delivery-evidence.controller.js';
+import { EvidenceAccessCommands } from './application/evidence-access.js';
 import { ReviewItemSubscriber } from './review-items/application/review-item-subscriber.js';
 import { ReviewItems } from './review-items/application/review-items.js';
 import { ReviewItemSlaSweeper } from './review-items/application/sla-sweeper.js';
@@ -39,7 +41,8 @@ export interface BackofficeModuleOptions {
   readonly worker?: boolean;
   /**
    * The process's single CustodyModule instance; required with `worker` (its `CustodyDeliveries` contract names the trip
-   * of a `DELIVERY_OVERDUE` item; custody spec §8.6, P6-05).
+   * of a `DELIVERY_OVERDUE` item; custody spec §8.6, P6-05) and with `serveHttp` (the staff evidence view and signed
+   * export, `CustodyEvidence` / `CustodyEvidenceExport`; custody spec §9.4, §9.6, P6-06).
    */
   readonly custody?: DynamicModule;
 }
@@ -94,15 +97,24 @@ export class BackofficeModule implements OnModuleInit {
     if (http && options.access === undefined) {
       throw new Error('BackofficeModule: serveHttp needs the AccessModule instance');
     }
-    if (options.worker === true && options.custody === undefined) {
-      throw new Error('BackofficeModule: worker needs the CustodyModule instance');
+    if ((options.worker === true || http) && options.custody === undefined) {
+      throw new Error('BackofficeModule: worker and serveHttp need the CustodyModule instance');
     }
     const providers: Provider[] = [
       { provide: MODULE_OPTIONS, useValue: options },
       ReviewItems,
       ReviewItemSlaSweeper,
       ...(options.worker === true ? [ReviewItemSubscriber] : []),
-      ...(http ? [ApprovalQueue, RouteDistanceQueue, TicketQueue, KycQueue, VehicleQueue] : []),
+      ...(http
+        ? [
+            ApprovalQueue,
+            RouteDistanceQueue,
+            TicketQueue,
+            KycQueue,
+            VehicleQueue,
+            EvidenceAccessCommands,
+          ]
+        : []),
     ];
     return {
       module: BackofficeModule,
@@ -110,7 +122,7 @@ export class BackofficeModule implements OnModuleInit {
         MaintenanceModule,
         options.network,
         ...(http && options.access !== undefined ? [options.access] : []),
-        ...(options.worker === true && options.custody !== undefined ? [options.custody] : []),
+        ...(options.custody !== undefined ? [options.custody] : []),
       ],
       controllers: http
         ? [
@@ -119,6 +131,7 @@ export class BackofficeModule implements OnModuleInit {
             TicketsController,
             KycReviewsController,
             VehicleDocumentsController,
+            DeliveryEvidenceController,
           ]
         : [],
       providers,

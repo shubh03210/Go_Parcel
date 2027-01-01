@@ -9,9 +9,11 @@ export { filesConfigFromEnv, objectStorageFromEnv } from './files-from-env.js';
 export {
   type BucketPair,
   DEFAULT_DOWNLOAD_TTL_SECONDS,
+  type FileCopy,
   type FileVerification,
   Files,
   type FilesOptions,
+  hasEmbeddedMetadata,
   sha256Hex,
   sniffContentType,
   type UploadRequest,

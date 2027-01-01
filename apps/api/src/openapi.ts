@@ -38,6 +38,7 @@ async function main(): Promise<void> {
           evidence: { primary: unused, replica: unused },
           ticket: { primary: unused, replica: unused },
           vehicle_document: { primary: unused, replica: unused },
+          evidence_export: { primary: unused, replica: unused },
         },
       },
       messaging: { adapter: new ConsoleMessagingAdapter(false), allowList: [] },

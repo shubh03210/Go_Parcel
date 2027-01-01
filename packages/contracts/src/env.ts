@@ -4,11 +4,13 @@
 // Error messages name the variable and the rule, never the value: values include database passwords.
 import { z } from 'zod';
 import {
+  LOCAL_TEST_EVIDENCE_EXPORT_SIGNING_KEY,
   LOCAL_TEST_JWT_ACTIVE_KID,
   LOCAL_TEST_JWT_SIGNING_KEYS,
   LOCAL_TEST_KEY_MATERIAL,
   isValidPepper,
   parseBlindIndexKeys,
+  parseEd25519SigningKey,
   parseJwtSigningKeys,
   parseLocalKeks,
 } from './crypto.js';
@@ -431,6 +433,56 @@ function checkMessaging(
 }
 
 /**
+ * Evidence export signing key (custody spec §9.6, OP-13; platform spec §7.1; P6-06): one Ed25519 private JWK with a
+ * `kid`, used by the kernel signing port's local adapter to sign evidence-export manifests. HTTP process only (the export
+ * route). Required outside local and ci; there, empty means the published local test key
+ * (`LOCAL_TEST_EVIDENCE_EXPORT_SIGNING_KEY`), which is refused anywhere else. A managed key service replaces the local
+ * adapter later behind the same port.
+ */
+const evidenceExport = {
+  EVIDENCE_EXPORT_SIGNING_KEY: z
+    .string()
+    .superRefine((value, ctx) => {
+      const parsed = parseEd25519SigningKey(value);
+      if ('problems' in parsed)
+        for (const message of parsed.problems) ctx.addIssue({ code: 'custom', message });
+    })
+    .optional(),
+};
+
+function checkEvidenceExport(
+  env: StageFields & { EVIDENCE_EXPORT_SIGNING_KEY?: string | undefined },
+  ctx: z.core.$RefinementCtx,
+): void {
+  if (LOCAL_DB_ENVS.includes(env.APP_ENV)) return;
+  if (env.EVIDENCE_EXPORT_SIGNING_KEY === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['EVIDENCE_EXPORT_SIGNING_KEY'], message: 'required' });
+    return;
+  }
+  const parsed = parseEd25519SigningKey(env.EVIDENCE_EXPORT_SIGNING_KEY);
+  if ('key' in parsed && LOCAL_TEST_KEY_MATERIAL.includes(parsed.key.d)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['EVIDENCE_EXPORT_SIGNING_KEY'],
+      message: `APP_ENV=${env.APP_ENV} must not use the published local test keys`,
+    });
+  }
+}
+
+/**
+ * The evidence-export signing key a process uses: EVIDENCE_EXPORT_SIGNING_KEY, or the published local test key in local
+ * and ci when it is empty. Call after the env check passed.
+ */
+export function evidenceExportSigningKeyOf(env: {
+  readonly APP_ENV: AppEnv;
+  readonly EVIDENCE_EXPORT_SIGNING_KEY?: string | undefined;
+}): string {
+  if (env.EVIDENCE_EXPORT_SIGNING_KEY !== undefined) return env.EVIDENCE_EXPORT_SIGNING_KEY;
+  if (LOCAL_DB_ENVS.includes(env.APP_ENV)) return LOCAL_TEST_EVIDENCE_EXPORT_SIGNING_KEY;
+  throw new Error('EVIDENCE_EXPORT_SIGNING_KEY is required outside local and ci');
+}
+
+/**
  * Payments (money spec §5.2; OP-1): the payment adapter and its settings, in both processes (the API starts
  * checkouts and receives webhooks; the worker applies provider status). `fake` is the only adapter until the payment
  * vendor is chosen; it talks to apps/fake-providers and is refused outside local and ci. In local and ci empty values
@@ -805,6 +857,7 @@ export const apiEnvSchema = z
     ...database(8),
     ...crypto,
     ...jwt,
+    ...evidenceExport,
     ...storage,
     ...observability,
     ...messaging,
@@ -819,6 +872,7 @@ export const apiEnvSchema = z
     checkDatabaseUrls(env, ctx);
     checkCryptoKeys(env, ctx);
     checkJwt(env, ctx);
+    checkEvidenceExport(env, ctx);
     checkStorage(env, ctx);
     checkMessaging(env, ctx, ['WHATSAPP_APP_SECRET', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN']);
     checkPayments(env, ctx, ['PAYMENT_WEBHOOK_SECRET']);

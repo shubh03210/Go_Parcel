@@ -4,3 +4,16 @@
 # comment saying why, never a whole file.
 [extend]
 useDefault = true
+
+# P6-06: the published LOCAL/CI test Ed25519 key for evidence-export signing (`.env.example` and
+# `LOCAL_TEST_EVIDENCE_EXPORT_SIGNING_KEY` in packages/contracts/src/crypto.ts). It is public by design: the env
+# check refuses it in any environment other than local and ci. Only this exact private scalar is allowed.
+[[allowlists]]
+description = "Published local/CI test key for evidence-export signing (refused outside local/ci)"
+regexes = ['''OqxgE5kvG8gBE4ATMTfjHpWl1h7dMZwF1dszNhP04os''']
+
+# P6-06: the TypeScript type name `Ed25519PrivateJwk` (packages/contracts/src/crypto.ts) matches the default
+# generic-api-key rule after the word "key"; it is an identifier, not a secret.
+[[allowlists]]
+description = "TypeScript type name, not a secret"
+regexes = ['''^Ed25519PrivateJwk$''']

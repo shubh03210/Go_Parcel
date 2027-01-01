@@ -20,6 +20,7 @@ import {
   CODE_REGENERATED_BY,
   EXCEPTION_REPORT_CAUSES,
   HANDOVER_CLAIM_PARTIES,
+  EVIDENCE_STAGES,
   HANDOVER_STAGES,
   SYNC_OVERDUE_CAUSES,
 } from './custody.js';
@@ -710,6 +711,13 @@ export const EVENTS = {
    */
   'custody.delivery.packing_gap': z
     .object({ deliveryId: z.uuid(), bookingId: z.uuid(), gapSeconds: z.int().positive() })
+    .strict(),
+  /**
+   * An evidence photo was verified and stored (custody spec §9.2; arch §8.10 step 3; P6-06), in the transaction that
+   * set STORED and scheduled its replication. Ids and the stage only. No subscriber in P6.
+   */
+  'custody.evidence.stored': z
+    .object({ evidenceId: z.uuid(), deliveryId: z.uuid(), stage: z.enum(EVIDENCE_STAGES) })
     .strict(),
 } as const satisfies Record<string, z.ZodType>;
 

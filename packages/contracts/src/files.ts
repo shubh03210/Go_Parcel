@@ -7,12 +7,18 @@ export interface FilePurposeSpec {
   readonly contentTypes: readonly FileContentType[];
   /** Largest accepted object; a module may pass a smaller limit (e.g. CFG-PHOTO-MAX-KB). */
   readonly maxBytes: number;
+  /**
+   * Written only by the server (`files.putObject`), never through a signed upload URL (custody spec §9.6, OP-13:
+   * the evidence export). `createUploadUrl` refuses such a purpose.
+   */
+  readonly serverWritten?: boolean;
 }
 
 export const FILE_EXTENSIONS = {
   'image/jpeg': 'jpg',
   'image/webp': 'webp',
   'application/pdf': 'pdf',
+  'application/zip': 'zip',
 } as const;
 export type FileContentType = keyof typeof FILE_EXTENSIONS;
 
@@ -36,6 +42,16 @@ export const FILE_PURPOSES = {
     contentTypes: ['image/jpeg', 'image/webp', 'application/pdf'],
     maxBytes: 10 * 1024 * 1024,
   },
+  /**
+   * Signed evidence exports, a ZIP of the originals, `manifest.json`, `manifest.sig` and `PUBLIC_KEY.txt` (bucket
+   * `evidence-export`; custody spec §9.6, OP-13; P6-06). Written by the server only; staff download it through a
+   * signed URL of at most 5 minutes. Not replicated: it is rebuilt from the replicated originals on demand.
+   */
+  evidence_export: {
+    contentTypes: ['application/zip'],
+    maxBytes: 100 * 1024 * 1024,
+    serverWritten: true,
+  },
 } as const satisfies Record<string, FilePurposeSpec>;
 
 export type FilePurpose = keyof typeof FILE_PURPOSES;
@@ -47,6 +63,7 @@ export type FilePurpose = keyof typeof FILE_PURPOSES;
 export const FIXED_BUCKETS = {
   ticket: { primary: 'ticket', replica: 'ticket-replica' },
   vehicle_document: { primary: 'vehicle-document', replica: 'vehicle-document-replica' },
+  evidence_export: { primary: 'evidence-export', replica: 'evidence-export-replica' },
 } as const satisfies Partial<Record<FilePurpose, { primary: string; replica: string }>>;
 export const FILE_PURPOSE_NAMES = Object.keys(FILE_PURPOSES) as [FilePurpose, ...FilePurpose[]];
 

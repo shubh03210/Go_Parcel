@@ -128,7 +128,7 @@ export class AppModule {
           custody,
           serveHttp: true,
         }),
-        BackofficeModule.forRoot({ network, access, serveHttp: true }),
+        BackofficeModule.forRoot({ network, access, custody, serveHttp: true }),
         // After MessagingModule: `/webhooks/whatsapp` must match before `/webhooks/:provider` (money spec §5.5).
         PaymentsModule.forRoot({
           provider: config.payments ?? new UnconfiguredPaymentProvider(),

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import {
   LOCAL_TEST_BLIND_INDEX_KEYS,
   LOCAL_TEST_CRYPTO_LOCAL_KEKS,
+  LOCAL_TEST_EVIDENCE_EXPORT_SIGNING_KEY,
   LOCAL_TEST_OTP_PEPPER,
 } from '@goparcel/contracts';
 import { describe, expect, it } from 'vitest';
@@ -14,8 +15,10 @@ import {
   KEK_PROVIDER,
   type KeyWrapper,
   LocalKeyWrapper,
+  LocalEd25519Signer,
   ReencryptRegistry,
   cryptoKeysFromEnv,
+  verifyEd25519,
 } from '../../src/platform/crypto/index.js';
 import { TEST_CRYPTO_KEYS } from '../support/fake-crypto';
 
@@ -236,5 +239,53 @@ describe('kernel crypto (P1-13)', () => {
     expect(() => {
       registry.register({ name: 'idn_user.phone', run: () => Promise.resolve(0) });
     }).toThrow(/_enc/);
+  });
+
+  it('T-EVD-07 (kernel signing port, OP-13): crypto.sign signs with the named Ed25519 key and its key id; publicKey verifies it; a changed byte or another key fails; an unconfigured name is refused; no key material in errors or JSON', async () => {
+    const crypto = new Crypto(TEST_CRYPTO_KEYS, new TestClock());
+    const bytes = Buffer.from('{"exportId":"x"}', 'utf8');
+    const signature = await crypto.sign('EVIDENCE_EXPORT', bytes);
+    expect(signature.algorithm).toBe('Ed25519');
+    expect(signature.keyId).toBe('local-evidence-export-1');
+    expect(signature.signature).toHaveLength(64);
+    const publicKey = crypto.publicKey('EVIDENCE_EXPORT');
+    expect(publicKey.keyId).toBe(signature.keyId);
+    expect(publicKey.publicKeyPem).toMatch(/^-----BEGIN PUBLIC KEY-----/);
+    expect(verifyEd25519(publicKey.publicKeyPem, bytes, signature.signature)).toBe(true);
+    const changed = Buffer.from(bytes);
+    changed[2] = (changed[2] ?? 0) ^ 0x01;
+    expect(verifyEd25519(publicKey.publicKeyPem, changed, signature.signature)).toBe(false);
+    const other = LocalEd25519Signer.fromEnv(
+      JSON.stringify({
+        ...(JSON.parse(LOCAL_TEST_EVIDENCE_EXPORT_SIGNING_KEY) as object),
+        kid: 'x',
+      }),
+    );
+    expect(other.publicKeyPem()).toBe(publicKey.publicKeyPem);
+    const { generateKeyPairSync } = await import('node:crypto');
+    const stranger = generateKeyPairSync('ed25519').publicKey.export({
+      format: 'pem',
+      type: 'spki',
+    });
+    expect(verifyEd25519(stranger, bytes, signature.signature)).toBe(false);
+    expect(verifyEd25519('not a key', bytes, signature.signature)).toBe(false);
+
+    const unsigned = new Crypto({ ...TEST_CRYPTO_KEYS, signers: {} }, new TestClock());
+    await expect(unsigned.sign('EVIDENCE_EXPORT', bytes)).rejects.toThrow(/not configured/);
+    // A JWK whose x is not the public half of d is refused; messages and JSON never carry the private key.
+    const jwk = JSON.parse(LOCAL_TEST_EVIDENCE_EXPORT_SIGNING_KEY) as { d: string; x: string };
+    const wrongX = generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }).x;
+    const mismatched = JSON.stringify({ ...jwk, x: wrongX });
+    let message = '';
+    try {
+      LocalEd25519Signer.fromEnv(mismatched);
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toMatch(/x is not the public key of d|Invalid JWK/);
+    expect(message).not.toContain(jwk.d);
+    expect(
+      JSON.stringify(LocalEd25519Signer.fromEnv(LOCAL_TEST_EVIDENCE_EXPORT_SIGNING_KEY)),
+    ).not.toContain(jwk.d);
   });
 });

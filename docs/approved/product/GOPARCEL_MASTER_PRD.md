@@ -5,7 +5,7 @@
 | Item | Value |
 |---|---|
 | Document | GoParcel Master PRD |
-| Version | **2.18 — APPROVED** by the product owner with the P6-03 pull request (custody specification OP-4): HAND-004 step 2, AUTH-005 effects and PD-26 note — a traveler restricted only for unpaid dues may still pick up bookings confirmed before the restriction, and such a restriction does not route live bookings to ops. v2.17 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.17.md` |
+| Version | **2.19 — APPROVED** by the product owner with the P6-06 pull request (custody specification OP-13): §3.5 role matrix — new row "Export evidence (signed)" (ops, senior admin; with a reason). v2.18 archived unchanged at `docs/archive/product/GOPARCEL_MASTER_PRD_v2.18.md`; v2.18 was approved with the P6-03 pull request |
 | Status | Approved. In force from `docs/approved/product/` (see `docs/README.md`). |
 | Date | 1 December 2026 |
 | Product owner | Shubham |
@@ -42,6 +42,7 @@
 | **2.16** | 31 Dec 2026 | **APPROVED by the product owner with the P5-07 pull request** (money specification OP-7): Appendix A — new key `CFG-DUES-LINK-TTL` = 24 hours [PROPOSED] (dues payment link expiry, PAY-009) |
 | **2.17** | 31 Dec 2026 | **APPROVED by the product owner with the P5-09 pull request** (money specification §13.1, OP-8): §3.5 role matrix — new row "Resolve reconciliation item": FINANCE ⚠ (reason code, audited; command `RECONCILIATION_RESOLVE`, endpoint P9-05) |
 | **2.18** | 1 Jan 2027 | **APPROVED by the product owner with the P6-03 pull request** (custody specification OP-4): HAND-004 step 2, AUTH-005 effects and PD-26 — for a traveler whose only open restriction reason is `DUES`, pickups of bookings CONFIRMED before the restriction opened are allowed, and the restriction does not route CONFIRMED / IN_FULFILMENT bookings to ops for custody resolution (it still withdraws PUBLISHED trips, cancels bookings awaiting payment and blocks new requests, offers and publishing) |
+| **2.19** | 1 Jan 2027 | **APPROVED by the product owner with the P6-06 pull request** (custody specification OP-13): §3.5 role matrix — new row "Export evidence (signed)": ops and senior admin, ⚠ with a reason (the signed evidence ZIP of one delivery, HAND-007, architecture §8.10 step 7) |
 
 ---
 
@@ -367,6 +368,7 @@ Legend: ✅ allowed · 🔒 own records only · 👁 view only (masked) · ⚠ a
 | Issue ops one-time delivery code (dual messaging outage, PD-29) | — | — | — | — | ⚠ | — | ⚠ |
 | Reopen custody of a DELIVERED delivery (PD-28) | — | — | — | — | ✋ | — | ✋ |
 | View evidence photos | 🔒 | 🔒 own handovers | 🔒 delivery photo | ⚠ investigation only | ⚠ | — | ⚠ |
+| Export evidence (signed) | — | — | — | — | ⚠ | — | ⚠ |
 | Raise dispute / claim | 🔒 | 🔒 | 🔒 (via link) | ⚠ on behalf | ⚠ | — | — |
 | Missed-delivery choice (PD-51) | 🔒 | — | 🔒 (via link) | — | — | — | — |
 | Report a traveler-caused miss (PD-52) | — | 🔒 | — | — | — | — | — |

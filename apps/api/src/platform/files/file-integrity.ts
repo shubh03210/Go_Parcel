@@ -12,8 +12,16 @@ export interface FileReference {
 export interface FileReferenceSource {
   /** `<module>.<what>`, e.g. `custody.handover-photo`. */
   readonly name: string;
-  /** A sample of verified references, at most `limit`. */
+  /**
+   * A sample of verified references. `limit` is the kernel's sample size; a source may return more when its own
+   * rule needs it (custody spec §9.5: a daily rolling share plus every object under legal hold).
+   */
   sample(limit: number): Promise<readonly FileReference[]>;
+  /**
+   * Called once per problem found for a reference (after the alert), so the owning module records it (custody spec §9.5:
+   * `custody.markIntegrityFailed`). A failure here is logged and does not stop the sweep.
+   */
+  onProblem?(reference: FileReference, problem: IntegrityProblem): Promise<void>;
 }
 
 export type IntegrityProblem =
@@ -56,6 +64,15 @@ export class FileIntegrity {
           this.logger.error(
             `ALERT ${INTEGRITY_ALERT}: ${problem} for ${source.name} ${ref.objectKey}`,
           );
+          if (source.onProblem !== undefined) {
+            try {
+              await source.onProblem(ref, problem);
+            } catch (error) {
+              this.logger.error(
+                `${source.name} could not record ${problem} for ${ref.objectKey}: ${error instanceof Error ? error.message : String(error)}`,
+              );
+            }
+          }
         }
       }
     }

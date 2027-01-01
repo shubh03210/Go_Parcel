@@ -26,8 +26,12 @@ import {
   DELIVERY_STATUSES,
   EXCEPTION_REPORT_CAUSES,
   APPROACH_KINDS,
+  EVIDENCE_CONTENT_TYPES,
+  EVIDENCE_STAGES,
+  EVIDENCE_STATUSES,
   HANDOVER_CLAIM_PARTIES,
   HANDOVER_STAGES,
+  UPLOADABLE_EVIDENCE_STAGES,
 } from './custody.js';
 import { SIZE_CLASSES, TRAVEL_MODES } from './config.js';
 import { APP_STAGES } from './env.js';
@@ -2281,3 +2285,72 @@ export const approachResultSchema = z
   .meta({ id: 'ApproachResult' });
 
 export type ApproachResult = z.infer<typeof approachResultSchema>;
+
+// --- Evidence (custody spec §9; arch §8.10; HAND-003, HAND-007; P6-06) ----------------------------------------
+
+/**
+ * `POST /deliveries/{id}/evidence` (custody spec §9.2 step 1): the photo's SHA-256 (computed in the browser with
+ * SubtleCrypto), size, type and device capture time. Size ≤ `CFG-PHOTO-MAX-KB` × 1024 is checked by the server.
+ */
+export const evidenceUploadRequestSchema = z
+  .object({
+    stage: z.enum(UPLOADABLE_EVIDENCE_STAGES),
+    sha256: z.string().regex(SHA256_HEX, { error: 'must be 64 lowercase hex characters' }),
+    sizeBytes: z.int().min(1).max(FILE_PURPOSES.evidence.maxBytes),
+    contentType: z.enum(EVIDENCE_CONTENT_TYPES),
+    /** Device time of the capture: kept as evidence only; every deadline uses server time. */
+    capturedAt: z.iso.datetime({ offset: true }),
+  })
+  .strict()
+  .meta({ id: 'EvidenceUploadRequest' });
+
+export type EvidenceUploadRequest = z.infer<typeof evidenceUploadRequestSchema>;
+
+/** A signed, write-once upload URL for the photo; retry with a new request until `expiresAt`. */
+export const evidenceUploadSchema = z
+  .object({
+    evidenceId: z.uuid(),
+    uploadUrl: z.string(),
+    /** Until when the client keeps retrying this photo (`CFG-UPLOAD-RETRY-MINUTES` after the slot opened). */
+    expiresAt: z.iso.datetime(),
+  })
+  .meta({ id: 'EvidenceUpload' });
+
+export type EvidenceUpload = z.infer<typeof evidenceUploadSchema>;
+
+/** `POST /deliveries/{id}/evidence/{eid}/complete` → the stored photo (custody spec §9.2 step 3). */
+export const evidenceStoredSchema = z
+  .object({
+    evidenceId: z.uuid(),
+    stage: z.enum(EVIDENCE_STAGES),
+    status: z.literal('STORED'),
+    /** Server receipt time: the evidence time (arch §8.10 step 3). */
+    uploadedAt: z.iso.datetime(),
+  })
+  .meta({ id: 'EvidenceStored' });
+
+export type EvidenceStored = z.infer<typeof evidenceStoredSchema>;
+
+/** One stored photo with a signed view URL of at most 5 minutes (custody spec §9.4). */
+export const evidenceItemSchema = z
+  .object({
+    evidenceId: z.uuid(),
+    stage: z.enum(EVIDENCE_STAGES),
+    status: z.enum(EVIDENCE_STATUSES),
+    capturedAt: z.iso.datetime().nullable(),
+    uploadedAt: z.iso.datetime().nullable(),
+    /** The primary copy failed the integrity sweep; the URL serves the replica (arch §8.10 step 6). */
+    integrityFailed: z.boolean(),
+    url: z.string(),
+    urlExpiresAt: z.iso.datetime(),
+  })
+  .meta({ id: 'EvidenceItem' });
+
+export type EvidenceItem = z.infer<typeof evidenceItemSchema>;
+
+/** `GET /deliveries/{id}/evidence`: the photos the viewer may see, oldest first. */
+export const evidenceListSchema = z
+  .object({ items: z.array(evidenceItemSchema) })
+  .meta({ id: 'EvidenceList' });
+
+export type EvidenceList = z.infer<typeof evidenceListSchema>;

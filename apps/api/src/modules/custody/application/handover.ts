@@ -44,6 +44,7 @@ import {
   verifyStage,
 } from '../infrastructure/handover.sql.js';
 import { Deliveries } from './deliveries.js';
+import { Evidence } from './evidence.js';
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -128,6 +129,7 @@ export class Handovers {
     private readonly metrics: Metrics,
     private readonly outbox: Outbox,
     private readonly deliveries: Deliveries,
+    private readonly evidence: Evidence,
   ) {}
 
   /** Delivery (8), then the stage's latest round (9) and its codes (9.1), re-read under the locks. */
@@ -229,6 +231,8 @@ export class Handovers {
         `VERIFIED:${bySide}`,
         input.actor,
       );
+      // §9.1 (OP-12): the traveler's handover photo slot, due CFG-UPLOAD-RETRY-MINUTES after the verification.
+      await this.evidence.openHandoverSlot(delivery, input.stage, verified.verified_at);
       this.metrics.emit('custody.handover.verified_total', 1, 'Count', {
         stage: input.stage,
         side: bySide,

@@ -3,7 +3,12 @@
 // stubs; P6-02 completes `createDelivery` and `tripDeliveriesTerminal` (custody spec §4.1, §4.6, §19.3) and adds the
 // reads `byBooking` / `get` and the recipient-link read for comms (§4.5). P6-03 adds the handover commands
 // (`CustodyHandover`, §5.4, §6) and the exception-report read (`CustodyReports`, OP-18).
-import type { Actor, HandoverStage, PaymentMethod } from '@goparcel/contracts';
+import type {
+  Actor,
+  EvidenceAccessReason,
+  HandoverStage,
+  PaymentMethod,
+} from '@goparcel/contracts';
 import { Injectable } from '@nestjs/common';
 import { Deliveries, type DeliveryView } from '../application/deliveries.js';
 import {
@@ -13,6 +18,8 @@ import {
   type StageStatus,
 } from '../application/offline.js';
 import { Approaches } from '../application/reveal-alerts.js';
+import { Evidence, type EvidencePhoto } from '../application/evidence.js';
+import { EvidenceExport, type ExportResult } from '../application/evidence-export.js';
 import {
   type ExceptionInput,
   type ExceptionReportView,
@@ -193,5 +200,55 @@ export class CustodyReports {
   /** The traveler's exception report with its description decrypted (OP-18), or null. */
   getException(reportId: string): Promise<ExceptionReportView | null> {
     return this.handovers.getException(reportId);
+  }
+}
+
+export type { EvidencePhoto } from '../application/evidence.js';
+export type { ExportResult } from '../application/evidence-export.js';
+
+/**
+ * `custody.evidence.*` (custody spec §9.4, §9.6, §19.1; P6-06): the staff evidence commands behind the backoffice admin
+ * routes (the route checks the staff command and writes the audit entry), and the recipient's delivery photo (P6-07).
+ */
+@Injectable()
+export class CustodyEvidence {
+  constructor(private readonly evidence: Evidence) {}
+
+  /**
+   * §9.4 `viewForStaff`: one `cur_evidence_access` row (reason, note) on the caller's transaction and a signed URL of
+   * ≤ 5 minutes (the replica for an INTEGRITY_FAILED photo). `NOT_FOUND`, `STATE_CONFLICT` (no photo yet).
+   */
+  viewForStaff(
+    deliveryId: string,
+    evidenceId: string,
+    staff: Actor,
+    reasonCode: EvidenceAccessReason,
+    note: string | null,
+  ): Promise<EvidencePhoto> {
+    return this.evidence.viewForStaff(deliveryId, evidenceId, staff, reasonCode, note);
+  }
+
+  /** §9.4 recipient row: the latest stored DELIVERY photo with a signed URL, or null (for the P6-07 recipient page). */
+  recipientDeliveryPhoto(deliveryId: string): Promise<{ url: string; expiresAt: Date } | null> {
+    return this.evidence.recipientDeliveryPhoto(deliveryId);
+  }
+}
+
+/**
+ * `custody.exportEvidence` (custody spec §9.6, OP-13; HTTP process only: it holds the export signing key). Builds,
+ * signs and stores the ZIP, then writes the access rows and calls `record(result)` — the caller's audit entry — in one
+ * transaction. `NOT_FOUND`, `STATE_CONFLICT` (`NO_EVIDENCE`, `INTEGRITY_FAILED`).
+ */
+@Injectable()
+export class CustodyEvidenceExport {
+  constructor(private readonly exporter: EvidenceExport) {}
+
+  exportEvidence(
+    deliveryId: string,
+    staff: Actor,
+    reasonCode: EvidenceAccessReason,
+    record: (result: ExportResult) => Promise<void>,
+  ): Promise<ExportResult> {
+    return this.exporter.export({ deliveryId, staff, reasonCode }, record);
   }
 }

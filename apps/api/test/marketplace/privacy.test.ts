@@ -23,6 +23,7 @@ import { shipmentContext } from '../../src/modules/shipments/shipments/applicati
 import { TestClock } from '../../src/platform/clock/index.js';
 import { Crypto } from '../../src/platform/crypto/index.js';
 import { Db } from '../../src/platform/db/index.js';
+import { sha256Hex } from '../../src/platform/files/index.js';
 import { Sweep } from '../../src/platform/sweep/index.js';
 import {
   OverdueSweeper,
@@ -32,6 +33,7 @@ import { buildOpenApiDocument } from '../../src/platform/http/index.js';
 import { captureLogs } from '../support/capture-logs';
 import { startMigratedDatabase, type MigratedDatabase } from '../support/database';
 import { FakeMessagingAdapter } from '../support/fake-messaging';
+import { InMemoryObjectStorage, jpegBytes } from '../support/in-memory-storage';
 import { startMessagingApp } from '../support/messaging-app';
 import { fakePaymentAdapter, startPaymentsFake, type PaymentsFake } from '../support/payments';
 import { insertRow, publishedShipment, rows } from '../support/rows';
@@ -121,6 +123,8 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
   let category: string;
   let payments: PaymentsFake;
   const clock = new TestClock('2026-12-29T00:00:00Z');
+  /** P6-06: evidence photos go to the in-memory store. */
+  const storage = new InMemoryObjectStorage(clock);
   const messaging = new FakeMessagingAdapter();
   const tokens = new Map<string, string>();
   const at = (offsetMs: number): Date => new Date(clock.now().getTime() + offsetMs);
@@ -434,6 +438,7 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
       logs: captureLogs(),
       metricLines: [],
       payments: fakePaymentAdapter(payments.baseUrl),
+      storage,
     });
     server = app.getHttpServer() as Parameters<typeof request>[0];
     crypto = app.get(Crypto);
@@ -641,6 +646,30 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
         custody: true,
       });
     }
+    // P6-06 evidence (custody routes): the pickup photo of h5 after its verified pickup, then the list.
+    const photo = jpegBytes(3000);
+    const grant = await call('post', '/deliveries/{id}/evidence', { id: h5.deliveryId }, offerer, {
+      body: {
+        stage: 'PICKUP',
+        sha256: sha256Hex(photo),
+        sizeBytes: photo.length,
+        contentType: 'image/jpeg',
+        capturedAt: clock.now().toISOString(),
+      },
+      expect: 201,
+      custody: true,
+    });
+    expect(storage.put(grant.uploadUrl as string, photo, 'image/jpeg')).toBe(200);
+    await call(
+      'post',
+      '/deliveries/{id}/evidence/{eid}/complete',
+      { id: h5.deliveryId, eid: grant.evidenceId as string },
+      offerer,
+      { custody: true },
+    );
+    await call('get', '/deliveries/{id}/evidence', { id: h5.deliveryId }, sender, {
+      custody: true,
+    });
     const statuses = await owner.query<{ id: string; status: string }>(
       `SELECT id::text, status FROM app.bkg_booking WHERE shipment_id = ANY($1::uuid[])`,
       [[p1, p2, p3, p4]],
@@ -714,6 +743,7 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
       'custody.delivery.approach_reported',
       'custody.delivery.seat_revealed',
       'custody.delivery.overdue',
+      'custody.evidence.stored',
     ]) {
       expect(names, name).toContain(name);
     }

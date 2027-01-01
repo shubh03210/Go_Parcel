@@ -32,6 +32,7 @@ import {
   VEHICLE_STATUSES,
 } from './network.js';
 import { STAFF_REASON_CODE } from './permissions.js';
+import { EVIDENCE_ACCESS_REASONS, EVIDENCE_STAGES, EVIDENCE_STATUSES } from './custody.js';
 
 const instant = z.iso.datetime({ offset: true });
 const reasonCode = z
@@ -450,3 +451,61 @@ export type VehicleDocumentDecisionResponse = z.infer<typeof vehicleDocumentDeci
 export type ReviewItemSummary = z.infer<typeof reviewItemSummarySchema>;
 export type PendingTicketSummary = z.infer<typeof pendingTicketSchema>;
 export type KycReviewSummary = z.infer<typeof kycReviewSummarySchema>;
+
+// --- Evidence (custody spec §9.4, §9.6, OP-13, OP-36; P6-06; HAND-007, BR-15) ---------------------------------
+
+/** Why staff reach evidence (`cur_evidence_access.reason_code`); `EXPORT` is written by the export itself. */
+const evidenceReason = z
+  .enum(EVIDENCE_ACCESS_REASONS)
+  .exclude(['EXPORT'])
+  .meta({ description: 'Why the photo is viewed (BR-15); logged with every view.' });
+
+/** `POST /admin/deliveries/{id}/evidence/{eid}/view` (support, ops, senior admin; reason required). */
+export const evidenceViewRequestSchema = z
+  .object({ reasonCode: evidenceReason, note })
+  .strict()
+  .meta({ id: 'EvidenceViewRequest' });
+
+export type EvidenceViewRequest = z.infer<typeof evidenceViewRequestSchema>;
+
+export const evidenceViewSchema = z
+  .object({
+    evidenceId: z.uuid(),
+    deliveryId: z.uuid(),
+    stage: z.enum(EVIDENCE_STAGES),
+    status: z.enum(EVIDENCE_STATUSES),
+    capturedAt: z.iso.datetime().nullable(),
+    uploadedAt: z.iso.datetime().nullable(),
+    integrityFailed: z.boolean(),
+    /** Signed URL of at most 5 minutes (the replica when the primary failed its integrity check). */
+    url: z.string(),
+    expiresAt: z.iso.datetime(),
+  })
+  .meta({ id: 'EvidenceView' });
+
+export type EvidenceViewResponse = z.infer<typeof evidenceViewSchema>;
+
+/** `POST /admin/deliveries/{id}/evidence-export` (ops, senior admin; reason required; OP-13). */
+export const evidenceExportRequestSchema = z
+  .object({ reasonCode: evidenceReason, note })
+  .strict()
+  .meta({ id: 'EvidenceExportRequest' });
+
+export type EvidenceExportRequest = z.infer<typeof evidenceExportRequestSchema>;
+
+export const evidenceExportSchema = z
+  .object({
+    exportId: z.uuid(),
+    /** Signed URL of the ZIP, at most 5 minutes. */
+    downloadUrl: z.string(),
+    expiresAt: z.iso.datetime(),
+    /** Photos in the export. */
+    fileCount: z.int().nonnegative(),
+    /** SHA-256 of `manifest.json` (hex), also in the audit entry: names exactly what was handed over. */
+    manifestSha256: z.string(),
+    /** Key id of the signing key; its public key is in `PUBLIC_KEY.txt`. */
+    keyId: z.string(),
+  })
+  .meta({ id: 'EvidenceExport' });
+
+export type EvidenceExportResponse = z.infer<typeof evidenceExportSchema>;
