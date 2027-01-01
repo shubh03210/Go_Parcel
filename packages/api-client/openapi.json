@@ -758,6 +758,43 @@
         },
         "type": "object"
       },
+      "CashConfirmation": {
+        "properties": {
+          "amountPaise": {
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "confirmedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "deliveryId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "stage": {
+            "enum": ["PICKUP", "DELIVERY"],
+            "type": "string"
+          }
+        },
+        "required": ["deliveryId", "stage", "amountPaise", "confirmedAt"],
+        "type": "object"
+      },
+      "CashReceivedRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "stage": {
+            "enum": ["PICKUP", "DELIVERY"],
+            "type": "string"
+          }
+        },
+        "required": ["stage"],
+        "type": "object"
+      },
       "Checkout": {
         "properties": {
           "amountPaise": {
@@ -1063,6 +1100,55 @@
         ],
         "type": "object"
       },
+      "ExceptionReportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "maxLength": 500,
+            "minLength": 10,
+            "type": "string"
+          },
+          "evidenceIds": {
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 4,
+            "type": "array"
+          },
+          "type": {
+            "enum": ["LOSS_REPORTED", "DAMAGE_REPORTED"],
+            "type": "string"
+          }
+        },
+        "required": ["type", "description"],
+        "type": "object"
+      },
+      "ExceptionReportResult": {
+        "properties": {
+          "cause": {
+            "enum": ["LOSS_REPORTED", "DAMAGE_REPORTED"],
+            "type": "string"
+          },
+          "deliveryId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "reportId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "status": {
+            "enum": ["EXCEPTION"],
+            "type": "string"
+          }
+        },
+        "required": ["deliveryId", "reportId", "status", "cause"],
+        "type": "object"
+      },
       "FallbackSegment": {
         "properties": {
           "distanceM": {
@@ -1094,6 +1180,83 @@
           }
         },
         "required": ["fromSeq", "toSeq", "fromPlaceId", "toPlaceId", "distanceM"],
+        "type": "object"
+      },
+      "HandoverCodeDisplay": {
+        "properties": {
+          "attemptsLeft": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "code": {
+            "pattern": "^\\d{6}$",
+            "type": "string"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "stage": {
+            "enum": ["PICKUP", "DELIVERY", "RETURN"],
+            "type": "string"
+          }
+        },
+        "required": ["code", "stage", "attemptsLeft", "locked"],
+        "type": "object"
+      },
+      "HandoverResult": {
+        "properties": {
+          "bookingId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "deliveryId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "stage": {
+            "enum": ["PICKUP", "DELIVERY", "RETURN"],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDING_PICKUP",
+              "IN_TRANSIT",
+              "DELIVERED",
+              "EXCEPTION",
+              "RETURN_IN_TRANSIT",
+              "RETURNED",
+              "LOST",
+              "ABANDONED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "verifiedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          }
+        },
+        "required": ["bookingId", "deliveryId", "stage", "verifiedAt", "status"],
+        "type": "object"
+      },
+      "HandoverSubmitRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "claimedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "code": {
+            "pattern": "^\\d{6}$",
+            "type": "string"
+          }
+        },
+        "required": ["code"],
         "type": "object"
       },
       "KycApproveRequest": {
@@ -2794,7 +2957,11 @@
               "NO_DUES_OWED",
               "BENEFICIARY_INVALID",
               "REGENERATE_NOT_ALLOWED",
-              "REGEN_LIMIT_REACHED"
+              "REGEN_LIMIT_REACHED",
+              "CODE_INVALID",
+              "CODE_LOCKED",
+              "PICKUP_BLOCKED_ACCOUNT",
+              "CASH_NOT_CONFIRMED"
             ],
             "type": "string"
           },
@@ -7649,6 +7816,102 @@
         "tags": ["network"]
       }
     },
+    "/api/v1/deliveries/{id}/cash-received": {
+      "post": {
+        "operationId": "confirmCashReceived",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashReceivedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashConfirmation"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The traveler confirms the cash of a cash-at-pickup (PICKUP) or COD (DELIVERY) booking before the code is entered",
+        "tags": ["marketplace"]
+      }
+    },
+    "/api/v1/deliveries/{id}/codes/{stage}": {
+      "get": {
+        "operationId": "getHandoverCode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "stage",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverCodeDisplay"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The viewer's own handover code of a stage, from the seat reveal until the handover is verified (never stored)",
+        "tags": ["custody"]
+      }
+    },
     "/api/v1/deliveries/{id}/codes/{stage}/regenerate": {
       "post": {
         "operationId": "regenerateHandoverCodes",
@@ -7714,6 +7977,202 @@
         },
         "summary": "The sender asks for new codes of a locked-out PICKUP or RETURN handover: {} sends a WhatsApp code (202); the code replaces both handover codes (200)",
         "tags": ["custody"]
+      }
+    },
+    "/api/v1/deliveries/{id}/deliver": {
+      "post": {
+        "operationId": "recordDelivery",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandoverSubmitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Delivery: the traveler enters the recipient's code; the parcel is delivered",
+        "tags": ["marketplace"]
+      }
+    },
+    "/api/v1/deliveries/{id}/exception-report": {
+      "post": {
+        "operationId": "reportDeliveryException",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExceptionReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExceptionReportResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The traveler reports the parcel lost or damaged in transit; ops investigates",
+        "tags": ["marketplace"]
+      }
+    },
+    "/api/v1/deliveries/{id}/pickup": {
+      "post": {
+        "operationId": "recordPickup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandoverSubmitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Pickup: the traveler enters the sender's code or the sender the traveler's; custody moves to the traveler",
+        "tags": ["marketplace"]
+      }
+    },
+    "/api/v1/deliveries/{id}/return-handover": {
+      "post": {
+        "operationId": "recordReturn",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandoverSubmitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "Return: the parcel handed back to the sender with the return code",
+        "tags": ["marketplace"]
       }
     },
     "/api/v1/kyc/rematch/{id}/stub-result": {
