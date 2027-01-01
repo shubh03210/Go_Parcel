@@ -666,7 +666,6 @@ describe('delivery monitor and party delivery view (P6-09a)', () => {
     const config = app.get(Config);
     const body = sent.body as Record<string, unknown> & {
       stages: Record<string, unknown>[];
-      seat: unknown;
     };
     expect(body).toMatchObject({
       deliveryId: s.deliveryId,
@@ -677,7 +676,6 @@ describe('delivery monitor and party delivery view (P6-09a)', () => {
       tripMode: 'BUS',
       sender: { firstName: SENDER_FIRST },
       traveler: { firstName: null },
-      seat: null,
       cashConfirmation: { stage: 'PICKUP', confirmedAt: null },
       evidence: [],
       clientConfig: {
@@ -696,6 +694,7 @@ describe('delivery monitor and party delivery view (P6-09a)', () => {
       claimedAt: at(-3 * MINUTE).toISOString(),
     });
     expect(typeof pickup?.['stopName']).toBe('string');
+    expect(body).not.toHaveProperty('seat');
     expect((body['pendingReports'] as { type: string }[]).map((r) => r.type)).toEqual([
       'SENDER_NO_SHOW',
     ]);
@@ -721,13 +720,13 @@ describe('delivery monitor and party delivery view (P6-09a)', () => {
 
     // After the reveal the sender sees the seat (through trips.revealSeat, logged SEAT_REVEAL); the traveler does not.
     await setStage(s.deliveryId, 'PICKUP', { seat_revealed_at: at(-1 * MINUTE) });
-    const revealed = (await view(s.senderId)).body as { seat: { stage: string } | null };
+    const revealed = (await view(s.senderId)).body as { seat?: { stage: string } };
     expect(revealed.seat?.stage).toBe('PICKUP');
     const logged = await owner.query(
       `SELECT 1 FROM app.rte_sensitive_access WHERE trip_id = $1 AND kind = 'SEAT_REVEAL' AND booking_id = $2`,
       [s.tripId, s.bookingId],
     );
     expect(logged.rowCount).toBe(1);
-    expect(((await view(s.travelerId)).body as { seat: unknown }).seat).toBeNull();
+    expect((await view(s.travelerId)).body).not.toHaveProperty('seat');
   });
 });

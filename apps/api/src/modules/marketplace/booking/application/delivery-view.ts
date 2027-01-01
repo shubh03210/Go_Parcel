@@ -72,7 +72,7 @@ export class DeliveryViews {
 
     // The seat: for the sender, the live PICKUP / RETURN stage once revealed (a car trip has no seat; the meeting point
     // is the stop). The traveler knows their own seat.
-    let seat: DeliveryViewResponse['seat'] = null;
+    let seat: DeliveryViewResponse['seat'];
     if (role === 'SENDER' && trip.mode !== 'CAR') {
       const live = row.stages.find(
         (s) =>
@@ -127,7 +127,7 @@ export class DeliveryViews {
         ...stopOf(s.stage),
         windowStartsAt: s.windowStartsAt.toISOString(),
         syncDueAt: s.syncDueAt.toISOString(),
-        seatRevealAt: s.seatRevealAt.toISOString(),
+        revealAt: s.seatRevealAt.toISOString(),
         revealed: s.seatRevealedAt !== null,
         approach30At: iso(s.approach30At),
         arrivedAt: iso(s.arrivedAt),
@@ -138,7 +138,7 @@ export class DeliveryViews {
         regenerationsLeft: Math.max(0, regenMax - s.regeneratedCount),
         reportPending: s.reportPendingAt !== null,
       })),
-      seat,
+      ...(seat === undefined ? {} : { seat }),
       pendingReports: reports.map((r) => ({
         id: r.id,
         stage: r.stage,

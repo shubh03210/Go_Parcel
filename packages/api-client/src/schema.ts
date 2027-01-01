@@ -2542,13 +2542,13 @@ export interface components {
       }[];
       /** @enum {string} */
       role: 'SENDER' | 'TRAVELER';
-      seat: {
+      seat?: {
         coach: string | null;
         seat: string | null;
         seatPosition: string | null;
         /** @enum {string} */
         stage: 'PICKUP' | 'DELIVERY' | 'RETURN';
-      } | null;
+      };
       sender: {
         firstName: string | null;
       };
@@ -2564,10 +2564,10 @@ export interface components {
         locked: boolean;
         regenerationsLeft: number;
         reportPending: boolean;
+        /** Format: date-time */
+        revealAt: string;
         revealed: boolean;
         round: number;
-        /** Format: date-time */
-        seatRevealAt: string;
         /** @enum {string} */
         stage: 'PICKUP' | 'DELIVERY' | 'RETURN';
         /** Format: uuid */

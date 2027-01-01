@@ -2499,7 +2499,8 @@ export const deliveryViewSchema = z
         stopTime: z.iso.datetime().nullable(),
         windowStartsAt: z.iso.datetime(),
         syncDueAt: z.iso.datetime(),
-        seatRevealAt: z.iso.datetime(),
+        /** When the seat or meeting point is revealed to the counterparty (`CFG-SEAT-REVEAL-LEAD`). */
+        revealAt: z.iso.datetime(),
         revealed: z.boolean(),
         approach30At: z.iso.datetime().nullable(),
         arrivedAt: z.iso.datetime().nullable(),
@@ -2513,6 +2514,7 @@ export const deliveryViewSchema = z
         reportPending: z.boolean(),
       }),
     ),
+    /** Present only for the sender after the reveal of a live PICKUP / RETURN round (absent otherwise). */
     seat: z
       .object({
         stage: z.enum(HANDOVER_STAGES),
@@ -2520,7 +2522,7 @@ export const deliveryViewSchema = z
         seat: z.string().nullable(),
         seatPosition: z.string().nullable(),
       })
-      .nullable(),
+      .optional(),
     pendingReports: z.array(
       z.object({
         id: z.uuid(),
