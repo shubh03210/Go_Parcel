@@ -30,8 +30,9 @@ export class TripDelayHandler {
   ) {}
 
   /**
-   * Runs in the kernel handler transaction. Every live delivery of the trip is locked (rank 8) before their stage rounds
-   * (rank 9) in one `lockSet`, so the canonical order holds across deliveries (arch §7.2).
+   * One transaction per delivery (spec §4.2): each runs detached from the handler transaction and locks its delivery
+   * (rank 8) before its stage rounds (rank 9, arch §7.2). A redelivery recomputes the same values, so a retry after a
+   * partial run is safe.
    */
   @OnEvent('network.trip.delay_reported', { handler: 'custody.on-trip-delay' })
   async onTripDelay(payload: EventPayload<'network.trip.delay_reported'>): Promise<void> {
@@ -39,29 +40,33 @@ export class TripDelayHandler {
     if (deliveries.length === 0) return;
     const facts = await this.trips.getFacts(payload.tripId);
     const syncMinutes = await this.config.get('CFG-HANDOVER-SYNC-MINUTES');
-    const stages = new Map<string, Awaited<ReturnType<typeof this.stagesOf>>>();
-    for (const d of deliveries) stages.set(d.id, await this.stagesOf(d));
-    await this.db.lockSet([
-      { table: 'cur_delivery', keys: deliveries.map((d) => d.id) },
-      { table: 'cur_handover_stage', keys: [...stages.values()].flat().map((s) => s.id) },
-    ]);
-    const now = this.clock.now();
     let moved = 0;
     for (const d of deliveries) {
-      moved += await this.db.execute(
-        updateExpectedArrival,
-        d.id,
-        expectedArrivalAt(facts.stops, d.delivery_stop_id),
-        now,
+      moved += await this.db.detached(() =>
+        this.db.tx(async () => {
+          const stages = await this.stagesOf(d);
+          await this.db.lockSet([
+            { table: 'cur_delivery', keys: [d.id] },
+            { table: 'cur_handover_stage', keys: stages.map((s) => s.id) },
+          ]);
+          const now = this.clock.now();
+          let changed = await this.db.execute(
+            updateExpectedArrival,
+            d.id,
+            expectedArrivalAt(facts.stops, d.delivery_stop_id),
+            now,
+          );
+          for (const s of stages) {
+            changed += await this.db.execute(
+              updateSyncDue,
+              s.id,
+              syncDueAt(facts.stops, s.stopId, syncMinutes),
+              now,
+            );
+          }
+          return changed;
+        }),
       );
-      for (const s of stages.get(d.id) ?? []) {
-        moved += await this.db.execute(
-          updateSyncDue,
-          s.id,
-          syncDueAt(facts.stops, s.stopId, syncMinutes),
-          now,
-        );
-      }
     }
     this.logger.log({
       msg: 'delay applied to deliveries',
