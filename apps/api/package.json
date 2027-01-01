@@ -24,6 +24,7 @@
     "generate": "node scripts/prisma.mts generate",
     "storage:setup": "node --env-file-if-exists=../../.env scripts/storage-setup.mts",
     "keys:generate": "node scripts/generate-keys.mts",
+    "evidence:verify": "node scripts/evidence-verify.mts",
     "backfill:deliveries": "tsc -p tsconfig.build.json && node --env-file-if-exists=../../.env dist/backfill-deliveries.js",
     "staff:seed": "tsc -p tsconfig.build.json && node --env-file-if-exists=../../.env dist/staff-seed.js"
   },

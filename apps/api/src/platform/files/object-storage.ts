@@ -27,6 +27,16 @@ export abstract class ObjectStorage {
   ): Promise<string>;
   /** The object, or null when it does not exist. */
   abstract download(bucket: string, key: string): Promise<StoredObject | null>;
+  /**
+   * Server-side write of a new object (the evidence export, custody spec §9.6). Never overwrites: throws
+   * ObjectExistsError if the key is taken.
+   */
+  abstract upload(
+    bucket: string,
+    key: string,
+    bytes: Uint8Array,
+    contentType: string,
+  ): Promise<void>;
   /** Copies an object to the same key in another bucket. Throws ObjectExistsError if the target exists. */
   abstract copy(fromBucket: string, key: string, toBucket: string): Promise<void>;
   /** Deletes the object; succeeds when it is already gone. */
@@ -48,6 +58,10 @@ export class UnconfiguredStorage extends ObjectStorage {
   }
 
   download(): Promise<StoredObject | null> {
+    return Promise.reject(UnconfiguredStorage.error());
+  }
+
+  upload(): Promise<void> {
     return Promise.reject(UnconfiguredStorage.error());
   }
 

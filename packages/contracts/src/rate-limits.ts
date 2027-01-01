@@ -114,3 +114,9 @@ export const HANDOVER_SUBMIT_RATE_LIMIT = per(20, 10 * 60);
  * `GET /deliveries/{id}/codes/{stage}`.
  */
 export const CODE_DISPLAY_RATE_LIMIT = per(30, HOUR_SECONDS);
+
+/**
+ * `evidence:delivery:<delivery_id>` (custody spec §9.2, §14, §20 [PROPOSED]; P6-06): 20 evidence upload requests per
+ * delivery per hour on `POST /deliveries/{id}/evidence`.
+ */
+export const EVIDENCE_RATE_LIMIT = per(20, HOUR_SECONDS);

@@ -126,6 +126,18 @@ export const STAFF_COMMANDS = {
     mode: 'TWO_PERSON',
     prd: 'Ledger adjustment',
   },
+  // Evidence of custody (custody spec §9.4, §9.6, §20, OP-13; P6-06; HAND-007, BR-15). Endpoints are backoffice
+  // (`/admin/deliveries/{id}/evidence…`); custody writes `cur_evidence_access` for each photo reached.
+  EVIDENCE_VIEW: {
+    roles: ['SUPPORT', 'OPS', 'SENIOR_ADMIN'],
+    mode: 'AUDITED',
+    prd: 'View evidence photos',
+  },
+  EVIDENCE_EXPORT: {
+    roles: ['OPS', 'SENIOR_ADMIN'],
+    mode: 'AUDITED',
+    prd: 'Export evidence (signed)',
+  },
 } as const satisfies Record<string, StaffCommand>;
 
 export type StaffCommandName = keyof typeof STAFF_COMMANDS;

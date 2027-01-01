@@ -210,3 +210,64 @@ export const APPROACH_TRIP_MODES = ['BUS', 'CAR'] as const;
  * delivery — the state event on the delivery is written in the same transaction as the outbox row.
  */
 export const PACKING_GAP_CAUSE = 'PACKING_GAP';
+
+// --- Evidence (custody spec §9; arch §8.10; HAND-003, HAND-007; P6-06) -----------------------------------------
+
+/** Evidence stages whose photo is a handover photo: one PENDING slot opened at verification (§9.1, OP-12). */
+export const HANDOVER_EVIDENCE_STAGES = [
+  'PICKUP',
+  'DELIVERY',
+  'RETURN',
+] as const satisfies readonly EvidenceStage[];
+
+/** Stages a party uploads through `POST /deliveries/{id}/evidence` in P6 (§9.1; MISMATCH is P7-02, DISPUTE P8-03). */
+export const UPLOADABLE_EVIDENCE_STAGES = [
+  'PACK_CONTENTS',
+  'PACK_SEALED',
+  'PICKUP',
+  'DELIVERY',
+  'RETURN',
+  'EXCEPTION',
+] as const satisfies readonly EvidenceStage[];
+export type UploadableEvidenceStage = (typeof UPLOADABLE_EVIDENCE_STAGES)[number];
+
+/** The traveler's own photos (§9.4): the sender sees every photo of the delivery. */
+export const TRAVELER_EVIDENCE_STAGES = [
+  'PICKUP',
+  'DELIVERY',
+  'RETURN',
+  'EXCEPTION',
+  'MISMATCH',
+] as const satisfies readonly EvidenceStage[];
+
+/** Photo types accepted for evidence (§9.2; the browser re-encodes on a canvas, arch §8.10 step 1). */
+export const EVIDENCE_CONTENT_TYPES = ['image/jpeg', 'image/webp'] as const;
+
+/** `EVIDENCE_PER_STAGE_MAX` [PROPOSED] (§9.1, §20): at most 4 photos per delivery and stage (`VALIDATION_FAILED`). */
+export const EVIDENCE_PER_STAGE_MAX = 4;
+
+/** `EVIDENCE_URL_TTL_SECONDS` [PROPOSED] (§9.4, §20): signed evidence and export URLs live at most 5 minutes. */
+export const EVIDENCE_URL_TTL_SECONDS = 300;
+
+/**
+ * `EVIDENCE_INTEGRITY_SAMPLE` [PROPOSED] (§9.5, §20): the daily rolling sample of the integrity sweep — 2 % of STORED
+ * evidence per day (a different 2 % each day, so every photo is re-hashed within 50 days), at least 20.
+ */
+export const EVIDENCE_INTEGRITY_SAMPLE = { percent: 2, min: 20 } as const;
+
+/** `CHECKSUM_MISMATCH.reason` (§9.2, §15): why a completed upload was not stored. */
+export const EVIDENCE_UPLOAD_FAILURES = [
+  'CHECKSUM_MISMATCH',
+  'TOO_LARGE',
+  'WRONG_TYPE',
+  'MISSING',
+  /** The photo carries EXIF/XMP metadata (a location can hide there): not from the in-page camera (P6-06 decision). */
+  'METADATA',
+] as const;
+export type EvidenceUploadFailure = (typeof EVIDENCE_UPLOAD_FAILURES)[number];
+
+/** `cur_state_event.cause` of STORED → INTEGRITY_FAILED (§3.3, §9.5). */
+export const INTEGRITY_FAILED_CAUSE = 'INTEGRITY_MISMATCH';
+
+/** The export's manifest format (§9.6, OP-13): bumped only with a new verifier. */
+export const EVIDENCE_MANIFEST_FORMAT = 'goparcel-evidence-export/1';

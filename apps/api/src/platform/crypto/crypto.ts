@@ -4,18 +4,25 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import {
   type BlindIndexKind,
+  type SigningKeyName,
   normalizePhoneE164,
   parseBlindIndexKeys,
   parseLocalKeks,
 } from '@goparcel/contracts';
 import type { Clock } from '../clock/clock.js';
 import { EnvelopeCrypto, type KeyWrapper, LocalKeyWrapper } from './envelope.js';
+import type { PublicKeyInfo, Signature, Signer, Signers } from './signing.js';
 
 export interface CryptoKeys {
   /** Wrappers for data keys; [0] wraps new ones. */
   readonly wrappers: readonly KeyWrapper[];
   readonly blindIndexKeys: Readonly<Record<BlindIndexKind, Buffer>>;
   readonly otpPepper: Buffer;
+  /**
+   * Named asymmetric signing keys (platform spec §7.1; custody spec OP-13): `EVIDENCE_EXPORT` in the HTTP process.
+   * A process without a key for a name refuses `sign` for it.
+   */
+  readonly signers?: Signers;
 }
 
 /** Key material from the environment strings (already validated by the env schema). */
@@ -113,6 +120,36 @@ export class Crypto {
   randomToken(bytes = 32): string {
     if (!Number.isInteger(bytes) || bytes < 16) throw new Error('randomToken: at least 16 bytes');
     return randomBytes(bytes).toString('base64url');
+  }
+
+  /**
+   * Signs `bytes` with the named key (custody spec §9.6, OP-13): the raw signature and the key id that verifies it.
+   * The private key never leaves the signer.
+   */
+  async sign(keyName: SigningKeyName, bytes: Uint8Array): Promise<Signature> {
+    const signer = this.signerOf(keyName);
+    return {
+      algorithm: signer.algorithm,
+      keyId: signer.keyId,
+      signature: await signer.sign(bytes),
+    };
+  }
+
+  /** The public half of the named key, for verifiers (`PUBLIC_KEY.txt` of an evidence export). */
+  publicKey(keyName: SigningKeyName): PublicKeyInfo {
+    const signer = this.signerOf(keyName);
+    return {
+      algorithm: signer.algorithm,
+      keyId: signer.keyId,
+      publicKeyPem: signer.publicKeyPem(),
+    };
+  }
+
+  private signerOf(keyName: SigningKeyName): Signer {
+    const signer = this.keys.signers?.[keyName];
+    if (signer === undefined)
+      throw new Error(`signing key ${keyName} is not configured in this process`);
+    return signer;
   }
 
   /** Constant-time comparison; false for different lengths. */

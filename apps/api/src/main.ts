@@ -3,8 +3,12 @@ import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { cryptoKeysFromEnv } from './platform/crypto/index.js';
-import { jwtSigningKeysOf, paymentSettingsOf } from '@goparcel/contracts';
+import { cryptoKeysFromEnv, LocalEd25519Signer } from './platform/crypto/index.js';
+import {
+  evidenceExportSigningKeyOf,
+  jwtSigningKeysOf,
+  paymentSettingsOf,
+} from '@goparcel/contracts';
 import { applyTrustProxy, buildOpenApiDocument, OpenApiDocument } from './platform/http/index.js';
 import { filesConfigFromEnv } from './platform/files/index.js';
 import { captureWebhookRawBody, messagingConfigFromEnv } from './platform/messaging/index.js';
@@ -47,7 +51,11 @@ async function bootstrap(): Promise<void> {
       databaseUrl: env.DATABASE_URL,
       dbPoolMax: env.DB_POOL_MAX,
       appStage: env.APP_STAGE,
-      cryptoKeys: cryptoKeysFromEnv(env),
+      cryptoKeys: {
+        ...cryptoKeysFromEnv(env),
+        // The evidence-export signing key (custody spec OP-13): the HTTP process runs the export.
+        signers: { EVIDENCE_EXPORT: LocalEd25519Signer.fromEnv(evidenceExportSigningKeyOf(env)) },
+      },
       env: process.env,
       files: filesConfigFromEnv(env),
       messaging: messagingConfigFromEnv(env),

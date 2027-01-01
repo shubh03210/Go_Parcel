@@ -19,6 +19,7 @@ export const TEST_BUCKETS: Readonly<Record<FilePurpose, BucketPair>> = {
   evidence: { primary: 'evidence', replica: 'evidence-replica' },
   ticket: { primary: 'ticket', replica: 'ticket-replica' },
   vehicle_document: { primary: 'vehicle-document', replica: 'vehicle-document-replica' },
+  evidence_export: { primary: 'evidence-export', replica: 'evidence-export-replica' },
 };
 
 const EVIDENCE_RULES: MemoryBucketRules = {
@@ -29,6 +30,11 @@ const EVIDENCE_RULES: MemoryBucketRules = {
 const TICKET_RULES: MemoryBucketRules = {
   contentTypes: ['image/jpeg', 'image/webp', 'application/pdf'],
   maxBytes: 10 * 1024 * 1024,
+};
+
+const EXPORT_RULES: MemoryBucketRules = {
+  contentTypes: ['application/zip'],
+  maxBytes: 100 * 1024 * 1024,
 };
 
 interface PendingUpload {
@@ -55,6 +61,8 @@ export class InMemoryObjectStorage extends ObjectStorage {
       'ticket-replica': TICKET_RULES,
       'vehicle-document': TICKET_RULES,
       'vehicle-document-replica': TICKET_RULES,
+      'evidence-export': EXPORT_RULES,
+      'evidence-export-replica': EXPORT_RULES,
     },
   ) {
     super();
@@ -85,6 +93,17 @@ export class InMemoryObjectStorage extends ObjectStorage {
 
   download(bucket: string, key: string): Promise<StoredObject | null> {
     return Promise.resolve(this.objects.get(InMemoryObjectStorage.id(bucket, key)) ?? null);
+  }
+
+  upload(bucket: string, key: string, bytes: Uint8Array, contentType: string): Promise<void> {
+    const id = InMemoryObjectStorage.id(bucket, key);
+    if (this.objects.has(id)) return Promise.reject(new ObjectExistsError(bucket));
+    const rules = this.rules[bucket];
+    if (rules !== undefined && !rules.contentTypes.includes(contentType)) {
+      return Promise.reject(new Error('upload: content type refused (415)'));
+    }
+    this.objects.set(id, { bytes: bytes.slice(), contentType });
+    return Promise.resolve();
   }
 
   copy(fromBucket: string, key: string, toBucket: string): Promise<void> {

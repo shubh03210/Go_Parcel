@@ -228,7 +228,7 @@ export class Deliveries {
 
   /** One `cur_state_event`; the actor is the request's (USER at accept, SYSTEM in handlers and scripts). */
   async stateEvent(
-    aggregateType: 'delivery' | 'handover_stage',
+    aggregateType: 'delivery' | 'handover_stage' | 'evidence',
     aggregateId: string,
     from: string | null,
     to: string,

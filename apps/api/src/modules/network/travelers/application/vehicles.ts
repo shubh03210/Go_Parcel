@@ -67,6 +67,7 @@ const UPLOAD_ERRORS = {
   TOO_LARGE: 'too_large',
   WRONG_TYPE: 'wrong_type',
   CHECKSUM_MISMATCH: 'checksum_mismatch',
+  METADATA: 'wrong_type', // not raised here (no `refuseMetadata`); the kernel's evidence-photo check (P6-06)
 } as const;
 
 type DocumentSecret = 'number_enc' | 'name_on_doc_enc';

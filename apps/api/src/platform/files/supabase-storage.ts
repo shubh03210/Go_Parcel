@@ -62,6 +62,16 @@ export class SupabaseObjectStorage extends ObjectStorage {
     };
   }
 
+  async upload(bucket: string, key: string, bytes: Uint8Array, contentType: string): Promise<void> {
+    const { error } = await this.client.storage
+      .from(bucket)
+      .upload(key, bytes, { contentType, upsert: false });
+    if (error !== null) {
+      if (isExists(error)) throw new ObjectExistsError(bucket);
+      throw fail('upload', error);
+    }
+  }
+
   async copy(fromBucket: string, key: string, toBucket: string): Promise<void> {
     const { error } = await this.client.storage
       .from(fromBucket)
