@@ -145,6 +145,14 @@ const P6_SCHEMA_SCOPE = /^(P6-01 schema|Orphan checks$)/;
 /** Custody spec §21 rows of P6-02 (delivery creation, stage times, trip completion, backfill, recipient link, regenerate). */
 const P6_DELIVERY_SCOPE =
   /^(P6-02 delivery on CONFIRMED|Stage times, car reveal, delay updates$|Trip completion read|Backfill \(marketplace OP-33\)$|Recipient link through comms|Counterparty regenerate \(P6-02\)$)/;
+/**
+ * Custody spec §21 rows of P6-03 (code display, verification either side, attempts and lockout, idempotent and
+ * concurrent success, the PD-26 account check, offline entry, cash confirmation and E8, COD E9 and online E2,
+ * `pay_person_fy_gross`, early delivery, return verification). T-HND-12 (outbound scan over a full journey with the
+ * recipient's delivery) stays on the later list for P6-07.
+ */
+const P6_HANDOVER_SCOPE =
+  /^(Code display rules$|HAND-004 verification either side|HAND-004 AC [12]\b|Idempotent success; both sides at once$|PD-26 account check$|Offline entry, LATE_SYNC flag$|Cash confirmation and E8|COD and E9; online E2|`pay_person_fy_gross` once per earning event$|Early delivery|Return verification$)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
 /**
@@ -206,6 +214,7 @@ const SPECS = [
   spec('money.md', P5_PHASE_SCOPE),
   spec('custody.md', P6_SCHEMA_SCOPE),
   spec('custody.md', P6_DELIVERY_SCOPE),
+  spec('custody.md', P6_HANDOVER_SCOPE),
 ];
 const TEST_DIRS = ['apps/api/test', 'apps/api/src', 'apps/web/e2e', 'packages/contracts/test'].map(
   (d) => join(ROOT, d),
@@ -317,6 +326,12 @@ describe('phase 2 traceability (P2-12)', () => {
     for (const id of ['T-DLV-01', 'T-DLV-02', 'T-DLV-03', 'T-DLV-04', 'T-DLV-05', 'T-HND-08'])
       expect(required.get(id)).toMatch(/custody\.md$/);
     expect(required.has('T-HND-12')).toBe(false);
+    for (let n = 1; n <= 11; n++) {
+      if (n === 8) continue;
+      expect(required.get(`T-HND-${String(n).padStart(2, '0')}`)).toMatch(/custody\.md$/);
+    }
+    // Also named in money spec §22 (the handover postings row), which comes first in SPECS.
+    for (const id of ['T-CSH-01', 'T-CSH-02', 'T-FYG-01']) expect(required.get(id)).toBeDefined();
     for (const id of ['T-LDG-01', 'T-LDG-02', 'T-LDG-03', 'T-LDG-04', 'T-LDG-05', 'T-LDG-06']) {
       expect(required.get(id)).toMatch(/money\.md$/);
     }

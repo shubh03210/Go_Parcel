@@ -102,3 +102,15 @@ export const DUES_LINK_RATE_LIMIT = per(10, HOUR_SECONDS);
  * `POST /me/beneficiaries` (validation can cost money).
  */
 export const BENEFICIARY_RATE_LIMIT = per(5, DAY_SECONDS);
+
+/**
+ * `handover:delivery:<delivery_id>` (custody spec §14, §20 [PROPOSED]; P6-03): 20 handover submissions per delivery per
+ * 10 minutes on `POST /deliveries/{id}/pickup | deliver | return-handover`, on top of the per-stage attempt limit.
+ */
+export const HANDOVER_SUBMIT_RATE_LIMIT = per(20, 10 * 60);
+
+/**
+ * `code-display:user:<user_id>` (custody spec §14, §20 [PROPOSED]; P6-03): 30 code displays per viewer per hour on
+ * `GET /deliveries/{id}/codes/{stage}`.
+ */
+export const CODE_DISPLAY_RATE_LIMIT = per(30, HOUR_SECONDS);

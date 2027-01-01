@@ -2,6 +2,11 @@ import { type DynamicModule, Inject, Module, type OnModuleInit, type Type } from
 import { SweeperRegistry } from '../../platform/sweep/index.js';
 import { AccountStatusGuard } from '../access/contracts/index.js';
 import { BookingAcceptance } from './booking/application/accept.js';
+import { HandoverUseCases } from './booking/application/handovers.js';
+import {
+  HandoverSubmitRateLimit,
+  HandoversController,
+} from './booking/http/handovers.controller.js';
 import { DeliveryBackfill } from './booking/application/backfill.js';
 import { BookingCancellation } from './booking/application/cancel.js';
 import { BookingPayments, PaymentDueSweeper } from './booking/application/payments.js';
@@ -95,6 +100,7 @@ export class MarketplaceModule implements OnModuleInit {
             TripOffersController,
             TripChangesController,
             ShipmentChangesController,
+            HandoversController,
           ]
         : [],
       providers: [
@@ -118,7 +124,10 @@ export class MarketplaceModule implements OnModuleInit {
         BookingPayments,
         PaymentDueSweeper,
         DeliveryBackfill,
-        ...(http ? [AccountStatusGuard, MatchRateLimit, CheckoutRateLimit] : []),
+        HandoverUseCases,
+        ...(http
+          ? [AccountStatusGuard, MatchRateLimit, CheckoutRateLimit, HandoverSubmitRateLimit]
+          : []),
         ...(options.worker === true
           ? [MatchAlerts, RestrictionCascade, ReliabilityCheckHandler]
           : []),

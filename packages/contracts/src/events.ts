@@ -14,7 +14,13 @@ import {
   SESSION_SUBJECT_TYPES,
 } from './access.js';
 import { REVIEW_ITEM_TYPES } from './backoffice.js';
-import { CODE_REGENERATED_BY, HANDOVER_STAGES } from './custody.js';
+import {
+  CASH_STAGES,
+  CODE_REGENERATED_BY,
+  EXCEPTION_REPORT_CAUSES,
+  HANDOVER_STAGES,
+  SYNC_OVERDUE_CAUSES,
+} from './custody.js';
 import {
   ALERT_DIRECTIONS,
   BOOKING_CANCEL_REASONS,
@@ -340,6 +346,30 @@ export const EVENTS = {
     .object({ ...bookingFacts, paymentMethod: z.enum(PAYMENT_METHODS) })
     .strict(),
   /**
+   * The pickup code was verified (custody spec §6.2; HAND-004): booking IN_FULFILMENT, delivery IN_TRANSIT. comms
+   * notifies sender, traveler and recipient (custody spec §17, with the P6 notification work).
+   */
+  'marketplace.booking.picked_up': z.object(bookingFacts).strict(),
+  /**
+   * The delivery code was verified (custody spec §6.3; HAND-006): delivery DELIVERED, the dispute window started.
+   * comms notifies sender, traveler and recipient (custody spec §17).
+   */
+  'marketplace.booking.delivered': z.object(bookingFacts).strict(),
+  /**
+   * The traveler confirmed the cash of a cash-at-pickup (PICKUP) or COD (DELIVERY) booking (custody spec §6.1, OP-3;
+   * PAY-003/004). No posting: E8/E9 follow at verification. comms tells the payer (`CASH_CONFIRMED`).
+   */
+  'marketplace.cash.confirmed': z
+    .object({
+      bookingId: z.uuid(),
+      deliveryId: z.uuid(),
+      stage: z.enum(CASH_STAGES),
+      amountPaise: z.int().positive(),
+      senderId: z.uuid(),
+      travelerId: z.uuid(),
+    })
+    .strict(),
+  /**
    * A booking reached a CANCELLED_* state (marketplace spec §5.4, later §6, §7, §9, §12), with the state it left and
    * the reason. comms notifies the party that did not cancel.
    */
@@ -542,6 +572,55 @@ export const EVENTS = {
       stage: z.enum(HANDOVER_STAGES),
       round: z.int().min(1),
       by: z.enum(CODE_REGENERATED_BY),
+    })
+    .strict(),
+  /**
+   * Code entry of a stage round locked out at `CFG-HANDOVER-CODE-MAX-ATTEMPTS` (custody spec §5.4 step 5, OP-23;
+   * P6-03). No subscriber in P6 (metric, ops alert, monitor); trust's repeated-lockout flag in P8.
+   */
+  'custody.handover.locked_out': z
+    .object({
+      deliveryId: z.uuid(),
+      bookingId: z.uuid(),
+      stage: z.enum(HANDOVER_STAGES),
+      round: z.int().min(1),
+    })
+    .strict(),
+  /**
+   * A stage was not synced in time (custody spec §5.4 step 6 `LATE_VERIFICATION`, P6-03; §8.3 `DEADLINE_PASSED`,
+   * P6-05). Subscriber: backoffice (`HANDOVER_SYNC_OVERDUE`, P6-05).
+   */
+  'custody.delivery.sync_overdue': z
+    .object({
+      deliveryId: z.uuid(),
+      bookingId: z.uuid(),
+      stage: z.enum(HANDOVER_STAGES),
+      cause: z.enum(SYNC_OVERDUE_CAUSES),
+    })
+    .strict(),
+  /**
+   * A delivery verified earlier than `expected_arrival_at − CFG-DELIVERY-EARLY-TOLERANCE` (custody spec §6.3 step 6;
+   * arch §8.9), in the marketplace delivery transaction. Subscribers: backoffice (`EARLY_DELIVERY`, P6-05); trust (P8).
+   */
+  'custody.delivery.early_delivered': z
+    .object({
+      deliveryId: z.uuid(),
+      bookingId: z.uuid(),
+      expectedArrivalAt: z.iso.datetime(),
+      verifiedAt: z.iso.datetime(),
+    })
+    .strict(),
+  /**
+   * The traveler reported the parcel lost or damaged in transit (custody spec §6.5, OP-18; HAND-012): delivery
+   * EXCEPTION. The description stays in `cur_exception_report` (`reportId`). Subscriber: backoffice (support case,
+   * P6-07).
+   */
+  'custody.delivery.exception_opened': z
+    .object({
+      deliveryId: z.uuid(),
+      bookingId: z.uuid(),
+      cause: z.enum(EXCEPTION_REPORT_CAUSES),
+      reportId: z.uuid(),
     })
     .strict(),
 } as const satisfies Record<string, z.ZodType>;

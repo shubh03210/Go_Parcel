@@ -264,6 +264,8 @@ export const BOOKING_TRANSITIONS = {
     'CONFIRMED',
     'PAYMENT_EXPIRED',
   ],
+  /** Pickup verified (custody spec §6.2; P6-03). */
+  CONFIRMED: ['IN_FULFILMENT'],
 } as const satisfies Partial<Record<BookingStatus, readonly BookingStatus[]>>;
 
 /** True when spec §3 allows `from → to`. */

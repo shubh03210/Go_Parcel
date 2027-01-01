@@ -67,6 +67,8 @@ export const LOCK_ORDER = {
   ldg_dues_item: byId(16),
   ldg_dues_allocation: by(16.1, 'dues_item_id', 'dues_item_id, id'),
   ldg_contingent_credit: byId(17),
+  // 17.5 — traveler gross per financial year (arch §8.15, custody spec OP-6; P6-03): after credits, before balances
+  pay_person_fy_gross: by(17.5, 'person_id', 'person_id, fy'),
   // 18 — party balances, always last (ascending account id)
   ldg_party_balance: by(18, 'account_id'),
 } as const satisfies Record<string, LockTarget>;

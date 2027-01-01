@@ -389,6 +389,25 @@ describe('restriction cascade and resume publish (P4-07)', () => {
     expect(await statusOf('rte_trip', t2.id)).toBe('PUBLISHED'); // the traveler is not restricted
   });
 
+  it('T-HND-07 (custody OP-4 b): a DUES restriction leaves the traveler’s CONFIRMED booking unflagged (no custody resolution), while its PUBLISHED trip is still withdrawn', async () => {
+    const pair = await corridor();
+    const traveler = await user();
+    const t = await trip(pair, traveler, 2 * DAY, { slots: 1, weightG: 1000 });
+    const other = await trip(pair, traveler, 4 * DAY);
+    const p = await parcel(pair, undefined, 'LOCKED');
+    const id = await booking(p, t, confirmed);
+    await restrict(traveler, 'DUES');
+    await run();
+    expect(await bookingRow(id)).toEqual({
+      status: 'CONFIRMED',
+      cancel_reason: null,
+      ops_attention: null,
+    });
+    expect(await events('marketplace.booking.custody_resolution_required', id)).toEqual([]);
+    expect(await statusOf('rte_trip', other.id)).toBe('WITHDRAWN');
+    expect((await itemsOf(traveler)).map((i) => i.kind)).not.toContain('LIVE_BOOKING');
+  });
+
   it('T-CAS-03: suspended traveler with a CONFIRMED booking → booking stays CONFIRMED, ops_attention = CUSTODY_RESOLUTION, custody_resolution_required emitted once, sender notification row created', async () => {
     const pair = await corridor();
     const traveler = await user();

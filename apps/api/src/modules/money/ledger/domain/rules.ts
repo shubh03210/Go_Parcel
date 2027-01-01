@@ -246,3 +246,47 @@ export function e27LinkRecovery(input: {
     ),
   ]);
 }
+
+/**
+ * E2 online earning at delivery (arch §8.5.4; money spec §4.6, custody spec §6.3; P6-03): Dr customer_funds_held P
+ * (the booking's); Cr traveler_earnings_pending E (the traveler), commission_revenue C, gst_payable G. P = E + C + G.
+ */
+export function e2OnlineEarning(input: {
+  bookingId: string;
+  travelerId: string;
+  pricePaise: number;
+  commissionPaise: number;
+  gstPaise: number;
+  earningPaise: number;
+}): RuleJournal {
+  const parts = Money.add(
+    Money.assertNonNegative(input.earningPaise),
+    Money.assertNonNegative(input.commissionPaise),
+    Money.assertNonNegative(input.gstPaise),
+  );
+  if (parts !== input.pricePaise) {
+    throw new InvalidPostingError(
+      `E2: price ${String(input.pricePaise)} is not earning + commission + GST (${String(parts)})`,
+    );
+  }
+  return journal('E2', [
+    debit('customer_funds_held', input.pricePaise, { bookingId: input.bookingId }),
+    creditIf('traveler_earnings_pending', input.earningPaise, { partyId: input.travelerId }),
+    creditIf('commission_revenue', input.commissionPaise),
+    creditIf('gst_payable', input.gstPaise),
+  ]);
+}
+
+/**
+ * The credit lines of E8 (cash at pickup) and E9 (COD at delivery) for `postDuesCharge` (arch §8.5.4; custody spec
+ * §6.2 step 6): Cr commission_revenue C, Cr gst_payable G; the dues item is C + G.
+ */
+export function cashCommissionLines(input: {
+  commissionPaise: number;
+  gstPaise: number;
+}): LedgerLine[] {
+  return [
+    creditIf('commission_revenue', input.commissionPaise),
+    creditIf('gst_payable', input.gstPaise),
+  ].filter((l): l is LedgerLine => l !== null);
+}

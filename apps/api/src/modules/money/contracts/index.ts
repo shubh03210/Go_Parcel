@@ -8,6 +8,18 @@ import {
   type DuesChargeResult,
   DuesCharges,
 } from '../ledger/application/dues-charges.js';
+import {
+  type OnlineEarningInput,
+  type OnlineEarningResult,
+  OnlineEarnings,
+} from '../ledger/application/online-earning.js';
+import {
+  type CashConfirmationInput,
+  CashConfirmations,
+  type CashConfirmationView,
+} from '../cash/application/cash-confirmations.js';
+import { FyGross } from '../tax/application/fy-gross.js';
+import type { CashStage } from '@goparcel/contracts';
 
 import {
   type AutomaticRefundResult,
@@ -68,6 +80,15 @@ export type {
 } from '../payables/application/payables.js';
 export type { PlannedRelease, ReleasePlan } from '../payables/application/releases.js';
 export type { DuesChargeRule } from '../ledger/application/dues-charges.js';
+export type {
+  OnlineEarningInput,
+  OnlineEarningResult,
+} from '../ledger/application/online-earning.js';
+export type {
+  CashConfirmationInput,
+  CashConfirmationView,
+} from '../cash/application/cash-confirmations.js';
+export { cashCommissionLines } from '../ledger/domain/rules.js';
 export type { LedgerLine } from '../ledger/domain/lines.js';
 export type { DuesSummary, DuesSummaryItem } from '../dues/application/dues-reads.js';
 export type { WriteOffProposal } from '../dues/application/write-off.js';
@@ -113,7 +134,19 @@ export class MoneyDues {
 /** `money.ledger.*` (money spec §4.4, §20.1): commands join the caller's transaction. */
 @Injectable()
 export class MoneyLedger {
-  constructor(private readonly duesCharges: DuesCharges) {}
+  constructor(
+    private readonly duesCharges: DuesCharges,
+    private readonly onlineEarnings: OnlineEarnings,
+  ) {}
+
+  /**
+   * E2 at an online delivery with the traveler's ESCROW `EARNING` payable item PENDING_WINDOW (ON_HOLD under an
+   * active hold) and, with `grossEarningAt`, the earning event in `pay_person_fy_gross` (money spec §4.6; custody spec
+   * §6.3, OP-5, OP-6). On the caller's transaction; post only in the transaction that wins the delivery transition.
+   */
+  postOnlineEarning(input: OnlineEarningInput): Promise<OnlineEarningResult> {
+    return this.onlineEarnings.post(input);
+  }
 
   /**
    * The one way other modules create dues (money spec §4.4; arch §8.5.4 E8, E9, E13, E17, E20, E23, E25): inserts the
@@ -124,6 +157,42 @@ export class MoneyLedger {
    */
   postDuesCharge(input: DuesChargeInput): Promise<DuesChargeResult> {
     return this.duesCharges.post(input);
+  }
+}
+
+/**
+ * `money.cash.*` (money spec §4.6; custody spec §6.1, OP-3, OP-5; P6-03): the traveler's cash confirmation of a
+ * cash-at-pickup (PICKUP) or COD (DELIVERY) booking. Commands join the caller's transaction.
+ */
+@Injectable()
+export class MoneyCash {
+  constructor(private readonly confirmations: CashConfirmations) {}
+
+  /** Inserts the confirmation (rank 10.1); UNIQUE `(delivery, stage)`: a repeat returns the row, `created: false`. */
+  recordConfirmation(
+    input: CashConfirmationInput,
+  ): Promise<CashConfirmationView & { readonly created: boolean }> {
+    return this.confirmations.record(input);
+  }
+
+  /** The confirmation locked at rank 10.1 (pickup / delivery transactions), or null when none exists. */
+  lockConfirmation(deliveryId: string, stage: CashStage): Promise<CashConfirmationView | null> {
+    return this.confirmations.lock(deliveryId, stage);
+  }
+}
+
+/**
+ * `money.tax.*` (arch §8.15; money spec §2.4, §4.6; custody spec OP-6; P6-03). The posting contracts take the earning
+ * event themselves (`grossEarning`, `grossEarningAt`) so the rank-17.5 upsert sits before the party balances; call
+ * this directly only for an earning event without a posting in the same transaction.
+ */
+@Injectable()
+export class MoneyTax {
+  constructor(private readonly fyGross: FyGross) {}
+
+  /** Adds the traveler's earning to `(person, FY in IST of at)`; returns the FY (`2026-27`). */
+  addGross(personId: string, amountPaise: number, at: Date): Promise<string> {
+    return this.fyGross.add(personId, amountPaise, at);
   }
 }
 

@@ -8,18 +8,21 @@
 // fails if one of them was not exercised, so a new route cannot escape the scan. Allowed (§13.2): first name, last
 // name initial, KYC badge; the trip owner's own trip body carries the owner's coach and seat (never the PNR).
 import 'reflect-metadata';
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type pg from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { LEGAL_DOCUMENTS } from '@goparcel/contracts';
+import { LEGAL_DOCUMENTS, SHORT_CODE_ALPHABET } from '@goparcel/contracts';
 import { applyConfig } from '../../scripts/config-apply.mts';
+import { codeAad } from '../../src/modules/custody/application/handover-codes.js';
+import { CustodyDeliveries } from '../../src/modules/custody/contracts/index.js';
 import { kycContext } from '../../src/modules/access/application/kyc.js';
 import { profileContext } from '../../src/modules/access/application/profile.js';
 import { shipmentContext } from '../../src/modules/shipments/shipments/application/shipment-records.js';
 import { TestClock } from '../../src/platform/clock/index.js';
 import { Crypto } from '../../src/platform/crypto/index.js';
+import { Db } from '../../src/platform/db/index.js';
 import { buildOpenApiDocument } from '../../src/platform/http/index.js';
 import { captureLogs } from '../support/capture-logs';
 import { startMigratedDatabase, type MigratedDatabase } from '../support/database';
@@ -273,6 +276,92 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
     return id;
   };
 
+  /**
+   * P6-03 handover routes: a CONFIRMED booking inserted as a row on `t` for a new parcel of `sender`, with its delivery
+   * created through the custody contract (as the cash accept does) and the plain codes of its stage rounds.
+   */
+  const confirmedDelivery = async (
+    t: Trip,
+    sender: string,
+    a: string,
+    b: string,
+    method: 'CASH_PICKUP' | 'ONLINE',
+  ): Promise<{ bookingId: string; deliveryId: string }> => {
+    const shipmentId = await parcel(sender, a, b);
+    await owner.query(`UPDATE app.shp_shipment SET status = 'LOCKED' WHERE id = $1`, [shipmentId]);
+    const money = {
+      price_paise: 14_900,
+      commission_paise: 2235,
+      gst_paise: 402,
+      earning_paise: 12_263,
+    };
+    const leg = {
+      shipment_id: shipmentId,
+      trip_id: t.id,
+      pickup_stop_id: t.stops[0],
+      delivery_stop_id: t.stops[1],
+    };
+    const quoteId = await insertRow(owner, 'prc_quote', {
+      id: randomUUID(),
+      created_at: clock.now(),
+      ...leg,
+      distance_m: 190_000,
+      distance_source: 'ROUTING',
+      band_code: 'B2',
+      ...money,
+      payment_method: method,
+      config_version: 'test',
+      valid_until: at(HOUR),
+    });
+    const bookingId = await insertRow(owner, 'bkg_booking', {
+      id: randomUUID(),
+      updated_at: clock.now(),
+      short_code: `GP-${Array.from({ length: 5 }, () => SHORT_CODE_ALPHABET[randomInt(32)] ?? '0').join('')}`,
+      ...leg,
+      sender_id: sender,
+      traveler_id: t.traveler,
+      initiator: 'SENDER',
+      quote_id: quoteId,
+      ...money,
+      declared_value_paise: 100_000,
+      config_snapshot: JSON.stringify({}),
+      payment_method: method,
+      status: 'CONFIRMED',
+      accepted_at: clock.now(),
+      confirmed_at: clock.now(),
+    });
+    const { deliveryId } = await app.get(Db).tx(() =>
+      app.get(CustodyDeliveries, { strict: false }).createDelivery({
+        bookingId,
+        shipmentId,
+        tripId: t.id,
+        senderId: sender,
+        travelerId: t.traveler,
+        pickupStopId: t.stops[0] ?? '',
+        deliveryStopId: t.stops[1] ?? '',
+        paymentMethod: method,
+      }),
+    );
+    await owner.query(`UPDATE app.bkg_booking SET delivery_id = $2 WHERE id = $1`, [
+      bookingId,
+      deliveryId,
+    ]);
+    return { bookingId, deliveryId };
+  };
+  /** The plain COUNTERPARTY code of a delivery's latest round of `stage` (test only). */
+  const counterpartyCode = async (deliveryId: string, stage: string): Promise<string> => {
+    const found = await owner.query<{ id: string; code_enc: Buffer }>(
+      `SELECT c.id::text, c.code_enc FROM app.cur_handover_code c
+         JOIN app.cur_handover_stage s ON s.id = c.handover_stage_id
+        WHERE s.delivery_id = $1 AND s.stage = $2 AND c.side = 'COUNTERPARTY'
+        ORDER BY s.round DESC LIMIT 1`,
+      [deliveryId, stage],
+    );
+    const row = found.rows[0];
+    if (row === undefined) throw new Error(`no ${stage} code`);
+    return (await crypto.decrypt(row.code_enc, codeAad(row.id))).toString('utf8');
+  };
+
   // --- HTTP: every call is recorded by its OpenAPI path and its body scanned ------------------------------
   const exercised = new Set<string>();
   const scanned: { route: string; as: string; status: number; leaks: string[] }[] = [];
@@ -460,6 +549,55 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
     await reads(b4.id);
     await reads(b5.id);
     await lists();
+
+    // P6-03 handovers on the bus trip (the offerer is its traveler): cash received, pickup and delivery; a second
+    // delivery picked up and reported lost; a third picked up and returned on a seeded RETURN stage.
+    const h1 = await confirmedDelivery(bus, sender, a, b, 'CASH_PICKUP');
+    await call('post', '/deliveries/{id}/cash-received', { id: h1.deliveryId }, offerer, {
+      body: { stage: 'PICKUP' },
+    });
+    const pickup = async (deliveryId: string) =>
+      call('post', '/deliveries/{id}/pickup', { id: deliveryId }, offerer, {
+        body: { code: await counterpartyCode(deliveryId, 'PICKUP') },
+      });
+    await pickup(h1.deliveryId);
+    await call('post', '/deliveries/{id}/deliver', { id: h1.deliveryId }, offerer, {
+      body: { code: await counterpartyCode(h1.deliveryId, 'DELIVERY') },
+    });
+    await reads(h1.bookingId);
+    const h2 = await confirmedDelivery(bus, sender, a, b, 'ONLINE');
+    await pickup(h2.deliveryId);
+    await call('post', '/deliveries/{id}/exception-report', { id: h2.deliveryId }, offerer, {
+      body: { type: 'LOSS_REPORTED', description: `Lost near ${RECIPIENT_NAME}'s stop` },
+    });
+    const h3 = await confirmedDelivery(bus, sender, a, b, 'ONLINE');
+    await pickup(h3.deliveryId);
+    const returnStage = randomUUID();
+    await owner.query(
+      `INSERT INTO app.cur_handover_stage
+         (id, created_at, updated_at, delivery_id, stage, round, seat_reveal_at, window_starts_at, sync_due_at)
+       VALUES ($1, $2, $2, $3, 'RETURN', 1, $2, $2, $4)`,
+      [returnStage, clock.now(), h3.deliveryId, at(HOUR)],
+    );
+    for (const side of ['COUNTERPARTY', 'TRAVELER']) {
+      const codeId = randomUUID();
+      const code = side === 'COUNTERPARTY' ? '246810' : '135791';
+      await insertRow(owner, 'cur_handover_code', {
+        id: codeId,
+        created_at: clock.now(),
+        updated_at: clock.now(),
+        handover_stage_id: returnStage,
+        side,
+        code_enc: await crypto.encrypt(Buffer.from(code, 'utf8'), codeAad(codeId)),
+        code_hmac: crypto.blindIndex('HANDOVER_CODE', `${returnStage}:${code}`),
+      });
+    }
+    await owner.query(`UPDATE app.cur_delivery SET status = 'RETURN_IN_TRANSIT' WHERE id = $1`, [
+      h3.deliveryId,
+    ]);
+    await call('post', '/deliveries/{id}/return-handover', { id: h3.deliveryId }, offerer, {
+      body: { code: '246810' },
+    });
     const statuses = await owner.query<{ id: string; status: string }>(
       `SELECT id::text, status FROM app.bkg_booking WHERE shipment_id = ANY($1::uuid[])`,
       [[p1, p2, p3, p4]],
@@ -516,6 +654,10 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
       'marketplace.booking.accepted',
       'marketplace.booking.cancelled',
       'marketplace.reliability.mark_recorded',
+      'marketplace.cash.confirmed',
+      'marketplace.booking.picked_up',
+      'marketplace.booking.delivered',
+      'custody.delivery.exception_opened',
     ]) {
       expect(names, name).toContain(name);
     }

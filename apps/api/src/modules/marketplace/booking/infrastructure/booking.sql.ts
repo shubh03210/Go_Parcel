@@ -21,6 +21,8 @@ export interface BookingRow {
   delivery_stop_id: string;
   quote_id: string;
   price_paise: number;
+  commission_paise: number;
+  gst_paise: number;
   earning_paise: number;
   declared_value_paise: number;
   payment_method: PaymentMethod;
@@ -37,7 +39,8 @@ export interface BookingRow {
 
 const BOOKING_COLUMNS = `
   id::text, short_code, shipment_id::text, trip_id::text, sender_id::text, traveler_id::text, initiator,
-  pickup_stop_id::text, delivery_stop_id::text, quote_id::text, price_paise, earning_paise, declared_value_paise,
+  pickup_stop_id::text, delivery_stop_id::text, quote_id::text, price_paise, commission_paise, gst_paise,
+  earning_paise, declared_value_paise,
   payment_method, short_halt_ack, status, cancel_reason, request_expires_at, payment_due_at, accepted_at,
   confirmed_at, ops_attention, confirmed_attempt_id::text`;
 
