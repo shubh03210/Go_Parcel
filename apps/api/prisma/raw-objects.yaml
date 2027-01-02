@@ -1693,3 +1693,8 @@
   name: ops_review_item_delivery_chk
   table: ops_review_item
   migration: 20270101160000_review_item_custody_types
+# 20270101180000_delivery_monitor_indexes (P6-09a; custody spec §13)
+- kind: partial_index
+  name: cur_handover_stage_unverified_idx
+  table: cur_handover_stage
+  migration: 20270101180000_delivery_monitor_indexes

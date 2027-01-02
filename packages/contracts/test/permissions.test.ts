@@ -1,4 +1,5 @@
-// Permission map (PRD §3.5): every command names a PRD row that exists, and ✋ rows are TWO_PERSON.
+// Permission map (PRD §3.5): every command names a PRD row that exists, and ✋ rows are TWO_PERSON. A 👁 (view only,
+// masked) cell permits a read command (P6-09a `DELIVERY_VIEW`).
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -24,7 +25,7 @@ describe('permission map', () => {
       const cells = rows.get(command.prd);
       expect(cells, `${name}: PRD row "${command.prd}"`).toBeDefined();
       const permitted = Object.entries(COLUMN_ROLE)
-        .filter(([col]) => /[⚠✋✅]/.test(cells?.[Number(col)] ?? ''))
+        .filter(([col]) => /⚠|✋|✅|👁/u.test(cells?.[Number(col)] ?? ''))
         .map(([, role]) => role);
       expect([...command.roles].sort(), name).toEqual(permitted.sort());
       const twoPerson = command.roles.every((r) => {

@@ -7,6 +7,8 @@
 import type {
   Actor,
   EvidenceAccessReason,
+  EvidenceStage,
+  EvidenceStatus,
   HandoverStage,
   PaymentMethod,
 } from '@goparcel/contracts';
@@ -19,6 +21,13 @@ import {
   type StageStatus,
 } from '../application/offline.js';
 import { Approaches } from '../application/reveal-alerts.js';
+import {
+  type CustodyMonitorView,
+  DeliveryMonitor,
+  type MonitorDelivery,
+  type MonitorDetail,
+  type MonitorPage,
+} from '../application/monitor.js';
 import {
   RecipientReports,
   type RecipientReportView,
@@ -286,3 +295,46 @@ export class RecipientAccess {
   }
 }
 export { cookieOf as recipientSessionCookie } from '../application/recipient-access.js';
+
+export type {
+  CustodyMonitorView,
+  MonitorDelivery,
+  MonitorDetail,
+  MonitorPage,
+  MonitorStage,
+} from '../application/monitor.js';
+
+/**
+ * `custody.monitor.*` (custody spec §13, §19.1; P6-09a): the delivery monitor reads behind backoffice's
+ * `GET /admin/deliveries` (the route checks `DELIVERY_VIEW` and audits the detail). Ids, statuses, times, counts and
+ * flags only; keyset pages oldest first.
+ */
+@Injectable()
+export class CustodyMonitor {
+  constructor(private readonly monitor: DeliveryMonitor) {}
+
+  /** One page of a view (`today`, `overdue`, `pending-sync`, `claims`, `exceptions`); `VALIDATION_FAILED` cursor. */
+  list(view: CustodyMonitorView, cursor: string | undefined, limit: number): Promise<MonitorPage> {
+    return this.monitor.list(view, cursor, limit);
+  }
+
+  /** The rows of the listed deliveries in the given order (backoffice's `early` view); unknown ids left out. */
+  summaries(deliveryIds: readonly string[]): Promise<MonitorDelivery[]> {
+    return this.monitor.summaries(deliveryIds);
+  }
+
+  /** The row and its custody timeline, or null for an unknown delivery. */
+  detail(deliveryId: string): Promise<MonitorDetail | null> {
+    return this.monitor.detail(deliveryId);
+  }
+
+  /**
+   * Evidence counts by stage and status (the evidence summary of the party view `GET /deliveries/{id}`, marketplace;
+   * P6-09a). The party view also reads its stage times through `summaries([deliveryId])`.
+   */
+  evidenceCounts(
+    deliveryId: string,
+  ): Promise<{ stage: EvidenceStage; status: EvidenceStatus; count: number }[]> {
+    return this.monitor.evidenceCounts(deliveryId);
+  }
+}

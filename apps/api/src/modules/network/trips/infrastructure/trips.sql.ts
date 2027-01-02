@@ -411,6 +411,10 @@ export const tripIdsByTraveler = defineSql<[string, TripStatus[]], { id: string 
    WHERE traveler_id = $1::uuid AND status = ANY($2::text[])
    ORDER BY id`);
 
+/** The travel mode of each listed trip (custody spec §13, P6-09a: the delivery monitor rows; one query per page). */
+export const tripModesOf = defineSql<[string[]], { id: string; mode: TravelMode }>(`
+  SELECT id::text, mode FROM app.rte_trip WHERE id = ANY($1::uuid[])`);
+
 export const dueCompleteTrips = defineSql<[Date, number], { id: string }>(`
   SELECT id::text FROM app.rte_trip
    WHERE status = 'IN_PROGRESS' AND last_arrival_at <= $1::timestamptz

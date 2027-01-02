@@ -23,6 +23,8 @@ import { EvidenceAccessCommands } from './application/evidence-access.js';
 import { SupportCaseSubscriber } from './application/support-case-subscriber.js';
 import { SupportCases } from './application/support-cases.js';
 import { SupportCasesController } from './http/support-cases.controller.js';
+import { DeliveryMonitorReads } from './application/delivery-monitor.js';
+import { DeliveriesMonitorController } from './http/deliveries.controller.js';
 import { ReviewItemSubscriber } from './review-items/application/review-item-subscriber.js';
 import { ReviewItems } from './review-items/application/review-items.js';
 import { ReviewItemSlaSweeper } from './review-items/application/sla-sweeper.js';
@@ -48,6 +50,11 @@ export interface BackofficeModuleOptions {
    * export, `CustodyEvidence` / `CustodyEvidenceExport`; custody spec §9.4, §9.6, P6-06).
    */
   readonly custody?: DynamicModule;
+  /**
+   * The process's single MarketplaceModule instance; required with `serveHttp` (its `MarketplaceMonitor` contract gives
+   * the delivery monitor's booking facts and pending-sync reports; custody spec §13, P6-09a).
+   */
+  readonly marketplace?: DynamicModule;
 }
 
 const MODULE_OPTIONS = Symbol('BACKOFFICE_MODULE_OPTIONS');
@@ -86,6 +93,7 @@ export const APPROVAL_ORPHAN_CHECKS = [
  * decisions (HTTP only) over network's and access's contracts. Needs the global kernel providers (Db, Clock,
  * Outbox, Metrics, SweeperRegistry) and network's contracts. P6-07 (custody spec §11): the support-case core
  * (`SupportCases.openCase`), its three subscribers (worker only) and the staff reads `/admin/support-cases` (HTTP).
+ * P6-09a (custody spec §13): the delivery monitor `/admin/deliveries` (HTTP; needs the marketplace instance).
  */
 @Module({})
 export class BackofficeModule implements OnModuleInit {
@@ -104,6 +112,9 @@ export class BackofficeModule implements OnModuleInit {
     if ((options.worker === true || http) && options.custody === undefined) {
       throw new Error('BackofficeModule: worker and serveHttp need the CustodyModule instance');
     }
+    if (http && options.marketplace === undefined) {
+      throw new Error('BackofficeModule: serveHttp needs the MarketplaceModule instance');
+    }
     const providers: Provider[] = [
       { provide: MODULE_OPTIONS, useValue: options },
       ReviewItems,
@@ -118,6 +129,7 @@ export class BackofficeModule implements OnModuleInit {
             KycQueue,
             VehicleQueue,
             EvidenceAccessCommands,
+            DeliveryMonitorReads,
           ]
         : []),
     ];
@@ -128,6 +140,7 @@ export class BackofficeModule implements OnModuleInit {
         options.network,
         ...(http && options.access !== undefined ? [options.access] : []),
         ...(options.custody !== undefined ? [options.custody] : []),
+        ...(http && options.marketplace !== undefined ? [options.marketplace] : []),
       ],
       controllers: http
         ? [
@@ -138,6 +151,7 @@ export class BackofficeModule implements OnModuleInit {
             VehicleDocumentsController,
             DeliveryEvidenceController,
             SupportCasesController,
+            DeliveriesMonitorController,
           ]
         : [],
       providers,

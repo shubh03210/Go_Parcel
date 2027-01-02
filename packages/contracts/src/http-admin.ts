@@ -36,7 +36,25 @@ import {
   VEHICLE_STATUSES,
 } from './network.js';
 import { STAFF_REASON_CODE } from './permissions.js';
-import { EVIDENCE_ACCESS_REASONS, EVIDENCE_STAGES, EVIDENCE_STATUSES } from './custody.js';
+import {
+  DELIVERY_MONITOR_FLAGS,
+  DELIVERY_MONITOR_VIEWS,
+  DELIVERY_STATUSES,
+  EVIDENCE_ACCESS_REASONS,
+  EVIDENCE_STAGES,
+  EVIDENCE_STATUSES,
+  EXCEPTION_CAUSES,
+  HANDOVER_CLAIM_PARTIES,
+  HANDOVER_STAGES,
+  VERIFIED_BY_SIDES,
+} from './custody.js';
+import {
+  BOOKING_STATUSES,
+  PENDING_REPORT_STAGES,
+  PENDING_REPORT_STATUSES,
+  PENDING_REPORT_TYPES,
+} from './marketplace.js';
+import { PAYMENT_METHODS } from './shipments.js';
 
 const instant = z.iso.datetime({ offset: true });
 const reasonCode = z
@@ -588,3 +606,175 @@ export const supportCaseDetailSchema = supportCaseSummarySchema
   .meta({ id: 'SupportCaseDetail' });
 
 export type SupportCaseDetailResponse = z.infer<typeof supportCaseDetailSchema>;
+
+// --- Delivery monitor (custody spec §13, App Flow §11.1, OP-33; P6-09a) -----------------------------------------
+
+/** `GET /admin/deliveries?view=&cursor=&limit=` (`DELIVERY_VIEW`: S, O, F, SA). */
+export const deliveryMonitorQuerySchema = z
+  .object({
+    view: z.enum(DELIVERY_MONITOR_VIEWS),
+    cursor: z.string().max(200).optional(),
+    limit: z.coerce.number().int().min(1).max(REVIEW_PAGE_SIZE_MAX).optional(),
+  })
+  .strict()
+  .meta({ id: 'DeliveryMonitorQuery' });
+
+export type DeliveryMonitorQuery = z.infer<typeof deliveryMonitorQuerySchema>;
+
+const monitorStageSchema = z
+  .object({
+    stage: z.enum(HANDOVER_STAGES),
+    round: z.int(),
+    windowStartsAt: z.iso.datetime(),
+    seatRevealAt: z.iso.datetime(),
+    seatRevealedAt: z.iso.datetime().nullable(),
+    syncDueAt: z.iso.datetime(),
+    syncAlertedAt: z.iso.datetime().nullable(),
+    approach30At: z.iso.datetime().nullable(),
+    arrivedAt: z.iso.datetime().nullable(),
+    verifiedAt: z.iso.datetime().nullable(),
+    verifiedBySide: z.enum(VERIFIED_BY_SIDES).nullable(),
+    claimedAt: z.iso.datetime().nullable(),
+    attempts: z.int(),
+    lockedAt: z.iso.datetime().nullable(),
+    regeneratedCount: z.int(),
+    reportPendingAt: z.iso.datetime().nullable(),
+  })
+  .meta({ id: 'DeliveryMonitorStage' });
+
+const monitorPendingReportSchema = z
+  .object({
+    id: z.uuid(),
+    stage: z.enum(PENDING_REPORT_STAGES),
+    type: z.enum(PENDING_REPORT_TYPES),
+    status: z.enum(PENDING_REPORT_STATUSES),
+    reporterActorType: z.string(),
+    reportedAt: z.iso.datetime(),
+    applyAt: z.iso.datetime(),
+    /** Still PENDING after its deadline: the P6 stub keeps it for the hourly re-check (custody spec §7.3). */
+    deferred: z.boolean(),
+  })
+  .meta({ id: 'DeliveryMonitorPendingReport' });
+
+/**
+ * One monitor row: ids, statuses, times, flags and counts — never a name, phone, code or PNR (custody spec §13).
+ * `shortCode`, `paymentMethod`, `bookingStatus` come from marketplace; `tripMode` from network.
+ */
+export const deliveryMonitorRowSchema = z
+  .object({
+    deliveryId: z.uuid(),
+    bookingId: z.uuid(),
+    shortCode: z.string().nullable(),
+    bookingStatus: z.enum(BOOKING_STATUSES).nullable(),
+    paymentMethod: z.enum(PAYMENT_METHODS).nullable(),
+    tripId: z.uuid(),
+    tripMode: z.enum(TRAVEL_MODES).nullable(),
+    status: z.enum(DELIVERY_STATUSES),
+    exceptionCause: z.enum(EXCEPTION_CAUSES).nullable(),
+    expectedArrivalAt: z.iso.datetime(),
+    overdueAlertedAt: z.iso.datetime().nullable(),
+    terminalAt: z.iso.datetime().nullable(),
+    flags: z.array(z.enum(DELIVERY_MONITOR_FLAGS)),
+    stages: z.array(monitorStageSchema),
+    pendingReports: z.array(monitorPendingReportSchema),
+    openReviewItems: z.array(
+      z.object({
+        id: z.uuid(),
+        type: z.enum(REVIEW_ITEM_TYPES),
+        status: z.enum(REVIEW_ITEM_STATUSES),
+      }),
+    ),
+    supportCases: z.object({ open: z.int(), total: z.int() }),
+  })
+  .meta({ id: 'DeliveryMonitorRow' });
+
+export type DeliveryMonitorRow = z.infer<typeof deliveryMonitorRowSchema>;
+
+export const deliveryMonitorListSchema = z
+  .object({
+    view: z.enum(DELIVERY_MONITOR_VIEWS),
+    /** Server time of the read (the views are relative to it: today in IST, overdue, past the sync deadline). */
+    asOf: z.iso.datetime(),
+    items: z.array(deliveryMonitorRowSchema),
+    nextCursor: z.string().nullable(),
+  })
+  .meta({ id: 'DeliveryMonitorList' });
+
+export type DeliveryMonitorListResponse = z.infer<typeof deliveryMonitorListSchema>;
+
+/**
+ * `GET /admin/deliveries/{id}`: the row, the timeline (every stage round, claims, state and custody events, evidence
+ * metadata, report ids, every pending-sync report), review items and support cases; the read is audited
+ * (`DELIVERY_VIEW`). Evidence photos only through `POST …/evidence/{eid}/view` with a reason (§9.4); report and
+ * support-case text only on the support case (`SUPPORT_CASE_VIEW`).
+ */
+export const deliveryMonitorDetailSchema = z
+  .object({
+    delivery: deliveryMonitorRowSchema,
+    rounds: z.array(monitorStageSchema),
+    claims: z.array(
+      z.object({
+        id: z.uuid(),
+        stage: z.enum(HANDOVER_STAGES),
+        round: z.int(),
+        party: z.enum(HANDOVER_CLAIM_PARTIES),
+        claimedAt: z.iso.datetime().nullable(),
+        receivedAt: z.iso.datetime(),
+      }),
+    ),
+    stateEvents: z.array(
+      z.object({
+        at: z.iso.datetime(),
+        fromStatus: z.string().nullable(),
+        toStatus: z.string(),
+        cause: z.string(),
+        actorType: z.string(),
+      }),
+    ),
+    custodyEvents: z.array(
+      z.object({
+        at: z.iso.datetime(),
+        type: z.string(),
+        actorType: z.string(),
+        verifiedAt: z.iso.datetime().nullable(),
+        claimedAt: z.iso.datetime().nullable(),
+        flags: z.array(z.string()),
+      }),
+    ),
+    evidence: z.array(
+      z.object({
+        id: z.uuid(),
+        stage: z.enum(EVIDENCE_STAGES),
+        status: z.enum(EVIDENCE_STATUSES),
+        uploadedByActorType: z.string(),
+        capturedAt: z.iso.datetime().nullable(),
+        uploadedAt: z.iso.datetime().nullable(),
+        dueAt: z.iso.datetime().nullable(),
+        flaggedAt: z.iso.datetime().nullable(),
+        sizeBytes: z.int().nullable(),
+        legalHold: z.boolean(),
+      }),
+    ),
+    reports: z.array(
+      z.object({
+        id: z.uuid(),
+        kind: z.enum(['EXCEPTION', 'RECIPIENT']),
+        type: z.string(),
+        createdAt: z.iso.datetime(),
+      }),
+    ),
+    pendingReports: z.array(monitorPendingReportSchema),
+    reviewItems: z.array(
+      z.object({
+        id: z.uuid(),
+        type: z.enum(REVIEW_ITEM_TYPES),
+        status: z.enum(REVIEW_ITEM_STATUSES),
+        slaDueAt: z.iso.datetime(),
+        createdAt: z.iso.datetime(),
+      }),
+    ),
+    supportCases: z.array(supportCaseSummarySchema),
+  })
+  .meta({ id: 'DeliveryMonitorDetail' });
+
+export type DeliveryMonitorDetailResponse = z.infer<typeof deliveryMonitorDetailSchema>;

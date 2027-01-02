@@ -2,7 +2,7 @@
 
 - Spec: `docs/approved/modules/network.md`. Tables: `rte_*`, `trv_*`. Views `rte_v_matchable_stop`, `trv_v_cash_eligibility`. Seeds: `apps/api/prisma/seeds/network/*.csv` (`seed:network`).
 - Folders: `routes/` (cities, places, distances, train-data/routing/OCR ports with fake adapters, job `network.train-status`), `trips/`, `travelers/` (profile, vehicles, documents), `contracts/`.
-- Offers: `NetworkTrips`, `NetworkCapacity`, `NetworkMatching`, `NetworkTickets`, `NetworkRoutes`, `NetworkVehicles`.
+- Offers: `NetworkTrips` (P6-09a adds the batch read `modesOf(tripIds)`), `NetworkCapacity`, `NetworkMatching`, `NetworkTickets`, `NetworkRoutes`, `NetworkVehicles`.
 - Adapters: `TRAIN_DATA_ADAPTER` / `ROUTING_ADAPTER` / `TICKET_OCR_ADAPTER` default to fake/fake/stub; the real vendor is not chosen yet (OQ-19, network OP-23).
 - Trip edit and cancel routes are served by marketplace (P4-11, OP-27); network keeps `trips.edit` / `trips.cancel` and `trips.ownerView` for the response. Stop replacement keeps the rows of kept places (quotes and bookings reference stop ids); a referenced removed stop → `VALIDATION_FAILED` `stop_in_use`.
 - Tests: `apps/api/test/network/` (`trips`, `travelers`, `routing`, `distance`, `adapters`, `seeds`, `*-rules`).
