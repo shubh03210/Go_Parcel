@@ -584,7 +584,7 @@ Every route: PRD §5.7 states (loading, empty, error, offline, session expiry, p
 - **Recipient page** uses the fixed entry id `recipient` for its outbox entries (the page never learns the delivery id); "That's not right" on a COD confirmation (within 30 min) opens a `CASH` recipient report (§10.6), while the party's cash dispute stays hidden until P8-03. The recipient's "handed over" claim is not offered (App Flow §7 does not list it).
 - **Hidden until P7 (OP-19):** decline at pickup, recipient refused, "I missed the handover", the return plan and missed choice, call, quick message and location.
 - **Staff monitor** (`/deliveries` on the admin host): the six views as tabs, "Load more" over the keyset pages, the audited detail in the drawer, a photo only with a reason (§9.4) and the signed export (§9.6).
-- **Budget.** The handover routes sit in the signed-in shell (over 170 KB alone, §12.2 above): measured size + ~4 KB each; `/r/:token` is held to 170 KB.
+- **Budget.** The handover routes sit in the signed-in shell (over 170 KB alone, §12.2 above): measured size + ~4 KB each (about 178–194 KB); `/r/:token` is held to 170 KB (about 169 KB): its first load is the OTP gate, and the verified part (status, codes, offline queue, report) is fetched after the OTP.
 
 ---
 
