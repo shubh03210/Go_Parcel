@@ -21,7 +21,7 @@ import { Db } from '../../src/platform/db/index.js';
 import { captureLogs } from '../support/capture-logs';
 import { startMigratedDatabase, type MigratedDatabase } from '../support/database';
 import { FakeMessagingAdapter } from '../support/fake-messaging';
-import { startMessagingApp } from '../support/messaging-app';
+import { metricsNamed, startMessagingApp } from '../support/messaging-app';
 import { insertRow, publishedShipment, rows } from '../support/rows';
 import { startTestWorker, type TestWorker } from '../support/worker-app';
 
@@ -58,6 +58,8 @@ describe('custody handovers (P6-03)', () => {
   const clock = new TestClock('2027-01-01T00:00:00Z');
   const messaging = new FakeMessagingAdapter();
   const tokens = new Map<string, string>();
+  /** EMF lines of the HTTP app (the handover metrics). */
+  const appMetrics: string[] = [];
   const at = (offsetMs: number): Date => new Date(clock.now().getTime() + offsetMs);
 
   // --- parties ---------------------------------------------------------------------------------------------
@@ -354,7 +356,7 @@ describe('custody handovers (P6-03)', () => {
       messaging: { adapter: messaging, allowList: [] },
       clock,
       logs: captureLogs(),
-      metricLines: [],
+      metricLines: appMetrics,
     });
     server = app.getHttpServer() as Parameters<typeof request>[0];
   }, 240_000);
@@ -498,6 +500,36 @@ describe('custody handovers (P6-03)', () => {
     const bodies = JSON.stringify([first.body, last.body, right.body]);
     expect(bodies).not.toContain(c['COUNTERPARTY']);
     expect(bodies).not.toContain(c['TRAVELER']);
+  });
+
+  it('T-HND-03: wrong codes sent at once (both sides, fresh keys, repeated) → never more than CFG-HANDOVER-CODE-MAX-ATTEMPTS guesses are checked; attempts stop at the maximum, the round locks, locked_out once; the right code is refused afterwards', async () => {
+    const MAX = 5;
+    const PARALLEL = 12;
+    for (let run = 0; run < 3; run++) {
+      const s = await setup();
+      const c = await codes(s.deliveryId, 'PICKUP');
+      let bad = wrong(c['COUNTERPARTY']);
+      while (bad === c['TRAVELER'] || bad === c['COUNTERPARTY']) bad = wrong(bad);
+      const checkedBefore = metricsNamed(appMetrics, 'custody.handover.code_invalid_total').length;
+      const answers = await Promise.all(
+        Array.from({ length: PARALLEL }, (_, i) =>
+          post(i % 2 === 0 ? s.travelerId : s.senderId, `${s.deliveryId}/pickup`, { code: bad }),
+        ),
+      );
+      const checked =
+        metricsNamed(appMetrics, 'custody.handover.code_invalid_total').length - checkedBefore;
+      const statusesSeen = answers.map((a) => a.status).sort();
+      expect(checked, JSON.stringify(statusesSeen)).toBeLessThanOrEqual(MAX);
+      expect(statusesSeen.filter((x) => x === 422).length).toBeLessThanOrEqual(MAX - 1);
+      expect(statusesSeen.every((x) => x === 422 || x === 423)).toBe(true);
+      const locked = await stage(s.deliveryId, 'PICKUP');
+      expect(locked.attempts).toBe(MAX);
+      expect(locked.locked_at).not.toBeNull();
+      expect(await events('custody.handover.locked_out', s.deliveryId)).toHaveLength(1);
+      const right = await post(s.travelerId, `${s.deliveryId}/pickup`, { code: c['COUNTERPARTY'] });
+      expect(right.status).toBe(423);
+      expect((await statuses(s)).delivery).toBe('PENDING_PICKUP');
+    }
   });
 
   it('T-HND-04: another user submitting a code → NOT_FOUND; the sender cannot submit the DELIVERY stage; an unknown delivery → NOT_FOUND', async () => {
