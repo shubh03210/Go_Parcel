@@ -65,6 +65,10 @@
 // P6-08 adds the camera and offline-queue row (T-UI-CUS-01), whose unit tests live in packages/ui/test.
 // P6-09 adds the screen rows (T-E2E-CUS-04 … 06, apps/web/e2e/handover.spec.ts), the `/r/*` check (T-E2E-CUS-03) and
 // the trip handover list (T-TRH-01).
+// P6-10 closes the phase: every row of custody spec §21 is in scope — also the notification row (T-NTF-CUS-01,
+// test/custody/reveal-alerts.test.ts) and the two P6 exit rows: T-E2E-CUS-01 (the two-phone journey, at the API level
+// in test/custody/p6-exit.test.ts and on the screens in apps/web/e2e/p6-exit.spec.ts) and T-E2E-CUS-02 / T-CSH-03
+// (cash commission → DUES restriction → the paid dues link lifts it, same two files).
 // The root turbo.json lists docs/approved/modules, apps/web/e2e, packages/contracts/test and packages/ui/test as inputs
 // of this package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -184,6 +188,8 @@ const P6_CAMERA_OFFLINE_SCOPE = /^P6-08 offline queue$/;
 const P6_MONITOR_SCOPE = /^P6-09a (monitor$|delivery view)/;
 /** P6-09: the custody §21 rows of the screens (T-E2E-CUS-04 … 06), the `/r/*` check (T-E2E-CUS-03) and T-TRH-01. */
 const P6_SCREENS_SCOPE = /^(P6-09 screens|P6-09 trip handovers|`\/r\/\*` check)/;
+/** P6-10: every row of custody spec §21 (the notification row and the P6 exit rows included). */
+const P6_PHASE_SCOPE = /./;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
 /**
@@ -246,6 +252,7 @@ const SPECS = [
   spec('custody.md', P6_CAMERA_OFFLINE_SCOPE),
   spec('custody.md', P6_MONITOR_SCOPE),
   spec('custody.md', P6_SCREENS_SCOPE),
+  spec('custody.md', P6_PHASE_SCOPE),
 ];
 const TEST_DIRS = [
   'apps/api/test',
@@ -385,6 +392,9 @@ describe('phase 2 traceability (P2-12)', () => {
     for (const id of ['T-DMN-01', 'T-DLV-06']) expect(required.get(id)).toMatch(/custody\.md$/);
     // P6-09
     for (const id of ['T-E2E-CUS-03', 'T-E2E-CUS-04', 'T-E2E-CUS-05', 'T-E2E-CUS-06', 'T-TRH-01'])
+      expect(required.get(id)).toMatch(/custody\.md$/);
+    // P6-10: the notification row and the P6 exit rows.
+    for (const id of ['T-NTF-CUS-01', 'T-E2E-CUS-01', 'T-E2E-CUS-02', 'T-CSH-03'])
       expect(required.get(id)).toMatch(/custody\.md$/);
     // Also named in money spec §22 (the handover postings row), which comes first in SPECS.
     for (const id of ['T-CSH-01', 'T-CSH-02', 'T-FYG-01']) expect(required.get(id)).toBeDefined();

@@ -784,4 +784,171 @@ describe('seat reveal, approach taps, sync/overdue alerts, packing gap, review i
     const outbound = JSON.stringify(sent);
     for (const code of codes) expect(outbound).not.toContain(code);
   });
+  it('T-NTF-CUS-01: each custody §17 template is created for its event, routed to the right person with its App Flow §10 deep link (recipient rows → r/:token), no code in any parameter or outbound message; en templates seeded for each channel', async () => {
+    const db = worker.app.get(Db);
+    const outbox = worker.app.get(Outbox);
+    const emit = (name: string, payload: Record<string, unknown>, aggregateId: string) =>
+      db.tx(() =>
+        outbox.emit({
+          name: name as 'custody.delivery.seat_revealed',
+          aggregateType: 'test',
+          aggregateId,
+          payload: payload as never,
+        }),
+      );
+    const s = await setup('CASH_PICKUP');
+    const d = s.deliveryId;
+    const facts = (status: string) => ({
+      bookingId: s.bookingId,
+      shipmentId: s.shipmentId,
+      tripId: s.tripId,
+      senderId: s.senderId,
+      travelerId: s.travelerId,
+      initiator: 'SENDER',
+      status,
+    });
+    const sentBefore = workerMessaging.templates.length;
+    await emit(
+      'marketplace.booking.confirmed',
+      { ...facts('CONFIRMED'), paymentMethod: 'CASH_PICKUP' },
+      s.bookingId,
+    );
+    for (const stage of ['PICKUP', 'DELIVERY', 'RETURN']) {
+      await emit(
+        'custody.delivery.seat_revealed',
+        { deliveryId: d, bookingId: s.bookingId, stage },
+        d,
+      );
+    }
+    for (const [stage, kind] of [
+      ['PICKUP', 'THIRTY_MIN'],
+      ['PICKUP', 'ARRIVED'],
+      ['DELIVERY', 'THIRTY_MIN'],
+      ['DELIVERY', 'ARRIVED'],
+    ] as const) {
+      await emit(
+        'custody.delivery.approach_reported',
+        { deliveryId: d, bookingId: s.bookingId, stage, kind },
+        d,
+      );
+    }
+    await emit(
+      'marketplace.cash.confirmed',
+      {
+        bookingId: s.bookingId,
+        deliveryId: d,
+        stage: 'PICKUP',
+        amountPaise: PRICE,
+        senderId: s.senderId,
+        travelerId: s.travelerId,
+      },
+      s.bookingId,
+    );
+    await emit('marketplace.booking.picked_up', facts('IN_FULFILMENT'), s.bookingId);
+    const report = {
+      pendingReportId: randomUUID(),
+      bookingId: s.bookingId,
+      type: 'SENDER_CANCEL',
+      applyAt: at(HOUR).toISOString(),
+      senderId: s.senderId,
+      travelerId: s.travelerId,
+    };
+    await emit('marketplace.pending_report.held', report, s.bookingId);
+    await emit('marketplace.pending_report.superseded', report, s.bookingId);
+    await emit(
+      'custody.delivery.overdue',
+      { deliveryId: d, bookingId: s.bookingId, expectedArrivalAt: at(-3 * HOUR).toISOString() },
+      d,
+    );
+    await emit('marketplace.booking.delivered', facts('IN_FULFILMENT'), s.bookingId);
+    await worker.drain(['comms']);
+    await worker.drain(['comms']); // nothing twice
+
+    const codes = [
+      'RECIPIENT_LINK',
+      'SEAT_REVEALED',
+      'TRAVELER_APPROACHING',
+      'TRAVELER_ARRIVED',
+      'CASH_CONFIRMED',
+      'PICKED_UP',
+      'DELIVERED',
+      'REPORT_HELD',
+      'REPORT_SUPERSEDED',
+      'DELIVERY_OVERDUE',
+    ];
+    const found = await owner.query<{ t: string; params: Record<string, unknown> }>(
+      `SELECT template_code || ':' || channel || ':' || COALESCE(user_id::text, 'recipient') || ':' ||
+              deep_link_path AS t, params
+         FROM app.ntf_notification
+        WHERE template_code = ANY($1::text[])
+          AND (user_id = ANY($2::uuid[]) OR deep_link_path = 'recipient:' || $3)`,
+      [codes, [s.senderId, s.travelerId], d],
+    );
+    const sender = `IN_APP:${s.senderId}`;
+    const traveler = `IN_APP:${s.travelerId}`;
+    const recipient = `WHATSAPP:recipient:recipient:${d}`;
+    const page = `/deliveries/${d}`;
+    const booking = `/bookings/${s.bookingId}`;
+    expect(found.rows.map((r) => r.t).sort()).toEqual(
+      [
+        `RECIPIENT_LINK:${recipient}`,
+        `SEAT_REVEALED:${sender}:${page}/pickup`,
+        `SEAT_REVEALED:${recipient}`,
+        `SEAT_REVEALED:${sender}:${page}/return`,
+        `TRAVELER_APPROACHING:${sender}:${page}/pickup`,
+        `TRAVELER_ARRIVED:${sender}:${page}/pickup`,
+        `TRAVELER_APPROACHING:${recipient}`,
+        `TRAVELER_ARRIVED:${recipient}`,
+        `CASH_CONFIRMED:${sender}:${page}/pickup`,
+        `PICKED_UP:${sender}:${page}`,
+        `PICKED_UP:${traveler}:${page}`,
+        `PICKED_UP:${recipient}`,
+        `REPORT_HELD:${sender}:${booking}`,
+        `REPORT_HELD:${traveler}:${booking}`,
+        `REPORT_SUPERSEDED:${sender}:${booking}`,
+        `REPORT_SUPERSEDED:${traveler}:${booking}`,
+        `DELIVERY_OVERDUE:${sender}:${page}`,
+        `DELIVERY_OVERDUE:${traveler}:${page}`,
+        `DELIVERED:${sender}:${page}`,
+        `DELIVERED:${traveler}:${page}`,
+        `DELIVERED:${recipient}`,
+      ].sort(),
+    );
+
+    // Parameters name ids (and the stage) only; no code of the delivery in any parameter or outbound message.
+    const crypto = worker.app.get(Crypto);
+    const mine = await owner.query<{ id: string; code_enc: Buffer }>(
+      `SELECT c.id::text, c.code_enc FROM app.cur_handover_code c
+         JOIN app.cur_handover_stage st ON st.id = c.handover_stage_id WHERE st.delivery_id = $1`,
+      [d],
+    );
+    const deliveryCodes: string[] = [];
+    for (const r of mine.rows) {
+      deliveryCodes.push((await crypto.decrypt(r.code_enc, codeAad(r.id))).toString('utf8'));
+    }
+    expect(deliveryCodes).toHaveLength(4);
+    const text = JSON.stringify([
+      found.rows.map((r) => r.params),
+      workerMessaging.templates.slice(sentBefore),
+    ]);
+    for (const code of deliveryCodes)
+      expect(text).not.toMatch(new RegExp(`(?<!\\d)${code}(?!\\d)`));
+    for (const r of found.rows) {
+      for (const key of Object.keys(r.params)) {
+        expect(['deliveryId', 'bookingId', 'stage', 'pendingReportId']).toContain(key);
+      }
+    }
+
+    // Every template can be rendered: English WhatsApp rows for all, in-app rows for the account-holder ones.
+    const seeded = await owner.query<{ k: string }>(
+      `SELECT DISTINCT code || ':' || channel AS k FROM app.ntf_template
+        WHERE language = 'en' AND code = ANY($1::text[])`,
+      [codes],
+    );
+    const have = new Set(seeded.rows.map((r) => r.k));
+    for (const code of codes) expect(have.has(`${code}:WHATSAPP`), code).toBe(true);
+    for (const code of codes.filter((c) => c !== 'RECIPIENT_LINK')) {
+      expect(have.has(`${code}:IN_APP`), code).toBe(true);
+    }
+  });
 });
