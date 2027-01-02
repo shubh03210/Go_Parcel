@@ -59,7 +59,7 @@ export function StageScreen({ id, stage }: { id: string; stage: Stage }) {
   const tl = useTranslations('handover.common');
   const { state, reload } = useDelivery(id);
   const view = state.kind === 'ready' ? state.data : undefined;
-  const queue = usePartyQueue(id, view);
+  const queue = usePartyQueue(id, view, state.kind === 'error');
   useReadAgainWhenSettled(queue.settled, reload);
   if (state.kind === 'loading') {
     return (

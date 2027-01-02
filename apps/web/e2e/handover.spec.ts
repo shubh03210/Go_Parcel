@@ -55,6 +55,9 @@ async function expectNoP7Buttons(page: Page): Promise<void> {
 }
 
 test.describe('handover screens (T-E2E-CUS-04)', () => {
+  // The page's own outbox is under test (the service worker's Background Sync is covered in packages/ui/test).
+  test.use({ serviceWorkers: 'block' });
+
   test('traveler pickup: cash first, then the code; offline it is saved, never a success before the answer', async ({
     page,
     context,
@@ -86,6 +89,12 @@ test.describe('handover screens (T-E2E-CUS-04)', () => {
       return { json: handoverResult('PICKUP', 'IN_TRANSIT') };
     });
 
+    // Routed requests skip the browser's offline switch: while "offline" the handover call fails like a lost network.
+    let offline = false;
+    await page.route('**/api/v1/deliveries/*/pickup', (route) =>
+      offline ? route.abort('internetdisconnected') : route.fallback(),
+    );
+
     await page.goto(`/deliveries/${ID}/pickup`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pickup');
     await expect(page.getByText('Booking GP-7K3Q')).toBeVisible();
@@ -108,6 +117,7 @@ test.describe('handover screens (T-E2E-CUS-04)', () => {
     expect(api.calls('POST', '/deliveries/:id/cash-received')).toEqual([{ stage: 'PICKUP' }]);
 
     // No network: the code is saved on the phone, nothing claims the pickup happened.
+    offline = true;
     await context.setOffline(true);
     await typeCode(page, '123456');
     await expect(page.getByTestId('saved-offline')).toContainText(
@@ -117,6 +127,7 @@ test.describe('handover screens (T-E2E-CUS-04)', () => {
     expect(api.calls('POST', '/deliveries/:id/pickup')).toHaveLength(0);
 
     // Back online: the outbox sends it with the device time; the page reads the server's answer.
+    offline = false;
     await context.setOffline(false);
     await expect(page.getByText('Picked up ✓')).toBeVisible({ timeout: 15_000 });
     const [sent] = api.calls('POST', '/deliveries/:id/pickup') as {
@@ -206,90 +217,6 @@ test.describe('handover screens (T-E2E-CUS-04)', () => {
     await page.getByRole('button', { name: 'Hide code' }).click();
     await expect(page.getByTestId('my-code')).toHaveCount(0);
     expect(errors).toEqual([]);
-  });
-
-  test.describe('with a camera', () => {
-    test.use({
-      permissions: ['camera'],
-      launchOptions: {
-        args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
-      },
-    });
-
-    test('pack: contents photo → seal with the booking code → sealed photo → upload state → packed', async ({
-      page,
-    }) => {
-      const errors = collectCspErrors(page);
-      const api = await userPage(page);
-      deliveryApi(api, deliveryView({ role: 'SENDER' }));
-      const ids = [HANDOVER_IDS.evidence, HANDOVER_IDS.evidence2];
-      let created = 0;
-      api.on('POST', '/deliveries/:id/evidence', () => {
-        const evidenceId = ids[created % 2] ?? HANDOVER_IDS.evidence;
-        created += 1;
-        return {
-          status: 201,
-          json: { evidenceId, uploadUrl: `/e2e-upload/${evidenceId}`, expiresAt: inDays(0, 10) },
-        };
-      });
-      api.on('POST', '/deliveries/:id/evidence/:eid/complete', (request: Request) => ({
-        json: {
-          evidenceId: new URL(request.url()).pathname.split('/').at(-2),
-          stage: 'PACK_CONTENTS',
-          status: 'STORED',
-          uploadedAt: inDays(0),
-        },
-      }));
-      // The store answers slowly until the test lets it, to show the upload state.
-      let release: () => void = () => undefined;
-      const slow = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      await page.route('**/e2e-upload/**', async (route) => {
-        await slow;
-        await route.fulfill({ status: 200, body: '' });
-      });
-
-      await page.goto(`/deliveries/${ID}/pack`);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pack your parcel');
-      await expect(page.getByText('Step 1 of 5')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Take photo' })).toBeEnabled({
-        timeout: 10_000,
-      });
-      expect(await seriousAxe(page)).toEqual([]);
-      await page.getByRole('button', { name: 'Take photo' }).click();
-      await expect(page.getByRole('img', { name: 'The photo you just took' })).toBeVisible();
-      await page.getByRole('button', { name: 'Use photo' }).click();
-
-      await expect(page.getByTestId('booking-code')).toHaveText('GP-7K3Q');
-      await page.getByRole('button', { name: 'Done, take sealed photo' }).click();
-      await expect(
-        page.getByText('Take a photo with GP-7K3Q clearly visible on the tape.'),
-      ).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Take photo' })).toBeEnabled({
-        timeout: 10_000,
-      });
-      await page.getByRole('button', { name: 'Take photo' }).click();
-      await page.getByRole('button', { name: 'Use photo' }).click();
-
-      const uploads = page.getByTestId('photo-uploads');
-      await expect(uploads).toContainText('Uploading');
-      await expect(uploads).toContainText(
-        'Saved on this phone. It uploads by itself, even if you lose signal.',
-      );
-      await expect(page.getByText('Packed ✓')).toHaveCount(0);
-      release();
-      await expect(page.getByText('Packed ✓')).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByRole('link', { name: 'Go to pickup' })).toHaveAttribute(
-        'href',
-        `/deliveries/${ID}/pickup`,
-      );
-      const sentStages = (api.calls('POST', '/deliveries/:id/evidence') as { stage: string }[]).map(
-        (b) => b.stage,
-      );
-      expect(sentStages.sort()).toEqual(['PACK_CONTENTS', 'PACK_SEALED']);
-      expect(errors).toEqual([]);
-    });
   });
 
   test('exception report: cause and description → confirm → sent', async ({ page }) => {

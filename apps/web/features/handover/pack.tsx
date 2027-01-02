@@ -20,7 +20,7 @@ export function PackScreen({ id }: { id: string }) {
   const tl = useTranslations('handover.common');
   const { state, reload } = useDelivery(id);
   const view = state.kind === 'ready' ? state.data : undefined;
-  const queue = usePartyQueue(id, view);
+  const queue = usePartyQueue(id, view, state.kind === 'error');
   const [step, setStep] = useState<Step>('contents');
 
   if (state.kind === 'loading') {

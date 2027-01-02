@@ -20,9 +20,12 @@ const isView = (value: unknown): value is MonitorView =>
 
 export default async function DeliveriesPage({ searchParams }: Props) {
   const { view, id } = await searchParams;
+  const current = isView(view) ? view : 'today';
   return (
+    // A new view is a new list: the key starts its first page again (useQueue reads once per mount).
     <DeliveryMonitor
-      view={isView(view) ? view : 'today'}
+      key={current}
+      view={current}
       selected={typeof id === 'string' && UUID.test(id) ? id : undefined}
     />
   );

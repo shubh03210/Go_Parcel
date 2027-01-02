@@ -30,7 +30,7 @@ export function ReportScreen({ id }: { id: string }) {
   const problem = useHandoverProblem();
   const { state, reload } = useDelivery(id);
   const view = state.kind === 'ready' ? state.data : undefined;
-  const queue = usePartyQueue(id, view);
+  const queue = usePartyQueue(id, view, state.kind === 'error');
   const idem = useIdempotencyKey();
   const [cause, setCause] = useState<Cause | null>(null);
   const [description, setDescription] = useState('');

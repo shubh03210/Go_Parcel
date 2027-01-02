@@ -67,7 +67,8 @@ interface Engine {
 export function useOfflineQueue(
   client: ApiClient,
   deliveryId: string | undefined,
-  settings: QueueSettings,
+  /** `null` until the page knows the delivery's limits (the outbox is opened once, with them). */
+  settings: QueueSettings | null,
   recipientToken?: string,
 ): OfflineQueue {
   const [engine, setEngine] = useState<Engine | null>(null);
@@ -79,10 +80,15 @@ export function useOfflineQueue(
   const [settled, setSettled] = useState(0);
   const kickRef = useRef<() => void>(() => undefined);
   const known = useRef(new Set<string>());
-  const { photoMaxKb, uploadRetryMinutes } = settings;
+  /** Refusals this page got as the direct answer of its own submit (shown there, never again as a late answer). */
+  const answeredHere = useRef(new Set<number>());
+  const waiting = settings === null;
+  const photoMaxKb = settings?.photoMaxKb;
+  const uploadRetryMinutes = settings?.uploadRetryMinutes;
 
   // Open the outbox once per page and per settings (the photo limits come from the delivery read).
   useEffect(() => {
+    if (waiting) return;
     const guard = { live: true };
     let opened: Engine | null = null;
     void (async () => {
@@ -117,9 +123,11 @@ export function useOfflineQueue(
       if (opened !== null) {
         opened.queue.close();
         opened.db.close();
+        // Nothing may use the closed connection (a read in flight fails quietly, see refresh).
+        setEngine(null);
       }
     };
-  }, [photoMaxKb, uploadRetryMinutes]);
+  }, [waiting, photoMaxKb, uploadRetryMinutes]);
 
   // Without a delivery (the trip's day of travel) the page sees every delivery's waiting actions.
   const mine = useCallback(
@@ -129,14 +137,24 @@ export function useOfflineQueue(
 
   const refresh = useCallback(async () => {
     if (engine === null) return;
-    const [entries, answers, jobs] = await Promise.all([
-      engine.queue.pending(),
-      engine.queue.outcomes(),
-      engine.photos.list(),
-    ]);
+    let read;
+    try {
+      read = await Promise.all([
+        engine.queue.pending(),
+        engine.queue.outcomes(),
+        engine.photos.list(),
+      ]);
+    } catch {
+      // The connection closed under the read (the page is leaving or reopening the outbox): the next read shows it.
+      return;
+    }
+    const [entries, answers, jobs] = read;
     setPending(entries.filter(mine));
     // Only a delivery's own page shows (and so deletes) its late answers.
-    const fresh = deliveryId === undefined ? [] : answers.filter(mine);
+    const fresh =
+      deliveryId === undefined
+        ? []
+        : answers.filter((o) => mine(o) && !answeredHere.current.has(o.seq));
     if (fresh.length > 0) {
       // Shown once, then deleted from the device (custody spec §12.1).
       setOutcomes((current) => [
@@ -251,6 +269,12 @@ export function useOfflineQueue(
       if (result.state === 'QUEUED') {
         void requestBackgroundSync();
         kickRef.current();
+      }
+      // A refusal answered now is shown by the page that sent it; it is not a late answer to show again.
+      if (result.state === 'REJECTED') {
+        answeredHere.current.add(result.seq);
+        setOutcomes((current) => current.filter((o) => o.seq !== result.seq));
+        await engine.queue.dismissOutcome(result.seq).catch(() => undefined);
       }
       await refresh();
       return result;

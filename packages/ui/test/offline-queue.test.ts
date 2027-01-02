@@ -370,6 +370,48 @@ describe('when the queue is sent (custody spec §12.1: online, app open, Backgro
     expect(listeners.size).toBe(0);
   });
 
+  it('T-UI-CUS-01 a kick while offline does not stop later flushes (P6-09: a code saved offline is sent on `online`)', async () => {
+    const listeners = new Map<string, () => void>();
+    const target = {
+      addEventListener: (type: string, fn: () => void) => listeners.set(type, fn),
+      removeEventListener: (type: string) => listeners.delete(type),
+    } as unknown as Pick<Window, 'addEventListener' | 'removeEventListener'>;
+    let online = true;
+    let flushes = 0;
+    const sync = startForegroundSync({
+      flush: () => {
+        flushes++;
+        return Promise.resolve({
+          handover: {
+            accepted: 1,
+            rejected: 0,
+            expired: 0,
+            remaining: 0,
+            offline: false,
+            signedOut: false,
+          },
+          pending: false,
+        });
+      },
+      target,
+      isVisible: () => true,
+      isOnline: () => online,
+      setTimer: () => 0,
+      clearTimer: () => undefined,
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(flushes).toBe(1); // app open
+    online = false;
+    sync.kick(); // the page saved a code without network: nothing to send now
+    await new Promise((r) => setTimeout(r, 0));
+    expect(flushes).toBe(1);
+    online = true;
+    listeners.get('online')?.();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(flushes).toBe(2);
+    sync.stop();
+  });
+
   it('T-UI-CUS-01 Background Sync: the worker flushes on its tag and asks the browser to retry while entries wait', async () => {
     const waits: Promise<unknown>[] = [];
     const event = (tag: string) => ({ tag, waitUntil: (p: Promise<unknown>) => waits.push(p) });

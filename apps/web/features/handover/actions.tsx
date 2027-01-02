@@ -48,10 +48,13 @@ export function CashReceived({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The server answered 2xx on this page (before the page reads the delivery again).
+  const [confirmedHere, setConfirmedHere] = useState(false);
   const cash = view.cashConfirmation;
   if (cash?.stage !== stage) return null;
   const amount = f.money(cash.amountPaise);
-  if (cash.confirmedAt !== null) return <Done title={t('confirmed', { amount })} />;
+  if (cash.confirmedAt !== null || confirmedHere)
+    return <Done title={t('confirmed', { amount })} />;
   if (queued) return <SavedOffline>{t('savedOfflineHint', { amount })}</SavedOffline>;
 
   const confirm = async () => {
@@ -67,7 +70,10 @@ export function CashReceived({
     if (result.state === 'FAILED') setError(problem(failureOf(0)));
     else if (result.state === 'REJECTED') {
       setError(problem(failureOf(result.outcome.status ?? 400, result.outcome.problemCode)));
-    } else onConfirmed();
+    } else {
+      if (result.state === 'ACCEPTED') setConfirmedHere(true);
+      onConfirmed();
+    }
   };
 
   return (

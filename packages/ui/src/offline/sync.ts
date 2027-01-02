@@ -121,7 +121,7 @@ export function startForegroundSync(options: ForegroundSyncOptions): {
       state.again = true;
       return;
     }
-    running = (async () => {
+    const loop = async (): Promise<void> => {
       do {
         state.again = false;
         let pending = true;
@@ -136,8 +136,13 @@ export function startForegroundSync(options: ForegroundSyncOptions): {
         }
         schedule(pending && isOnline());
       } while (rerun());
+    };
+    // Cleared in `finally`, never inside the loop: offline, the loop finishes without an await, before `running` is
+    // assigned, and clearing it there left a settled promise behind that turned every later kick into a no-op
+    // (found by the P6-09 screen test: a code saved offline was never sent on `online`).
+    running = loop().finally(() => {
       running = undefined;
-    })();
+    });
   };
 
   const onOnline = (): void => {
