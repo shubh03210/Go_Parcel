@@ -1748,6 +1748,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/trips/{id}/handovers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The traveler's pickups, deliveries and returns of one trip by stop and time, with first names and pending-sync and claim badges */
+    get: operations['listTripHandovers'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/trips/{id}/offers': {
     parameters: {
       query?: never;
@@ -2036,6 +2053,8 @@ export interface components {
         ratingAvg: number | null;
         ratingCount: number;
       };
+      /** Format: uuid */
+      deliveryId: string | null;
       /** @description Traveler only: "You earn ₹X". */
       earningPaise?: number;
       /** Format: uuid */
@@ -2490,6 +2509,7 @@ export interface components {
       /** Format: uuid */
       bookingId: string;
       cashConfirmation: {
+        amountPaise: number;
         /** Format: date-time */
         confirmedAt: string | null;
         /** @enum {string} */
@@ -4362,6 +4382,58 @@ export interface components {
     /** @description The stops with their new estimates. */
     TripDelayResult: {
       stops: components['schemas']['TripStop'][];
+    };
+    TripHandovers: {
+      items: {
+        /** Format: date-time */
+        approach30At: string | null;
+        /** Format: date-time */
+        arrivedAt: string | null;
+        badges: ('SYNC_OVERDUE' | 'REPORT_PENDING' | 'CLAIMED' | 'LOCKED')[];
+        /** Format: uuid */
+        bookingId: string;
+        cashAmountPaise: number | null;
+        /** Format: date-time */
+        claimedAt: string | null;
+        /** Format: uuid */
+        deliveryId: string;
+        /** @enum {string} */
+        deliveryStatus:
+          | 'PENDING_PICKUP'
+          | 'IN_TRANSIT'
+          | 'DELIVERED'
+          | 'EXCEPTION'
+          | 'RETURN_IN_TRANSIT'
+          | 'RETURNED'
+          | 'LOST'
+          | 'ABANDONED'
+          | 'CANCELLED';
+        live: boolean;
+        /** @enum {string} */
+        paymentMethod: 'ONLINE' | 'CASH_PICKUP' | 'COD';
+        round: number;
+        sender: {
+          firstName: string | null;
+        };
+        shortCode: string;
+        /** @enum {string} */
+        stage: 'PICKUP' | 'DELIVERY' | 'RETURN';
+        /** Format: uuid */
+        stopId: string;
+        stopName: string;
+        /** Format: date-time */
+        stopTime: string | null;
+        /** Format: date-time */
+        syncDueAt: string;
+        /** Format: date-time */
+        verifiedAt: string | null;
+        /** Format: date-time */
+        windowStartsAt: string;
+      }[];
+      /** Format: uuid */
+      tripId: string;
+      /** @enum {string} */
+      tripMode: 'TRAIN' | 'BUS' | 'CAR';
     };
     TripList: {
       items: components['schemas']['TripSummary'][];
@@ -8238,6 +8310,36 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TripDelayResult'];
+        };
+      };
+      /** @description Error (problem+json) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  listTripHandovers: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TripHandovers'];
         };
       };
       /** @description Error (problem+json) */

@@ -328,6 +328,7 @@ export function booking(over: Partial<Booking> = {}): Booking {
     cancelReason: null,
     initiator: 'SENDER',
     viewerRole: viewer,
+    deliveryId: null,
     paymentMethod: 'CASH_PICKUP',
     requestExpiresAt: inDays(1),
     paymentDueAt: null,

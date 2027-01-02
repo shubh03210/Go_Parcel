@@ -150,7 +150,11 @@ export class DeliveryViews {
       cashConfirmation:
         cashStage === null
           ? null
-          : { stage: cashStage, confirmedAt: iso(confirmation?.confirmedAt ?? null) },
+          : {
+              stage: cashStage,
+              amountPaise: booking.price_paise,
+              confirmedAt: iso(confirmation?.confirmedAt ?? null),
+            },
       evidence: evidence.map((e) => ({ stage: e.stage, status: e.status, count: e.count })),
       clientConfig: { photoMaxKb, uploadRetryMinutes },
     };

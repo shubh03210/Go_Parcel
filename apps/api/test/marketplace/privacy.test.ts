@@ -649,6 +649,9 @@ describe('marketplace privacy scan (T-PRV-01)', () => {
         custody: true,
       });
     }
+    // P6-09: the traveler's day-of-travel list of the bus trip (every delivery above; first names only, no seat, no code).
+    await call('get', '/trips/{id}/handovers', { id: bus.id }, offerer, { ownTrip: true });
+    await call('get', '/trips/{id}/handovers', { id: bus.id }, sender, { expect: 404 });
     // P6-06 evidence (custody routes): the pickup photo of h5 after its verified pickup, then the list.
     const photo = jpegBytes(3000);
     const grant = await call('post', '/deliveries/{id}/evidence', { id: h5.deliveryId }, offerer, {

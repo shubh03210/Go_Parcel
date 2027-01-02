@@ -91,6 +91,7 @@ export class BookingViews {
       id: row.id,
       shortCode: row.short_code,
       status: row.status,
+      deliveryId: row.delivery_id,
       cancelReason: row.cancel_reason,
       initiator: row.initiator,
       viewerRole: role,
