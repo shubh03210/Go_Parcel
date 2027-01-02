@@ -19,7 +19,7 @@ import { Checkbox, LoadFailed, Loading, PageFrame, Section } from '../data/ui';
 import { CashReceived, HandoverClaim, NoShow, PayCash } from './actions';
 import { CameraCapture } from './camera';
 import { CodeStep, type RegenerateCalls } from './code-entry';
-import type { OfflineQueue, QueueOutcome } from './offline-queue';
+import { type OfflineQueue, type QueueOutcome, useReadAgainWhenSettled } from './offline-queue';
 import { PhotoUploads } from './photos';
 import {
   BackToBooking,
@@ -60,6 +60,7 @@ export function StageScreen({ id, stage }: { id: string; stage: Stage }) {
   const { state, reload } = useDelivery(id);
   const view = state.kind === 'ready' ? state.data : undefined;
   const queue = usePartyQueue(id, view);
+  useReadAgainWhenSettled(queue.settled, reload);
   if (state.kind === 'loading') {
     return (
       <PageFrame title={t('title')}>

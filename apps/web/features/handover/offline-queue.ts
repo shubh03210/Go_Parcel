@@ -49,6 +49,8 @@ export interface OfflineQueue {
   readonly photos: readonly PhotoJobView[];
   /** Ids of photos that left the queue as stored since the page opened. */
   readonly uploaded: readonly string[];
+  /** Counts background sends the server answered (a saved action accepted, refused or expired): pages read again. */
+  readonly settled: number;
   submit(action: HandoverAction): Promise<SubmitResult | { state: 'FAILED' }>;
   addPhoto(photo: CapturedPhoto, stage: EvidenceStage): Promise<string | null>;
   retryPhoto(id: string): Promise<void>;
@@ -74,6 +76,7 @@ export function useOfflineQueue(
   const [outcomes, setOutcomes] = useState<readonly QueueOutcome[]>([]);
   const [photos, setPhotos] = useState<readonly PhotoJobView[]>([]);
   const [uploaded, setUploaded] = useState<readonly string[]>([]);
+  const [settled, setSettled] = useState(0);
   const kickRef = useRef<() => void>(() => undefined);
   const known = useRef(new Set<string>());
   const { photoMaxKb, uploadRetryMinutes } = settings;
@@ -166,7 +169,9 @@ export function useOfflineQueue(
           send: sender,
           ...(recipientToken === undefined ? {} : { recipientToken }),
         }),
-      onReport: () => {
+      onReport: (report) => {
+        const { accepted, rejected, expired } = report.handover;
+        if (accepted + rejected + expired > 0) setSettled((n) => n + 1);
         void refresh();
       },
     });
@@ -298,10 +303,24 @@ export function useOfflineQueue(
     outcomes,
     photos,
     uploaded,
+    settled,
     submit,
     addPhoto,
     retryPhoto,
     discardPhoto,
     dismissOutcome,
   };
+}
+
+/**
+ * A saved action was answered in the background (sent when the network came back): read the delivery again, so the
+ * page shows the server's state ("Picked up ✓" only once the server has the verification, custody spec §12.1).
+ */
+export function useReadAgainWhenSettled(settled: number, reload: () => void): void {
+  const seen = useRef(settled);
+  useEffect(() => {
+    if (settled === seen.current) return;
+    seen.current = settled;
+    reload();
+  }, [settled, reload]);
 }

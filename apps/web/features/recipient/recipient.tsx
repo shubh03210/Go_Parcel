@@ -19,7 +19,7 @@ import { call, type Failure } from '../auth/call';
 import type { Schemas } from '../auth/client';
 import { useFormat } from '../data/format';
 import { CodeStep } from '../handover/code-entry';
-import { useOfflineQueue } from '../handover/offline-queue';
+import { useOfflineQueue, useReadAgainWhenSettled } from '../handover/offline-queue';
 import { Done, retryable, useHandoverProblem } from '../handover/shared';
 
 type View = Schemas['RecipientView'];
@@ -30,6 +30,7 @@ type ReportType = Schemas['RecipientReportRequest']['type'];
 const client = createApiClient();
 
 const key = (): string => crypto.randomUUID();
+const RECIPIENT_ENTRY = 'recipient';
 
 export function RecipientPage({ token }: { token: string }) {
   const t = useTranslations('recipient');
@@ -260,7 +261,9 @@ function Ready({
 }) {
   const t = useTranslations('recipient');
   const f = useFormat();
-  const queue = useOfflineQueue(client, undefined, {}, token);
+  // The recipient's entries carry the fixed delivery id 'recipient' (the page never learns the real id); naming it
+  // here lets the page read (and clear) the late answer to a saved code.
+  const queue = useOfflineQueue(client, RECIPIENT_ENTRY, {}, token);
   const [showCodes, setShowCodes] = useState(false);
   const [delivered, setDelivered] = useState(false);
   const sender = view.sender?.firstName ?? t('theSender');
@@ -269,6 +272,7 @@ function Ready({
   const open = delivery.status === 'IN_TRANSIT' || delivery.status === 'PENDING_PICKUP';
   const waiting = queue.pending.some((e) => e.kind === 'code' && e.route === 'recipient-deliver');
   const outcome = queue.outcomes.find((o) => o.route === 'recipient-deliver');
+  useReadAgainWhenSettled(queue.settled, reload);
 
   return (
     <>
@@ -364,7 +368,7 @@ function Ready({
               submitCode={(code) =>
                 queue.submit({
                   kind: 'code',
-                  deliveryId: 'recipient',
+                  deliveryId: RECIPIENT_ENTRY,
                   route: 'recipient-deliver',
                   code,
                 })
