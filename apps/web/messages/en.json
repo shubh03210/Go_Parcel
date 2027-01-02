@@ -1390,6 +1390,120 @@
     "dashboard": {
       "loading": "Loading count",
       "unavailable": "Count unavailable"
+    },
+    "deliveries": {
+      "intro": "Deliveries that need attention, oldest first. Rows show codes and times only; opening one is recorded.",
+      "asOf": "{n} shown · as of {time}",
+      "viewsLabel": "Monitor views",
+      "view": {
+        "today": "Today",
+        "overdue": "Overdue",
+        "pending-sync": "Pending sync",
+        "claims": "Handover claims",
+        "exceptions": "Exceptions",
+        "early": "Early deliveries"
+      },
+      "colBooking": "Booking",
+      "colStatus": "Status",
+      "colExpected": "Expected arrival",
+      "colFlags": "Flags",
+      "colOpen": "Open items",
+      "mode": {
+        "TRAIN": "Train",
+        "BUS": "Bus",
+        "CAR": "Car"
+      },
+      "payment": {
+        "ONLINE": "Online",
+        "CASH_PICKUP": "Cash at pickup",
+        "COD": "Cash on delivery"
+      },
+      "status": {
+        "PENDING_PICKUP": "Waiting for pickup",
+        "IN_TRANSIT": "On the way",
+        "DELIVERED": "Delivered",
+        "EXCEPTION": "Needs attention",
+        "RETURN_IN_TRANSIT": "On the way back",
+        "RETURNED": "Returned",
+        "LOST": "Lost",
+        "ABANDONED": "Abandoned",
+        "CANCELLED": "Cancelled"
+      },
+      "flag": {
+        "EARLY": "Early",
+        "OVERDUE": "Overdue",
+        "SYNC_OVERDUE": "Sync overdue",
+        "PENDING_REPORT": "Report pending",
+        "CLAIMED": "Claimed",
+        "LOCKED": "Locked",
+        "EXCEPTION": "Exception"
+      },
+      "openItems": "{items} review · {cases} cases",
+      "detailTitle": "Delivery {code}",
+      "delivery": "Delivery",
+      "booking": "Booking",
+      "cause": "Cause",
+      "terminal": "Closed",
+      "rounds": "Handover stages",
+      "stage": "Stage",
+      "window": "Window",
+      "syncDue": "Sync deadline",
+      "verified": "Verified",
+      "claimed": "Claimed",
+      "attempts": "Attempts",
+      "stageName": {
+        "PICKUP": "Pickup",
+        "DELIVERY": "Delivery",
+        "RETURN": "Return"
+      },
+      "locked": "Locked ({n})",
+      "claims": "Handover claims",
+      "party": "Party",
+      "received": "Received",
+      "pendingReports": "Pending-sync reports",
+      "type": "Type",
+      "applyAt": "Applies",
+      "deferred": "Deferred",
+      "events": "Timeline",
+      "time": "Time",
+      "change": "Change",
+      "actor": "Actor",
+      "evidence": "Evidence",
+      "evidenceStage": {
+        "PACK_CONTENTS": "What's inside",
+        "PACK_SEALED": "Sealed parcel",
+        "PICKUP": "Pickup photo",
+        "DELIVERY": "Delivery photo",
+        "RETURN": "Return photo",
+        "MISMATCH": "Mismatch photo",
+        "EXCEPTION": "Loss or damage photo",
+        "DISPUTE": "Claim photo"
+      },
+      "evidenceStatus": {
+        "PENDING": "Waiting",
+        "STORED": "Stored",
+        "INTEGRITY_FAILED": "Integrity failed"
+      },
+      "uploadedBy": "By {actor} · {time}",
+      "reviewItems": "Review items",
+      "due": "Due",
+      "supportCases": "Support cases",
+      "category": "Category",
+      "reason": "Reason",
+      "chooseReason": "Choose a reason",
+      "reasonCode": {
+        "DISPUTE": "Dispute",
+        "SUPPORT_CASE": "Support case",
+        "REVIEW_ITEM": "Review item",
+        "CUSTODY_RESOLUTION": "Custody resolution",
+        "LEGAL": "Legal request",
+        "INTEGRITY": "Integrity check"
+      },
+      "opening": "Opening…",
+      "viewPhoto": "View photo",
+      "photo": "photo",
+      "export": "Export evidence",
+      "download": "Download the export (link works for a short time)"
     }
   },
   "market": {
@@ -1654,6 +1768,16 @@
       "seeOpenParcels": "See matching parcels",
       "tripBookings": "Requests and bookings",
       "none": "Nothing yet."
+    },
+    "handover": {
+      "title": "Handover",
+      "pack": "Pack your parcel",
+      "pickup": "Pickup",
+      "return": "Return",
+      "photos": "Photos",
+      "dayOfTravel": "Today's handovers",
+      "deliver": "Delivery",
+      "report": "Report loss or damage"
     }
   },
   "money": {
@@ -1746,5 +1870,359 @@
       "UNSUPPORTED": "This account type isn't supported. Add another account."
     },
     "mismatch": "We couldn't confirm it's you"
+  },
+  "handover": {
+    "common": {
+      "loading": "Loading the handover",
+      "bookingCode": "Booking {code}",
+      "theTraveler": "the Travel Partner",
+      "theSender": "the sender",
+      "theRecipient": "the recipient",
+      "where": "Where",
+      "when": "When",
+      "seat": "Coach and seat",
+      "meetingPoint": "Meeting point",
+      "seatRevealAt": "Shown from {time}",
+      "status": "Status",
+      "thirtyMinAway": "30 min away",
+      "arrived": "Arrived",
+      "backToHandovers": "Back to today's handovers",
+      "backToBooking": "Back to booking",
+      "savedOffline": "Saved — will verify when you're back online",
+      "whereWhen": "Where and when",
+      "pullOver": "Pull over before using the app",
+      "codeTitle": "Handover code",
+      "cashFirst": "Confirm the cash first, then enter the code.",
+      "lateAnswer": {
+        "code": "Your saved code was checked",
+        "cash-received": "Your saved cash confirmation was checked",
+        "handover-claim": "Your saved handover note was checked"
+      },
+      "dismiss": "OK",
+      "photoTitle": "Handover photo",
+      "photoStored": "Photo uploaded ✓",
+      "takePhoto": "Take handover photo",
+      "noStorage": "This browser can't keep photos while offline. Stay on this page until the upload finishes, or open GoParcel in your phone's main browser."
+    },
+    "codes": {
+      "modeLabel": "How to check the code",
+      "showMine": "Show my code",
+      "enterTheirs": "Enter {name}'s code",
+      "myCode": "Your code",
+      "hide": "Hide code",
+      "loading": "Getting your code…",
+      "tapToShow": "Tap to show my code",
+      "neverShare": "Never share your code by phone",
+      "savedOfflineHint": "We'll check the code with {name} as soon as your phone is back online. Don't hand over again.",
+      "enterHint": "Ask {name} for their 6-digit code and type it here.",
+      "codeLabel": "{name}'s 6-digit code",
+      "checking": "Checking…",
+      "verify": "Verify code",
+      "locked": "Code entry locked",
+      "askForNewCodes": "Too many wrong codes. Ask {name} to get new codes, then try again.",
+      "newCodesReady": "New codes are ready.",
+      "otpSent": "We sent a code to your WhatsApp. Enter it to get new handover codes.",
+      "confirmNewCodes": "Get new codes",
+      "resend": "Resend code",
+      "getNewCodesHint": "For your safety, new handover codes need a code we send to your WhatsApp.",
+      "getNewCodes": "Get new codes"
+    },
+    "errors": {
+      "CODE_INVALID": "Wrong code",
+      "CODE_INVALID_LEFT": "Wrong code ({left} left)",
+      "CODE_LOCKED": "Code entry locked",
+      "CASH_NOT_CONFIRMED": "Waiting for {name} to confirm the cash",
+      "STATE_CONFLICT": "This handover has already changed. Refresh the page.",
+      "EXPIRED": "It couldn't be sent within 24 hours, so it was not used. Try again.",
+      "REGENERATE_NOT_ALLOWED": "New codes are only available after code entry is locked",
+      "REGEN_LIMIT_REACHED": "Contact support for new codes",
+      "PICKUP_BLOCKED_ACCOUNT": "Support will contact you about this pickup",
+      "CANCEL_NOT_ALLOWED": "This can no longer be cancelled",
+      "CHECKSUM_MISMATCH": "Photo upload failed, retrying",
+      "LOST_CLAIM_TOO_EARLY": "You can't report a lost parcel yet"
+    },
+    "camera": {
+      "previewAlt": "The photo you just took",
+      "liveLabel": "Camera view",
+      "starting": "Starting the camera…",
+      "tryAgain": "Try again",
+      "retake": "Retake",
+      "saving": "Saving…",
+      "use": "Use photo",
+      "preparing": "Preparing the photo…",
+      "take": "Take photo",
+      "error": {
+        "CAMERA_DENIED": "Allow camera access for GoParcel in your browser settings, then try again.",
+        "CAMERA_UNAVAILABLE": "We couldn't start a camera on this device.",
+        "TOO_LARGE": "We couldn't make this photo small enough. Try again in better light.",
+        "NOT_READY": "The camera wasn't ready. Try again.",
+        "OTHER": "We couldn't take the photo. Try again."
+      }
+    },
+    "photos": {
+      "listLabel": "Photo uploads",
+      "stage": {
+        "PACK_CONTENTS": "What's inside",
+        "PACK_SEALED": "Sealed parcel",
+        "PICKUP": "Pickup photo",
+        "DELIVERY": "Delivery photo",
+        "RETURN": "Return photo",
+        "EXCEPTION": "Loss or damage photo"
+      },
+      "failed": "Photo upload failed",
+      "uploading": "Uploading",
+      "retakeNeeded": "This photo can't be used. Please take it again.",
+      "failedHint": "We couldn't upload the photo. Check your connection and try again.",
+      "retake": "Retake",
+      "tryAgain": "Try again",
+      "savedOnPhone": "Saved on this phone. It uploads by itself, even if you lose signal.",
+      "uploaded": "{n, plural, one {# photo uploaded ✓} other {# photos uploaded ✓}}"
+    },
+    "cash": {
+      "confirmed": "Cash {amount} received ✓",
+      "savedOfflineHint": "Cash {amount} received — we'll confirm it as soon as you're back online.",
+      "collect": "Collect {amount} in cash",
+      "collectHint": "Count the cash before you confirm. Confirm before entering the code.",
+      "received": "Cash {amount} received",
+      "confirmTitle": "Did you receive {amount} in cash?",
+      "confirmBody": "Only confirm once you have the full amount in hand.",
+      "pay": "Pay {amount} cash to {name}",
+      "payHint": "{name} confirms the cash on their phone before the codes can be checked.",
+      "senderConfirmed": "{name} confirmed {amount} received"
+    },
+    "claim": {
+      "savedOfflineHint": "Your handover note is saved and will be sent when you're back online.",
+      "noted": "Handover noted. It is confirmed once the code is verified.",
+      "saving": "Saving…",
+      "button": "Handed over — waiting for network",
+      "hint": "Use this only if you handed over but the code can't be checked because there's no network."
+    },
+    "noShow": {
+      "held": "We'll confirm after the handover check at {time}",
+      "traveler-no-show": {
+        "button": "Travel Partner didn't come",
+        "confirmTitle": "Report that the Travel Partner didn't come?",
+        "confirmBody": "We check this against the handover before it applies.",
+        "confirm": "Report"
+      },
+      "sender-no-show": {
+        "button": "Sender did not come",
+        "confirmTitle": "Report that the sender did not come?",
+        "confirmBody": "We check this against the handover before it applies.",
+        "confirm": "Report"
+      },
+      "recipient-missed": {
+        "button": "Recipient not here",
+        "confirmTitle": "Report that the recipient is not here?",
+        "confirmBody": "We check this against the handover before it applies. The sender and recipient then choose what happens next.",
+        "confirm": "Report"
+      }
+    },
+    "pickup": {
+      "title": "Pickup",
+      "none": "No pickup to show",
+      "noneBody": "This delivery has no pickup step.",
+      "done": "Picked up ✓",
+      "doneBody": "The parcel is now with the Travel Partner.",
+      "closed": "This pickup is closed",
+      "closedBody": "The pickup can no longer be done here. Check the booking for details.",
+      "inspectionInfo": "{name} may ask to see inside. If you refuse, {name} records the decline and it counts as your cancellation.",
+      "checklist": "Before you take the parcel",
+      "checkSeal": "Seal intact with booking code {code}",
+      "checkSize": "Size and weight look right"
+    },
+    "deliver": {
+      "title": "Delivery",
+      "notForSender": "The Travel Partner completes the delivery",
+      "notForSenderBody": "The recipient gets their own page on WhatsApp to meet the Travel Partner.",
+      "none": "No delivery to show",
+      "noneBody": "This delivery has no delivery step.",
+      "done": "Delivered ✓",
+      "doneBody": "The recipient has the parcel.",
+      "closed": "This delivery is closed",
+      "closedBody": "The delivery can no longer be done here. Check the booking for details.",
+      "reportLink": "Report loss or damage"
+    },
+    "return": {
+      "title": "Return",
+      "none": "No return arranged",
+      "noneBody": "GoParcel arranges a return only when a delivery can't be completed. You'll be told here when one is set.",
+      "done": "Returned ✓",
+      "doneBody": "The parcel is back with the sender.",
+      "closed": "This return is closed",
+      "closedBody": "The return can no longer be done here."
+    },
+    "pack": {
+      "title": "Pack your parcel",
+      "senderOnly": "Only the sender packs",
+      "senderOnlyBody": "The sender takes the packing photos before pickup.",
+      "done": "Packed ✓",
+      "doneBody": "Both photos are uploaded.",
+      "toPickup": "Go to pickup",
+      "closed": "Packing is closed",
+      "closedBody": "Packing photos can only be taken before pickup.",
+      "step": "Step {n} of {total}",
+      "contentsTitle": "Show what's inside",
+      "contentsPrompt": "Open the parcel and take one clear photo of everything inside.",
+      "sealTitle": "Seal the parcel",
+      "sealPrompt": "Seal the parcel and write this code across the tape:",
+      "sealDone": "Done, take sealed photo",
+      "sealedTitle": "Sealed parcel",
+      "sealedPrompt": "Take a photo with {code} clearly visible on the tape.",
+      "uploadTitle": "Uploading your photos",
+      "uploadBody": "You can keep this page open or come back later — the photos keep uploading for up to 10 minutes."
+    },
+    "report": {
+      "title": "Report loss or damage",
+      "sent": "Report sent",
+      "sentBody": "Our team will look into it and contact you.",
+      "notOpen": "You can't report this delivery here",
+      "notOpenBody": "Loss or damage can be reported while you are carrying the parcel.",
+      "causeRequired": "Choose what happened",
+      "descriptionLength": "Write between {min} and {max} characters",
+      "causeLegend": "What happened?",
+      "lost": "Parcel lost",
+      "damaged": "Parcel damaged",
+      "descriptionLabel": "What happened",
+      "descriptionHint": "{min}–{max} characters. Don't include phone numbers.",
+      "photosTitle": "Photos (optional)",
+      "photosHint": "Up to {max} photos from the camera. They upload after the report is sent.",
+      "photosTaken": "{n, plural, one {# photo ready} other {# photos ready}}",
+      "addPhoto": "Add a photo",
+      "submit": "Submit report",
+      "confirmTitle": "Send this report?",
+      "confirmBody": "The delivery is marked for our team to investigate."
+    },
+    "evidence": {
+      "title": "Photos",
+      "intro": "Photos taken for this delivery.",
+      "emptyTitle": "No photos yet",
+      "emptyBody": "Packing and handover photos appear here once they are uploaded.",
+      "linkNote": "Photo links work for 5 minutes.",
+      "refresh": "Refresh photos",
+      "stage": {
+        "PACK_CONTENTS": "What's inside",
+        "PACK_SEALED": "Sealed parcel",
+        "PICKUP": "Pickup photo",
+        "DELIVERY": "Delivery photo",
+        "RETURN": "Return photo",
+        "MISMATCH": "Mismatch photo",
+        "EXCEPTION": "Loss or damage photo",
+        "DISPUTE": "Claim photo"
+      },
+      "status": {
+        "PENDING": "Uploading",
+        "INTEGRITY_FAILED": "Check failed"
+      },
+      "photoAlt": "{stage}",
+      "takenAt": "Taken {time}"
+    },
+    "trip": {
+      "title": "Today's handovers",
+      "intro": "Pickups, deliveries and returns on this trip, by stop and time.",
+      "emptyTitle": "No handovers on this trip",
+      "emptyBody": "Confirmed bookings appear here.",
+      "stage": {
+        "PICKUP": "Pickup from {name}",
+        "DELIVERY": "Delivery for {name}",
+        "RETURN": "Return to {name}"
+      },
+      "done": "Done ✓",
+      "now": "Now",
+      "later": "Later",
+      "badge": {
+        "SYNC_OVERDUE": "Check overdue",
+        "REPORT_PENDING": "Report waiting",
+        "CLAIMED": "Handover noted",
+        "LOCKED": "Code locked"
+      },
+      "savedOffline": "Saved offline",
+      "collect": "Collect {amount} in cash",
+      "open": {
+        "PICKUP": "Open pickup",
+        "DELIVERY": "Open delivery",
+        "RETURN": "Open return"
+      },
+      "sending": "Sending…",
+      "sent": {
+        "THIRTY_MIN": "“30 min away” sent",
+        "ARRIVED": "“Arrived” sent"
+      },
+      "send": {
+        "THIRTY_MIN": "Send “30 min away”",
+        "ARRIVED": "Send “Arrived”"
+      }
+    }
+  },
+  "recipient": {
+    "brand": "GoParcel",
+    "loading": "Loading…",
+    "tryAgain": "Try again",
+    "unavailableTitle": "This link isn't available",
+    "unavailableBody": "It may have expired or been replaced. Use the latest GoParcel message on WhatsApp.",
+    "title": "Your parcel delivery",
+    "privacyTitle": "Before you continue",
+    "privacyNotice": "GoParcel uses your phone number only to verify you and to arrange this delivery. We don't show it to the Travel Partner.",
+    "privacyLink": "Read the recipient privacy notice",
+    "otpIntro": "To see the delivery, we'll send a code to your phone on WhatsApp.",
+    "sendCode": "Send code",
+    "otpSent": "Enter the code sent to your phone ({phone})",
+    "verify": "Verify",
+    "resendIn": "Resend in {seconds} s",
+    "resend": "Resend",
+    "theSender": "the sender",
+    "theTraveler": "the Travel Partner",
+    "parcelFrom": "Parcel from {name}",
+    "delivered": "Delivered ✓",
+    "deliveredAt": "Delivered {time}",
+    "status": {
+      "PENDING_PICKUP": "Waiting for pickup",
+      "IN_TRANSIT": "On the way",
+      "DELIVERED": "Delivered",
+      "EXCEPTION": "Needs attention",
+      "RETURN_IN_TRANSIT": "On the way back",
+      "RETURNED": "Returned",
+      "LOST": "Lost",
+      "ABANDONED": "Abandoned",
+      "CANCELLED": "Cancelled"
+    },
+    "deliveryPhotoAlt": "Photo taken at delivery",
+    "where": "Where",
+    "expected": "Expected",
+    "seat": "Coach and seat",
+    "meetingPoint": "Meeting point",
+    "cod": "Pay on delivery",
+    "beforeReveal": "The coach and seat or meeting point appear here about 2 hours before arrival.",
+    "codesTitle": "Handover codes",
+    "savedCodeRefused": "The code you saved earlier was not accepted. Check it with the Travel Partner and try again.",
+    "tapToShowCodes": "Tap to show codes",
+    "cashConfirmed": "{name} confirmed {amount} received",
+    "notRight": "That's not right",
+    "report": {
+      "button": "Report a problem",
+      "received": "We've received your report",
+      "typeRequired": "Choose a problem",
+      "descriptionLength": "Write between {min} and {max} characters",
+      "title": "Report a problem",
+      "typeLabel": "Problem",
+      "choose": "Choose a problem",
+      "type": {
+        "CANNOT_FIND_TRAVELER": "I can't find the Travel Partner",
+        "DAMAGED": "Parcel damaged",
+        "MISSING_CONTENTS": "Something is missing",
+        "WRONG_PARCEL": "Wrong parcel",
+        "NOT_DELIVERED": "Parcel not delivered",
+        "CASH": "Cash payment problem",
+        "MISDECLARED": "Contents not as described",
+        "BEHAVIOUR_SAFETY": "Behaviour or safety",
+        "OTHER": "Something else"
+      },
+      "lostFrom": "You can report a lost parcel from {time}",
+      "descriptionLabel": "What happened",
+      "descriptionHint": "{min}–{max} characters.",
+      "claimConfirm": "This starts a claim. GoParcel reviews it and may hold the Travel Partner's payment meanwhile. Send it?",
+      "confirmSend": "Yes, send",
+      "send": "Send"
+    }
   }
 }

@@ -374,6 +374,12 @@
             "required": ["firstName", "lastNameInitial", "kycVerified", "ratingAvg", "ratingCount"],
             "type": "object"
           },
+          "deliveryId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
           "earningPaise": {
             "description": "Traveler only: \"You earn ₹X\".",
             "exclusiveMinimum": true,
@@ -593,6 +599,7 @@
           "cancelReason",
           "initiator",
           "viewerRole",
+          "deliveryId",
           "paymentMethod",
           "requestExpiresAt",
           "paymentDueAt",
@@ -1658,6 +1665,12 @@
           "cashConfirmation": {
             "nullable": true,
             "properties": {
+              "amountPaise": {
+                "exclusiveMinimum": true,
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
               "confirmedAt": {
                 "format": "date-time",
                 "nullable": true,
@@ -1669,7 +1682,7 @@
                 "type": "string"
               }
             },
-            "required": ["stage", "confirmedAt"],
+            "required": ["stage", "amountPaise", "confirmedAt"],
             "type": "object"
           },
           "clientConfig": {
@@ -6912,6 +6925,165 @@
           }
         },
         "required": ["stops"],
+        "type": "object"
+      },
+      "TripHandovers": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "approach30At": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "arrivedAt": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "badges": {
+                  "items": {
+                    "enum": ["SYNC_OVERDUE", "REPORT_PENDING", "CLAIMED", "LOCKED"],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "bookingId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "cashAmountPaise": {
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "claimedAt": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "deliveryId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "deliveryStatus": {
+                  "enum": [
+                    "PENDING_PICKUP",
+                    "IN_TRANSIT",
+                    "DELIVERED",
+                    "EXCEPTION",
+                    "RETURN_IN_TRANSIT",
+                    "RETURNED",
+                    "LOST",
+                    "ABANDONED",
+                    "CANCELLED"
+                  ],
+                  "type": "string"
+                },
+                "live": {
+                  "type": "boolean"
+                },
+                "paymentMethod": {
+                  "enum": ["ONLINE", "CASH_PICKUP", "COD"],
+                  "type": "string"
+                },
+                "round": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "sender": {
+                  "properties": {
+                    "firstName": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": ["firstName"],
+                  "type": "object"
+                },
+                "shortCode": {
+                  "type": "string"
+                },
+                "stage": {
+                  "enum": ["PICKUP", "DELIVERY", "RETURN"],
+                  "type": "string"
+                },
+                "stopId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "stopName": {
+                  "type": "string"
+                },
+                "stopTime": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "syncDueAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "verifiedAt": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "windowStartsAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "deliveryId",
+                "bookingId",
+                "shortCode",
+                "deliveryStatus",
+                "paymentMethod",
+                "cashAmountPaise",
+                "sender",
+                "stage",
+                "round",
+                "live",
+                "stopId",
+                "stopName",
+                "stopTime",
+                "windowStartsAt",
+                "syncDueAt",
+                "approach30At",
+                "arrivedAt",
+                "verifiedAt",
+                "claimedAt",
+                "badges"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "tripId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "tripMode": {
+            "enum": ["TRAIN", "BUS", "CAR"],
+            "type": "string"
+          }
+        },
+        "required": ["tripId", "tripMode", "items"],
         "type": "object"
       },
       "TripList": {
@@ -12578,6 +12750,45 @@
         },
         "summary": "Report a delay with a reason; shifts the estimates, never the schedule",
         "tags": ["network"]
+      }
+    },
+    "/api/v1/trips/{id}/handovers": {
+      "get": {
+        "operationId": "listTripHandovers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripHandovers"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (problem+json)"
+          }
+        },
+        "summary": "The traveler's pickups, deliveries and returns of one trip by stop and time, with first names and pending-sync and claim badges",
+        "tags": ["marketplace"]
       }
     },
     "/api/v1/trips/{id}/offers": {

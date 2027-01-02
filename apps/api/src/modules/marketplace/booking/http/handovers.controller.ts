@@ -14,6 +14,8 @@
 //   POST /api/v1/deliveries/{id}/sender-no-show     traveler} → 202 PENDING_SYNC inside the stage's sync window;
 //   POST /api/v1/deliveries/{id}/recipient-missed   traveler} before it STATE_CONFLICT NOT_YET; at/after the deadline
 //                                                              CANCEL_NOT_ALLOWED until P7-02/P7-03
+//   GET  /api/v1/trips/{id}/handovers               the trip's traveler (serves SUSPENDED; P6-09, App Flow §6.6): the
+//                                                   day of travel by stop and time, first names, badges; no-store. NOT_FOUND
 import {
   type CashConfirmationResponse,
   cashConfirmationSchema,
@@ -29,6 +31,8 @@ import {
   handoverSubmitSchema,
   type PendingSync,
   pendingSyncSchema,
+  type TripHandoversResponse,
+  tripHandoversSchema,
 } from '@goparcel/contracts';
 import {
   Body,
@@ -53,6 +57,7 @@ import { AccountStatusGuard, ServesAccountStatus } from '../../../access/contrac
 import { DeliveryViews } from '../application/delivery-view.js';
 import { HandoverUseCases } from '../application/handovers.js';
 import { type DeliveryReportType, PendingReports } from '../application/pending-reports.js';
+import { TripHandovers } from '../application/trip-handovers.js';
 
 class CashReceivedDto extends createZodDto(cashReceivedSchema) {}
 class CashConfirmationDto extends createZodDto(cashConfirmationSchema) {}
@@ -62,6 +67,7 @@ class ExceptionReportDto extends createZodDto(exceptionReportSchema) {}
 class ExceptionReportResultDto extends createZodDto(exceptionReportResultSchema) {}
 class PendingSyncDto extends createZodDto(pendingSyncSchema) {}
 class DeliveryViewDto extends createZodDto(deliveryViewSchema) {}
+class TripHandoversDto extends createZodDto(tripHandoversSchema) {}
 
 function userId(): string {
   const actor = RequestContext.actor();
@@ -233,5 +239,27 @@ export class HandoversController {
 
   private report(id: string, type: DeliveryReportType): Promise<PendingSync> {
     return this.reports.reportForDelivery(userId(), id, type);
+  }
+}
+
+/** `GET /trips/{id}/handovers` (custody spec §12.2, §14; App Flow §6.6; P6-09): the traveler's day of travel. */
+@ApiTags('marketplace')
+@Controller('api/v1/trips')
+@UseGuards(AccountStatusGuard)
+export class TripHandoversController {
+  constructor(private readonly handovers: TripHandovers) {}
+
+  @Get(':id/handovers')
+  @User()
+  @ServesAccountStatus('SUSPENDED')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    operationId: 'listTripHandovers',
+    summary:
+      "The traveler's pickups, deliveries and returns of one trip by stop and time, with first names and pending-sync and claim badges",
+  })
+  @ApiOkResponse({ type: TripHandoversDto })
+  list(@Param('id') id: string): Promise<TripHandoversResponse> {
+    return this.handovers.list(userId(), id);
   }
 }

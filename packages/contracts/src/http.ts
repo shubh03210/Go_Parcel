@@ -2009,6 +2009,8 @@ export const bookingSchema = z
     cancelReason: z.enum(BOOKING_CANCEL_REASONS).nullable(),
     initiator: z.enum(BOOKING_INITIATORS),
     viewerRole: z.enum(BOOKING_VIEWER_ROLES),
+    /** The delivery, once the booking is CONFIRMED (custody P6-02); the handover screens hang off it (P6-09). */
+    deliveryId: z.uuid().nullable(),
     paymentMethod: z.enum(PAYMENT_METHODS),
     requestExpiresAt: instant.nullable(),
     paymentDueAt: instant.nullable(),
@@ -2534,7 +2536,12 @@ export const deliveryViewSchema = z
       }),
     ),
     cashConfirmation: z
-      .object({ stage: z.enum(['PICKUP', 'DELIVERY']), confirmedAt: z.iso.datetime().nullable() })
+      .object({
+        stage: z.enum(['PICKUP', 'DELIVERY']),
+        /** The cash to collect: the booking price (P6-09: "Cash ₹X received", "Pay ₹X cash to {name}"). */
+        amountPaise: z.int().positive(),
+        confirmedAt: z.iso.datetime().nullable(),
+      })
       .nullable(),
     evidence: z.array(
       z.object({
@@ -2551,3 +2558,58 @@ export const deliveryViewSchema = z
   .meta({ id: 'DeliveryView' });
 
 export type DeliveryViewResponse = z.infer<typeof deliveryViewSchema>;
+
+/** Badges of a row of `GET /trips/{id}/handovers` (custody spec §12.2; App Flow §6.6 "pending-sync badges and claims"). */
+export const TRIP_HANDOVER_BADGES = [
+  /** Unverified past the stage's sync deadline (`sync_due_at`). */
+  'SYNC_OVERDUE',
+  /** A pending-sync report holds the stage (custody OP-11). */
+  'REPORT_PENDING',
+  /** A "Handed over — waiting for network" claim and no verification yet (PD-27). */
+  'CLAIMED',
+  /** Code entry locked (`CFG-HANDOVER-CODE-MAX-ATTEMPTS`); the counterparty gets new codes. */
+  'LOCKED',
+] as const;
+export type TripHandoverBadge = (typeof TRIP_HANDOVER_BADGES)[number];
+
+/**
+ * `GET /trips/{id}/handovers` (custody spec §12.2, §14; HAND-001/002; P6-09): the traveler's day of travel — one row
+ * per delivery and stage (the latest round), by stop and time, with the sender's first name, the booking code, the cash
+ * to collect and the badges. Only the trip's traveler (anyone else → `NOT_FOUND`); serves SUSPENDED (a suspended
+ * traveler still hands over what they carry, BR-41). Never a code, phone, surname, seat or PNR; no-store.
+ */
+export const tripHandoversSchema = z
+  .object({
+    tripId: z.uuid(),
+    tripMode: z.enum(TRAVEL_MODES),
+    items: z.array(
+      z.object({
+        deliveryId: z.uuid(),
+        bookingId: z.uuid(),
+        shortCode: z.string(),
+        deliveryStatus: z.enum(DELIVERY_STATUSES),
+        paymentMethod: z.enum(PAYMENT_METHODS),
+        /** The cash to collect at this stage (cash at pickup: PICKUP; COD: DELIVERY), else null. */
+        cashAmountPaise: z.int().positive().nullable(),
+        sender: z.object({ firstName: z.string().nullable() }),
+        stage: z.enum(HANDOVER_STAGES),
+        round: z.int(),
+        /** The stage is the delivery's current one (PICKUP while PENDING_PICKUP, DELIVERY while IN_TRANSIT, …). */
+        live: z.boolean(),
+        stopId: z.uuid(),
+        stopName: z.string(),
+        /** The stop's estimated, else scheduled, time. */
+        stopTime: z.iso.datetime().nullable(),
+        windowStartsAt: z.iso.datetime(),
+        syncDueAt: z.iso.datetime(),
+        approach30At: z.iso.datetime().nullable(),
+        arrivedAt: z.iso.datetime().nullable(),
+        verifiedAt: z.iso.datetime().nullable(),
+        claimedAt: z.iso.datetime().nullable(),
+        badges: z.array(z.enum(TRIP_HANDOVER_BADGES)),
+      }),
+    ),
+  })
+  .meta({ id: 'TripHandovers' });
+
+export type TripHandoversResponse = z.infer<typeof tripHandoversSchema>;

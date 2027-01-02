@@ -676,7 +676,7 @@ describe('delivery monitor and party delivery view (P6-09a)', () => {
       tripMode: 'BUS',
       sender: { firstName: SENDER_FIRST },
       traveler: { firstName: null },
-      cashConfirmation: { stage: 'PICKUP', confirmedAt: null },
+      cashConfirmation: { stage: 'PICKUP', amountPaise: PRICE, confirmedAt: null },
       evidence: [],
       clientConfig: {
         photoMaxKb: await config.get('CFG-PHOTO-MAX-KB'),
@@ -728,5 +728,73 @@ describe('delivery monitor and party delivery view (P6-09a)', () => {
     );
     expect(logged.rowCount).toBe(1);
     expect((await view(s.travelerId)).body).not.toHaveProperty('seat');
+  });
+  it("T-TRH-01: GET /trips/{id}/handovers — the traveler's day of travel: one row per delivery and stage by stop and time, sender first name, cash to collect, pending-sync and claim badges; anyone else → 404; no code, surname, phone or seat", async () => {
+    const s = await quiet('CASH_PICKUP');
+    await setStage(s.deliveryId, 'PICKUP', {
+      claimed_at: at(-3 * MINUTE),
+      report_pending_at: at(-4 * MINUTE),
+      sync_due_at: at(-MINUTE),
+    });
+    const list = (userId: string, id = s.tripId) =>
+      request(server)
+        .get(`/api/v1/trips/${id}/handovers`)
+        .set('Authorization', `Bearer ${tokens.get(userId) ?? 'none'}`);
+
+    const res = await list(s.travelerId);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.headers['cache-control']).toContain('no-store');
+    const body = res.body as {
+      tripId: string;
+      tripMode: string;
+      items: (Record<string, unknown> & { stage: string; badges: string[] })[];
+    };
+    expect(body.tripId).toBe(s.tripId);
+    expect(body.tripMode).toBe('BUS');
+    expect(body.items.map((i) => i.stage)).toEqual(['PICKUP', 'DELIVERY']);
+    const [pickup, delivery] = body.items;
+    expect(pickup).toMatchObject({
+      deliveryId: s.deliveryId,
+      bookingId: s.bookingId,
+      deliveryStatus: 'PENDING_PICKUP',
+      paymentMethod: 'CASH_PICKUP',
+      cashAmountPaise: PRICE,
+      sender: { firstName: SENDER_FIRST },
+      live: true,
+      verifiedAt: null,
+      claimedAt: at(-3 * MINUTE).toISOString(),
+    });
+    expect(pickup?.badges.sort()).toEqual(['CLAIMED', 'REPORT_PENDING', 'SYNC_OVERDUE']);
+    expect(delivery).toMatchObject({ live: false, cashAmountPaise: null, badges: [] });
+    expect(Date.parse(String(pickup?.['stopTime']))).toBeLessThan(
+      Date.parse(String(delivery?.['stopTime'])),
+    );
+    const text = JSON.stringify(body);
+    for (const sentinel of [
+      SENDER_LAST,
+      RECIPIENT_NAME,
+      RECIPIENT_PHONE,
+      phones.get(s.senderId) ?? 'x',
+      phones.get(s.travelerId) ?? 'x',
+    ]) {
+      expect(text, sentinel).not.toContain(sentinel);
+    }
+    expect(text).not.toMatch(/"(?:code|seat|coach|pnr|phone)"\s*:/i);
+
+    // A verified stage drops its badges; a cancelled delivery leaves the list.
+    await setStage(s.deliveryId, 'PICKUP', {
+      verified_at: at(-MINUTE),
+      verified_by_side: 'TRAVELER',
+    });
+    const after = (await list(s.travelerId)).body as typeof body;
+    expect(after.items[0]?.badges).toEqual([]);
+    await setDelivery(s.deliveryId, { status: 'CANCELLED', terminal_at: at(0) });
+    expect(((await list(s.travelerId)).body as typeof body).items).toEqual([]);
+
+    // The sender, a stranger, an unknown trip and a malformed id → 404.
+    expect((await list(s.senderId)).status).toBe(404);
+    expect((await list(await signIn())).status).toBe(404);
+    expect((await list(s.travelerId, randomUUID())).status).toBe(404);
+    expect((await list(s.travelerId, 'nope')).status).toBe(404);
   });
 });

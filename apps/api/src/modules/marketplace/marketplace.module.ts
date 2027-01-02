@@ -12,7 +12,9 @@ import {
 import {
   HandoverSubmitRateLimit,
   HandoversController,
+  TripHandoversController,
 } from './booking/http/handovers.controller.js';
+import { TripHandovers } from './booking/application/trip-handovers.js';
 import { DeliveryBackfill } from './booking/application/backfill.js';
 import { BookingCancellation } from './booking/application/cancel.js';
 import { BookingPayments, PaymentDueSweeper } from './booking/application/payments.js';
@@ -111,6 +113,7 @@ export class MarketplaceModule implements OnModuleInit {
             TripChangesController,
             ShipmentChangesController,
             HandoversController,
+            TripHandoversController,
             RecipientViewController,
           ]
         : [],
@@ -149,6 +152,7 @@ export class MarketplaceModule implements OnModuleInit {
               RecipientViews,
               RecipientDeliverRateLimit,
               DeliveryViews,
+              TripHandovers,
             ]
           : []),
         ...(options.worker === true

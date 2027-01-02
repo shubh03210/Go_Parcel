@@ -35,6 +35,8 @@ export interface BookingRow {
   confirmed_at: Date | null;
   ops_attention: BookingOpsAttention | null;
   confirmed_attempt_id: string | null;
+  /** Set once the delivery exists (custody, P6-02); the party screens link to it (P6-09). */
+  delivery_id: string | null;
 }
 
 const BOOKING_COLUMNS = `
@@ -42,7 +44,7 @@ const BOOKING_COLUMNS = `
   pickup_stop_id::text, delivery_stop_id::text, quote_id::text, price_paise, commission_paise, gst_paise,
   earning_paise, declared_value_paise,
   payment_method, short_halt_ack, status, cancel_reason, request_expires_at, payment_due_at, accepted_at,
-  confirmed_at, ops_attention, confirmed_attempt_id::text`;
+  confirmed_at, ops_attention, confirmed_attempt_id::text, delivery_id::text`;
 
 export const bookingById = defineSql<[string], BookingRow>(`
   SELECT ${BOOKING_COLUMNS} FROM app.bkg_booking WHERE id = $1::uuid`);
@@ -257,3 +259,21 @@ export const bookingFactsForMonitor = defineSql<
   { id: string; short_code: string; payment_method: PaymentMethod; status: BookingStatus }
 >(`
   SELECT id::text, short_code, payment_method, status FROM app.bkg_booking WHERE id = ANY($1::uuid[])`);
+
+/** The trip's bookings that have a delivery (custody spec §12.2, P6-09 `GET /trips/{id}/handovers`). $1 trip id. */
+export const deliveriesOfTrip = defineSql<
+  [string],
+  {
+    id: string;
+    short_code: string;
+    sender_id: string;
+    delivery_id: string;
+    pickup_stop_id: string;
+    delivery_stop_id: string;
+    payment_method: PaymentMethod;
+    price_paise: number;
+  }
+>(`
+  SELECT id::text, short_code, sender_id::text, delivery_id::text, pickup_stop_id::text, delivery_stop_id::text,
+         payment_method, price_paise
+    FROM app.bkg_booking WHERE trip_id = $1::uuid AND delivery_id IS NOT NULL ORDER BY id`);

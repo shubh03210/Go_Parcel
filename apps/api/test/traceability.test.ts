@@ -63,6 +63,8 @@
 // export (T-EVD-01 … 05, 07; the spec has no T-EVD-06). The privacy row T-PRV-CUS-01 spans the recipient flow and
 // stays with P6-07; P6-06 already has an evidence part of it.
 // P6-08 adds the camera and offline-queue row (T-UI-CUS-01), whose unit tests live in packages/ui/test.
+// P6-09 adds the screen rows (T-E2E-CUS-04 … 06, apps/web/e2e/handover.spec.ts), the `/r/*` check (T-E2E-CUS-03) and
+// the trip handover list (T-TRH-01).
 // The root turbo.json lists docs/approved/modules, apps/web/e2e, packages/contracts/test and packages/ui/test as inputs
 // of this package's test task.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -180,6 +182,8 @@ const P6_RECIPIENT_SCOPE =
 const P6_CAMERA_OFFLINE_SCOPE = /^P6-08 offline queue$/;
 /** P6-09a: the custody §21 rows of the delivery monitor (T-DMN-01) and the party delivery view (T-DLV-06). */
 const P6_MONITOR_SCOPE = /^P6-09a (monitor$|delivery view)/;
+/** P6-09: the custody §21 rows of the screens (T-E2E-CUS-04 … 06), the `/r/*` check (T-E2E-CUS-03) and T-TRH-01. */
+const P6_SCREENS_SCOPE = /^(P6-09 screens|P6-09 trip handovers|`\/r\/\*` check)/;
 /** P3-11: every row of the P3 specifications' requirement-to-test tables. */
 const P3_PHASE_SCOPE = /./;
 /**
@@ -241,6 +245,7 @@ const SPECS = [
   spec('custody.md', P6_RECIPIENT_SCOPE),
   spec('custody.md', P6_CAMERA_OFFLINE_SCOPE),
   spec('custody.md', P6_MONITOR_SCOPE),
+  spec('custody.md', P6_SCREENS_SCOPE),
 ];
 const TEST_DIRS = [
   'apps/api/test',
@@ -378,6 +383,9 @@ describe('phase 2 traceability (P2-12)', () => {
     expect(required.get('T-PRV-CUS-01')).toMatch(/custody\.md$/);
     // P6-09a
     for (const id of ['T-DMN-01', 'T-DLV-06']) expect(required.get(id)).toMatch(/custody\.md$/);
+    // P6-09
+    for (const id of ['T-E2E-CUS-03', 'T-E2E-CUS-04', 'T-E2E-CUS-05', 'T-E2E-CUS-06', 'T-TRH-01'])
+      expect(required.get(id)).toMatch(/custody\.md$/);
     // Also named in money spec §22 (the handover postings row), which comes first in SPECS.
     for (const id of ['T-CSH-01', 'T-CSH-02', 'T-FYG-01']) expect(required.get(id)).toBeDefined();
     for (const id of ['T-LDG-01', 'T-LDG-02', 'T-LDG-03', 'T-LDG-04', 'T-LDG-05', 'T-LDG-06']) {
