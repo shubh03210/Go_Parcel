@@ -4,7 +4,10 @@ Documents being written or revised live here, in the area sub-folders listed in 
 
 Nothing here is used for implementation. When a draft is approved, it moves to `../approved/` following the lifecycle in [../README.md](../README.md).
 
-Currently (31 Dec 2026): no draft is open.
+Currently (2 Jan 2027): the P7 module specifications are open for the spec gate:
+
+- [`modules/comms-2.md`](modules/comms-2.md) — `comms` part 2 (masked calling, quick messages, live-location relay, timeline, analytics, in-app notification endpoints), v0.1 draft.
+- [`modules/marketplace-2.md`](modules/marketplace-2.md) — `marketplace` part 2 (cancellations, missed delivery and return plans, completion, custody reopen, car address meeting, ratings and reputation), v0.1 draft.
 
 Earlier: the P6 module specification (`custody` 1.0) was approved on 31 Dec 2026 and moved to `../approved/modules/`.
 
