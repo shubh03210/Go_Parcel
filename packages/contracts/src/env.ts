@@ -833,6 +833,12 @@ export const webEnvSchema = z
     API_ORIGIN: API_ORIGIN.optional(),
     /** Host name of the staff console (`admin.<domain>`). Empty = no admin host: admin routes are 404. */
     ADMIN_HOST: HOST_NAME.optional(),
+    /**
+     * Origin of the object store's signed URLs (the origin of SUPABASE_URL while Supabase Storage is the store): the
+     * handover pages' CSP lets the browser PUT photos to it and load evidence images from it (custody spec §10.7,
+     * §12.2; P6-09). Empty = same origin only (local and ci have no store); https:// outside local and ci.
+     */
+    STORAGE_ORIGIN: API_ORIGIN.optional(),
   })
   .superRefine((env, ctx) => {
     checkStage(env, ctx);
@@ -845,6 +851,15 @@ export const webEnvSchema = z
         path: ['API_ORIGIN'],
         message: `APP_ENV=${env.APP_ENV} needs an https:// API origin`,
       });
+    }
+    if (env.STORAGE_ORIGIN !== undefined && !local) {
+      if (new URL(env.STORAGE_ORIGIN).protocol !== 'https:') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['STORAGE_ORIGIN'],
+          message: `APP_ENV=${env.APP_ENV} needs an https:// storage origin`,
+        });
+      }
     }
   });
 

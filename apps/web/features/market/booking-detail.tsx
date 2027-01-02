@@ -412,6 +412,9 @@ function BookingView({
           ))}
       </div>
 
+      {b.deliveryId !== null && (
+        <HandoverLinks deliveryId={b.deliveryId} tripId={b.trip.id} sender={sender} />
+      )}
       <Section title={t('detail.otherParty')}>
         <PartyLine
           party={b.counterpart}
@@ -516,4 +519,54 @@ type Cause = keyof typeof CAUSES;
 function causeOf(cause: string): Cause | undefined {
   const head = cause.split(':')[0] ?? '';
   return head in CAUSES ? (head as Cause) : undefined;
+}
+
+/**
+ * The handover screens of a confirmed booking (App Flow §5.2 "Pack your parcel", §5.3–§5.6, §6.6–§6.8; P6-09): the
+ * sender packs, hands over and sees the photos; the Travel Partner opens the day of travel, the pickup and delivery
+ * screens, and reports loss or damage.
+ */
+function HandoverLinks({
+  deliveryId,
+  tripId,
+  sender,
+}: {
+  deliveryId: string;
+  tripId: string;
+  sender: boolean;
+}) {
+  const t = useTranslations('market.handover');
+  const links = sender
+    ? [
+        [`/deliveries/${deliveryId}/pack`, t('pack')],
+        [`/deliveries/${deliveryId}/pickup`, t('pickup')],
+        [`/deliveries/${deliveryId}/return`, t('return')],
+        [`/deliveries/${deliveryId}/evidence`, t('photos')],
+      ]
+    : [
+        [`/trips/${tripId}/handovers`, t('dayOfTravel')],
+        [`/deliveries/${deliveryId}/pickup`, t('pickup')],
+        [`/deliveries/${deliveryId}/deliver`, t('deliver')],
+        [`/deliveries/${deliveryId}/report`, t('report')],
+        [`/deliveries/${deliveryId}/evidence`, t('photos')],
+      ];
+  return (
+    <Section title={t('title')}>
+      <ul className="flex flex-col gap-2">
+        {links.map(([href, label], i) => (
+          <li key={href}>
+            <Link
+              href={href ?? '/'}
+              className={buttonClasses({
+                variant: i === 0 ? 'primary' : 'outline',
+                fullWidth: true,
+              })}
+            >
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
 }
